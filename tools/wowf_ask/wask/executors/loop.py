@@ -356,7 +356,14 @@ class LoopExecutor:
             provider = None
         if not callable(factory) or not callable(provider):
             raise NotImplementedError("credential provider or tool host unavailable")
-        credentials, refresh = provider()
+        try:
+            credentials, refresh = provider()
+        except Exception:                     # 공급자 내부 값이 메시지로 새지 않게 원인을 버린다. 실행은 auth_required 로 끝난다
+            credentials, refresh = _no_credentials, None
         if not callable(credentials):
-            raise NotImplementedError("credential provider unavailable")
+            credentials, refresh = _no_credentials, None
         return cls(am.MessagesTransport(credentials, refresh), factory, model=model, proc_holder=proc_holder)
+
+
+def _no_credentials():
+    raise RuntimeError("credentials unavailable")

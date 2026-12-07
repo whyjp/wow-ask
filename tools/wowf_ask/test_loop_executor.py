@@ -54,6 +54,18 @@ class FakeCreds:
         return True
 
 
+class EndlessCreds(FakeCreds):
+    def __init__(self):
+        super().__init__(tokens=("tok-0",))
+        self.n = 0
+
+    def refresh(self):
+        self.refresh_calls += 1
+        self.n += 1
+        self.cur = f"tok-{self.n}"
+        return True
+
+
 def transport(lease=None, **kw):
     c = lease or FakeCreds()
     return am.MessagesTransport(c.credentials, c.refresh, **kw)
@@ -149,10 +161,12 @@ class TransportErrorTest(unittest.TestCase):
         self.assertEqual(tr.stats["refreshed"], 1)
 
     def test_401_twice_is_auth_required(self):
-        with MockMessages([{"status": 401}, {"status": 401}, {"reply": reply(text_block("never"))}]) as m:
+        lease = EndlessCreds()                     # 갱신은 늘 성공한다: 그래도 401 뒤 갱신은 한 번뿐
+        with MockMessages([{"status": 401}] * 5 + [{"reply": reply(text_block("never"))}]) as m:
             with self.assertRaises(am.TransportError) as cm:
-                self._create(m)
+                self._create(m, lease)
             self.assertEqual(len(m.requests), 2)
+        self.assertEqual(lease.refresh_calls, 1)
         self.assertEqual(cm.exception.kind, am.AUTH_REQUIRED)
 
     def test_refresh_impossible_and_missing_login_are_auth_required(self):
@@ -545,15 +559,25 @@ class ToolHostTest(unittest.TestCase):
         self.assertIsNone(tool_host.make_in_process(McpServer("x", command="py", args=("-m", "wask.wiki_mcp"), env=(("FOO", "1"),))))
         self.assertIsNone(tool_host.make_in_process(McpServer("x", command="py", args=("-m", "wask.other_mcp"))))
         good = McpServer("wowwiki", command=cfg["command"], args=tuple(cfg["args"]), env=(("PYTHONPATH", str(HERE)),))
-        host = tool_host.build([good], in_process=False)
+        self.assertEqual(tool_host.build([good], in_process=False).list_tools([good]), [])   # 격리 래퍼 없이는 자식을 띄우지 않는다
+        seen = {}
+
+        def popen(cmd, **kw):
+            seen.update(kw.get("env") or {})
+            return subprocess.Popen(cmd, **kw)
+        host = tool_host.build([good], in_process=False, popen=popen)
         try:
             defs = host.list_tools([good])
             self.assertEqual(host.servers_info()[0]["mode"], "stdio")
             self.assertIn("mcp__wowwiki__wiki_list", {d.name for d in defs})
             ok, body = host.call("mcp__wowwiki__wiki_list", {}, 10)
             self.assertTrue(ok, body)
+            self.assertEqual(seen.get("PYTHONPATH"), str(HERE))
+            self.assertTrue(set(seen) <= set(tool_host.CHILD_ENV_KEYS) | {"PYTHONPATH"} | {k for k in seen if k.upper().startswith("WOWF_")})
+            proc = host.backends["wowwiki"].proc
         finally:
             host.close()
+        self.assertIsNotNone(proc.poll())                                              # close 가 자식을 끝낸다
 
     def test_call_timeout_and_serialized_per_server(self):
         from wask import tool_host
@@ -579,6 +603,150 @@ class ToolHostTest(unittest.TestCase):
         self.assertEqual([o[0] for o in order], ["in", "out", "in", "out"])           # 같은 서버는 한 번에 한 호출
 
 
+class HardeningTest(unittest.TestCase):
+    """비밀 값·TLS·헤더·크기 상한·취소 폴링·자식 환경."""
+    SECRET = "tok-SECRET-9f3a"
+
+    def test_tls_context_ignores_keylog_env_and_verifies(self):
+        with mock.patch.dict(os.environ, {"SSLKEYLOGFILE": str(Path(TMP or tempfile.gettempdir()) / "keys.log")}):
+            ctx = am.tls_context()
+            self.assertIsNone(ctx.keylog_filename)
+            self.assertEqual(ctx.verify_mode, __import__("ssl").CERT_REQUIRED)
+            self.assertTrue(ctx.check_hostname)
+            seen = {}
+
+            class Conn:
+                def __init__(self, host, port, timeout=None, context=None):
+                    seen["ctx"] = context
+                    self.sock = None
+
+                def request(self, *a, **k):
+                    raise OSError("stop")
+
+                def close(self):
+                    pass
+            with mock.patch.object(am.http.client, "HTTPSConnection", Conn):
+                tr = transport()
+                with self.assertRaises(am.TransportError):
+                    tr.create(messages=[], system="S", model="m", max_tokens=5, tools=[])
+        self.assertIsNone(seen["ctx"].keylog_filename)
+        self.assertEqual(seen["ctx"].verify_mode, __import__("ssl").CERT_REQUIRED)
+        self.assertTrue(seen["ctx"].check_hostname)
+
+    def test_cert_failure_is_not_retried(self):
+        import ssl
+        n = []
+
+        class Conn:
+            def __init__(self, *a, **k):
+                n.append(1)
+                self.sock = None
+
+            def request(self, *a, **k):
+                raise ssl.SSLCertVerificationError("bad cert")
+
+            def close(self):
+                pass
+        with mock.patch.object(am.http.client, "HTTPSConnection", Conn):
+            with self.assertRaises(am.TransportError) as cm:
+                transport().create(messages=[], system="S", model="m", max_tokens=5, tools=[])
+        self.assertEqual((cm.exception.kind, len(n)), (am.TLS_FAILED, 1))
+
+    def test_header_with_newline_is_refused_without_leaking(self):
+        bad = {"Authorization": f"Bearer {self.SECRET}\r\nX-Injected: 1"}
+        for creds in (bad, {"Authorization": f"Bearer {self.SECRET}\x00"}, {"Bad Name": self.SECRET}):
+            with MockMessages([{"reply": reply(text_block("x"))}]) as m:
+                tr = am.MessagesTransport(lambda c=creds: c, origin=m.origin, allowed_origins=(m.origin,))
+                with self.assertRaises(am.TransportError) as cm:
+                    tr.create(messages=[], system="S", model="m", max_tokens=5, tools=[])
+                self.assertEqual(m.requests, [])
+            self.assertEqual(cm.exception.kind, am.AUTH_HEADER_INVALID)
+            self.assertNotIn(self.SECRET, repr(cm.exception) + str(cm.exception.__cause__) + str(cm.exception.__context__))
+
+    def test_secret_never_reaches_output_events_or_errors(self):
+        import io
+        import logging
+        out, err, logs = io.StringIO(), io.StringIO(), io.StringIO()
+        h = logging.StreamHandler(logs)
+        root = logging.getLogger()
+        root.addHandler(h)
+        old = root.level
+        root.setLevel(logging.DEBUG)
+        texts = []
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                for script in ([{"reply": reply(tool_use("a1", "StructuredOutput", ANSWER))}], [{"status": 401}, {"status": 401}],
+                               [{"status": 429}], [{"status": 500}, {"status": 500}], [{"drop": True}, {"drop": True}]):
+                    with MockMessages(script) as m:
+                        res, evs, _ = run_loop(m, make_req(), lease=FakeCreds(tokens=(self.SECRET, self.SECRET)))
+                    texts.append(json.dumps(evs, ensure_ascii=False, default=str) + repr(res))
+        finally:
+            root.removeHandler(h)
+            root.setLevel(old)
+        blob = "".join(texts) + out.getvalue() + err.getvalue() + logs.getvalue()
+        self.assertNotIn(self.SECRET, blob)
+
+    def test_provider_exception_becomes_auth_required_without_leak(self):
+        from wask.connect import errors, routes
+
+        class Rt:
+            tool_host_factory = staticmethod(lambda servers: FakeHost())
+
+            def auth(self, rid):
+                class A:
+                    def credential_provider(self_inner):
+                        raise RuntimeError("provider-secret-77")
+                return A()
+        ex = lp.LoopExecutor.for_runtime(Rt(), route=routes.get("claude.oauth"), model="claude-haiku-5-5")
+        evs = []
+        res = ex.run(make_req(), evs.append, CancelToken())
+        self.assertEqual(res.extras["error_kind"], errors.AUTH_REQUIRED)
+        self.assertNotIn("provider-secret-77", json.dumps(evs, default=str) + repr(res))
+
+    def test_response_size_cap(self):
+        with mock.patch.object(am, "MAX_RESPONSE_BYTES", 100), MockMessages([{"reply": reply(text_block("x" * 500))}]) as m:
+            with self.assertRaises(am.TransportError) as cm:
+                transport(origin=m.origin, allowed_origins=(m.origin,)).create(messages=[], system="S", model="m", max_tokens=5,
+                                                                               tools=[])
+        self.assertEqual(cm.exception.kind, am.RESPONSE_TOO_LARGE)
+
+    def test_cancel_returns_even_if_closing_socket_does_not_wake_read(self):
+        block = threading.Event()
+        tr = transport()
+        tr._post = lambda payload, headers: (block.wait(10), (200, {}, b"{}"))[1]     # 닫아도 깨지 않는 읽기
+        cancel = CancelToken()
+        threading.Timer(0.2, cancel.cancel, args=("stalled",)).start()
+        t0 = time.monotonic()
+        with self.assertRaises(am.TransportError) as cm:
+            tr.create(messages=[], system="S", model="m", max_tokens=5, tools=[], cancel=cancel)
+        block.set()
+        self.assertLess(time.monotonic() - t0, 2.0)
+        self.assertEqual(cm.exception.kind, am.CANCELLED)
+
+    def test_child_env_is_allowlisted(self):
+        from wask import tool_host
+        env = tool_host.child_env(McpServer("s", command="py", env=(("PYTHONPATH", "X"),)),
+                                  {"PATH": "p", "ANTHROPIC_API_KEY": "k", "CLAUDE_CODE_OAUTH_TOKEN": "t", "WOWF_IO_CACHE": "c",
+                                   "OPENAI_API_KEY": "o", "SystemRoot": "r"})
+        self.assertEqual(env, {"PATH": "p", "WOWF_IO_CACHE": "c", "SystemRoot": "r", "PYTHONPATH": "X"})
+
+    def test_tool_result_is_capped_at_host(self):
+        from wask import tool_host
+
+        class Big:
+            def handle(self, msg):
+                if msg["method"] == "tools/list":
+                    return {"result": {"tools": [{"name": "t", "inputSchema": {"type": "object"}}]}}
+                return {"result": {"content": [{"type": "text", "text": "가" * (tool_host.TOOL_RESULT_MAX_CHARS + 10)}]}}
+        host = tool_host.ToolHost()
+        be = tool_host._InProc("s", Big())
+        host.backends["s"], host.routes["mcp__s__t"] = be, (be, "t")
+        ok, body = host.call("mcp__s__t", {}, 5)
+        self.assertTrue(ok)
+        self.assertEqual(len(body), tool_host.TOOL_RESULT_MAX_CHARS + len(tool_host.TRUNC_MARK))
+        self.assertTrue(body.endswith(tool_host.TRUNC_MARK))
+
+
 class ImportBoundaryTest(unittest.TestCase):
     """loop·anthropic_messages 는 하네스·연결 계층·도구 호스트·MCP 서버 모듈을 import 하지 않는다(36 P6 6b)."""
 
@@ -589,7 +757,10 @@ class ImportBoundaryTest(unittest.TestCase):
             names = tb.imported_names(tb.EXEC / f)
             bad = [(n, line) for n, line in names if tb.outside_executors(n, harness)]
             self.assertEqual(bad, [], f)
-            self.assertFalse([n for n, _ in names if n.split(".")[0] in ("anthropic", "httpx", "requests")], f)
+            self.assertFalse([n for n, _ in names if n.split(".")[0] in ("anthropic", "httpx", "requests", "importlib")], f)
+            src = (tb.EXEC / f).read_text(encoding="utf-8")
+            self.assertNotIn("__import__", src, f)                                   # 지연 import 로 경계를 우회하지 않는다
+            self.assertNotIn("import_module", src, f)
 
     def test_runtime_imports_load_no_harness_module(self):
         import test_executor_boundary as tb

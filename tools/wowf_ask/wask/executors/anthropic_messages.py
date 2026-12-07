@@ -8,7 +8,9 @@
   5xx 는 짧게 쉬고 한 번 더. 응답 전 연결 실패는 한 번 더 보내고, 그래도 실패면 `transient_network`.
 - 허용한 출처(`allowed_origins`) 밖 주소로는 보내지 않고, 리다이렉트를 따라가지 않는다(토큰이 다른 출처로 가지 않는다).
 - 취소: `CancelToken` 이 끊기면 열려 있는 소켓을 닫아 대기를 끝낸다.
-- 오류 본문·헤더·토큰은 예외 메시지에 담지 않는다(분류 코드와 상태 숫자만).
+- 오류 본문·헤더·토큰은 예외 메시지에 담지 않는다(분류 코드와 상태 숫자만). 헤더 값에 줄바꿈·제어 문자가 있으면 보내지 않는다.
+- TLS: 인증서 검증과 호스트 이름 확인을 켠 기본 컨텍스트이고 `SSLKEYLOGFILE` 을 따르지 않는다(세션 키를 파일로 남기지 않는다).
+  인증서 검증 실패는 재시도하지 않는다.
 """
 from __future__ import annotations
 
@@ -33,6 +35,9 @@ BAD_REQUEST = "bad_request"               # 400 계열(요청 모양)
 BAD_RESPONSE = "bad_response"             # 200 인데 본문을 읽지 못함
 REDIRECT_REFUSED = "redirect_refused"     # 3xx: 따라가지 않는다
 ORIGIN_REFUSED = "origin_refused"         # 허용 밖 출처
+AUTH_HEADER_INVALID = "auth_header_invalid"   # credential provider 가 준 헤더 이름·값이 보낼 수 없는 모양
+TLS_FAILED = "tls_failed"                 # 인증서 검증 실패
+RESPONSE_TOO_LARGE = "response_too_large" # 응답 본문이 상한(MAX_RESPONSE_BYTES)을 넘음
 QUERY_KINDS = (AUTH_REQUIRED, RATE_LIMITED, ENTITLEMENT_MISSING, TRANSIENT_NETWORK)
 
 API_ORIGIN = "https://api.anthropic.com"
@@ -85,12 +90,32 @@ def build_body(*, messages, system: str, tools, model: str, max_tokens: int, too
     return body
 
 
+def _header_ok(text: str, name: bool) -> bool:
+    if not text or len(text) > 8192:
+        return False
+    if name:
+        return all(33 <= ord(c) <= 126 and c != ":" for c in text)
+    return all(c == "	" or 32 <= ord(c) <= 126 for c in text) and text == text.strip(" 	")
+
+
 def build_headers(creds: dict) -> dict:
-    """기본 헤더(본문 형식) + credential provider 가 준 헤더. 이름은 소문자로 맞춘다."""
+    """기본 헤더(본문 형식) + credential provider 가 준 헤더. 이름은 소문자로 맞춘다.
+    이름·값이 보낼 수 없는 모양(줄바꿈·제어 문자 등)이면 값을 담지 않은 TransportError(auth_header_invalid)."""
     h = dict(_BASE_HEADERS)
     for k, v in creds.items():
-        h[str(k).lower()] = str(v)
+        if not isinstance(k, str) or not isinstance(v, str) or not _header_ok(k, True) or not _header_ok(v, False):
+            raise TransportError(AUTH_HEADER_INVALID)
+        h[k.lower()] = v
     return h
+
+
+def tls_context(base=None) -> ssl.SSLContext:
+    """인증서 검증·호스트 이름 확인을 켠 컨텍스트. SSLKEYLOGFILE 이 있어도 키 기록을 끈다."""
+    ctx = base or ssl.create_default_context()
+    ctx.keylog_filename = None
+    ctx.check_hostname = True
+    ctx.verify_mode = ssl.CERT_REQUIRED
+    return ctx
 
 
 def _retry_after(headers) -> float | None:
@@ -185,7 +210,7 @@ class MessagesTransport:
             raise TransportError(ORIGIN_REFUSED)
         if u.scheme == "https":
             conn = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=self.timeout,
-                                               context=self.ssl_context or ssl.create_default_context())
+                                               context=tls_context(self.ssl_context))
         elif u.scheme == "http":
             conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=self.timeout)
         else:
@@ -233,6 +258,7 @@ class MessagesTransport:
         payload = json.dumps(build_body(messages=messages, system=system, tools=tools, model=model, max_tokens=max_tokens,
                                         tool_choice=tool_choice), ensure_ascii=False).encode("utf-8")
         creds = self._creds()
+        build_headers(creds)                  # 모양 검사(보내기 전에)
         refreshed, net_retry, n5xx, attempts = False, False, 0, 0
         t0 = self.clock()
         while True:
@@ -244,6 +270,10 @@ class MessagesTransport:
                 status, hdrs, body = self._post_waiting(payload, build_headers(creds), cancel)
             except TransportError:
                 raise
+            except ssl.SSLCertVerificationError:
+                raise TransportError(TLS_FAILED) from None
+            except (ValueError, UnicodeError):     # 헤더 모양 검증(값이 메시지에 들어간다): 원인을 버린다
+                raise TransportError(AUTH_HEADER_INVALID) from None
             except (OSError, http.client.HTTPException):
                 if self._aborted or (cancel is not None and cancel.cancelled):
                     raise TransportError(CANCELLED) from None
@@ -254,7 +284,7 @@ class MessagesTransport:
                 raise TransportError(TRANSIENT_NETWORK) from None
             if status == 200:
                 if len(body) > MAX_RESPONSE_BYTES:
-                    raise TransportError(BAD_RESPONSE, status)
+                    raise TransportError(RESPONSE_TOO_LARGE, status)
                 try:
                     doc = json.loads(body.decode("utf-8"))
                     content = doc["content"]

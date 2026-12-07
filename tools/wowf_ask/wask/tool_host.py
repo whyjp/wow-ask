@@ -10,6 +10,9 @@
   wowdb 프록시는 stdio 에서도 호출마다 스레드라 잠그지 않는다.
 - 호출 한도: 스레드로 부르고 한도가 지나면 도구 오류 본문을 돌려준다(그 스레드는 끝날 때까지 남는다. daemon).
 - `--wowf-io-cache` 는 인스턴스 속성으로 준다(클래스 속성을 바꾸면 같은 프로세스의 사전 조회 서버에도 번진다).
+- stdio 자식은 runtime 이 준 popen(B2 의 자식 환경·Job Object 래퍼)이 있을 때만 띄운다. 없으면 그 서버는 붙지 않는다.
+  자식 환경은 허용 목록(`CHILD_ENV_KEYS`, `WOWF_` 접두)과 설정의 env 만이다(서비스 환경의 인증 변수를 물려주지 않는다).
+- 도구 결과는 `TOOL_RESULT_MAX_CHARS` 자에서 자른다(본문이 매 턴 다시 전송되므로 호스트 쪽 최종 상한).
 """
 from __future__ import annotations
 
@@ -25,6 +28,10 @@ from wask.executors.base import McpServer
 from wask.executors.loop import ToolDef
 
 TOOL_TIMEOUT_S = 18.0
+TOOL_RESULT_MAX_CHARS = 60000
+TRUNC_MARK = "\n…(도구 결과가 길어 잘림)"
+CHILD_ENV_KEYS = ("SYSTEMROOT", "WINDIR", "PATH", "PATHEXT", "COMSPEC", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA",
+                  "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "PYTHONIOENCODING", "PYTHONUTF8")
 INIT_TIMEOUT_S = 15.0
 _INPROC_ENV_OK = {"PYTHONPATH"}     # 자식의 모듈 경로(프로세스 안에서는 이미 import 할 수 있다)
 _PROTOCOL = "2024-11-05"
@@ -104,6 +111,14 @@ def make_in_process(srv: McpServer):
         return None
 
 
+def child_env(srv: McpServer, environ=None) -> dict:
+    """stdio 자식 환경: 허용 목록 이름과 `WOWF_` 접두만 옮기고 설정의 env 를 더한다."""
+    environ = os.environ if environ is None else environ
+    env = {k: v for k, v in environ.items() if k.upper() in CHILD_ENV_KEYS or k.upper().startswith("WOWF_")}
+    env.update(dict(srv.env))
+    return env
+
+
 def _texts(result: dict) -> str:
     return "".join(str(x.get("text", "")) for x in (result.get("content") or []) if isinstance(x, dict))
 
@@ -164,9 +179,9 @@ class _Stdio:
     """stdio MCP 자식(JSON 줄). 응답은 읽기 스레드가 id 별로 모은다."""
     mode = "stdio"
 
-    def __init__(self, name: str, srv: McpServer, popen=subprocess.Popen):
+    def __init__(self, name: str, srv: McpServer, popen):
         self.name = name
-        env = {**os.environ, **dict(srv.env)} if srv.env else None
+        env = child_env(srv)
         self.proc = popen([srv.command, *srv.args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           env=env)
         self.cond = threading.Condition()
@@ -251,7 +266,7 @@ class _Stdio:
 class ToolHost:
     """한 실행(질의 한 번)의 도구 호스트. list_tools 는 실행 스레드가 한 번, call 은 도구 스레드들이 부른다."""
 
-    def __init__(self, *, popen=subprocess.Popen, in_process: bool = True):
+    def __init__(self, *, popen=None, in_process: bool = True):
         self.popen = popen
         self.in_process = in_process
         self.backends: dict = {}       # 서버 이름 → 백엔드
@@ -262,7 +277,7 @@ class ToolHost:
         obj = make_in_process(srv) if self.in_process else None
         if obj is not None:
             return _InProc(srv.name, obj)
-        if not srv.command:
+        if not srv.command or self.popen is None:      # 격리 래퍼 없이 자식을 띄우지 않는다
             return None
         return _Stdio(srv.name, srv, self.popen)
 
@@ -298,7 +313,11 @@ class ToolHost:
         if r is None:
             return False, "허용되지 않은 도구입니다."
         be, tool = r
-        return be.call(tool, args if isinstance(args, dict) else {}, float(timeout or TOOL_TIMEOUT_S))
+        ok, body = be.call(tool, args if isinstance(args, dict) else {}, float(timeout or TOOL_TIMEOUT_S))
+        body = body if isinstance(body, str) else str(body or "")
+        if len(body) > TOOL_RESULT_MAX_CHARS:
+            body = body[:TOOL_RESULT_MAX_CHARS] + TRUNC_MARK
+        return ok, body
 
     def close(self):
         for be in self.backends.values():
@@ -309,10 +328,11 @@ class ToolHost:
 
 
 def build(servers=None, *, spawn=None, popen=None, in_process: bool = True) -> ToolHost:
-    """runtime 이 부르는 팩토리. stdio 자식은 B2 의 popen 래퍼(spawn.runner_kw()["popen"])가 있으면 그것으로 띄운다."""
+    """runtime 이 부르는 팩토리. stdio 자식은 B2 의 popen 래퍼(spawn.runner_kw()["popen"]) 또는 명시한 popen 으로만 띄운다.
+    둘 다 없으면 프로세스 안에서 만들 수 있는 서버만 붙는다."""
     if popen is None and spawn is not None and hasattr(spawn, "runner_kw"):
         try:
             popen = dict(spawn.runner_kw()).get("popen")
         except Exception:
             popen = None
-    return ToolHost(popen=popen or subprocess.Popen, in_process=in_process)
+    return ToolHost(popen=popen, in_process=in_process)
