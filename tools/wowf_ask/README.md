@@ -25,7 +25,7 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 
 ## 사용법(`tools/wowf_ask` 폴더에서)
 ```
-powershell -File tools\wowf_ask\install.ps1   # 저장소 폴더에서: WowAsk-dev 와 dev/WowAskDevSlots 의 슬롯 256개를 AddOns 에 연결(멱등, 게임 종료 상태에서). 정식 이름은 -Variant prod
+# 설치: 정식(wheel)은 저장소 README 의 설치, 개발 체크아웃(install.ps1 로 AddOns 연결)은 CONTRIBUTING.md 의 "개발 체크아웃 설치"
 python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
 python -X utf8 -m wask serve --no-claude --fake-delay 3          # 가짜 runner (claude 실행 안 함)
 # 체크아웃의 기본은 dev 변형(WowAskService-dev, 프레임 WFD). 정식 이름으로 돌리면 --variant prod (WowAskService, WFA). 대시보드 포트는 변형과 무관하게 18000 부터 비어 있는 첫 포트(--dashboard-port auto, 기본)

@@ -32,7 +32,7 @@ pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warc
 
 - `wask.slots init --variant dev`: 응답 전달용 슬롯 256개(`dev/WowAskDevSlots`)를 만든다.
 - `build.py build`: 로컬 DB(약 85MB)를 만든다. `gh` 로그인이 필요하다. `--wago`는 wago.tools DB2 표(주문, 특성, 업적 등)를 더한다([`docs/14`](docs/14-local-db.md) 11절).
-- `install.ps1`: AddOns에 항목 257개(개발용 애드온 폴더 `WowAsk-dev`와 슬롯 연결 256개)를 만든다. `WowAsk-dev` 폴더에는 TOC와 표시 파일 `.wowask-deploy.json`을 쓰고 하위 폴더를 연결한다. 파일을 복사하지 않고, 이미 다른 폴더가 있으면 덮어쓰지 않는다. 게임 폴더가 기본 경로가 아니면 `-GameRoot <경로>`를 붙인다. 정식 이름(`WowAsk`)으로 연결하려면 `-Variant prod`를 준다.
+- `install.ps1`: AddOns에 항목 257개(개발용 애드온 폴더 `WowAsk-dev`와 슬롯 연결 256개)를 만든다. `WowAsk-dev` 폴더에는 TOC와 표시 파일 `.wowask-deploy.json`을 쓰고 하위 폴더를 연결한다. 파일을 복사하지 않고, 이미 다른 폴더가 있으면 덮어쓰지 않으며, 다시 실행해도 결과가 같다(멱등). 게임 폴더가 기본 경로가 아니면 `-GameRoot <경로>`를 붙인다. 정식 이름(`WowAsk`)으로 연결하려면 `-Variant prod`를 준다.
 - AddOns에 정식 이름 연결(`WowAsk`, `WowAskSlot*`)이 있으면 정식·dev 애드온이 함께 로드된다. 이 저장소가 만든 연결이면 `uninstall.ps1`을 먼저 실행하고, CurseForge로 설치한 정식 애드온이면 의도한 것인지 확인만 한다(`install.ps1`이 알려 준다).
 - `wask serve`는 `tools\wowf_ask` 폴더로 옮겨 실행한다. 끈 뒤 `popd`로 돌아온다. `--repo`, `--data-dir`, `--resource-dir`, `--game-root`에 상대 경로를 주면 `tools\wowf_ask` 기준으로 풀리므로 절대 경로로 쓴다. `--no-claude --fake-delay 3`을 붙이면 `claude` 없이 가짜 응답으로 연결을 확인한다. 옵션은 [`tools/wowf_ask/README.md`](tools/wowf_ask/README.md)와 `python -X utf8 -m wask serve --help`에 있다.
 - 새 TOC 파일이 생긴 뒤에는 `/reload`가 아니라 클라이언트를 완전히 다시 시작한다.
