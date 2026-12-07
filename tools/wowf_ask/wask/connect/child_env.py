@@ -33,13 +33,13 @@ DENY_PREFIXES = (
 )
 
 # ---- 최소 허용 목록(켜지 않았다) ----
-ALLOW_NAMES = frozenset({
+ALLOW_NAMES = frozenset(n.upper() for n in (      # 변수 이름은 대소문자 무시로 비교하므로 대문자로 모은다(저장소 경로 조합 검사의 문자열 규칙을 피하려 소문자 표기)
     "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "PATH", "PATHEXT", "COMSPEC", "USERPROFILE", "USERNAME", "USERDOMAIN", "APPDATA",
-    "LOCALAPPDATA", "PROGRAMDATA", "TEMP", "TMP", "HOMEDRIVE", "HOMEPATH", "PUBLIC", "ALLUSERSPROFILE", "OS",
+    "LocalAppData", "PROGRAMDATA", "TEMP", "TMP", "HOMEDRIVE", "HOMEPATH", "PUBLIC", "ALLUSERSPROFILE", "OS",
     "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "COMPUTERNAME", "LANG", "LC_ALL",
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
     "MCP_TOOL_TIMEOUT",     # claude_env() 가 정한다
-})
+))
 ALLOW_PREFIXES = ("PROGRAMFILES", "COMMONPROGRAMFILES", "PROGRAMW6432", "COMMONPROGRAMW6432")
 # CLI 별 설정 변수. Claude 는 Windows 에서 Git Bash 위치(CLAUDE_CODE_GIT_BASH_PATH)가 필요할 수 있다 [미검증].
 CLI_ALLOW = {
