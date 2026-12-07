@@ -278,6 +278,41 @@ class Paths:
         """서비스 상태 파일(`wask.service_info`): 락 파일 옆의 service.json. FE 가 실행마다 바뀌는 대시보드 포트를 여기서 읽는다."""
         return self.lock.with_name("service.json")
 
+    # ---- 앱 셸(창, 파일 로그, docs/36c 10절)이 쓰는 위치. 설치 환경은 쓰기 루트 바로 아래(`%LOCALAPPDATA%\wask\logs` 등),
+    # 개발 체크아웃은 저장소 루트를 어지럽히지 않도록 `ask_dir`(`data/ask`) 아래다.
+    @property
+    def shell_dir(self) -> Path:
+        return self.write_root if self.mode == "installed" else self.ask_dir
+
+    @property
+    def log_dir(self) -> Path:
+        return self.shell_dir / "logs"
+
+    @property
+    def webview_dir(self) -> Path:
+        """pywebview 의 `storage_path`(`localStorage`, 쿠키). 포트가 같아야 값이 이어진다."""
+        return self.shell_dir / "webview"
+
+    @property
+    def edge_profile_dir(self) -> Path:
+        """`msedge --app` 폴백의 전용 사용자 프로필."""
+        return self.shell_dir / "edge-profile"
+
+    @property
+    def window_file(self) -> Path:
+        """창 크기·위치(`window.json`)."""
+        return self.shell_dir / "window.json"
+
+    @property
+    def app_info_file(self) -> Path:
+        """지금 열려 있는 창 프로세스의 정보(`app.json`): 두 번째 실행이 기존 창을 앞으로 가져오는 데 쓴다."""
+        return self.shell_dir / "app.json"
+
+    @property
+    def icon_file(self) -> Path:
+        """창 아이콘(`.ico`). 설치 때 복사된 것이 있을 때만 쓴다."""
+        return self.shell_dir / "wask.ico"
+
     @property
     def collect_enabled(self) -> bool:
         return self.collect_dir is not None

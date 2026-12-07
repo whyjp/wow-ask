@@ -5,6 +5,7 @@
     wask install  [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--yes] [--dry-run]   데이터 해제, 슬롯 만들기, 게임 AddOns 연결 257개
     wask uninstall [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--yes] [--dry-run] 이 도구가 만든 AddOns 연결만 제거
     wask serve    [서비스 옵션 …]                                                         서비스 실행(옵션은 `wask serve --help`)
+    wask app      [--resource-dir R] [--data-dir D] [--variant V] [--backend B] [--no-window] [-- 서비스 옵션 …]   서비스를 확인·시작하고 대시보드를 창으로 연다(`waskw` 와 같다)
 
 서비스는 변형이 둘이다(docs/36c 14.6): 정식 `WowAskService`(애드온 WowAsk)와 dev `WowAskService-dev`(애드온 WowAsk-dev). 설치 환경 배치의 기본은 정식,
 개발 체크아웃 배치의 기본은 dev 이고 `--variant prod|dev` 또는 환경 변수 WASK_VARIANT 로 고른다. 둘은 슬롯·쓰기 위치·락이 달라 함께 뜰 수 있다(대시보드 포트는 변형과 무관하게 18000 부터 비어 있는 첫 포트다).
@@ -26,7 +27,7 @@ from pathlib import Path
 from wask import __version__
 import wask.wask_paths as wask_paths
 
-COMMANDS = ("doctor", "install", "uninstall", "serve")
+COMMANDS = ("doctor", "install", "uninstall", "serve", "app")
 OK, WARN, FAIL = "ok", "warn", "fail"
 MARK = {OK: "[ok]", WARN: "[--]", FAIL: "[!!]"}
 
@@ -44,7 +45,7 @@ def _utf8_stdio() -> None:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="wask", description="와스크(Wask, Wow Ask): WoW Forever 인게임 질문 도우미. 서비스 이름은 WowAskService(정식), WowAskService-dev(dev)")
     p.add_argument("--version", action="version", version=f"wask {__version__}")
-    sub = p.add_subparsers(dest="cmd", metavar="{doctor,install,uninstall,serve}")
+    sub = p.add_subparsers(dest="cmd", metavar="{doctor,install,uninstall,serve,app}")
     d = sub.add_parser("doctor", help="읽기 전용 점검(버전, 데이터, 스키마, 슬롯, 애드온 연결, 포트, Claude CLI)")
     _layout_options(d)
     d.add_argument("--game-root", default=None, help="게임 클라이언트 루트(기본: 환경 변수 WOWF_GAME_ROOT, 그다음 기본 경로)")
@@ -61,6 +62,14 @@ def build_parser() -> argparse.ArgumentParser:
     _game_options(u, uninstall=True)
     u.add_argument("--dry-run", action="store_true", help="할 일만 보이고 아무것도 지우지 않는다")
     sub.add_parser("serve", add_help=False, help="서비스(WowAskService, dev 변형은 WowAskService-dev) 실행(옵션은 `wask serve --help`)")
+    ap = sub.add_parser("app", help="서비스가 떠 있는지 확인하고(없으면 창 없는 프로세스로 시작) 대시보드를 앱 창으로 연다. 창은 하나만 열린다. `waskw` 는 콘솔 창 없는 같은 동작")
+    _layout_options(ap)
+    ap.add_argument("--backend", choices=("auto", "webview", "edge", "browser"), default="auto",
+                    help="창 방식(기본 auto: pywebview 창 → msedge --app 창 → 기본 브라우저 탭 순으로 되는 첫 번째)")
+    ap.add_argument("--no-window", action="store_true", help="창을 열지 않고 서비스만 확인·시작해 대시보드 주소를 출력한다(진단용)")
+    ap.add_argument("--wait", type=float, default=None, metavar="초", help="서비스가 준비될 때까지 기다리는 시간(기본 60)")
+    ap.add_argument("service_args", nargs=argparse.REMAINDER, metavar="-- 서비스 옵션",
+                    help="`--` 뒤의 인자는 시작할 `wask serve` 에 그대로 전달한다(이미 떠 있는 서비스에는 영향이 없다)")
     return p
 
 
@@ -79,7 +88,8 @@ def _game_options(p: argparse.ArgumentParser, uninstall: bool = False) -> None:
     p.add_argument("--yes", "-y", action="store_true", help="확인 질문에 예로 답한다")
 
 
-def main(argv: list | None = None) -> int:
+def main(argv: list | None = None, *, gui: bool = False) -> int:
+    """`gui=True` 는 `waskw`(콘솔 창 없음)의 호출이다: `app` 명령의 실패를 메시지 상자로도 알린다."""
     _utf8_stdio()
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == "serve":                  # 서비스 옵션은 서비스의 파서가 받는다(여기서 해석하지 않는다)
@@ -92,8 +102,42 @@ def main(argv: list | None = None) -> int:
         return cmd_install(a)
     if a.cmd == "uninstall":
         return cmd_uninstall(a)
+    if a.cmd == "app":
+        return cmd_app(a, gui=gui)
     parser.print_help()
     return 0
+
+
+def main_gui(argv: list | None = None) -> int:
+    """`waskw`(`[project.gui-scripts]`): 콘솔 창이 없는 `wask app`. 표준 입출력이 없는 프로세스라 진입 직후 로그 파일로 대체하고
+    (`file_log.ensure_stdio`), 실패는 메시지 상자와 로그로 알린다. 인자는 `wask app` 과 같다."""
+    import wask.file_log as file_log
+    args = list(sys.argv[1:] if argv is None else argv)
+    log = _gui_log_path(args)
+    file_log.ensure_stdio(log)
+    try:
+        return main(["app", *args], gui=True)
+    except SystemExit:
+        raise
+    except BaseException:                            # noqa: BLE001  (창 없는 프로세스의 예외는 아무에게도 안 보인다)
+        import traceback
+        import wask.app as app
+        text = traceback.format_exc()
+        sys.stderr.write(text)
+        app.show_error("와스크", f"예기치 않은 오류로 끝났습니다. 로그: {log}")
+        return 1
+
+
+def _gui_log_path(args: list) -> Path:
+    """`waskw` 의 로그 파일(`<앱 폴더>/logs/app.log`). 배치 옵션을 먼저 읽고(해석하지 못하면 기본 배치) 파서 오류가 표준 오류(없음)로 가지 않게 한다."""
+    probe = argparse.ArgumentParser(add_help=False, exit_on_error=False)
+    for flag in ("--resource-dir", "--data-dir", "--variant"):
+        probe.add_argument(flag, default=None)
+    try:
+        o, _ = probe.parse_known_args(args)
+        return _paths(o.resource_dir, o.data_dir, o.variant).log_dir / "app.log"
+    except (argparse.ArgumentError, ValueError, OSError):
+        return wask_paths.user_data_root() / "logs" / "app.log"
 
 
 # ---------------------------------------------------------------- 배치
@@ -151,6 +195,30 @@ def cmd_serve(rest: list) -> int:
             print(f"[wask] {problem}")
             rest.append("--no-local")
     return service.main(rest)
+
+
+# ---------------------------------------------------------------- app
+def cmd_app(a, *, gui: bool = False) -> int:
+    """서비스를 확인·시작하고 대시보드를 창으로 연다(`wask.app.run`). 표준 입출력이 없는 실행(`waskw`)이면 실패를 메시지 상자로도 알린다."""
+    import wask.app as app
+    try:
+        paths = _paths(a.resource_dir, a.data_dir, a.variant)
+    except ValueError as ex:
+        print(f"[wask] 오류: {ex}")
+        return 2
+    forward = []                                     # 시작할 서비스에도 같은 배치 옵션을 준다(명시한 것만)
+    for flag, val in (("--resource-dir", a.resource_dir), ("--data-dir", a.data_dir), ("--variant", a.variant)):
+        if val:
+            forward += [flag, str(val)]
+    rest = list(a.service_args)
+    if rest[:1] == ["--"]:
+        rest = rest[1:]
+    return app.run(paths, backend=a.backend, wait_s=a.wait if a.wait is not None else app.SERVICE_WAIT_S, forward=forward,
+                   serve_args=rest, no_window=a.no_window, notify=app.show_error if gui else _notify_console)
+
+
+def _notify_console(title: str, text: str) -> None:
+    print(f"[wask] {title}: {text}")
 
 
 # ---------------------------------------------------------------- install, uninstall

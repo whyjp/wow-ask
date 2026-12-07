@@ -6,6 +6,9 @@ wask/addon_link.py
 wask/answer_clean.py
 wask/api_catalog.py
 wask/api_deny_ident.json
+wask/app.py
+wask/app_lock.py
+wask/app_window.py
 wask/attribution.py
 wask/autolink.py
 wask/categories.py
@@ -20,6 +23,7 @@ wask/executors/README.md
 wask/executors/__init__.py
 wask/executors/base.py
 wask/executors/claude_cli.py
+wask/file_log.py
 wask/game_mcp.py
 wask/grounding.py
 wask/harness_events.py
@@ -131,8 +135,10 @@ wask/term_yeonque.py
 wask/thread_policy.py
 wask/wask_paths.py
 wask/watchdog.py
+wask/webview2.py
 wask/wiki.py
 wask/wiki_mcp.py
+wask/window_state.py
 wask/wowdb.py
 wask/wowdb_proxy_mcp.py
 wask/wowdb_tools.json

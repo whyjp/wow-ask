@@ -722,8 +722,8 @@ class RealSiteCase(unittest.TestCase):
                   "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\uninstall.ps1"):
             self.assertIn(c, contrib, c)
         pyproject = (pp.REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('requires-python = ">=3.10"', pyproject)
-        self.assertIn("Python 3.10", contrib)
+        self.assertIn('requires-python = ">=3.11"', pyproject)
+        self.assertIn("Python 3.11", contrib)
         # 제거: uninstall.ps1 이 있고 -GameRoot 를 받으며, 연결 257개 = install.ps1 의 애드온 1 + 슬롯 1..256 (WowfAskData 는 연결하지 않는다)
         ins = (pp.REPO_ROOT / "tools" / "wowf_ask" / "install.ps1").read_text(encoding="utf-8")
         unins = (pp.REPO_ROOT / "tools" / "wowf_ask" / "uninstall.ps1").read_text(encoding="utf-8")
