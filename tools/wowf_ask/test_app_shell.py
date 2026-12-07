@@ -37,10 +37,19 @@ def tmpdir() -> str:
     return tempfile.mkdtemp(prefix="wask_app_", dir=os.environ.get("WASK_TEST_TMP") or None)
 
 
+def _real_message_box_guard(title, text):
+    raise AssertionError(f"시험이 진짜 메시지 상자에 닿았습니다(사용자 화면에 뜹니다): {title}: {text}")
+
+
 class TmpCase(unittest.TestCase):
     def setUp(self):
         self.td = Path(tmpdir())
         self.addCleanup(self._rm)
+        # 진짜 메시지 상자(ctypes MessageBoxW)는 사용자 화면에 뜬다. 이 프로세스에서는 상자 함수를 실패하게 막고, 자식 프로세스에는
+        # WASK_NO_DIALOG 를 물려 상자 없이 로그에만 남게 한다(`app.show_error`). 상자를 시험하는 시험은 `_message_box` 를 다시 가짜로 바꾼다.
+        for p in (mock.patch.object(app, "_message_box", _real_message_box_guard), mock.patch.dict(os.environ, {app.NO_DIALOG_ENV: "1"})):
+            p.start()
+            self.addCleanup(p.stop)
 
     def _rm(self):
         import shutil
@@ -267,6 +276,72 @@ class FakeWin32:
         return True
 
 
+class WindowStateValueErrorTest(TmpCase):
+    """저장 파일의 값 오류(NaN, 무한대, 1e999, 깊은 중첩, 거대 파일, 형식 오류)는 모두 기본 크기로 돌아간다(예외로 새지 않는다)."""
+
+    def load_text(self, text, raw=False):
+        f = self.td / "w.json"
+        f.write_bytes(text if raw else text.encode("utf-8"))
+        return window_state.load(f, BOUNDS)
+
+    def test_non_finite_and_out_of_range_numbers_are_default_size(self):
+        for body in ('{"width": NaN, "height": 700}', '{"width": 900, "height": Infinity}', '{"width": 1e999, "height": 700}',
+                     '{"width": -1e999, "height": 700}', '{"width": 900, "height": ' + "9" * 400 + "}", '{"width": 900, "height": 1e7}'):
+            with self.subTest(body=body):
+                self.assertIsNone(self.load_text(body))
+
+    def test_bad_position_keeps_the_size(self):
+        for pos in ('"x": NaN, "y": 5', '"x": 1e999, "y": 5', '"x": 10, "y": Infinity', '"x": "10", "y": 5', '"x": true, "y": 5', '"x": 10**0, "y": 5'):
+            with self.subTest(pos=pos):
+                body = '{"width": 900, "height": 700, ' + pos + "}"
+                try:
+                    json.loads(body)
+                except ValueError:
+                    self.assertIsNone(self.load_text(body))          # 형식 오류는 파일 전체가 쓸모없다
+                    continue
+                self.assertEqual(self.load_text(body), {"width": 900, "height": 700})
+
+    def test_deeply_nested_json_is_default_size_not_an_exception(self):
+        self.assertIsNone(self.load_text("[" * 30000))                     # 64KiB 안: json 이 RecursionError 를 낸다
+        self.assertIsNone(self.load_text('{"width": 900, "height": 700, "x": ' + "[" * 30000 + "}"))
+        self.assertIsNone(self.load_text("[" * 100000))                     # 상한보다 큰 파일은 읽지 않는다
+
+    def test_huge_and_malformed_files_are_default_size(self):
+        self.assertIsNone(self.load_text('{"width": 900, "height": 700, "pad": "' + "a" * (window_state.MAX_FILE_BYTES + 10) + '"}'))
+        self.assertIsNone(self.load_text(b"\xff\xfe\x00broken", raw=True))
+        for body in ("[]", "null", '"x"', "123", "true", '{"width": "900", "height": 700}', '{"width": [900], "height": 700}',
+                     '{"width": {"a": 1}, "height": 700}', '{"schema": [1], "width": 900, "height": 700}', ""):
+            with self.subTest(body=body):
+                self.assertIsNone(self.load_text(body))
+
+    def test_sanitize_never_raises_on_odd_values(self):
+        nan, inf = float("nan"), float("inf")
+        for raw in ({"width": nan, "height": nan}, {"width": inf, "height": 700}, {"width": 900, "height": 700, "x": nan, "y": nan},
+                    {"width": 10 ** 400, "height": 10 ** 400, "x": -10 ** 400, "y": 0}):
+            with self.subTest(raw=raw):
+                g = window_state.sanitize(raw, BOUNDS)
+                self.assertTrue(g is None or {"width", "height"} <= set(g))
+        self.assertEqual(window_state.sanitize({"width": 900, "height": 700, "x": nan, "y": 5}, BOUNDS), {"width": 900, "height": 700})
+
+    def test_save_refuses_values_it_could_not_read_back(self):
+        f = self.td / "w.json"
+        for geom in ({"x": 1, "y": 1, "width": float("nan"), "height": 700}, {"x": 1, "y": 1, "width": 900, "height": float("inf")},
+                     {"x": 1, "y": 1, "width": 10 ** 400, "height": 700}, {"width": 900}):
+            with self.subTest(geom=geom):
+                self.assertFalse(window_state.save(f, geom))
+                self.assertFalse(f.exists())
+        self.assertTrue(window_state.save(f, {"x": float("nan"), "y": 1, "width": 900, "height": 700}))     # 위치만 틀렸으면 크기는 저장한다
+        self.assertEqual(json.loads(f.read_text(encoding="utf-8")), {"schema": 1, "y": 1, "width": 900, "height": 700})
+        self.assertEqual(window_state.load(f, BOUNDS), {"width": 900, "height": 700})                      # x 가 없으니 위치는 쓰지 않는다
+
+    def test_open_window_with_a_poisoned_state_file_still_opens_at_the_default_size(self):
+        (self.td / "window.json").write_text('{"width": NaN, "height": 1e999, "x": 1, "y": 1}', encoding="utf-8")
+        wv = FakeWebview()
+        app_window.open_window("http://127.0.0.1:18000/", title="와스크", state_file=self.td / "window.json", storage_path=self.td / "webview",
+                               webview=wv, reg=fake_reg(OK_REG), bounds=BOUNDS)
+        self.assertEqual((wv.calls[0][2]["width"], wv.calls[0][2]["height"]), window_state.DEFAULT_SIZE)
+
+
 class AppLockTest(TmpCase):
     def test_mutex_name_depends_on_variant_and_write_root(self):
         a = app_lock.mutex_name(self.paths("dev", "a"))
@@ -369,9 +444,10 @@ class FakeWindow:
 
 
 class FakeWebview:
-    def __init__(self, closing_geom=(15, 25, 1100, 760), show=True, start_error=None, handler_error=False):
+    def __init__(self, closing_geom=(15, 25, 1100, 760), show=True, start_error=None, handler_error=False, error_after_show=None):
         self.calls, self.start_kw, self.window = [], None, None
         self.closing_geom, self.show, self.start_error, self.handler_error = closing_geom, show, start_error, handler_error
+        self.error_after_show = error_after_show
         self.settings = {"OPEN_EXTERNAL_LINKS_IN_BROWSER": True}
 
     def create_window(self, title, url, **kw):
@@ -386,6 +462,8 @@ class FakeWebview:
         if self.show:
             for fn in self.window.events.shown:
                 fn()
+        if self.error_after_show:
+            raise self.error_after_show
         for fn in self.window.events.closing:
             fn()
 
@@ -467,9 +545,80 @@ class OpenWindowTest(TmpCase):
         with self.assertRaises(app_window.Unavailable):
             self.open(FakeWebview(show=False))                            # start 가 창 없이 돌아오면 성공으로 보지 않는다
 
+    def test_error_after_the_window_was_shown_is_not_unavailable(self):
+        """창이 이미 떴으면 `Unavailable` 이 아니다(호출한 쪽이 폴백해 같은 대시보드 창을 하나 더 열면 안 된다)."""
+        with self.assertRaises(app_window.ShownError) as cm:
+            self.open(FakeWebview(error_after_show=RuntimeError("렌더러가 죽었다")))
+        self.assertIn("렌더러가 죽었다", str(cm.exception))
+        self.assertNotIsInstance(cm.exception, app_window.Unavailable)
+
 
 # ---------------------------------------------------------------- 서비스 시작과 대기
 class ServiceStartTest(TmpCase):
+    WEIRD = "D:\\내 폴더 & $(calc) %PATH% ^x"
+
+    def test_spawn_passes_an_argument_list_without_a_shell(self):
+        """공백·한글·`&`·`$(calc)`·`%` 가 든 --data-dir 도 한 인자로 간다: 인자 배열이고 shell 을 쓰지 않는다."""
+        calls = []
+        app.spawn_service(self.paths(), ["--data-dir", self.WEIRD], ["--fake"], popen=lambda cmd, **kw: calls.append((cmd, kw)) or mock.Mock(pid=1))
+        cmd, kw = calls[0]
+        self.assertIsInstance(cmd, list)
+        self.assertEqual(cmd[cmd.index("--data-dir") + 1], self.WEIRD)
+        self.assertEqual(cmd.count(self.WEIRD), 1)
+        self.assertFalse(kw.get("shell"))
+        self.assertNotIn("shell", kw)
+        tree = ast.parse((HERE / "wask" / "app.py").read_text(encoding="utf-8"))
+        self.assertFalse([k for n in ast.walk(tree) if isinstance(n, ast.Call) for k in n.keywords if k.arg == "shell"], "shell= 인자를 쓰지 않는다")
+
+    @unittest.skipUnless(WIN, "Windows 인자 인용")
+    def test_real_process_receives_the_weird_data_dir_as_one_argument(self):
+        code = "import sys, json; print(json.dumps(sys.argv[1:]))"
+        r = subprocess.run([sys.executable, "-X", "utf8", "-c", code, "--data-dir", self.WEIRD, "--fake"], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(json.loads(r.stdout), ["--data-dir", self.WEIRD, "--fake"])
+
+    def test_spawn_retry_only_for_access_denied_and_other_errors_are_service_errors(self):
+        seen = []
+
+        def missing(cmd, **kw):
+            seen.append(kw["creationflags"])
+            raise FileNotFoundError(2, "python 을 찾지 못했다")
+        with self.assertRaises(app.ServiceError) as cm:
+            app.spawn_service(self.paths(), popen=missing)
+        self.assertEqual(len(seen), 1)                                  # 플래그와 무관한 오류는 다시 시도하지 않는다
+        self.assertIn("FileNotFoundError", str(cm.exception))
+        self.assertIn("service.log", str(cm.exception))
+
+        seen.clear()
+
+        def perm(cmd, **kw):
+            seen.append(kw["creationflags"])
+            raise PermissionError(13, "실행 권한이 없다")                # errno 13 은 breakaway 거부(오류 5)가 아니다
+        with self.assertRaises(app.ServiceError):
+            app.spawn_service(self.paths(), popen=perm)
+        self.assertEqual(len(seen), 1)
+
+    def test_spawn_retry_failure_is_a_service_error_with_the_log_path(self):
+        seen = []
+
+        def denied(cmd, **kw):
+            seen.append(kw["creationflags"])
+            err = OSError(13, "접근 거부", None, 5) if WIN else OSError(5, "접근 거부")
+            raise err
+        with self.assertRaises(app.ServiceError) as cm:
+            app.spawn_service(self.paths(), popen=denied)
+        self.assertEqual(len(seen), 2)                                  # 접근 거부(오류 5)는 breakaway 없이 한 번 더
+        self.assertFalse(seen[1] & app.CREATE_BREAKAWAY_FROM_JOB)
+        self.assertIn(str(self.paths().log_dir / "service.log"), str(cm.exception))
+
+    def test_spawn_failure_reaches_the_user_through_run(self):
+        notes = []
+        d = app.Deps(acquire=lambda n: mock.Mock(release=lambda: None), open_webview=lambda *a, **k: self.fail("창을 열면 안 된다"),
+                     ensure_service=lambda *a, **k: app.ensure_service(*a, **k, read=lambda p: None, held_by=lambda p: None,
+                                                                         spawn=lambda *x: app.spawn_service(*x, popen=lambda c, **kw: (_ for _ in ()).throw(FileNotFoundError(2, "없다")))),
+                     say=lambda m: None, pid=1)
+        rc = app.run(self.paths(), deps=d, notify=lambda t, x: notes.append(x))
+        self.assertEqual(rc, 1)
+        self.assertIn("서비스를 시작하지 못했습니다", notes[0])
     def test_service_command(self):
         cmd = app.service_command(["--data-dir", "D"], ["--fake"])
         self.assertEqual(cmd[0], wp.mcp_python())
@@ -691,6 +840,76 @@ class RunTest(TmpCase):
         rc, _ = self.run_app(self.deps(open_webview=no_pywebview))
         self.assertEqual((rc, self.kinds()), (0, ["acquire", "service", "edge", "release"]))
 
+    def test_error_after_the_window_was_shown_does_not_open_another_window(self):
+        def shown_then_dies(url, **k):
+            raise app_window.ShownError("창을 연 뒤 pywebview 가 오류로 끝났습니다(RuntimeError: x)")
+        rc, notes = self.run_app(self.deps(open_webview=shown_then_dies, open_edge=self.fail, open_browser=self.fail))
+        self.assertEqual((rc, notes), (0, []))
+        self.assertEqual(self.kinds(), ["acquire", "service", "release"])
+        self.assertTrue([e for e in self.events if isinstance(e, tuple) and e[0] == "say" and "pywebview 가 오류로 끝났습니다" in e[1]])
+
+    def test_unavailable_before_the_window_still_falls_back(self):
+        rc, _ = self.run_app(self.deps(open_webview=lambda url, **k: (_ for _ in ()).throw(app_window.Unavailable("x"))))
+        self.assertEqual(self.kinds(), ["acquire", "service", "edge", "release"])
+
+    BAD_URLS = ("http://evil.example/", "https://127.0.0.1:18000/", "http://127.0.0.1/", "http://127.0.0.1:0/", "http://127.0.0.1:99999/",
+                "http://127.0.0.1:18000", "http://127.0.0.1:18000/ --no-sandbox", "http://127.0.0.1:18000/\" --x", "http://u:p@127.0.0.1:18000/",
+                "http://127.0.0.1.evil.example:18000/", "file:///C:/Windows/System32/calc.exe", "javascript:alert(1)", "", None, 18000, ["http://127.0.0.1:1/"])
+
+    def test_dashboard_url_is_checked_before_any_window_or_browser(self):
+        for bad in self.BAD_URLS:
+            with self.subTest(url=bad):
+                svc = {"url": bad, "pid": 7}
+                rc, notes = self.run_app(self.deps(ensure_service=lambda *a, **k: svc, open_webview=self.fail, open_edge=self.fail, open_browser=self.fail))
+                self.assertEqual(rc, 1)
+                self.assertIn("올바르지 않아", notes[0][1])
+                self.assertNotIn("webview", self.kinds())
+
+    def test_no_window_also_checks_the_url(self):
+        out = []
+        with mock.patch("builtins.print", side_effect=lambda *a, **k: out.append(a)):
+            rc, notes = self.run_app(self.deps(ensure_service=lambda *a, **k: {"url": "http://evil.example/"}), no_window=True)
+        self.assertEqual((rc, out), (1, []))
+        self.assertIn("올바르지 않아", notes[0][1])
+
+    def test_good_urls_pass(self):
+        for good in ("http://127.0.0.1:1/", "http://127.0.0.1:18000/", "http://127.0.0.1:65535/"):
+            self.assertEqual(app.dashboard_url({"url": good}), good)
+
+    def test_second_instance_that_finds_no_window_tells_the_user(self):
+        d = self.deps(acquire=lambda name: None, activate=lambda info: False, ensure_service=self.fail, open_webview=self.fail)
+        rc, notes = self.run_app(d)
+        self.assertEqual(rc, 0)                                        # 종료 코드는 0 이다(둘째 실행은 실패가 아니다)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("이미 실행 중이거나 시작하는 중", notes[0][1])
+        self.assertIn("app.log", notes[0][1])
+
+    def test_open_browser_does_not_ignore_a_false_return(self):
+        with self.assertRaises(app_window.Unavailable):
+            app.open_browser("http://127.0.0.1:1/", opener=lambda url: False)
+        calls = []
+        app.open_browser("http://127.0.0.1:1/", opener=lambda url: calls.append(url) or True)
+        self.assertEqual(calls, ["http://127.0.0.1:1/"])
+        rc, notes = self.run_app(self.deps(open_webview=lambda url, **k: (_ for _ in ()).throw(app_window.Unavailable("x")),
+                                           open_edge=lambda url, paths: (_ for _ in ()).throw(app_window.Unavailable("x")),
+                                           open_browser=lambda url: app.open_browser(url, opener=lambda u: False)))
+        self.assertEqual(rc, 1)
+        self.assertIn("주소를 브라우저에 직접 붙여 넣으세요", notes[0][1])
+
+    def test_edge_is_started_with_the_private_profile_and_app_flags_without_a_shell(self):
+        calls = []
+        p = self.paths()
+        app.open_edge("http://127.0.0.1:18000/", p, find=lambda reg: "C:\\Edge dir\\msedge.exe", popen=lambda cmd, **kw: calls.append((cmd, kw)) or mock.Mock(pid=3))
+        cmd, kw = calls[0]
+        self.assertIsInstance(cmd, list)
+        self.assertEqual(cmd[0], "C:\\Edge dir\\msedge.exe")
+        self.assertIn("--app=http://127.0.0.1:18000/", cmd)
+        self.assertIn(f"--user-data-dir={p.edge_profile_dir}", cmd)                # 사용자의 Edge 프로필과 섞지 않는다
+        self.assertIn("--no-first-run", cmd)
+        self.assertNotIn("shell", kw)
+        self.assertIs(kw["stdin"], subprocess.DEVNULL)
+        self.assertTrue(p.edge_profile_dir.is_dir())
+
     def test_no_edge_falls_back_to_browser_tab(self):
         def no_webview(url, **k):
             raise app_window.Unavailable("x")
@@ -805,6 +1024,15 @@ class CliAppTest(TmpCase):
             cli.main(["app", "--data-dir", str(self.td / "d")], gui=True)
             self.assertEqual(seen["notify"], app.show_error)
 
+    def test_wait_accepts_only_finite_positive_seconds(self):
+        p = cli.build_parser()
+        self.assertEqual(p.parse_args(["app", "--wait", "7.5"]).wait, 7.5)
+        for bad in ("nan", "inf", "-inf", "-1", "0", "1e999", "abc", ""):
+            with self.subTest(wait=bad), mock.patch("sys.stderr"):
+                with self.assertRaises(SystemExit) as cm:
+                    p.parse_args(["app", "--wait", bad])
+                self.assertEqual(cm.exception.code, 2)
+
     def test_gui_log_path_follows_layout_options(self):
         self.assertEqual(cli._gui_log_path(["--data-dir", str(self.td / "d"), "--variant", "dev"]), self.td / "d" / "ask" / "logs" / "app.log")
         with mock.patch.object(wp, "user_data_root", return_value=self.td / "u"):
@@ -839,6 +1067,51 @@ class CliAppTest(TmpCase):
         self.assertEqual(rc, 1)
         self.assertIn("뜻밖의 오류", log.read_text(encoding="utf-8"))
         self.assertIn(str(log), boxes[0][1])
+
+
+class MessageBoxGuardTest(TmpCase):
+    """시험이 사용자 화면에 진짜 메시지 상자를 띄우지 못한다(변이·회귀로 실패 경로가 열려도 상자는 뜨지 않는다)."""
+
+    def test_the_real_box_function_is_blocked_in_every_test_of_this_base_class(self):
+        self.assertIs(app._message_box, _real_message_box_guard)
+        self.assertEqual(os.environ.get(app.NO_DIALOG_ENV), "1")               # 자식 프로세스(waskw, wask app)도 상자 없이 로그에만 남긴다
+        with self.assertRaises(AssertionError):
+            app._message_box("t", "x")
+
+    def test_show_error_with_the_env_var_logs_and_never_reaches_the_box(self):
+        log = self.td / "app.log"
+        with mock.patch.object(file_log, "say", lambda m: log.write_text(m, encoding="utf-8")):
+            app.show_error("와스크", "서비스를 못 띄웠다")                       # 가드가 AssertionError 를 내므로 상자에 닿았다면 여기서 실패한다
+        self.assertIn("서비스를 못 띄웠다", log.read_text(encoding="utf-8"))
+
+    def test_show_error_without_the_env_var_calls_the_box_function(self):
+        boxes = []
+        env = {k: v for k, v in os.environ.items() if k != app.NO_DIALOG_ENV}
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(app, "_message_box", lambda t, x: boxes.append((t, x))), \
+                mock.patch.object(file_log, "say", lambda m: None):
+            app.show_error("와스크", "문구")
+        self.assertEqual(boxes, [("와스크", "문구")])
+
+    def test_a_failing_box_function_is_swallowed(self):
+        env = {k: v for k, v in os.environ.items() if k != app.NO_DIALOG_ENV}
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(app, "_message_box", mock.Mock(side_effect=OSError("x"))), \
+                mock.patch.object(file_log, "say", lambda m: None):
+            app.show_error("와스크", "문구")
+
+    def test_a_failing_start_in_a_windowless_process_does_not_pop_a_box(self):
+        """서비스가 안 떠서 waskw 가 실패하는 프로세스를 실제로 돌려도(시간 초과를 짧게) 상자 대신 로그에 남는다.
+        자식의 상자 함수는 표지 파일을 쓰는 가짜로 바꿔 둔다(코드가 틀려도 사용자 화면에 진짜 상자는 뜨지 않는다)."""
+        data = self.td / "data"
+        marker = self.td / "box.txt"
+        code = ("import sys; import wask.app as a; a._message_box = lambda t, x: open(sys.argv[1], 'w', encoding='utf-8').write(x); "
+                "sys.stdout = sys.stderr = sys.stdin = None; import wask.cli as c; sys.exit(c.main_gui(sys.argv[2:]))")
+        r = run_py(code, str(marker), "--no-window", "--data-dir", str(data), "--wait", "1", "--", "--no-such-service-option", cwd=str(self.td))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertFalse(marker.exists(), "WASK_NO_DIALOG 가 있는데 상자 함수가 불렸다")
+        self.assertIn("와스크", (data / "ask" / "logs" / "app.log").read_text(encoding="utf-8"))
+        r = run_py(code, str(marker), "--no-window", "--data-dir", str(data), "--wait", "1", "--", "--no-such-service-option", cwd=str(self.td),
+                   extra_env={app.NO_DIALOG_ENV: ""})                  # 변수가 없으면(빈 값) 상자 함수가 불린다: 위의 단언이 의미가 있다는 대조
+        self.assertTrue(marker.exists())
 
 
 # ---------------------------------------------------------------- 지연 import와 경계

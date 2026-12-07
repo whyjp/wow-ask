@@ -70,7 +70,7 @@ _REPARSE = 0x400   # FILE_ATTRIBUTE_REPARSE_POINT(Windows junction·심볼릭 �
 
 
 def is_link(p: Path) -> bool:
-    """심볼릭 링크나 Windows junction 인가. os.path.isjunction(3.12+) 없이 lstat 속성으로 본다(requires-python >=3.10)."""
+    """심볼릭 링크나 Windows junction 인가. os.path.isjunction(3.12+) 없이 lstat 속성으로 본다(requires-python >=3.11)."""
     try:
         st = os.lstat(p)
     except OSError:
