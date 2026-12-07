@@ -90,7 +90,7 @@ class AuditLog:
         for ln in lines[-limit:]:
             try:
                 d = json.loads(ln)
-            except ValueError:
+            except (ValueError, RecursionError):      # 깊게 중첩된 줄은 건너뛴다
                 continue
             if isinstance(d, dict):
                 out.append({k: d[k] for k in FIELDS if k in d})
@@ -116,7 +116,7 @@ class AuditLog:
         for ln in lines:
             try:
                 t = float(json.loads(ln).get("ts") or 0)
-            except (ValueError, AttributeError, TypeError):
+            except (ValueError, AttributeError, TypeError, RecursionError):
                 t = 0
             if t >= lim:
                 keep.append(ln)

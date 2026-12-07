@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -21,7 +22,7 @@ sys.path.insert(0, str(HERE))
 import wask.dashboard_server as ds  # noqa: E402
 import wask.write_guard as wg  # noqa: E402
 from wask.audit_log import AuditLog, FIELDS, code_of  # noqa: E402
-from wask.settings_store import Invalid, RevConflict, SaveFailed, SettingsStore, defaults  # noqa: E402
+from wask.settings_store import Invalid, RevConflict, SaveFailed, SettingsError, SettingsStore, defaults  # noqa: E402
 
 CASES = json.loads((HERE / "testdata" / "security_cases.json").read_text(encoding="utf-8"))
 SENTINEL = "비밀문장SENTINEL"
@@ -672,6 +673,157 @@ class NoPathAndExtension(unittest.TestCase):
             for p in tmp.glob("*"):
                 p.unlink()
             tmp.rmdir()
+
+
+class DeepJsonAndUnreadableFile(unittest.TestCase):
+    """깊게 중첩된 JSON(RecursionError)과 읽기 오류(정상 파일을 .bad 로 옮기지 않는다)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="wowf_robust_"))
+        self.path = self.tmp / "settings.json"
+
+    def tearDown(self):
+        for p in self.tmp.glob("*"):
+            if p.is_dir():
+                p.rmdir()
+            else:
+                p.unlink()
+        self.tmp.rmdir()
+
+    # ---------- M1: 깊은 중첩 ----------
+    def test_deeply_nested_request_body_is_400_bad_json_and_audited(self):
+        e = Env()
+        try:
+            deep = ("[" * 8000 + "]" * 8000).encode()
+            r, out = e.write("PUT", "/api/settings", deep)
+            self.assertEqual((r.status, json.loads(out)["error"]), (400, "bad json"))
+            self.assertEqual([(x["action"], x["result"]) for x in e.audit_rows()], [("settings_put", "bad_json")])
+            self.assertEqual(e.settings_rev, 0)
+            r, _ = e.write("PUT", "/api/settings", {"rev": 0})            # 서버는 살아 있다
+            self.assertEqual(r.status, 200)
+            obj = ('{"a":' * 150 + "1" + "}" * 150).encode()               # 파싱은 되지만 너무 깊다
+            r, out = e.write("PUT", "/api/settings", b'{"rev":1,"future":' + obj + b"}")
+            d = json.loads(out)
+            self.assertEqual((r.status, d["error"], d["reason"]), (422, "invalid", "too_deep"))
+            self.assertEqual(e.settings_rev, 1)
+        finally:
+            e.close()
+
+    def test_deeply_nested_settings_file_is_moved_aside(self):
+        for i, text in enumerate(("[" * 100000 + "]" * 100000, '{"schema":1,"rev":1,"future":' + '{"a":' * 500 + "1" + "}" * 500 + "}")):
+            self.path.write_text(text, encoding="utf-8")
+            s = SettingsStore(self.path)
+            self.assertEqual(s.snapshot(), defaults())
+            self.assertFalse(s.read_only)
+            self.assertEqual(s.bad_moved, self.tmp / ("settings.json.bad" if i == 0 else f"settings.json.bad.{i}"))
+            self.assertFalse(self.path.exists())
+        s.put({"rev": 0})
+
+    def test_deeply_nested_audit_lines_are_skipped_not_fatal(self):
+        a = AuditLog(self.tmp / "audit.jsonl")
+        a.record("persona_put", "ok", req_id="00000001")
+        with open(self.tmp / "audit.jsonl", "a", encoding="utf-8") as f:
+            f.write("[" * 100000 + "]" * 100000 + "\n")
+        a.record("persona_put", "ok", req_id="00000002")
+        self.assertEqual([r["req_id"] for r in a.tail(10)], ["00000001", "00000002"])
+        a.days = 90
+        self.assertEqual(a.prune(), 1)                                      # 읽을 수 없는 줄은 지운다(깨진 줄과 같다)
+        self.assertEqual([r["req_id"] for r in a.tail(10)], ["00000001", "00000002"])
+
+    # ---------- M2: 읽기 오류 ----------
+    def test_read_error_is_retried_then_raised_and_never_moves_the_file(self):
+        SettingsStore(self.path).put({"rev": 0, "default_provider": "codex"})
+        before = self.path.read_bytes()
+        real = Path.read_bytes
+        calls = []
+
+        def flaky(p):
+            if p == self.path and len(calls) < 2:
+                calls.append(1)
+                raise PermissionError("locked")
+            return real(p)
+        with mock.patch.object(Path, "read_bytes", flaky):                  # 두 번 실패한 뒤 읽힌다
+            s = SettingsStore(self.path, sleep=lambda _s: None)
+        self.assertEqual((len(calls), s.snapshot()["default_provider"]), (2, "codex"))
+        with mock.patch.object(Path, "read_bytes", side_effect=PermissionError("locked")) as m:
+            with self.assertRaises(SettingsError) as cm:
+                SettingsStore(self.path, sleep=lambda _s: None)
+        self.assertEqual((cm.exception.args, m.call_count), (("read_failed",), 3))
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(list(self.tmp.glob("*.bad*")), [])
+
+    def test_directory_in_place_of_the_file_is_a_read_error(self):
+        self.path.mkdir()
+        with self.assertRaises(SettingsError):
+            SettingsStore(self.path, sleep=lambda _s: None)
+        self.assertTrue(self.path.is_dir())
+
+    def test_missing_file_is_defaults_not_an_error(self):
+        self.assertEqual(SettingsStore(self.path).snapshot(), defaults())
+
+    def test_unmovable_broken_file_makes_the_store_read_only(self):
+        self.path.write_text("{not json", encoding="utf-8")
+        with mock.patch("wask.settings_store.os.replace", side_effect=OSError("denied")):
+            s = SettingsStore(self.path)
+        self.assertTrue(s.read_only)
+        self.assertEqual(s.snapshot(), defaults())
+        for call in (lambda: s.put({"rev": 0}), lambda: s.patch({"default_provider": "codex"})):
+            with self.assertRaises(SaveFailed):
+                call()
+        self.assertEqual(self.path.read_text(encoding="utf-8"), "{not json")       # 깨진 원본은 그대로
+
+    def test_all_bad_names_taken_makes_the_store_read_only(self):
+        names = ["settings.json.bad"] + [f"settings.json.bad.{i}" for i in range(1, 100)]
+        for n in names:
+            (self.tmp / n).write_text(n, encoding="utf-8")
+        self.path.write_text('{"schema": 9, "rev": 1}', encoding="utf-8")
+        s = SettingsStore(self.path)
+        self.assertTrue(s.read_only)
+        with self.assertRaises(SaveFailed):
+            s.put({"rev": 0})
+        self.assertEqual(self.path.read_text(encoding="utf-8"), '{"schema": 9, "rev": 1}')
+        self.assertTrue(all((self.tmp / n).read_text(encoding="utf-8") == n for n in names))
+
+    def test_http_put_on_read_only_store_is_500_and_audited(self):
+        self.path.write_text("{not json", encoding="utf-8")
+        with mock.patch("wask.settings_store.os.replace", side_effect=OSError("denied")):
+            store = SettingsStore(self.path)
+        e = Env()
+        try:
+            e.srv.settings = store
+            r, out = e.write("PUT", "/api/settings", {"rev": 0})
+            self.assertEqual((r.status, json.loads(out)["error"]), (500, "settings_save_failed"))
+            self.assertEqual([x["result"] for x in e.audit_rows()], ["settings_save_failed"])
+        finally:
+            e.close()
+
+    def test_service_starts_without_settings_api_when_the_file_cannot_be_read(self):
+        data = self.tmp / "data"
+        (data / "ask" / "settings.json").mkdir(parents=True)                 # 파일 자리의 폴더: 읽기 오류
+        game = self.tmp / "game"
+        (game / "Logs").mkdir(parents=True)
+        (game / "Logs" / "General.log").write_text("", encoding="utf-8")
+        env = {**os.environ, "PYTHONUTF8": "1", "PYTHONPATH": str(HERE)}
+        for k in ("SSLKEYLOGFILE", "WASK_RESOURCE_DIR", "WASK_DATA_DIR"):
+            env.pop(k, None)
+        env["WASK_NO_DIALOG"] = "1"
+        r = subprocess.run([sys.executable, "-B", "-X", "utf8", "-m", "wask.service", "--fake", "--data-dir", str(data),
+                            "--game-root", str(game), "--dashboard-port", "0", "--max-seconds", "2", "--no-collect",
+                            "--no-icon-fetch"], cwd=str(HERE), env=env, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout[-800:] + r.stderr[-800:])
+        self.assertIn("설정 파일을 읽지 못함", r.stdout)
+        self.assertIn("설정 API 없이 계속", r.stdout)
+        self.assertIn("대시보드: http://127.0.0.1:", r.stdout)               # 대시보드는 올라온다
+        shutil_rm = (data / "ask" / "settings.json")
+        self.assertTrue(shutil_rm.is_dir())
+        shutil_rm.rmdir()
+        for p in sorted(data.rglob("*"), reverse=True):
+            p.rmdir() if p.is_dir() else p.unlink()
+        data.rmdir()
+        for p in sorted(game.rglob("*"), reverse=True):
+            p.rmdir() if p.is_dir() else p.unlink()
+        game.rmdir()
 
 
 class SettingsApi(unittest.TestCase):
