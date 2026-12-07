@@ -698,5 +698,83 @@ class SpawnGuardTest(unittest.TestCase):
         del SPAWNED[n:]                                                  # 의도한 시도는 모듈 끝 검사에서 뺀다
 
 
+class StatusFollowUpTest(unittest.TestCase):
+    """로그아웃 뒤 캐시 무효화·즉시 재확인, 터미널 로그인·로그아웃 뒤 폴링(36e 5.5), 구독 한도 상태, B2 의 새 오류 분류."""
+
+    class Seq(BaseAuth):
+        route_id = "claude.cli"
+
+        def __init__(self, ctx, states, logout_out=None):
+            super().__init__(ctx)
+            self.states, self.n, self.logout_out = list(states), 0, logout_out
+
+        def status(self):
+            st = self.states[min(self.n, len(self.states) - 1)]
+            self.n += 1
+            return RouteStatus(st)
+
+        def login(self):
+            return {"kind": "terminal", "command": "claude auth login"}
+
+        def logout(self):
+            if isinstance(self.logout_out, Exception):
+                raise self.logout_out
+            return self.logout_out
+
+    def rt(self, states, logout_out=None):
+        rt = runtime(store(tempfile.mkdtemp(prefix="wowf_connect_poll_")))
+        rt.poll_s, rt.poll_max_s = 0.01, 2.0
+        a = self.Seq(rt.ctx, states, logout_out)
+        rt._auth["claude.cli"] = a
+        return rt, a
+
+    def wait_state(self, rt, want, limit=3.0):
+        end = time.time() + limit
+        while time.time() < end and rt.status.get("claude.cli").state != want:
+            time.sleep(0.01)
+        return rt.status.get("claude.cli").state
+
+    def test_logout_invalidates_and_rechecks_even_on_failure(self):
+        rt, a = self.rt(["logged_out"], logout_out=ConnectError(501, "terminal_unavailable", command="x"))
+        rt.status.set("claude.cli", RouteStatus("logged_in", checked_at=time.time()))
+        rt.status._last_check["claude.cli"] = time.time()           # 최소 간격 안이어도 다시 확인해야 한다
+        with self.assertRaises(ConnectError):
+            rt.logout("claude.cli")
+        self.assertEqual(rt.status.get("claude.cli").state, "logged_out")
+
+    def test_terminal_logout_polls_until_logged_out(self):
+        rt, a = self.rt(["logged_in", "logged_in", "logged_in", "logged_out"], logout_out={"kind": "terminal", "command": "x"})
+        rt.logout("claude.cli")
+        self.assertEqual(self.wait_state(rt, "logged_out"), "logged_out")
+
+    def test_terminal_login_polls_until_logged_in(self):
+        rt, a = self.rt(["logged_out", "logged_out", "logged_in"])
+        self.assertEqual(rt.login("claude.cli")["kind"], "terminal")
+        self.assertEqual(rt.status.get("claude.cli").state, "logging_in")
+        self.assertEqual(self.wait_state(rt, "logged_in"), "logged_in")
+
+    def test_poll_gives_up_and_keeps_last_state(self):
+        rt, a = self.rt(["logged_out"])
+        rt.poll_max_s = 0.05
+        rt.login("claude.cli")
+        self.assertEqual(self.wait_state(rt, "logged_out"), "logged_out")
+
+    def test_rate_limited_result_shows_on_the_card_without_blocking(self):
+        class RL(GuardRunner):
+            def ask(self, query, **kw):
+                return {"ok": False, "error": "rate_limited"}
+        rt = runtime(store(tempfile.mkdtemp(prefix="wowf_connect_rl_")), runner=RL())
+        res = rt.claude_cli_ask("haiku")({}, tier="fast")
+        self.assertEqual(res["error_kind"], "rate_limited")
+        self.assertEqual(rt.status.get("claude.cli").state, "rate_limited")
+        self.assertTrue(rt.resolve("claude.cli").gate.passed)
+
+    def test_new_b2_error_kinds(self):
+        for k in ("cmdline_too_long", "cli_unsupported_install"):
+            self.assertEqual(errors.classify({"ok": False, "error": k}), k)
+            self.assertNotIn(k, errors.SALVAGE_SKIP)
+            self.assertIn(k, errors.MESSAGES)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,7 +16,9 @@ from dataclasses import dataclass, field, replace
 from wask.connect.errors import ConnectError
 
 STATES = ("not_installed", "version_unsupported", "logged_out", "logging_in", "logged_in", "expiring", "expired",
-          "unknown", "policy_blocked", "unavailable")      # unavailable: 이 빌드에서 쓸 수 없음(사유는 reason, 예 adapter_missing)
+          "unknown", "policy_blocked", "unavailable", "rate_limited")
+# unavailable: 이 빌드에서 쓸 수 없음(사유는 reason, 예 adapter_missing). rate_limited: 마지막 질의가 구독 한도에 걸렸다
+# (질의 결과로만 생기고 질의를 막지 않는다. TTL 이 지나거나 다음 확인에서 바뀐다)
 TTL_S = 300.0
 CHECK_MIN_INTERVAL_S = 10.0
 
@@ -112,6 +114,12 @@ class StatusCache:
     def set(self, route_id: str, st: RouteStatus) -> None:
         with self.lock:
             self._st[route_id] = st
+
+    def invalidate(self, route_id: str) -> None:
+        """그 Route 의 캐시와 최소 간격 기록을 지운다(로그아웃 뒤 등). 다음 get 은 unknown, 다음 check 는 바로 공급자를 부른다."""
+        with self.lock:
+            self._st.pop(route_id, None)
+            self._last_check.pop(route_id, None)
 
     def check(self, route_id: str, auth: BaseAuth, force: bool = False) -> RouteStatus:
         """공급자의 status() 를 부른다. 최소 간격 안이면 캐시 값을 돌려준다(force 는 간격을 무시한다)."""

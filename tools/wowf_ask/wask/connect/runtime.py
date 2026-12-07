@@ -18,7 +18,7 @@ import inspect
 import os
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -31,6 +31,9 @@ from wask.connect.status import AuthContext, BaseAuth, RouteStatus, StatusCache
 _UNSET = object()
 CLAUDE_CLI = "claude.cli"
 FAKE_CACHE_ID = "fake"          # --fake 가짜 runner 의 경로 id(서비스의 FAKE_ROUTE_ID 와 같은 값)
+POLL_S = 5.0          # 터미널 로그인·로그아웃 뒤 상태 명령을 다시 돌리는 간격(36e 5.5)
+POLL_MAX_S = 300.0    # 그 상한(5분)
+NO_STATUS_COMMAND = ("gemini.agy",)    # 상태 명령이 없는 Route(폴링하지 않는다)
 # 준비 판정의 이유 순서(docs/36e 2.2). 상태 값 → setup.reason
 _SETUP_STATES = ("not_installed", "version_unsupported", "policy_blocked", "logged_out", "expired")
 
@@ -114,6 +117,9 @@ class ConnectRuntime:
         self.ctx = auth_context
         self.runner = runner                        # claude_runner 모듈(시험 주입). None 이면 지연 import
         self._auth: dict = {}
+        self.poll_s, self.poll_max_s = POLL_S, POLL_MAX_S        # 터미널 로그인·로그아웃 뒤 상태 재확인 간격과 상한(36e 5.5)
+        self._poll_gen: dict = {}                                  # Route → 세대 번호(새 폴링이 이전 폴링을 끝낸다)
+        self._poll_lock = threading.Lock()
         self._auth_lock = threading.Lock()
         self._sig: dict = {}
 
@@ -255,7 +261,7 @@ class ConnectRuntime:
                          on_event=on_event, state_mcp=state_mcp, game_mcp=game_mcp, tier=tier,
                          proc_holder=proc_holder, local_mcp=local_mcp, wowdb=wowdb, wiki_mcp=wiki_mcp,
                          **extra)
-            return tag_error(self._recheck_after_failure(CLAUDE_CLI, res))
+            return self._note_result(CLAUDE_CLI, tag_error(self._recheck_after_failure(CLAUDE_CLI, res)))
         return ask_fn
 
     def _recheck_after_failure(self, route_id: str, res):
@@ -304,11 +310,20 @@ class ConnectRuntime:
                 extra["on_lines"] = on_lines
             if evidence is not None:
                 extra["evidence"] = evidence
-            return tag_error(cr.ask(q, model=model, budget=d.budget, timeout=int(timeout or d.timeout),
-                                    on_event=on_event or (lambda _ev: None), state_mcp=state_mcp, game_mcp=game_mcp,
-                                    tier=tier, proc_holder=proc_holder, local_mcp=local_mcp, wowdb=wowdb, wiki_mcp=wiki_mcp,
-                                    executor=ex, **extra))
+            res = cr.ask(q, model=model, budget=d.budget, timeout=int(timeout or d.timeout),
+                         on_event=on_event or (lambda _ev: None), state_mcp=state_mcp, game_mcp=game_mcp,
+                         tier=tier, proc_holder=proc_holder, local_mcp=local_mcp, wowdb=wowdb, wiki_mcp=wiki_mcp,
+                         executor=ex, **extra)
+            return self._note_result(route.id, tag_error(res))
         return ask_fn
+
+    def _note_result(self, route_id: str, res):
+        """질의 결과를 경로 상태에 반영한다: 구독 한도(rate_limited)면 카드가 보이게 상태를 rate_limited 로(질의는 막지 않는다)."""
+        if isinstance(res, dict) and not res.get("ok") and res.get("error_kind") == errors.RATE_LIMITED:
+            prev = self.status.get(route_id)
+            self.status.set(route_id, RouteStatus("rate_limited", version=prev.version, expires_at=prev.expires_at,
+                                                  checked_at=self.clock(), env_keys=prev.env_keys, notes=prev.notes))
+        return res
 
     # ---------- 상태 조회 ----------
     def _setup(self, doc: dict, active: str | None) -> dict:
@@ -416,7 +431,44 @@ class ConnectRuntime:
         out = a.login()
         if out.get("kind") == "terminal":
             self.status.set(route_id, RouteStatus("logging_in", checked_at=self.clock()))
+            self.start_poll(route_id, done=lambda st: st.state not in ("logged_out", "unknown", "logging_in"))
         return out
+
+    def start_poll(self, route_id: str, done) -> threading.Thread | None:
+        """터미널에서 벤더 명령을 연 뒤 poll_s 간격으로 최대 poll_max_s 동안 상태 명령을 다시 돌린다(36e 5.5).
+        done(상태)가 참이면 그 상태를 캐시에 두고 끝낸다. 끝까지 아니면 마지막으로 본 상태를 둔다. 상태 명령이 없는 Route 는 하지 않는다.
+        같은 Route 의 새 폴링은 이전 폴링을 끝낸다. FE 는 /api/providers 를 다시 읽기만 하면 된다."""
+        if route_id in NO_STATUS_COMMAND:
+            return None
+        with self._poll_lock:
+            gen = self._poll_gen.get(route_id, 0) + 1
+            self._poll_gen[route_id] = gen
+        stop = threading.Event()
+
+        def alive():
+            with self._poll_lock:
+                return self._poll_gen.get(route_id) == gen
+
+        def run():
+            a, last, waited = self.auth(route_id), None, 0.0
+            while waited < self.poll_max_s and alive():
+                stop.wait(self.poll_s)
+                waited += self.poll_s
+                if not alive():
+                    return
+                try:
+                    st = a.status()
+                except Exception:
+                    continue
+                last = st if st.checked_at is not None else replace(st, checked_at=self.clock())
+                if done(last):
+                    self.status.set(route_id, last)
+                    return
+            if last is not None and alive():
+                self.status.set(route_id, last)
+        t = threading.Thread(target=run, name=f"wask-connect-poll-{route_id}", daemon=True)
+        t.start()
+        return t
 
     def login_state(self, route_id: str, login_id: str) -> dict:
         if routes.get(route_id) is None:
@@ -442,7 +494,19 @@ class ConnectRuntime:
         if routes.get(route_id) is None:
             raise ConnectError(404, "unknown_route")
         self._refuse_unavailable(route_id)
-        return self.auth(route_id).logout()
+        a = self.auth(route_id)
+        try:
+            out = a.logout()
+        finally:          # 성공·실패 모두: 캐시를 비우고 바로 다시 확인한다(카드가 TTL 동안 logged_in 으로 남지 않게)
+            self.status.invalidate(route_id)
+            if route_id not in NO_STATUS_COMMAND:
+                try:
+                    self.status.check(route_id, a, force=True)
+                except Exception:
+                    pass
+        if isinstance(out, dict) and out.get("kind") == "terminal":     # 로그아웃 명령은 터미널에서 끝난다
+            self.start_poll(route_id, done=lambda st: st.state in ("logged_out", "not_installed", "expired"))
+        return out
 
     def ack(self, route_id: str, group, version) -> dict:
         r = routes.get(route_id)

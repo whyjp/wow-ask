@@ -280,6 +280,13 @@ class ProviderApiTest(unittest.TestCase):
         for value in ("claude-haiku-5-5", RISK_V):
             self.assertNotIn(value, text)                     # 값은 감사에 남지 않는다(이름만)
 
+    def test_ack_on_read_only_store_is_500(self):
+        e = self.e
+        e.store.read_only = True                              # 깨진 파일을 옮기지 못한 저장소(P5a)
+        code, out = e.post("/api/providers/claude.oauth/ack", {"group": "notice", "version": RISK_V})
+        self.assertEqual((code, out["error"]), (500, "settings_save_failed"))
+        self.assertEqual(e.store.rev, 0)
+
     def test_settings_put_cannot_change_selection(self):
         e = self.e
         data = json.dumps({"rev": 0, "selection": {"route": "claude.cli", "models": {}}}).encode()
@@ -317,6 +324,7 @@ class ProviderApiTest(unittest.TestCase):
         self.addCleanup(e.close)
         self.assertEqual(e.get("/api/providers")[0], 404)
         self.assertEqual(e.post("/api/providers/select", {"route": "claude.cli", "model": None, "rev": 0})[0], 404)
+        self.assertEqual(e.audit_rows(), [])                 # 확장이 없으면 보안 판정·감사 전에 404(available 이 먼저)
 
 
 class ExtensionPointTest(unittest.TestCase):
