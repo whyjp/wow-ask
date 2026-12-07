@@ -4,7 +4,7 @@
    진입점(`cli.main`, `cli.main_gui`)이 지우고, 서비스·창 프로세스를 띄우는 환경에서도 빠지는지 본다. 진짜 HTTPS 연결은 하지 않는다
    (변수를 읽는 지점인 `ssl.create_default_context().keylog_filename` 과 자식이 받은 환경만 본다).
 2. `wask install` 끝의 서비스 자동 시작(`cli.start_service_after_install`)과 `--no-start`, `--dry-run`.
-3. 서비스 시작 실패 상자·`app.log` 에 `service.log` 의 마지막 의미 있는 줄.
+3. 서비스 시작 실패 상자·`tray.log`·`window.log` 에 `service.log` 의 마지막 의미 있는 줄.
 
 진짜 메시지 상자·창·트레이·탐색기·브라우저에 닿지 않는다(`test_app_shell.TmpCase` 의 보호). 진짜 서비스를 띄우는 시험은 `--fake`, 임시 데이터 폴더,
 OS 가 고른 포트(`--dashboard-port 0`)만 쓴다. 사용자의 서비스와 `%LOCALAPPDATA%\\wask`, 바탕화면·시작 메뉴, 실제 AddOns 는 건드리지 않는다.
@@ -578,7 +578,7 @@ class MeaningfulTailTest(tas.TmpCase):
 
 
 class FailureShownTest(tas.TmpCase):
-    """오류 상자와 `app.log` 에 service.log 의 마지막 줄이 같이 나온다."""
+    """오류 상자와 `tray.log` 에 service.log 의 마지막 줄이 같이 나온다."""
 
     def seed_log(self, p, *lines):
         p.log_dir.mkdir(parents=True, exist_ok=True)
@@ -654,7 +654,7 @@ class FailureShownTest(tas.TmpCase):
         self.assertNotIsInstance(cm.exception, app.ServiceTimeout)
 
     def test_message_box_text_and_app_log_carry_the_tail(self):
-        """창 없는 실행(`waskw`)의 흐름: `run` 이 실패를 `show_error` 로 알리면 상자 글과 로그(표준 출력 = app.log)에 같은 줄이 있다."""
+        """창 없는 실행(`waskw`)의 흐름: `run` 이 실패를 `show_error` 로 알리면 상자 글과 로그(표준 출력 = tray.log)에 같은 줄이 있다."""
         p = self.paths()
         boxes = []
         deps = app.Deps(acquire=lambda name: mock.Mock(release=lambda: None), activate=lambda info: True,
@@ -668,12 +668,12 @@ class FailureShownTest(tas.TmpCase):
         self.assertEqual(len(boxes), 1)
         self.assertIn(OPENSSL_LINE, boxes[0][1])
         self.assertIn("종료 코드 1", boxes[0][1])
-        self.assertIn(OPENSSL_LINE, out.getvalue())                             # app.log 로 가는 표준 출력에도 남는다
+        self.assertIn(OPENSSL_LINE, out.getvalue())                             # tray.log 로 가는 표준 출력에도 남는다
         self.assertIn("service.log", out.getvalue())
 
     def test_default_waskw_tray_path_shows_the_tail_in_the_box_and_the_log(self):
         """사용자가 실제로 부딪힌 경로: 인자 없는 `waskw`(= 트레이 프로세스)가 서비스를 못 띄우면 `ServiceUnavailable` 의 문장 전체(마지막 줄 포함)가
-        메시지 상자 글과 로그(표준 출력 = app.log)에 그대로 간다. 서비스 분리 실행만 가짜(바로 종료 코드 1 로 끝나며 service.log 에 OpenSSL 줄을 남김)다."""
+        메시지 상자 글과 로그(표준 출력 = tray.log)에 그대로 간다. 서비스 분리 실행만 가짜(바로 종료 코드 1 로 끝나며 service.log 에 OpenSSL 줄을 남김)다."""
         boxes = []
         out = io.StringIO()
         data = self.td / "data"
