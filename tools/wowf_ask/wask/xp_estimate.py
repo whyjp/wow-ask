@@ -213,7 +213,7 @@ def estimate(level: int, quest_xp: int | None, kills: list[dict] | None = None, 
                 pr["levelup"] = "no"
                 pr["xp_left_after"] = [need - a_hi, need - a_lo]
                 if k_hi > 0:
-                    p_lo, t_lo, al_lo = _after(a_lo, need)
+                    p_lo, t_lo, _ = _after(a_lo, need)
                     p_hi, t_hi, al_hi = _after(a_hi, need)
                     pr["pct_after_all"] = [p_lo, p_hi]
                     if al_hi:

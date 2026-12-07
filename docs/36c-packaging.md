@@ -103,7 +103,7 @@
 
 #### 3.3.1 K0 기준선 `[관찰]`
 
-기준: main `64d1af9`(P2 병합 직후), 워크트리 브랜치 `feat/p3a-kpack`. 서비스 시험의 로컬 DB 는 메인 체크아웃의 `data/db/local.sqlite` 사본(sha256 앞 8자 `673fdfbd`)과 `data/ask/api/` 사본을 워크트리의 gitignored `data/` 에 두어 썼다(메인 체크아웃의 파일은 읽기만 했다).
+기준: main `64d1af9`(P2 병합 직후). 서비스 시험의 로컬 DB 는 `data/db/local.sqlite` 사본(sha256 앞 8자 `673fdfbd`)과 `data/ask/api/` 사본을 gitignored `data/` 에 두어 썼다.
 
 | 시험·검사 | 결과 |
 |---|---|
@@ -293,7 +293,7 @@ K5 가 넘겨받은 항목의 처리는 3.3.6 이다.
 | 시작 파일이 없다. 명령줄 진입이 있는 패키지 모듈은 `service`, `slots`, `report`, `iconstore`, `npc_names` 다 | `test_wask_package.EntryCommandTest` 가 시험이 아닌 최상위 파일이 평가·개발 도구 5개뿐임, 최상위 이름으로 가져오는 곳이 없음, `wask serve --help` 와 `python -m wask.service --help` 의 인자 목록이 같음, 다섯 모듈의 `python -m wask.<이름> --help` 가 뜸을 고정한다 |
 | 패키지 안 모듈의 최상위 import 예외가 없다(`SCRIPT_MODULES_KEPT_FOR_K5` 목록과 그 잎 확인·목록 고정 시험이 없다) | 패키지 안 모듈은 최상위 모듈(시작 파일 포함)을 가져오지 않는다는 규칙(`test_package_modules_do_not_import_script_modules`)이 예외 없이 선다. `test_no_module_in_the_package_imports_service` 는 `wask/` 안 어디서도(함수 안 포함) `service` 계열을 가져오지 못하게 막고, `test_nobody_imports_an_entry_module_by_its_top_level_name` 이 다섯 이름을 최상위로 가져오는 곳이 없음을 막는다 |
 | 평가·개발 도구(`eval_*`, `gen_rpc_deny`, `persona_cases`, `bench/`, `eval_grounding/`)와 `dashboard/`(정적 파일과 `dev_mock`)는 패키지 밖에 둔다 | 배포물에 들어가지 않는 개발 자료다(3.2). 이들과 시험의 `sys.path` 삽입 줄(시험 파일 중 117개가 가진다)은 개발 체크아웃에서 `wask` 를 찾는 데 필요하고, 설치 환경 방식의 시험(`test_installed_layout`)이 패키지 폴더만으로 서비스와 MCP 자식이 뜨는 것을 따로 확인한다. 줄을 없애려면 시험 실행기(`python -m unittest` 의 기준 폴더)를 바꿔야 하는데 이득이 작아 두지 않는다 |
-| 접두가 있는 모듈 경로 표기(`tools/wowf_ask/<모듈>.py`, `…/executors/`)는 모두 `tools/wowf_ask/wask/…` 로 적는다 | 대상: `NOTICE.md`, docs 11·12·13·14·15·16·17·21·29·30·34·35·36·36d, `release-audit`, `project-overview.html`, `privacy.md` 의 근거 열, 랜딩 문구(`tools/site/i18n` 두 줄과 `build_site` 로 만드는 `site/`), `tools/wowf_db` 도구 주석 3곳, 애드온 Lua 주석 5곳과 애드온 README. 시작 파일 5개의 `.py` 표기는 그대로 맞다 |
+| 접두가 있는 모듈 경로 표기(`tools/wowf_ask/<모듈>.py`, `…/executors/`)는 모두 `tools/wowf_ask/wask/…` 로 적는다 | 대상: `NOTICE.md`, docs 11·12·13·14·15·16·17·21·29·30·34·35·36·36d, `release-audit`, `privacy.md` 의 근거 열, 랜딩 문구(`tools/site/i18n` 두 줄과 `build_site` 로 만드는 `site/`), `tools/wowf_db` 도구 주석 3곳, 애드온 Lua 주석 5곳과 애드온 README. 시작 파일 5개의 `.py` 표기는 그대로 맞다 |
 | 접두 없는 모듈 이름(`claude_runner.py`, `executors/` 등)은 문서마다 읽는 규칙으로 처리한다 | `tools/wowf_ask/README.md` 와 36a 의 머리에 "목록의 이름은 `tools/wowf_ask/wask/` 아래로 읽는다"가 있다. 문서 수십 개의 수백 곳을 정규식으로 바꾸면 `wiki/`·`memory/` 같은 폴더 이름과 섞여 오탈 위험이 크고 진행 중인 위키·docs 브랜치와 겹친다 |
 | 애드온 Lua 주석의 경로 5곳은 `wask/` 아래로 적고 `BuildInfo.lua` 는 그 바이트로 만든다(빌드 `10add59`) | 동작은 같다. 애드온 파일의 바이트가 내용 해시에 들어가므로 설정 정보 탭의 빌드 표시가 주석 경로 표기에 따라 달라진다 |
 | `test_cache_route` 가 `wask/` 아래 데이터 파일(`.md` 제외)도 재료 목록이나 제외 목록(이유)에 있는지 감시한다 | `wowdb_tools.json` 은 재료이고 `api_deny_ident.json` 은 게임 API 거부 이름 데이터라 제외 목록에 이유와 함께 있다. 게임 호출을 쓴 답은 캐시하지 않는다. 새 데이터 파일을 두면 어느 쪽인지 정해야 시험이 통과한다 |

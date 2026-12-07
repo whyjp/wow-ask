@@ -329,7 +329,6 @@ function A.RpcRunOne(c)
   if not ok then
     local code = (string.find(why, "^arg_") and "badargs") or "denied"
     emitFail(id, code)
-    A.rpcLastWhy = why
     return
   end
   local f = A.RpcResolve(api)

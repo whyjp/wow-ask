@@ -7083,11 +7083,10 @@ def sc_persona():
     extra["pn"] = "대장"
     r = a.PersonaSet(L("대장"), L(""))
     check("persona: 호칭만 저장 true", r is True or (isinstance(r, tuple) and r[0] is True), str(r))
-    check("persona: 보낸 직후에는 전송함(pending) 상태", bool(a.PersonaPending()))
     ui_.input.SetText(ui_.input, L("호칭만 저장한 뒤 질문"))
     ui_.send.Click(ui_.send)
     wait_idle(m)
-    check("persona: 한쪽 필드만 저장해도 서버 값과 같으면 pending 이 풀린다", not a.PersonaPending())
+    check("persona: 한쪽 필드만 저장해도 서버 값과 같으면 전송함 표시가 풀린다", not a.PersonaUnconfirmed())
     r = a.PersonaClear()
     check("persona: 초기화 true", r is True or (isinstance(r, tuple) and r[0] is True))
     check("persona: 초기화 뒤 거울이 비어 있다", U(a.PersonaGet()[0]) == "" and U(a.PersonaGet()[1]) == "")

@@ -66,7 +66,6 @@ function U.buildInfoTab(body)
     U.infoRows[i] = r
   end
   local n = makeText(body, FONT_SMALL, "dim")
-  U.infoNote = n
   call(n, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -(ROW_Y0 + #ROWS * ROW_PITCH + 4))
   call(n, "SetWidth", PW - 24)
   call(n, "SetWordWrap", true)

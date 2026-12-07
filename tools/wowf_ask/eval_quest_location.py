@@ -333,7 +333,7 @@ def summarize(name, sc, det, slot_txt, calls, wall) -> dict:
     # 현재 위치를 목표 근처처럼 제시(실패 사례): 현재 좌표가 '근처/주변/살펴/추측' 과 같은 줄에 있으면 실패.
     # '현재 위치(56.1, 64.2)와 목표(43.7, 61.2)' 처럼 따로 말하는 것은 허용
     cur_as_target = any(CUR[0] in ln and CUR[1] in ln and re.search(r"근처|주변|살펴|추측|찾아", ln) for ln in deep_lines)
-    # 빠른 답 폐지(계약 22) 뒤에는 tier_runs 가 없을 수 있다: 그때는 최종 상태와 줄로 판단
+    # 빠른 답이 없으면(계약 22) tier_runs 가 없을 수 있다: 그때는 최종 상태와 줄로 판단
     deep_ok = bool((runs.get("deep") or {}).get("ok")) if runs else (det.get("status") == "done" and bool(det.get("lines")))
     fast_filler = any(re.search(r"권합니다|찾아보|살펴보", ln) for ln in fast.get("lines") or [])
     checks = {}

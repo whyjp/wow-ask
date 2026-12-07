@@ -31,7 +31,6 @@ DIGEST_MAX, DIGEST_Q = 10, 60
 ENT_MAX = 24
 OPEN_MAX = 5
 TITLE_MAX = 24
-PROMPT_MAX_CHARS_FALLBACK = 4550   # 러너가 상수를 노출하지 않을 때만 쓴다
 ENT_KINDS = ("a", "m", "q", "g", "i", "s")
 _CTRL = re.compile(r"[\x00-\x1f\x7f]+")
 
@@ -448,20 +447,9 @@ def entities_from_result(res: dict, question: str = "", answer: str = "", lexico
 
 
 def prompt_max_chars() -> int:
-    """미리보기 max_chars. 러너가 노출한 블록 합계 상한(Q 소유)을 쓰고, 없으면 러너의 블록별 상한 합 + 머리 몫."""
-    try:
-        import wask.claude_runner as cr
-    except Exception:
-        return PROMPT_MAX_CHARS_FALLBACK
-    for name in ("THREAD_BLOCK_MAX_CHARS", "THREAD_BLOCKS_MAX", "THREAD_MAX_CHARS"):
-        v = getattr(cr, name, None)
-        if isinstance(v, int) and v > 0:
-            return v
-    parts = [getattr(cr, n, None) for n in ("THREAD_DIGEST_CHARS", "THREAD_ENT_CHARS", "THREAD_HIST_CHARS",
-                                             "THREAD_OPEN_CHARS")]
-    if all(isinstance(x, int) for x in parts):
-        return sum(parts) + 200     # 블록 머리 4개와 줄바꿈 몫
-    return PROMPT_MAX_CHARS_FALLBACK
+    """미리보기 max_chars: 러너가 정한 블록 합계 상한(THREAD_BLOCK_MAX_CHARS)."""
+    import wask.claude_runner as cr
+    return cr.THREAD_BLOCK_MAX_CHARS
 
 
 def prompt_preview(store: ThreadStore, tid: str, pid: str = "") -> dict:

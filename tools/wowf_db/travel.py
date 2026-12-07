@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 import sqlite3
 
+from wago import to_int as _i
+
 SKIP_PREFIX = ("Quest Path", "zzOLD", "Transport,", "Generic,")
 SCHEMA = """
 DROP TABLE IF EXISTS taxi_nodes;
@@ -35,17 +37,6 @@ CREATE TABLE travel_links(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT,
   from_x REAL, from_y REAL, to_x REAL, to_y REAL, source TEXT NOT NULL);
 CREATE INDEX travel_links_from ON travel_links(from_area);
 """
-
-
-def _i(v):
-    try:
-        return int(v)
-    except (TypeError, ValueError):
-        try:
-            f = float(v)
-            return int(f) if f.is_integer() else None
-        except (TypeError, ValueError):
-            return None
 
 
 def zone_hint(name: str) -> str:

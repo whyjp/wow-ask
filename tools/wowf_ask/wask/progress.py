@@ -106,7 +106,7 @@ class StageTracker:
         t = ev.get("type") if isinstance(ev, dict) else None
         if t == "tool_result":
             # 모든 도구 결과가 돌아온 뒤 다음 도구 호출이나 답 작성이 시작되기 전까지는 모델이 확인한 자료로 추론하는 시간이다.
-            # 이 시간을 직전 도구 단계에 합치면 도구가 15초 걸린 것처럼 보인다(2026-12-03 보고).
+            # 이 시간을 직전 도구 단계에 합치면 도구가 15초 걸린 것처럼 보인다.
             tid = str(ev.get("id"))
             name = self._names.get(tid, "")
             self.inflight.discard(tid)

@@ -32,7 +32,6 @@ SITE_CSS = "css"                 # 사이트 안의 사본 폴더(site/css/)
 # 랜딩이 읽는 순서. 초기화 -> 글꼴 -> 공용 토큰과 틀 -> 랜딩 전용 -> 호드 진영 색(마지막)
 LANDING_CSS = ("landing-reset.css", "fonts.css", "wow.css", "landing.css", "faction-horde.css")
 FONT_URL_RE = re.compile(r'url\("(assets/fonts/[A-Za-z0-9_.-]+\.woff2)"\)')
-OFL_SRC = CSS_SRC / "assets" / "fonts" / "OFL.txt"
 
 sys.path.insert(0, str(REPO / "tools"))
 import publish_pages as pp  # noqa: E402

@@ -426,7 +426,7 @@ local function showAnswers(q, rec)
   for _, a in ipairs(answersOf(rec)) do
     if a.n > (q.shownN or 0) then
       local label, partialFacts
-      if a.tier == "fast" then label = L("빠른 답")   -- 예전 병렬 레코드(--fast-answer)에서만
+      if a.tier == "fast" then label = L("빠른 답")   -- tier == "fast" 중간 답에만
       elseif (q.shownN or 0) > 0 then label = L("자세히 확인한 결과") end
       -- 시간 초과 폴백(22.1): 확인된 사실만 담은 최종 답 -> 주황 라벨, 대화 저장 제외
       if rec.status == "ok" and rec.err == "deep_timeout" then label, partialFacts = L("일부 확인된 사실만"), true end
@@ -595,9 +595,7 @@ poll = function(q)
   local n = S.nextSlot
   S.nextSlot = n + 1
   q.used = q.used + 1
-  q.lastSlot = n
-  local rec, loaded, reason = A.LoadSlot(n)
-  q.lastReason = reason
+  local rec = A.LoadSlot(n)
   if rec and rec.qid == q.qid then noteActivity(q, rec); A.NoteService(rec) end
   -- 중간 답 (20.3): 표시하고 계속 폴링
   if rec and rec.qid == q.qid and rec.status == "part" then
@@ -708,8 +706,7 @@ function A.Ask(intent, text)
   q.text = info.text
   S.sentPreview = A.PreviewText(info)
   S.sentText = info.text
-  local ok, err, line = A.Emit("Q", A.QueryFields(info, q.qid, q.start))
-  S.lastQLen = line and string.len(line) or 0
+  local ok, err = A.Emit("Q", A.QueryFields(info, q.qid, q.start))
   A.Pump()
   if not ok then
     S.status = "error"

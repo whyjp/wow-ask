@@ -176,7 +176,7 @@ class SameSourceTest(unittest.TestCase):
 
 class LandingSegmentTest(unittest.TestCase):
     """랜딩 상단의 언어·테마 버튼 묶음(span.seg)은 wow.css 의 대시보드 세그먼트 틀(1px 테두리, 그림자)을 받지 않는다.
-    받으면 .langbox 높이가 24px 에서 26px 이 되고 상단 바 항목이 움직인다(docs/35 1.3, 렌더 확인은 수동)."""
+    받으면 .langbox 높이가 24px 에서 26px 이 되고 상단 바 항목이 움직인다(docs/35 1절, 렌더 확인은 수동)."""
 
     @staticmethod
     def rule(text, sel):

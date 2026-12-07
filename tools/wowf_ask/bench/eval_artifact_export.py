@@ -42,7 +42,6 @@ import eval_score as SC  # noqa: E402
 PARTS = ("C", "G", "F", "L", "K")
 
 CURATED = BENCH / "eval_artifact_curated.json"
-DB_NAME_KEYS = ("wago_acquired", "generated_at")
 
 COLUMNS = {
     "info": ["key", "generated_utc", "set_hash", "n_questions", "n_runs", "question_base", "question_latest"],

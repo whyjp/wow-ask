@@ -266,7 +266,6 @@ def load_install_steps(path):
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 SQLITE_MAGIC = b"SQLite format 3\x00"
-TEXT_ONLY_SUFFIXES = {".html", ".htm", ".css", ".js", ".svg", ".txt"}
 JS_PATH_RE = re.compile(r"""(["'`])([^"'`\s<>]{1,200}?\.(?:png|webp|svg|css|js|html|txt))\1""", re.I)
 META_IMAGE_KEYS = ("og:image", "twitter:image")
 

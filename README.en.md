@@ -49,7 +49,7 @@ Quests are yellow links, and the NPCs who give them are orange links.*
 5. The addon reads it with `LoadAddOn` and shows it as a bubble with links.
 6. Long summaries, evidence, history and statistics are in the local dashboard. Open it with `열기` (Open) in the tray menu (the address is also shown by `wask doctor`; the port is the first free one from 18000, so it changes between runs by design).
 
-The basis and measurements of the channel are in [`docs/08`](docs/08-beyond-wow-ai-architecture.md) and [`docs/html/wow-ipc-research.html`](docs/html/wow-ipc-research.html) (Korean).
+The basis and measurements of the channel are in [`docs/08`](docs/08-beyond-wow-ai-architecture.md) (Korean).
 
 ## Features
 
@@ -175,7 +175,7 @@ The references are collected [below](#references).
 - **English support.**  
   English client, English UI, English answers.  
   For now only the Korean client is supported.
-- **Other agents.** Codex, Cursor, Grok ([`docs/21`](docs/21-providers.md)).
+- **Other agents.** Codex, Gemini ([`docs/21`](docs/21-providers.md)).
 - **Long-term memory notes.** The "Designed" items in [Memory structure](#memory-structure) above.
 - **Action history (time-ordered event log).**  
   In preparation.  
@@ -250,7 +250,6 @@ Most documents are in Korean.
 | [`docs/33-distribution-and-fe-shell.md`](docs/33-distribution-and-fe-shell.md) | Distribution direction (uv) and window form |
 | [`docs/07`](docs/07-lua-external-ipc-research.md), [`docs/08`](docs/08-beyond-wow-ai-architecture.md) | Research on addon-to-external-program channels, comparison with wow-ai |
 | [`docs/brand.md`](docs/brand.md) | Name usage, logo, colors |
-| [`docs/html/project-overview.html`](docs/html/project-overview.html) | Overview of structure, features and cases (download the repository and open it in a browser) |
 | [`tools/wowf_ask/README.md`](tools/wowf_ask/README.md), [`dev/WowAsk/README.md`](dev/WowAsk/README.md) | Service options, addon behavior |
 | [`wiki/README.md`](wiki/README.md) | LLM wiki rules |
 

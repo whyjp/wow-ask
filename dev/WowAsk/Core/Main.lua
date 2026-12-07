@@ -6,7 +6,6 @@ local L = A.L
 
 local ok, ev = A.CallG("CreateFrame", "Frame", A.GName("EventFrame"))
 if ok and ev then
-  A.eventFrame = ev
   pcall(ev.RegisterEvent, ev, "ADDON_LOADED")
   pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
   pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_DISABLED")   -- 복구 버튼 전투 중 비활성 갱신

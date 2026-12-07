@@ -1,6 +1,6 @@
 """참조 엔티티 수집과 답의 참조 토큰 정리(하네스 쪽): 도구 결과(wowdb, wowlocal, 게임 호출, 저장된 퀘스트 핀)에서 기술·아이템·퀘스트·NPC 를
 모으고, 답의 `{q:ID}` 같은 토큰을 화면용 refs 로 바꾼다. 실행기는 모른다.
-`claude_runner` 가 이름을 다시 내보내므로 기존 import 경로는 그대로다.
+`claude_runner` 가 이름을 다시 내보낸다.
 """
 from __future__ import annotations
 
@@ -10,12 +10,11 @@ import re
 from wask.lines_clean import dedupe_refs, is_empty_item
 from wask.prompts import GAME_NAME
 
-from wask.answer_clean import _num, clamp_lines, clean_name, clean_text
+from wask.answer_clean import _num, clean_name
+from wask.autolink import harvest_local as _harvest_local, fit_refs, TOKEN_RE
 
 REFS_LIMIT = 16   # 애드온 A.REF_MAX(dev/WowAsk/Chat/Refs.lua)와 같다
-from wask.autolink import harvest_local as _harvest_local, fit_refs
 
-TOKEN_RE = re.compile(r"\{([siqgm]):([^{}|\n]{1,60})\}")  # m = 지도 지점 {m:이름@x,y} (서비스 autolink 가 refs 생성)
 _ICON_RE = re.compile(r"/icons/(\d+)-")
 
 

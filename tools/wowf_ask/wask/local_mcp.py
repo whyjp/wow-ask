@@ -1609,7 +1609,7 @@ class LocalServer:
         big = len(ids) > self.BIG_SELLS
         # 목록이 길면(> BIG_SELLS) 장비·탈것·평판·계급 보상 묶음을 먼저(그 안에서 평판·계급 행 → 품질 → 요구 레벨 높은 순), 그다음 나머지
         # (품질 높은 순, 같으면 비소모품 → 소모품, 요구 레벨 높은 순). quality NULL(약 22%)은 장비면 2, 그 밖은 1로 본다.
-        # 짧은 목록은 예전처럼 요구 레벨 낮은 순.
+        # 짧은 목록은 요구 레벨 낮은 순.
         order = sorted(ids, key=(lambda i: self._sells_rank(rows.get(i), opt, lv(i), i)) if big else (lambda i: (lv(i), i)))
         quality_ge3 = consumable = quality_unknown = 0
         seen_rank: set = set()
@@ -2116,10 +2116,6 @@ class LocalServer:
             first = self.db.q("SELECT * FROM item_sets WHERE id=?", (set_id,))
             rows = list(first) + [x for x in rows if x["id"] != set_id]
         return [self._set_detail(r) for r in rows]
-
-    def _item_set(self, iid: int, set_id) -> dict | None:
-        sets = self._item_sets(iid, set_id)
-        return sets[0] if sets else None
 
     def _spell_brief(self, sid) -> dict:
         r = self.db.q("SELECT id, name_ko, name_en, rank_ko, icon_file_id, base_level FROM spells WHERE id=?", (sid,))

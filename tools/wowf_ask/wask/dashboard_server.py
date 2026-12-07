@@ -92,7 +92,7 @@ class DashboardServer(ThreadingHTTPServer):
         self.icon_store = icon_store
         self.local = local  # ?i=/?s= 를 fileID 로 바꾸는 LocalDb. 없으면 svc.local
         if sock is None:
-            super().__init__(("127.0.0.1", port), Handler)  # 127.0.0.1 전용
+            super().__init__(("127.0.0.1", port), Handler)
         else:       # 이미 bind 에 성공한 소켓을 그대로 쓴다(포트를 검사하고 나중에 bind 하는 경합이 없다. wask.ports.acquire)
             super().__init__(("127.0.0.1", 0), Handler, bind_and_activate=False)
             self.socket.close()
@@ -119,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
     def version_string(self) -> str:   # Server 헤더: 서비스 이름(WowAskService / WowAskService-dev). 답 캐시 재료가 아니다
         return getattr(getattr(self.server, "svc", None), "service_name", None) or self.server_version
 
-    def log_message(self, fmt, *args):  # 콘솔을 어지럽히지 않는다
+    def log_message(self, *_args):  # 콘솔을 어지럽히지 않는다
         pass
 
     # ---------- 공통 ----------

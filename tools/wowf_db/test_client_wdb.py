@@ -47,11 +47,11 @@ class ParseTest(unittest.TestCase):
         self.assertEqual((p["records"], p["invalid"], p["no_hangul"]), (3, 1, 1))
 
     def test_name_policy(self):
-        self.assertEqual(CW.name_status("야전 지휘관"), "ok")
-        self.assertEqual(CW.name_status("Guard 가"), "mixed")              # 한글+라틴: 클라이언트 값 그대로, mixed 로 셈
-        self.assertEqual(CW.name_status("Generic Hunter Pet"), "no_hangul")  # 한글 없음: 쓰지 않음(name_ko NULL 유지)
+        self.assertEqual(CW.clean_name("야전 지휘관")[0], "ok")
+        self.assertEqual(CW.clean_name("Guard 가")[0], "mixed")              # 한글+라틴: 클라이언트 값 그대로, mixed 로 셈
+        self.assertEqual(CW.clean_name("Generic Hunter Pet")[0], "no_hangul")  # 한글 없음: 쓰지 않음(name_ko NULL 유지)
         for bad in ("경비​병", "경비\u0085병", "경비­병", "경비﻿병", "경비\x07병", "", "   ", "가" * 101, None):
-            self.assertEqual(CW.name_status(bad), "bad", repr(bad))   # Cf(ZWSP, SHY, BOM), C1, C0, 빈 값, 너무 김
+            self.assertEqual(CW.clean_name(bad)[0], "bad", repr(bad))   # Cf(ZWSP, SHY, BOM), C1, C0, 빈 값, 너무 김
         p = CW.parse_creature_cache(wdb([record(1, "경비​병"), record(2, "Guard 가"), record(3, "MK-II 로봇")]))
         self.assertEqual(p["names"], {2: "Guard 가", 3: "MK-II 로봇"})
         self.assertEqual((p["invalid"], p["mixed"]), (1, 2))

@@ -14,7 +14,6 @@ sys.path.insert(0, str(HERE))
 import build as B  # noqa: E402
 import leatrix as LX  # noqa: E402
 import openmap as OM  # noqa: E402
-import test_openmap as TO  # noqa: E402
 
 TOC = "## Interface: 16001\n## Title: Fake Maps\n## Version: 9.9.1\n## Author: Someone\n"
 

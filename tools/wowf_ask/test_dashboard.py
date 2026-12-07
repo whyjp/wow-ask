@@ -875,7 +875,6 @@ class FactionThemeTests(unittest.TestCase):
 
     def test_game_box_npc_fallback_icon_contrast(self):
         """게임 상자 안 NPC 아이콘 자리표시: 호드 CSS 가 바탕을 상자색으로 바로잡아 #ffb070 글자가 4.5:1 이상."""
-        import re
         self.assertRegex(self.horde, r'\.game-box \.ic-fallback\.ic-g \{ background: (#15120c);')
         style = (ds.CSS_DIR / "dashboard.css").read_text(encoding="utf-8")
         self.assertIn(".game-box .ic-fallback.ic-g { color: #ffb070; }", style)

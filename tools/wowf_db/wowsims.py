@@ -20,6 +20,8 @@ import sqlite3
 import time
 from pathlib import Path
 
+from luavals import plain_num as _num
+
 WS_REPO = "wowsims/forever"
 WS_LICENSE = "LICENSE"
 WS_PROTO = "proto/common.proto"
@@ -47,10 +49,6 @@ def parse_stat_enum(proto_src: str) -> dict[int, str]:
     if not out:
         raise WowsimsError("enum Stat 이 비었다")
     return out
-
-
-def _num(v):
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
 def item_rows(db_obj: dict, leftover_obj: dict | None, stat_names: dict[int, str], tag: str) -> dict[int, dict]:

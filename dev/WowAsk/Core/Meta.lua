@@ -619,7 +619,7 @@ A.PERSONA_SAMPLES = {}
 local function personaDb()
   local db = A.DB()
   if type(db.persona) ~= "table" then db.persona = {} end
-  db.persona.afterSid, db.persona.afterQn = nil, nil   -- 질의 번호 기준 판정에 쓰던 키(읽는 곳 없음): 버린다. 지금은 beforeQid
+  db.persona.afterSid, db.persona.afterQn = nil, nil   -- SavedVariables 에 남은 옛 키(읽는 곳 없음)를 지운다. 판정은 beforeQid 로 한다
   return db.persona
 end
 
@@ -659,18 +659,10 @@ function A.PersonaClear()
   return true
 end
 
--- 보낸 값을 서버가 받기 전의 거울 보호 구간인가(최대 PERSONA_PENDING_SEC). 이 시간이 지나도 서버 확인이 된 것은 아니다:
--- 서버 확인 여부는 A.PersonaUnconfirmed() 로 본다(설정 탭의 "전송함" 표시 기준).
--- PersonaSet/PersonaClear 가 true 를 돌려준 것은 "보냄"일 뿐이다. 서버 거부는 다음에 끝난 답 레코드로 온다.
-function A.PersonaPending()
-  local p = personaDb()
-  if p.pending and (A.Now() - (p.at or 0)) > A.PERSONA_PENDING_SEC then p.pending = nil end
-  return p.pending == true
-end
-
--- 서버가 받았다고 확인하지 못한 값이 있는가. pending 은 60초 뒤 거울 보호가 풀리지만 이 표시는 서버가 같은 값을 돌려주거나 거부하거나,
+-- 서버가 받았다고 확인하지 못한 값이 있는가. 거울 보호(pending)는 PERSONA_PENDING_SEC 뒤에 풀리지만 이 표시는 서버가 같은 값을 돌려주거나 거부하거나,
 -- 시간이 지난 뒤 다른 값을 돌려줄 때(= 서버 값이 정답이 됐을 때)까지 남는다. 확인으로 인정하는 것은 저장한 뒤에 보낸 질문의 답 레코드뿐이다
 -- (저장 전에 보낸 깊은 답이 늦게 끝나 옛 값을 싣고 와도 거울과 상태를 바꾸지 않는다). 설정 탭은 이 값이 true 인 동안 '저장됨'을 보이지 않는다.
+-- PersonaSet/PersonaClear 가 true 를 돌려준 것은 "보냄"일 뿐이다. 서버 거부는 다음에 끝난 답 레코드로 온다.
 function A.PersonaUnconfirmed()
   return personaDb().unconfirmed == true
 end

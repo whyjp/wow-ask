@@ -148,6 +148,7 @@ CORE_MATERIAL = {"wask/claude_runner.py", "wask/prompts.py", "wask/categories.py
 # EPOCH_SERVICE_NAMES 의 함수가 참조하지만 저장되는 답을 바꾸지 않는 service.py 이름과 이유
 SERVICE_REF_NOT_MATERIAL = {
     "AskService._say": "로그·대시보드 알림",
+    "AskService._note_slot_errors": "슬롯 쓰기 실패 집계·로그",
     "AskService._ground": "근거 검증(관찰 모드): 답·신뢰도를 바꾸지 않는다",
     "AskService._slot_refs": "슬롯 쓰기 직전 사본(저장본 아님, 적중 때 다시 실행)",
     "summary": "대시보드 요약",

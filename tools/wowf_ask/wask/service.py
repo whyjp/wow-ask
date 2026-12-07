@@ -302,7 +302,7 @@ def _atomic_json(path: Path, obj) -> None:
 
 # 답 캐시 형식 번호. 조회·저장 서명의 모양이나, 저장 전 답을 조립하는 호출 순서(_work, _tier_thread, _on_tier 가
 # _attribute·_finalize 를 부르는 순서와 그 사이 조립)가 바뀌면 올린다. 후처리 함수 본문은 EPOCH_SERVICE_NAMES 로 해시된다.
-# 2: 서명 앞에 `경로|모델|` 을 붙이고 epoch 재료를 EPOCH_FILES·EPOCH_SERVICE_NAMES 로 명시(docs/36a 8절, P1b).
+# 서명은 `경로|모델|` 로 시작하고 epoch 재료는 EPOCH_FILES·EPOCH_SERVICE_NAMES 로 명시한다(docs/36a 8절).
 CACHE_SCHEMA = 2
 
 # 답 재료 목록(epoch 재료, docs/36a 8절, HN 6.5). 기준: 같은 캐시 키에서 새로 만든 답이 **저장되는 모양**을 바꿀 수 있는 파일.
@@ -1012,7 +1012,7 @@ def make_fake_ask(delay: float = 3.0, conf: str = "mid", fail: str | None = None
         meta = {"total_cost_usd": cost, "duration_ms": int(delay * 1000), "num_turns": 6}
         if f:
             return {"ok": False, "error": f, "key": key, "meta": meta}
-        what = {"hunt": "추천 사냥터", "growth": "다음 레벨 성장"}.get(q["intent"], f"질문({len(q.get('text', ''))}자) 답")
+        what = PRESET_NAMES.get(q["intent"], f"질문({len(q.get('text', ''))}자) 답")
         qtok = "".join(f" {{q:{x['id']}}}" for x in (q.get("meta") or {}).get("quests", [])[:1] if x.get("id"))
         lines = claude_runner.clamp_lines([f"[가짜] {q['class']} {q['level']}레벨 {what} 1",
                                            "[가짜] 두 번째 줄 \"따옴표\" \\ 백슬래시",
@@ -1217,14 +1217,6 @@ def _declares(fn, name: str) -> bool:
         return False
 
 
-def _accepts_on_event(fn) -> bool:
-    try:
-        ps = inspect.signature(fn).parameters
-    except (TypeError, ValueError):
-        return False
-    return "on_event" in ps or any(p.kind == p.VAR_KEYWORD for p in ps.values())
-
-
 # ---------------------------------------------------------------- 서비스
 def stall_source(tool: str) -> tuple[str, int]:
     for pre, label, lim in STALL_LIMITS:
@@ -1257,7 +1249,7 @@ class HeartBeat:
         self.stop_ev = threading.Event()
         self.stall_fn = None
         self.write()
-        self.thread = threading.Thread(target=self._loop, name=f"wowf-ask-hb", daemon=True)
+        self.thread = threading.Thread(target=self._loop, name="wowf-ask-hb", daemon=True)
         self.thread.start()
 
     def _alive(self) -> bool:
@@ -1629,7 +1621,7 @@ class AskService:
         self.session = {"sid6": None, "build": None, "slots_total": N_SLOTS, "last_hello_t": None}
         self.cache_misses = 0
         self._recs: dict = {}  # 원래 qid → 레코드 (내부용)
-        self._pass_events = _accepts_on_event(self.ask_fn)
+        self._pass_events = _accepts(self.ask_fn, "on_event")
         self.histories: dict = {}  # sid → deque[{q, a}] (메모리 전용, 계약 12.3)
         self.names = names if names is not None else NamesKo(None)
         self.resolver = resolver  # wowdb.Resolver (없으면 이름 토큰은 수집된 엔티티로만 확정)
@@ -1655,7 +1647,7 @@ class AskService:
         self.local = local
         self.local_mcp = local_mcp
         self._pass_local = _accepts(self.ask_fn, "local_mcp")
-        # wask/local_mcp.py 가 --faction 인자를 아는지(G 반영 전에는 붙이지 않아 서버 시작 실패를 피한다)
+        # wask/local_mcp.py 가 각 인자를 아는지(모르는 인자를 붙이면 서버 시작이 실패한다)
         src = wask_paths.mcp_source("local_mcp")
         self._local_faction_ok = "--faction" in src
         self._local_race_ok = "--race" in src
@@ -1699,6 +1691,12 @@ class AskService:
         t = time.time()
         self.logring.add(t, level, msg, pub)
         self.bus.publish("log", {"t": t, "level": level, "msg": pub if pub is not None else msg})
+
+    def _note_slot_errors(self, errs) -> None:
+        """슬롯 쓰기 실패를 세고 로그에 남긴다."""
+        for e in errs:
+            self.stats["slot_errors"] += 1
+            self._say(f"오류: 슬롯 쓰기 실패 {e}", level="error")
 
     # ---------- wowdb 서킷 브레이커 (계약 21.5) ----------
     def _wowdb_acquire(self) -> tuple[bool, bool]:
@@ -2255,9 +2253,7 @@ class AskService:
         """call 레코드를 질의 윈도우 슬롯에 쓴다. 이미 로드된 슬롯을 덮어도 애드온은 다시 읽지 않으므로
         결과적으로 '아직 로드되지 않은 윈도우 슬롯'에 실린다."""
         written, errs = self.slots.write_window(session.slot, self._win_by_qid.get(session.qid, WINDOW), record)
-        for e in errs:
-            self.stats["slot_errors"] += 1
-            self._say(f"오류: 슬롯 쓰기 실패 {e}", level="error")
+        self._note_slot_errors(errs)
         if not written:
             raise OSError("no slot written")
         if record.get("calls"):
@@ -2743,9 +2739,7 @@ class AskService:
             with self._early_lock:
                 self._early[qid] = {"res": res, "lines": list(out["lines"]), "written": []}
             written, errs = self.slots.write_window(job.slot, self._win_by_qid.get(qid, WINDOW_MULTI), out)
-            for e in errs:
-                self.stats["slot_errors"] += 1
-                self._say(f"오류: 슬롯 쓰기 실패 {e}", level="error")
+            self._note_slot_errors(errs)
             with self._early_lock:
                 if qid in self._early:
                     self._early[qid]["written"] = written
@@ -2783,9 +2777,7 @@ class AskService:
         if stall:
             rec["stall"] = stall
         written, errs = self.slots.write_window(slot, self._win_by_qid.get(qid, WINDOW_MULTI), rec)
-        for e in errs:
-            self.stats["slot_errors"] += 1
-            self._say(f"오류: 슬롯 쓰기 실패 {e}", level="error")
+        self._note_slot_errors(errs)
 
     # ---------- 1Q-N답 (계약 20) ----------
     def _window_used(self, first_rel: float, now_rel: float, slot_rpc: bool = False) -> int:
@@ -2965,9 +2957,7 @@ class AskService:
         if st.answers[-1].get("refs"):
             rec["refs"] = st.answers[-1]["refs"]
         written, errs = self.slots.write_window(job.slot, WINDOW_MULTI, rec)
-        for e in errs:
-            self.stats["slot_errors"] += 1
-            self._say(f"오류: 슬롯 쓰기 실패 {e}", level="error")
+        self._note_slot_errors(errs)
 
     def _multi_final(self, job, st, res, final_err):
         st.final = True
@@ -3004,7 +2994,7 @@ class AskService:
                                           level=q.get("level"))
         res["lines"] = [_drop_empty_parens(x) for x in res.get("lines") or []]  # 지운 토큰 자리의 '()' 정리
         res = self._apply_local(res, koKR, q.get("meta"))
-        # 결정적 자동 링크: 퀘스트 로그 제목과 wowlocal 결과의 한글 이름을 토큰으로 (모델이 토큰을 빠뜨려도 칩)
+        # 결정적 자동 링크: 퀘스트 로그 제목과 wowlocal 결과의 한글 이름을 토큰으로 (모델이 토큰을 빠뜨려도 버튼)
         try:
             res = autolink.apply(res, self._log_quests(pid, q), harvested, limit=REFS_MAX,
                                  **self._link_sources(pid, q))
@@ -3309,7 +3299,7 @@ class AskService:
         ok = bool(res.get("ok"))
         rec = {"status": "ok" if ok else "error", "qid": qid, "intent": intent,
                "cached": cached, "t": int(time.time()), "ms": ms}
-        if ok:   # 슬롯·기록·대화 기억에 들어가기 전 마지막 확정: 캐시 적중(예전 캐시 항목)과 확인된 사실 폴백처럼 _finalize 를 거치지 않은 답도 여기서 거른다
+        if ok:   # 슬롯·기록·대화 기억에 들어가기 전 마지막 확정: 캐시 적중과 확인된 사실 폴백처럼 _finalize 를 거치지 않은 답도 여기서 거른다
             qtext = (self._recs.get(qid) or {}).get("question", "")
             res = self._term_yeonque(res, qtext)
             if answers:
@@ -3317,7 +3307,7 @@ class AskService:
             rec.update(lines=list(res["lines"]), src=res.get("src", ""), conf=res.get("conf", "low"))
             if res.get("salvaged"):
                 rec["salvaged"] = True
-            noted = res.get("noted")   # 26 D5: 이번 답으로 기억한 것(2단계 노트). 지금은 필드만 준비
+            noted = res.get("noted")   # 26 D5: 이번 답으로 기억한 것(선택 필드, 애드온 Query.lua 가 읽는다)
             if isinstance(noted, str) and noted.strip():
                 rec["noted"] = noted.strip()[:80]
             elif isinstance(noted, list) and noted:
@@ -3377,9 +3367,7 @@ class AskService:
                       pub=f"완료(먼저 쓴 답과 같음) {qid} {ms}ms")
         else:
             written, errs = self.slots.write_window(slot, win, rec)  # report/sources는 슬롯에 넣지 않는다
-            for e in errs:
-                self.stats["slot_errors"] += 1
-                self._say(f"오류: 슬롯 쓰기 실패 {e}", level="error")
+            self._note_slot_errors(errs)
             tag = "캐시 적중" if cached else ("완료" if ok else f"오류({rec['err']})")
             tail = (f"{ms}ms → 슬롯 {written[0] if written else '-'}~"
                     f"{written[-1] if written else '-'} ({len(written)}개)")
@@ -3612,13 +3600,6 @@ def wiki_mcp_config(repo: "Path | wask_paths.Paths") -> dict | None:
     return wask_paths.mcp_command("wiki_mcp", "--wiki-dir", str(wiki_dir))
 
 
-def _resolve(p: str | None, base: Path) -> Path | None:
-    if not p:
-        return None
-    pp = Path(p)
-    return pp if pp.is_absolute() else base / pp
-
-
 def main(argv=None) -> int:
     try:
         return _main(argv)
@@ -3653,7 +3634,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--no-salvage", action="store_true", help="멈춤 뒤 수집 자료로 답하는 salvage 끔")
     ap.add_argument("--fast-timeout", type=int, default=FAST_TIMEOUT, help="fast(빠른 답) 타임아웃 초")
     ap.add_argument("--no-fast", action="store_true", help="(호환) 빠른 답 끔. 기본이 이미 꺼짐(계약 22)")
-    ap.add_argument("--fast-answer", action="store_true", help="예전 1Q-N답(fast+deep 병렬). 기본 꺼짐(계약 22)")
+    ap.add_argument("--fast-answer", action="store_true", help="1Q-N답(fast+deep 병렬). 기본 꺼짐(계약 22)")
     ap.add_argument("--no-grounding", action="store_true", help="근거 검증(관찰 모드) 끔")
     ap.add_argument("--grounding-slot", action="store_true", help="근거 검증 결과(gr, ls)를 슬롯에도 씀(기본 꺼짐)")
     ap.add_argument("--no-local", action="store_true", help="로컬 DB(data/db/local.sqlite, wowlocal MCP) 끔")

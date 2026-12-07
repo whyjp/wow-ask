@@ -1,7 +1,7 @@
 # 27. forever-db(ForeverDB) 가져오기: 형식, 겹침과 충돌, 우선순위, 구현
 
-작성 2026-12-03. 브랜치 `feat/db-foreverdb`(기준 `feat/db-items` 2f65d3c). 표기: `[관찰]` 이 PC에서 확인, `[추정]`, `[미검증]`.
-관련: `docs/14` 18~20절(아이템 속성, override 정책, 교차 검증), `docs/24`(원격 공백), `docs/26`(갓존슨 인벤토리).
+작성 2026-12-03. 표기: `[관찰]` 이 PC에서 확인, `[추정]`, `[미검증]`.
+관련: `docs/14` 18~20절(아이템 속성, override 정책, 교차 검증), `docs/26`(갓존슨 인벤토리).
 
 사용자 결정(2026-12-03): 와스크 배포도 소스·데이터를 모두 GPL-3.0으로 연다. 그래서 GPL-3.0과 CC BY-SA 출처를 넣을 수 있다. 출처 표기(NOTICE, LICENSE-DATA 사본)는 유지한다. 갓존슨 D류는 계속 제외한다. Leatrix(All Rights Reserved)는 forever-db 병합 데이터에는 섞지 않고, 값만 최소 추출해 표기와 함께 따로 포함한다(`tools/wowf_db/vendor/leatrix/`, 저작자 허락 미확인, `NOTICE.md` 의 Leatrix Maps 절과 `docs/release-audit.md` 11항). 주간 소요 시간(`qwk`)은 가져오지 않는다.
 
@@ -113,7 +113,7 @@
   - `sold_by_extra`: QuestieDB에 없는 판매 NPC
   - `vendor_note`
 - `local_npc`: `gold_per_kill`(평균, 최소, 최대, 처치 수).
-- 이동망(`fdb_travel`, `fdb_taxi`)은 표만 만들었다. 경로 계산 도구는 아직 없다.
+- 이동망(`fdb_travel`, `fdb_taxi`)은 경로 도구 `local_distance`, `local_route`가 읽는다(`docs/29`).
 
 ## 6.5 한국어 보강(사용자 결정 2026-12-04, 별도 커밋)
 
@@ -136,7 +136,7 @@
 
 ## 8. 재빌드
 
-`feat/db-items` 병합 뒤 이 브랜치를 병합하면 다음 순서로 재빌드한다.
+다음 순서로 재빌드한다.
 1. `python -X utf8 tools/wowf_db/build.py build --wago`
 2. `python -X utf8 tools/wowf_db/build.py build`: 잠긴 릴리스 파일이 캐시에 없으면 `gh release download`로 받는다. `latest`가 이미 바뀌었으면 sha256이 달라 실패한다.
 3. `python -X utf8 tools/wowf_db/build.py check`

@@ -38,7 +38,7 @@ function A.BuildLauncher()
   call(b, "RegisterForDrag", "LeftButton")
   -- 이동도 창과 같은 커서 델타 헬퍼(UI/Drag.lua). 클릭(OnClick)과 구분되도록 시작은 엔진 OnDragStart 로 하되 기준 커서는 누른 시점의 좌표를 쓴다.
   -- 이동은 실제로 움직였을 때만(changed) pos2 를 저장한다: 취소·문턱 미달이면 저장된 위치를 다시 쓰지 않는다.
-  -- 헬퍼가 시작하지 못하면(커서/스케일을 읽을 수 없음) 예전 StartMoving 으로 폴백한다.
+  -- 헬퍼가 시작하지 못하면(커서/스케일을 읽을 수 없음) 엔진 StartMoving 으로 폴백한다.
   -- 합성 클릭(눌렀다 뗌이 한 번에 오고 포인터가 그 순간 튐)에서 아이콘이 포인터에 붙은 채 남지 않게 하는 방어 [가설, 게임 내 확인 전]:
   --   누름 표식(U.launcherHeld): OnMouseDown=true, OnMouseUp/OnClick/OnDragStop=false. 뗌이 이미 보인 뒤 늦게 온 OnDragStart 는 무시한다.
   --   눌린 지점에서 LAUNCHER_MAX_JUMP 보다 멀리 커서가 이미 가 있으면(포인터가 튐) OnDragStart 를 무시한다. 시작 문턱(4px)은 Drag.lua.

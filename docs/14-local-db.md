@@ -8,13 +8,13 @@
 
 | 원천 | 쓰는 파일 | 고정 | 라이선스 |
 |---|---|---|---|
-| QuestieDB `github.com/Questie/QuestieDB` | (16절: 델타 `src/corrections/Forever/{generated,traces}/*`, `forever*Fixes.lua`, `src/corrections/enum/*` 추가) `data/Forever/forever{Quest,Npc,Item,Object}DB.lua`, `data/Forever/conversion.json`, `l10n/Forever/lookup{Quests,Npcs,Items,Objects}/koKR.lua`, `l10n/Forever/lookupOverrides.lua`(koKR만), `src/meta/{quest,npc,item,object}Meta.lua`(필드 순서 검증), `support/Forever/Zones/areaIdToUiMapId.lua`(지역→지도), `LICENSE.md`, `gpl-3.0.md`, `PROVENANCE.md` | `e1850586952b2968cfe17bc2382eb7ece3cdb5af` (2026-12-02T23:30:40Z, 취득 2026-12-03; 이전 `08d2eaa6`) | 아래 3절. "GPL-3.0"으로 단정할 수 없음 |
-| Questie `github.com/Questie/Questie` (라이선스 참고용, 데이터 원천 아님) | `LICENSE.md` | `6c70af1cc283ad4821a5a7b5e9d10f061c343754` (취득 2026-12-03; 이전 `70646dc`, `LICENSE.md` blob sha 동일) | QuestieDB LICENSE.md가 "Questie에서 가져온 부분은 Questie 라이선스를 따른다"고 해서 함께 보관 |
+| QuestieDB `github.com/Questie/QuestieDB` | (16절: 델타 `src/corrections/Forever/{generated,traces}/*`, `forever*Fixes.lua`, `src/corrections/enum/*` 추가) `data/Forever/forever{Quest,Npc,Item,Object}DB.lua`, `data/Forever/conversion.json`, `l10n/Forever/lookup{Quests,Npcs,Items,Objects}/koKR.lua`, `l10n/Forever/lookupOverrides.lua`(koKR만), `src/meta/{quest,npc,item,object}Meta.lua`(필드 순서 검증), `support/Forever/Zones/areaIdToUiMapId.lua`(지역→지도), `LICENSE.md`, `gpl-3.0.md`, `PROVENANCE.md` | `e1850586952b2968cfe17bc2382eb7ece3cdb5af` (2026-12-02T23:30:40Z, 취득 2026-12-03) | 아래 3절. "GPL-3.0"으로 단정할 수 없음 |
+| Questie `github.com/Questie/Questie` (라이선스 참고용, 데이터 원천 아님) | `LICENSE.md` | `6c70af1cc283ad4821a5a7b5e9d10f061c343754` (취득 2026-12-03) | QuestieDB LICENSE.md가 "Questie에서 가져온 부분은 Questie 라이선스를 따른다"고 해서 함께 보관 |
 | OpenMap `github.com/openmap-world/openmap` (MIT, 14절) | `OpenMap/Data/Forever/Levels.lua`(지역 레벨대), `OpenMap/Data/Forever/Places.lua`(던전 입구와 레벨), 루트 `LICENSE` | `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0` (2026-11-29T16:57:52Z, 취득 2026-12-03) | MIT, 사본 `licenses/OpenMap-MIT.txt`. Blizzard 아트는 제외 |
 | wowsims/forever `github.com/wowsims/forever` (MIT, 18절) | `assets/database/db.json`, `assets/database/leftover_db.json`(아이템 능력치·무기 피해), `proto/common.proto`(능력치 번호), 루트 `LICENSE` | `6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9` (2026-12-03T08:41:14Z, 취득 2026-12-03) | MIT, 사본 `licenses/wowsims-forever-MIT.txt` |
 | What's Training `github.com/fusionpit/WhatsTraining` (MIT, 21절) | `Classes/Camelot/<직업>.lua` 9개, `Classes/Camelot/QuestSpells.lua`, 루트 `LICENSE` | `59763c2105428ccf99926919824c23d850bfbaa4` (2026-11-26T14:56:35Z, 취득 2026-12-03) | MIT, 사본 `licenses/WhatsTraining-MIT.txt` |
 | forever-db `github.com/foreverfraddons/forever-db` (GPL-3.0, 22절, `docs/27`) | 릴리스 `latest`의 `forever.json.gz` + 같은 커밋의 `ForeverDB/LICENSE-*.txt` 4개 | 버전 `2026.12.03.70`, 커밋 `32fba96f…`, sha256 `19d9e348…`(취득 2026-12-03) | GPL-3.0(원천별 고지 사본 `licenses/ForeverDB-*.txt`) |
-| wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 72개 SHA-256 고정(취득 2026-12-03. 이 문서 작성 뒤 ContentTuning·MapDifficulty·ItemExtendedCost, 주문 수치 표, TaxiNodes·TaxiPath 추가) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
+| wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 72개 SHA-256 고정(취득 2026-12-03. ContentTuning·MapDifficulty·ItemExtendedCost, 주문 수치 표, TaxiNodes·TaxiPath 포함) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
 
 - 파일별 blob sha와 크기는 [`tools/wowf_db/SOURCES.lock.json`](../tools/wowf_db/SOURCES.lock.json)에 있다. 빌드는 그 sha의 파일만 받고(`gh api .../contents/<path>?ref=<sha>`, 순차), 받은 바이트의 git blob sha를 잠금과 대조한다. 다르면 중단한다.
 - 새 sha로 올리는 것은 `build --update`일 때뿐이다. 올린 뒤에는 이 문서의 sha와 README 표도 고친다.
@@ -59,7 +59,7 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 - 우리가 쓰는 `data/`와 `l10n/`은 PROVENANCE.md상 **Questie에서 가져온 부분**이고, 그 부분은 Questie 자체 라이선스를 따른다. Questie `LICENSE.md`도 같은 구조다. 과거 기여자 100여 명의 동의를 다 받지 못했으니 의심스러우면 "all rights reserved"로 보라고 하고, GPLv3로 동의한 기여자 명단(QuestieDB 7명, Questie 10명)을 따로 적어 둔다.
 - Questie 팀은 GPLv3 조건의 포크/복사를 **용인**한다. 다만 모든 기여자를 대신해 약속할 수는 없다고 밝힌다. 그래서 우리 산출물 어디에도 "License: GPL-3.0"이라고 단정해 쓰지 않는다. `sources.license`에는 `GPLv3 intent; mixed historic contributor licensing (see QuestieDB LICENSE.md)`라고 적는다.
 - Questie의 이름과 로고는 쓰지 않는다. 출처 줄의 "자료: QuestieDB"는 출처 표시로만 쓴다.
-- `[관찰]` PROVENANCE의 이관 기준 커밋 `454b9d0…` 시점에는 Questie 저장소 루트에 라이선스 파일이 없었다(루트 목록 확인). `LICENSE.md`는 2026-10-21 커밋 `023895b`("Added licensing information")에서 처음 추가되었다. 즉 데이터를 가져온 시점에는 라이선스가 없었고, 라이선스 문서는 나중에 붙었다. 사본은 Questie master `70646dc…`의 것이다.
+- `[관찰]` PROVENANCE의 이관 기준 커밋 `454b9d0…` 시점에는 Questie 저장소 루트에 라이선스 파일이 없었다(루트 목록 확인). `LICENSE.md`는 2026-10-21 커밋 `023895b`("Added licensing information")에서 처음 추가되었다. 즉 데이터를 가져온 시점에는 라이선스가 없었고, 라이선스 문서는 나중에 붙었다. 사본은 Questie master 의 `LICENSE.md`다(고정 sha `6c70af1…`의 blob 과 같다).
 - 우리가 하는 일: 고정 sha, GPL-3.0 전문 사본, 두 LICENSE.md 사본, PROVENANCE 요약, 변경 고지(`CHANGES.txt`: 날짜, 4절 표와 열로 옮긴 필드, SQLite 행으로 재구성, 한국어 이름 병합, 지역 ID→uiMapId 변환과 spawn·trigger 점마다 `locations` 한 행, 순찰 경로 솎기(29절), 보정 미적용), `THIRD_PARTY.txt`를 `licenses/`에 둔다. `sources` 표에 행마다 원천 경로, sha, 라이선스 단서를 넣는다.
 - 배포하려면 GPLv3 조건에 맞게 생성기 소스(이 저장소의 `tools/wowf_db/`)를 함께 제공한다. 그래도 위 단서 때문에 법적 위험이 0이 되지는 않는다.
 
@@ -111,11 +111,10 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 - `conversion.json`은 이 데이터를 "a converted Era baseline, not complete Forever content"라고 설명한다. 포에버에서 새로 생긴 퀘스트/NPC는 빠져 있을 수 있다. 그럴 때는 wowdb로 넘어간다.
 - `l10n/Forever/traces/*`(게임 내 추적 번역)와 `src/corrections/*`는 계약 19.1 범위 밖이라 쓰지 않았다.
 
-## 7. wago.tools 조사 결과 (2026-12-02 시점 미사용 사유. 2026-12-03 계약 19.6 예외로 사용 시작, 11절)
+## 7. wago.tools 이용 조건 (사용은 계약 19.6 예외, 11절)
 
-- `[관찰]` 2026-12-02 `https://wago.tools/api/builds`를 1회 요청했다. 제품 `wowf` 목록에 이 PC의 빌드 **1.60.1.71139**가 있다(2026-11-25 등록). `https://wago.tools/db2/SpellName/csv?build=1.60.1.71139`에 HEAD 1회를 보냈고 `200 text/csv`였다. 내보내기 자체는 가능하다.
-- 그러나 이용 조건(terms, 자동 수집이나 재배포 허용 여부)을 찾지 못했다. wago.tools 첫 화면은 SPA라 약관 링크가 정적 HTML에 없고, `/terms`는 404였다. `wago.io/terms-of-service`는 스크립트로만 렌더되어 내용을 확인하지 못했다. 계약 19.1("각 원천의 라이선스를 확인하지 못하면 쓰지 않는다")에 따라 **구현하지 않았다**. 그 밖에는 요청하지 않았다(모두 순차, 총 6회: builds 1, 첫 화면 2(그중 1회는 403), 약관 페이지 2, CSV HEAD 1).
-- 추천: 이용 조건이 확인되면 아이템 품질(`ItemSparse`의 품질 열)과 아이콘 fileID(`Item`의 아이콘 열), 주문 이름(`SpellName`)만 `build=<클라이언트 빌드>`로 받아 `items.quality`, `items.icon_file_id`를 채우는 것이 가치가 크다. 표/열 이름과 한국어 로케일 파라미터는 `[미검증]`이다. 그때까지 주문 랭크, 아이템 품질, 아이콘은 wowdb 폴백을 쓴다.
+- `[관찰]` `https://wago.tools/api/builds`의 제품 `wowf` 목록에 이 PC의 빌드 **1.60.1.71139**가 있다(2026-11-25 등록). `https://wago.tools/db2/SpellName/csv?build=1.60.1.71139`는 `200 text/csv`를 준다.
+- 이용 조건(terms, 자동 수집이나 재배포 허용 여부)은 찾지 못했다. wago.tools 첫 화면은 SPA라 약관 링크가 정적 HTML에 없고, `/terms`는 404이며, `wago.io/terms-of-service`는 스크립트로만 렌더되어 내용을 확인하지 못했다. 계약 19.1("각 원천의 라이선스를 확인하지 못하면 쓰지 않는다")의 예외로 CSV 내보내기 경로만 쓴다(11절).
 
 ## 8. MCP `wowlocal` (`tools/wowf_ask/wask/local_mcp.py`)
 
@@ -127,13 +126,13 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
 - SQLite는 `file:<경로>?mode=ro` URI와 `PRAGMA query_only`로 연다. 질의는 전부 매개변수화하고 LIKE의 `% _ \`는 `ESCAPE '\'`로 이스케이프한다. 결과 JSON은 UTF-8 12KB 이하이며 넘으면 가장 긴 목록부터 반씩 줄이고 `truncated:true`를 붙인다.
 - 도구: `local_search(query, kind?, limit?)`(한국어 부분 일치, 영어 대소문자 무시 일치/접두/부분 일치, 정확 > 접두 > 부분 순), `local_get(kind, id)`, `local_quest(id|name)`(시작/종료와 좌표, 목표, 보상, 선행, 다음), `local_npc(id|name)`(위치 최대 15곳, 퀘스트, 드롭 아이템), `local_item(id|name)`(드롭 NPC/오브젝트와 대표 좌표, 판매, 보상 퀘스트). 모든 결과에 `source: "QuestieDB@<sha7>"`가 붙는다.
 - 지역 퀘스트 목록 도구 `local_zone_quests`는 16절, 지역 퀘스트 보상 경험치 합계 `local_zone_xp`는 31절.
-- `claude_runner`에 붙이는 일(19.3 둘째 항목)은 이 작업 범위 밖이다. DB 파일이 없으면 도구가 "wowdb를 쓰세요" 오류를 돌려준다.
+- DB 파일이 없으면 도구가 "wowdb를 쓰세요" 오류를 돌려준다.
 
 ## 9. 진영 필터 (`wowlocal`)
 
 사용자 요구: 진영(호드/얼라이언스)에 따라 답이 완전히 달라야 한다.
 
-- 서버 인자 `--faction Alliance|Horde|Neutral`(생략 가능)와 도구 인자 `faction`(선택)이 있다. **서버 인자가 있으면 그것이 우선**이고, 에이전트가 도구 인자로 다른 진영을 넘겨도 무시한다. 둘 다 없으면 필터 없이 예전과 같이 동작한다. `Neutral`은 진영 전용 항목을 빼지 않고 표기만 한다.
+- 서버 인자 `--faction Alliance|Horde|Neutral`(생략 가능)와 도구 인자 `faction`(선택)이 있다. **서버 인자가 있으면 그것이 우선**이고, 에이전트가 도구 인자로 다른 진영을 넘겨도 무시한다. 둘 다 없으면 필터 없이 동작한다. `Neutral`은 진영 전용 항목을 빼지 않고 표기만 한다.
 - 퀘스트 판정(`race_mask`): 0 또는 NULL이면 공용(`both`)이다. 얼라이언스 종족 비트(Human 1, Dwarf 4, NightElf 8, Gnome 64, 합 77)만 있으면 `Alliance`, 호드 종족 비트(Orc 2, Undead 16, Tauren 32, Troll 128, 합 178)만 있으면 `Horde`, 양쪽이 섞이면 `both`다. 그 밖의 비트만 있으면 `unknown`이고 빼지 않는다.
 - 상위 비트의 의미 `[관찰]`:
   - 실제 DB 분포: 0(1,464건), 4294967373 = 2^32 + 77(1,321건), 8589934770 = 2^33 + 178(1,170건). 나머지는 1, 4, 5, 8, 16, 32, 65, 128, 130, 144 같은 하위 비트 단일값이다(DB 전체 판정: 공용 1,464, 얼라 1,488, 호드 1,292).
@@ -213,7 +212,7 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
   - koKR만: `Spell`, `ChrSpecialization`
   - enUS만: `SpellMisc`, `SpellLevels`, `SkillLineAbility`, `SkillRaceClassInfo`, `Talent`, `TraitNode`, `TraitDefinition`, `TraitNodeEntry`, `TraitNodeXTraitNodeEntry`, `TraitEdge`, `TraitCond`, `TraitNodeGroupXTraitCond`, `TraitNodeGroupXTraitNode`, `SkillLineXTraitTree`, `SpellReagents`, `SpellEffect`, `ItemEffect`, `ItemXItemEffect`, `FactionTemplate`, `Item`
 
-- 특성 트리용 추가 취득 `[관찰]`(2026-12-03, 11.8절): 테이블당 1회, 요청 간격 1.25초 이상, CSV 경로만. 받은 것은 위 7개(합 약 10만 바이트)와 시험용으로 받았다가 쓰지 않아 지운 3개(`TraitTree`, `TraitNodeGroup`, `TraitCost`)다. 이 빌드에서 `/db2/<Table>/csv`가 HTTP 400을 주는(=없는) 표는 `TraitTreeLoadout`, `TraitTreeLoadoutEntry`, `TraitNodeEntryXTraitCost`, `TraitNodeXTraitCond`, `TraitSubTree`다. 잠금은 52개 파일, 26,737,127 B.
+- 특성 트리용 추가 취득 `[관찰]`(2026-12-03, 11.8절): 테이블당 1회, 요청 간격 1.25초 이상, CSV 경로만. 받은 것은 위 7개(합 약 10만 바이트)다. 이 빌드에서 `/db2/<Table>/csv`가 HTTP 400을 주는(=없는) 표는 `TraitTreeLoadout`, `TraitTreeLoadoutEntry`, `TraitNodeEntryXTraitCost`, `TraitNodeXTraitCond`, `TraitSubTree`다. 잠금은 52개 파일, 26,737,127 B.
 
 ### 11.2 걸러내기 규칙 `[미검증]`과 실제 건수
 | 규칙 | 내용 | 건수 |
@@ -253,14 +252,13 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
   - 결과: items 23,566행, 한국어 22,437행. `sources`에는 `… + wago:ItemSparse@71139`처럼 덧붙인다.
 - 다른 wago 엔티티의 `sources` 행: `source='wago:<Table>@71139'`, `sha`는 그 CSV의 SHA-256 앞 16자, `license='Blizzard Entertainment game data via wago.tools DB2 export; no open-source license claimed'`.
 - `meta`에 `wago_build`, `wago_product`, `wago_acquired`, `wago_source`, `wago_report`를 넣는다.
-- 용량: SQLite 47.1MB(gitignore), 전체 build 약 16초(캐시 사용 시).
 
 ### 11.4 특성: Talent/TalentTab 과 Trait 계열
 - `[관찰]` 같은 빌드에 둘 다 있다.
   - `Talent` 432행과 `TalentTab` 27개: 직업 9 × 3트리. 클래식 배치(tier, column, `SpellRank_0..8`, 선행 특성)다.
   - `TraitNode` 559행(트리 16개)과 `TraitDefinition` 665행: Talent 1랭크 주문 432개 중 354개가 `TraitDefinition`에도 있다. 나머지 181개는 SoD 룬 계열로 보이는 주문이다(예: 408490 "용암 폭발").
   - `ChrSpecialization`은 직업마다 1개("마법사" 등)와 "기본"으로 총 10개다. 전문화를 3개로 나누지 않는다.
-- `[관찰]` 이 PC 의 플레이어 프로필(애드온이 `C_Traits`로 모은 `talents`)의 nodeID 는 전부 `TraitNode.ID`로 풀린다. 즉 실제 게임 특성 창은 **Trait 쪽**이다. 이전 판단("Talent/TalentTab 우선")은 뒤집는다.
+- `[관찰]` 이 PC 의 플레이어 프로필(애드온이 `C_Traits`로 모은 `talents`)의 nodeID 는 전부 `TraitNode.ID`로 풀린다. 즉 실제 게임 특성 창은 **Trait 쪽**이다.
 - `[관찰]` 두 표는 내용도 다르다. 직업 트리 9개(`SkillLineXTraitTree`)의 선행 간선 74개 중 클래식 `Talent.PrereqTalent`와 이름 쌍이 같은 것은 21개뿐이다. 예: 클래식은 신비한 불안정성→신비의 마법 강화(Arcane Instability→Arcane Power), Trait 는 냉정→신비의 마법 강화(Presence of Mind→Arcane Power)이고, 얼음창→서리의 손가락(Ice Lance→Fingers of Frost)은 Trait 에만 있다. 그래서 `local_talent`는 Trait 표만 쓰고, `Talent`/`TalentTab`은 `is_talent` 표시와 기존 조회(`local_spell`)용으로만 남긴다. Trait 표가 없는 DB 에서만 클래식 표로 폴백한다.
 
 ### 11.5 종족·직업 토큰 검증 (9, 10절 보강)
@@ -291,7 +289,7 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
 
 ### 11.7 라이선스
 - `licenses/Blizzard-WagoDB2.txt`(계약 19.6-3 문구)를 만든다. `THIRD_PARTY.txt` [2]에는 테이블별 SHA-256을, `CHANGES.txt`에는 wago 변환 내역을 적는다.
-- wowdb는 대량 수집하지 않는다(`docs/results/data-source-wowdb.md`). guide와 camp/legacy는 원천이 없으므로 wowdb 질의를 유지한다.
+- wowdb는 대량 수집하지 않는다(`docs/results/data-source-wowdb.md`). guide와 camp는 원천이 없으므로 wowdb 질의를 유지한다. legacy 특성 트리는 데이터(`talent_trees` 1187~1189)가 있으나 여는 도구가 없어 지금은 wowdb 질의로 답한다(18.7).
 
 ### 11.8 특성 트리 평탄화와 `local_talent` (Trait 계열)
 **표와 열 `[관찰]`** (wago.tools DB2 CSV, 빌드 1.60.1.71139):
@@ -327,7 +325,7 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
 **`[미검증]`**: 선행 간선(`TraitEdge.Type`=2)이 "왼쪽 노드를 최대 랭크까지 올려야 오른쪽이 열림"인지, 필요 포인트가 윗줄만 세는지, 클래식 표와 다른 21/74 간선이 게임 창과 같은지는 게임 특성 창과 대조해야 한다. 1081 트리는 간선이 양방향으로 적혀 있어 방향을 알 수 없는 쌍은 뺀다.
 
 ### 11.9 주문 수치와 설명 변수 풀이 (`tools/wowf_db/spell_data.py`, `spell_desc.py`, 2026-12-03)
-원격 wowdb 정적 필드를 1차 출처로 다시 만드는 작업(docs/24 F2)이다. 원격 데이터는 저장하지 않았다.
+원격 wowdb 정적 필드를 1차 출처로 다시 만드는 작업이다. 원격 데이터는 저장하지 않는다.
 
 **받은 테이블** (전부 enUS, 13개, 합계 약 1.17MB, `SOURCES.lock.json`에 SHA-256 고정): `SpellDuration`, `SpellRange`, `SpellRadius`, `SpellCastTimes`, `SpellCooldowns`, `SpellPower`, `SpellAuraOptions`, `SpellTargetRestrictions`, `SpellCategories`, `SpellCategory`, `SpellDescriptionVariables`, `SpellXDescriptionVariables`, `SpellProcsPerMinute`. 이미 받던 `SpellEffect`, `SpellMisc`, `Spell`은 열을 더 읽는다. `wago_transform.write` 다음에 돌며 네트워크를 쓰지 않는다.
 
@@ -355,7 +353,7 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
 
 **크기와 시간 `[관찰]`**: VACUUM 기준 DB가 5.28MiB(58,150,912 → 63,688,704바이트) 늘었다. 이 단계는 약 4~5초, 전체 `build`는 약 31초다.
 
-**`wowlocal` 도구**: `local_spell`은 `description`(풀린 문장), `description_unresolved`, `aura_description`, `aura_description_unresolved`, `stats`(`cooldown_s`, `gcd_s`, `charges`, `duration_s`, `cast_time_s`, `range_yd`, `costs`, `proc_chance`, `max_stacks`, `max_targets`), `effects`를 싣는다. 다 풀렸으면 원문은 뺀다. `local_ability(name)`은 랭크마다 `stats`, 랭크가 12개 이하이면 `desc`도 준다. 같은 `(name_ko, class_mask)` 계열에서 습득 레벨이 0/없는데 레벨 있는 행과 `rank_ko`가 같은 행은 중복 사본이라 빼지만(레벨을 몰라도 항상), 교관 행(`trainer_spells`)이 있는 id, 레벨 있는 행에 없는 `rank_ko`(예: 음료 창조 8 레벨), 레벨 있는 행이 없는 계열은 남긴다. 서버가 플레이어 레벨을 알면(`--level`) 계열마다 지금 쓸 수 있는 최고 랭크와 다음 랭크만 `stats`·`desc`를 싣고(습득 레벨을 모르는 행은 항상 상세), 모르면 예전처럼 모든 랭크에 싣는다. `local_spell(name)`은 최저 랭크가 아니라 레벨 이하 최고 랭크(레벨을 모르면 최고 랭크)를 주고, 랭크가 둘 이상이면 `ranks:[[spell_id, 습득 레벨]...]`을 함께 준다. 습득 레벨을 모르는 별개 랭크는 레벨을 모르거나 레벨 있는 랭크를 모두 배운 레벨에서 후보가 된다. `local_talent`의 `desc`는 풀린 설명을 우선한다. 이 열이 없는 옛 DB에서는 예전처럼 원문을 준다.
+**`wowlocal` 도구**: `local_spell`은 `description`(풀린 문장), `description_unresolved`, `aura_description`, `aura_description_unresolved`, `stats`(`cooldown_s`, `gcd_s`, `charges`, `duration_s`, `cast_time_s`, `range_yd`, `costs`, `proc_chance`, `max_stacks`, `max_targets`), `effects`를 싣는다. 다 풀렸으면 원문은 뺀다. `local_ability(name)`은 랭크마다 `stats`, 랭크가 12개 이하이면 `desc`도 준다. 같은 `(name_ko, class_mask)` 계열에서 습득 레벨이 0/없는데 레벨 있는 행과 `rank_ko`가 같은 행은 중복 사본이라 빼지만(레벨을 몰라도 항상), 교관 행(`trainer_spells`)이 있는 id, 레벨 있는 행에 없는 `rank_ko`(예: 음료 창조 8 레벨), 레벨 있는 행이 없는 계열은 남긴다. 서버가 플레이어 레벨을 알면(`--level`) 계열마다 지금 쓸 수 있는 최고 랭크와 다음 랭크만 `stats`·`desc`를 싣고(습득 레벨을 모르는 행은 항상 상세), 모르면 모든 랭크에 싣는다. `local_spell(name)`은 최저 랭크가 아니라 레벨 이하 최고 랭크(레벨을 모르면 최고 랭크)를 주고, 랭크가 둘 이상이면 `ranks:[[spell_id, 습득 레벨]...]`을 함께 준다. 습득 레벨을 모르는 별개 랭크는 레벨을 모르거나 레벨 있는 랭크를 모두 배운 레벨에서 후보가 된다. `local_talent`의 `desc`는 풀린 설명을 우선한다. 이 열이 없는 DB에서는 원문을 준다.
 
 **`[미검증]`**: `${}` 결과를 자릿수 표시 없이 정수로 반올림하는 규칙, `$d`가 1분 이상일 때의 표기(`1.5분`), 조건문 갈래를 고르지 않는 정책이 게임 툴팁과 같은지는 게임에서 대조해야 한다.
 
@@ -407,7 +405,7 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
 | 제3자 공개 공략 글 1편 (식별 정보 생략) | 2026-12-03 성공 | 진영별 시작/완료 지점, 단계 좌표 |
 | 제3자 공개 후기 글 1편 (식별 정보 생략) | 2026-12-03 성공 | 후반 단계 한국어 이름, 이동 경로 |
 | Warcraft Wiki `Cozy_Sleeping_Bag`, `This_Must_Be_The_Place`, `...and_that_note_you_found` | 2026-12-03 성공(3페이지) | 영어 이름, 체인 순서, ID 79007/79008/79976, 선택 단계 |
-| wowdb | 이번 작업의 직접 MCP 호출은 권한 거부로 0건. 백엔드가 2026-12-02에 질문 단위로 조회해 둔 이름 캐시의 79974/79975/79976, 그리고 79192 | 퀘스트 ID 확인 |
+| wowdb | 백엔드가 2026-12-02에 질문 단위로 조회해 둔 이름 캐시의 79974/79975/79976, 그리고 79192 | 퀘스트 ID 확인 |
 | 로컬 DB(wago 71139) | - | 아이템 211527 `아늑한 침낭`, 지도 ID |
 
 공략 글 문장은 옮기지 않고 사실만 자기 표현으로 정리했다. 단계마다 `status`(verified/community/conflict/unverified)와 `source_idx`를 둔다.
@@ -455,7 +453,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   - `LICENSE`(blob `a448949f…`, 1573 B): MIT, `Copyright (c) 2026 OpenMap contributors`. 끝에 "이 라이선스는 OpenMap의 코드, 데이터 표, 도구에 적용되고 Blizzard 아트(텍스처, `art/edits/`)는 제외하며, 묶인 라이브러리는 각자의 라이선스를 따른다"는 단락이 붙는다. 사본은 `licenses/OpenMap-MIT.txt`(바이트 그대로, blob sha 일치).
   - `OpenMap/Data/Forever/Levels.lua`(2312 B): `ns.MapLevels[uiMapID] = {min, max}` 42개.
   - `OpenMap/Data/Forever/Places.lua`(14797 B): `ns.MapPlaces.instances`(입구 그룹 31개, 항목 40개), `unplaced`(0개). 수송·보스·항로는 읽지 않는다.
-  - `OpenMap/Data/Forever/DungeonBosses.lua`(12198 B, 2026-12-04 같은 sha 에서 추가): 보스 위치 → 표 `dungeon_boss_places`(32.2절).
+  - `OpenMap/Data/Forever/DungeonBosses.lua`(12198 B): 보스 위치 → 표 `dungeon_boss_places`(32.2절).
 - 상류 `[인용]`: `Levels.lua` 머리말은 "클라이언트 표에 레벨대가 없어 손으로 입력했고, 범위는 Warcraft Wiki의 'Zones by level (original)' 표를 따랐다(포에버 고유 지역은 각 지역 위키 문서 infobox)"고 적는다. 즉 **MIT로 배포된 파일의 내용이 위키 표를 옮긴 것**이다. 위키 문서 자체의 라이선스는 확인하지 않았다 `[미검증]`. 판단하지 않고 NOTICE.md에 같이 적었다.
 - `Places.lua` 머리말 `[인용]`: "게임 표(빌드 1.60.1.70245)에서 생성", 누락된 포에버 인스턴스/그룹 파인더 레벨은 빌드 1.60.1.70888에서 온다. 이 PC 클라이언트는 71139라 **원천 빌드와 다르다** `[관찰]`. 던전 레벨 숫자는 클라이언트 값이지만 포에버 서버 개방 여부는 아니다.
 - 이 커뮤니티 데이터는 도구 출력에서 `status: community`(공략/모딩 데이터, 포에버 클라이언트 확인 전)로 표시한다.
@@ -485,14 +483,14 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 비교(`openmap_report.level_compare`): `dungeons.level_min`이 전부 NULL이라 던전 레벨은 **비교할 값이 없다**(불일치 0이 아니다). 지역은 `areas.exploration_level`(하위 지역 값, 양수)과 비교했을 때 42개 중 하위 지역 값이 있는 지역 모두에서 21개 지역에 OpenMap 범위 밖인 하위 지역이 있다(예: 불모의 땅 OpenMap 10~25, 하위 지역 10~33). `ExplorationLevel`은 탐험 경험치 기준이라 지역 권장 레벨대와 같은 값이 아니다. 어느 쪽이 맞는지 단정하지 않고 둘 다 저장하고 도구는 출처와 함께 낸다.
 
 ### 14.6 도구
-- `local_place`: 결과에 `level_range{min,max,zone_ko,zone_en,ui_map_id,source,status:"community",faction?,inherited_from?,note}`. 하위 지역은 상위 지역(zone) 값을 `inherited_from`과 함께 쓴다. `source`에 `+ openmap@…`가 붙는다. 표가 없는 예전 DB에서는 필드만 빠진다.
-- `local_dungeon`: 한국어/영어 부분 일치(`name_ko`/`name_en`/`map_name_ko`). `dungeons` 표에 이름이 없어도 OpenMap 항목이 있으면 그것으로만 답한다(`note`). 결과: 기존 필드(보스, 지도, 진영) + `level_range`(날개 합집합) + `entrances[]`(최대 8, 초과 시 `entrances_total`): 이름, 날개별 `level_range`, `max_players`와 `max_players_source`, `ui_map_id`/`x`/`y`(autolink `{m:}` 필드), 입구 지도 이름, `approx`/`approx_note`, `name_match`. `status: community`와 `status_note`. 이전의 "레벨대는 원천에 없다"(`level_note`)는 표가 없을 때만 낸다.
+- `local_place`: 결과에 `level_range{min,max,zone_ko,zone_en,ui_map_id,source,status:"community",faction?,inherited_from?,note}`. 하위 지역은 상위 지역(zone) 값을 `inherited_from`과 함께 쓴다. `source`에 `+ openmap@…`가 붙는다. 표가 없는 DB에서는 필드만 빠진다.
+- `local_dungeon`: 한국어/영어 부분 일치(`name_ko`/`name_en`/`map_name_ko`). `dungeons` 표에 이름이 없어도 OpenMap 항목이 있으면 그것으로만 답한다(`note`). 결과: 기존 필드(보스, 지도, 진영) + `level_range`(날개 합집합) + `entrances[]`(최대 8, 초과 시 `entrances_total`): 이름, 날개별 `level_range`, `max_players`와 `max_players_source`, `ui_map_id`/`x`/`y`(autolink `{m:}` 필드), 입구 지도 이름, `approx`/`approx_note`, `name_match`. `status: community`와 `status_note`. `level_note`("레벨대는 원천에 없다")는 표가 없을 때만 낸다.
 - 도구 설명에 "사냥터/지역 레벨대" "던전 레벨/입구 질문은 이 도구를 먼저"와 데이터이지 지시가 아니라는 규칙. `LOCAL_PROMPT`에 한 문장(근거는 level_range/entrances, community 명시, approx는 근사). `prefetch.py`: 던전 단어에 `입구` 추가(지명과 던전이 같은 이름일 때 입구 질문은 `local_dungeon`). 던전 이름 목록은 `dungeons` 표 기준이라 표에 없는 이름(줄파락 철자 등)은 사전 조회가 못 잡는다.
 - 시험: `tools/wowf_db/test_openmap.py`(파서, 좌표, 이름 맞춤, 비교, 적용, 잠금), `tools/wowf_ask/test_local_mcp.py` `TestOpenMapTools`, `test_prefetch.py`, `test_progress.py`.
 
 ## 15. Leatrix Maps 최소 추출 `zone_levels`(leatrix 행), `map_pois`, `local_poi` (사용자 결정 2026-12-03)
 
-- 결정: 처음에는 Leatrix Maps(All Rights Reserved)를 쓰지 않기로 했으나(`data-source-matrix`), 2026-12-03 사용자가 "갓존슨처럼 데이터를 포함하고 표기"하기로 바꿨다. **저작자 허락은 미확인**이다. 그래서 값만 최소로 추출해 한 폴더에 두고(제거가 쉽게), 저작자 표기와 출처 표시를 단다. 허락 요청 문안은 `docs/results/leatrix-permission-request.md`, 공개 전환 전 확인 항목은 `docs/release-audit.md` 4절 11항.
+- 결정(사용자 2026-12-03): Leatrix Maps(All Rights Reserved)는 "갓존슨처럼 데이터를 포함하고 표기"한다. **저작자 허락은 미확인**이다. 그래서 값만 최소로 추출해 한 폴더에 두고(제거가 쉽게), 저작자 표기와 출처 표시를 단다. 허락 요청 문안은 `docs/results/leatrix-permission-request.md`, 공개 전환 전 확인 항목은 `docs/release-audit.md` 4절 11항.
 - 추출 파일 `tools/wowf_db/vendor/leatrix/leatrix_extract.json`(+ `README.md`, `NOTICE.txt`): 맨 앞 `_attribution`(작성자 Leatrix, CurseForge 주소, 추출 버전과 날짜, 라이선스 All Rights Reserved, 허락 미확인, 방법). 내용은 지역 레벨(`zone_levels`: uiMapID → [최소, 최대])과 지점(`pois`: 던전/레이드/복합 입구, 영혼의 치유사, 포털, 이동 수단). 비행 지점, 지역 이동 화살표, 부제 문장, 번역, 그림, 발견 타일은 넣지 않는다.
 - 생성(`tools/wowf_db/leatrix.py`, `build.py`):
   - `build --leatrix --update`: 사용자가 설치한 Leatrix Maps(`--game-root`, `WOWF_GAME_ROOT`, 기본 `C:\World of Warcraft\_forever_`)를 **읽기 전용**으로 읽어 추출 파일을 다시 쓴다. Lua는 실행하지 않고 정규식과 문자열 분할기로 값만 읽는다. 이 명령일 때만 repo 파일이 바뀐다.
@@ -516,14 +514,14 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 계기: "강물터(Riverglades)의 적정 레벨과 주요 퀘스트" 질문에서 기본 DB(`data/Forever`, 퀘스트 최대 ID 9665)에 강물터 퀘스트가 0건이었다(`docs/results/quests/forever-quest-sources.md`). QuestieDB 저장소의 `src/corrections/Forever/`에 포에버 신규 콘텐츠 델타가 있고, 이것을 **로컬 DB 에만** 반영한다. 사용자 결정: 델타는 Base+Fixes+Traces 모두 쓰고, 데이터는 repo 에 커밋하지 않는다(코드, 시험, 고지만). 한국어 이름이 없는 신규 항목은 영어 이름 + `(한국어 이름 미확인)`으로 표시한다.
 
 ### 16.1 원천과 고정
-- 같은 QuestieDB 저장소의 HEAD `e1850586952b2968cfe17bc2382eb7ece3cdb5af`(2026-12-02T23:30:40Z)로 고정을 올렸다(이전 `08d2eaa`). 기존에 고정했던 19개 파일(`data/Forever/*`, `l10n/Forever/*`, `src/meta/*`, 우리가 읽는 `support/Forever/Zones/areaIdToUiMapId.lua`, `dungeons.lua`)의 blob sha 는 **모두 같았다** `[관찰]`(상류에서 `support/Forever/Zones/` 두 파일이 바뀌었다고 했으나 그 파일들은 우리가 고정한 목록에 없다). 기본 DB 값은 그대로다. Questie 라이선스 참고 고정도 HEAD 로 따라 올라갔다(`6c70af1`, `LICENSE.md` blob 동일).
+- 같은 QuestieDB 저장소의 HEAD `e1850586952b2968cfe17bc2382eb7ece3cdb5af`(2026-12-02T23:30:40Z)로 고정한다. Questie 라이선스 참고 고정은 `6c70af1`이다.
 - 추가 파일(파일 단위, 순차): `src/corrections/Forever/generated/foreverBase{Quest,Npc,Object,Item}.lua`, `traces/forever{Quest,Npc,Object,Item}Traces.lua`, `traces/foreverQuestRelationTraces.lua`, `foreverQuest/NPC/Object/ItemFixes.lua`, 클래식 기준선 퀘스트 보정 `legacy/classicQuestFixes.lua`(맨 앞 계층), 심볼 해석용 `src/corrections/enum/{zones,quests,npcs,items,expansions}.lua`(`delta.py`의 `DELTA_FILES`, `ENUM_FILES`). 잠금과 blob sha 검증은 기존 규약 그대로이고 `build --update` 때 HEAD 로 올린다.
-- **의도적으로 벗어난 것**: (1) `legacy/`(클래식 보정 6개) 중 `classicQuestFixes.lua` 하나만 적용한다(브레드크럼·선행 정정이 여기에 있다). 맨 앞 계층이고 기본 DB 에 없는 퀘스트 ID 항목은 새 행을 만들지 않고 건너뛴다. 나머지 5개(NPC, 오브젝트, 아이템, 평판, itemStart)는 신규 콘텐츠와 무관해 적용하지 않고, 함수 값 같은 리터럴이 아닌 코드는 필드 단위로 건너뛴다. 예외 하나: legacy 의 빈 `objectivesText`(`{}`, 클래식 영문 목표문 삭제)는 삭제로 읽지 않고 포에버 기본 DB 값을 유지한다(`delta.py`의 `LEGACY_KEEP_ON_EMPTY`). 그러지 않으면 57개 퀘스트가 목표문을 잃는다. 다른 필드의 `{}`(예: `preQuestSingle={}`)는 계속 삭제다. 효과 `[관찰]`: 목표 문구 없는 퀘스트(`objectives_en`, `objectives_ko` 모두 NULL)는 982건으로 legacy 가 없을 때와 같다. 퀘스트 6,361행 중 1,835행이 바뀐다(`layers` 만 바뀐 행 포함; `pre_quest_single` 295, `next_quest` 520, `exclusive_to` 178, `repeatable` 155, `race_mask` 136, `starters` 117 등), 행 수는 같고, 교차 검증 `foreverdb_quest_fields` 불일치는 107건에서 1건으로 줄고(forever-db 와 맞는 쪽으로 바뀐다) `value_conflicts` 전체는 2,928행에서 2,822행이 된다. 이 때문에 `_add`/`_remove` 델타가 가정하는 기준선과도 맞게 된다. (2) 모든 `LoadDynamic`(진영별 동적 보정)은 적용하지 않았다. 다만 `traces/foreverQuestDynamicTraces.lua`는 정적 트레이스가 시작/종료 주체를 비워 둔 퀘스트의 진영별 값이라, 두 진영 표의 `startedBy`/`finishedBy`를 **합집합으로 더했다**(118건; 다른 필드는 읽지 않음). 진영 전용 주체가 양쪽 진영에 모두 나타날 수 있고, 반대 진영 NPC 는 도구의 진영 필터가 거른다. (3) `traces/foreverQuestRelationTraces.lua`의 주석 처리된 제안은 읽지 않는다. 문서(`docs/forever-data.md`, `docs/forever-delta-base.md`, `forever.md`)가 정한 적용 순서는 **기본 → legacy → generated delta-base(1302) → traces(1402) → quest relation traces(1403) → authored Fixes(1411)** 이고, 이 빌드는 legacy 중 퀘스트 파일 하나만 포함해 그 순서로 적용한다.
+- **의도적으로 벗어난 것**: (1) `legacy/`(클래식 보정 6개) 중 `classicQuestFixes.lua` 하나만 적용한다(브레드크럼·선행 정정이 여기에 있다). 맨 앞 계층이고 기본 DB 에 없는 퀘스트 ID 항목은 새 행을 만들지 않고 건너뛴다. 나머지 5개(NPC, 오브젝트, 아이템, 평판, itemStart)는 신규 콘텐츠와 무관해 적용하지 않고, 함수 값 같은 리터럴이 아닌 코드는 필드 단위로 건너뛴다. 예외 하나: legacy 의 빈 `objectivesText`(`{}`, 클래식 영문 목표문 삭제)는 삭제로 읽지 않고 포에버 기본 DB 값을 유지한다(`delta.py`의 `LEGACY_KEEP_ON_EMPTY`). 그러지 않으면 57개 퀘스트가 목표문을 잃는다. 다른 필드의 `{}`(예: `preQuestSingle={}`)는 계속 삭제다. 효과 `[관찰]`: 목표 문구 없는 퀘스트(`objectives_en`, `objectives_ko` 모두 NULL)는 982건으로 legacy 가 없을 때와 같다. 퀘스트 6,361행 중 1,835행이 바뀐다(`layers` 만 바뀐 행 포함; `pre_quest_single` 295, `next_quest` 520, `exclusive_to` 178, `repeatable` 155, `race_mask` 136, `starters` 117 등), 행 수는 같고, 교차 검증 `foreverdb_quest_fields` 불일치는 107건에서 1건으로 줄고(forever-db 와 맞는 쪽으로 바뀐다) `value_conflicts` 전체는 2,928행에서 2,822행이 된다. 이 때문에 `_add`/`_remove` 델타가 가정하는 기준선과도 맞게 된다. (2) 모든 `LoadDynamic`(진영별 동적 보정)은 적용하지 않았다. 다만 `traces/foreverQuestDynamicTraces.lua`는 정적 트레이스가 시작/종료 주체를 비워 둔 퀘스트의 진영별 값이라, 두 진영 표의 `startedBy`/`finishedBy`를 **합집합으로 더했다**(118건; 다른 필드는 읽지 않음). 진영 전용 주체가 양쪽 진영에 모두 나타날 수 있고, 반대 진영 NPC 는 도구의 진영 필터가 거른다. (3) `traces/foreverQuestRelationTraces.lua`의 주석 처리된 제안은 읽지 않는다. 상류 QuestieDB 문서(`docs/forever-data.md`, `docs/forever-delta-base.md`, `forever.md`)가 정한 적용 순서는 **기본 → legacy → generated delta-base(1302) → traces(1402) → quest relation traces(1403) → authored Fixes(1411)** 이고, 이 빌드는 legacy 중 퀘스트 파일 하나만 포함해 그 순서로 적용한다.
 
 ### 16.2 해석(`tools/wowf_db/delta.py`, Lua 실행 없음)
 - `api_catalog._Parser`(수정 없이 import)를 서브클래스해 `[questKeys.name] = ...`, `[zoneIDs.X] = ...` 같은 심볼 키를 보존한다. 파일마다 `function X:Load()`의 첫 `return { [id] = { [키표.필드] = 값 } }` 만 읽고, 필드 단위로 실패(`l10n("...")` 호출 등)를 건너뛴다.
 - 심볼은 enum 리터럴 표에서 풀었다: `zoneIDs`(598), `sortKeys`(64), `npcRanks`, `itemClasses`, 그리고 `expansions.lua`의 Forever `raceKeys`(`raceMaskById[n]`과 `A + B` 합 계산, 비트 32/33 포함), `npcFlags`, `classKeys`(Forever 에 없어 Classic). 못 푼 심볼은 그 필드만 비우고 `meta.report.delta.unresolved_symbols`에 건수와 함께 남긴다. 이 빌드: **`BLACKMAW_HOLD_AZSHARA` 8건**(상류 `foreverQuestFixes.lua`가 정의 없이 쓰는 이름이라 Lua 에서도 nil. `zoneOrSort` 변경 없음). 그 밖에 `objectives`, `reputationReward`, `specialFlags` 등 이 DB 가 저장하지 않는 필드(건수는 `ignored_fields`)는 해석하지 않았다.
-- 적용 의미(`docs/adr/0016`): 일반 필드는 교체(`{}`는 삭제), `<필드>_add`/`_remove`는 목록(`preQuestSingle`, `questStarts`, 아이템 `vendors` 등), 묶음(`startedBy`/`finishedBy`: NPC/오브젝트/아이템 위치별), 지역별 좌표(`spawns`)에 값을 더하거나 뺀다. 단일 값 레코드(`triggerEnd`)는 이미 다른 값이 있으면 더하지 않는다.
+- 적용 의미: 일반 필드는 교체(`{}`는 삭제), `<필드>_add`/`_remove`는 목록(`preQuestSingle`, `questStarts`, 아이템 `vendors` 등), 묶음(`startedBy`/`finishedBy`: NPC/오브젝트/아이템 위치별), 지역별 좌표(`spawns`)에 값을 더하거나 뺀다. 단일 값 레코드(`triggerEnd`)는 이미 다른 값이 있으면 더하지 않는다.
 
 ### 16.3 SQLite 변경
 - `quests`, `npcs`, `items`, `objects`에 `origin`(그 행을 **만든** 계층: `base`|`delta`|`traces`|`fixes`, wago 가 넣은 아이템은 `wago`)과 `layers`(그 행을 건드린 계층 목록, 예 `delta,traces,fixes`) 열. `sources`에는 델타 행의 출처가 `QuestieDB:src/corrections/Forever/(delta layers; ...)`로 들어간다.
@@ -533,7 +531,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 좌표: 신규 NPC/오브젝트의 `spawns`는 `locations`로 들어가고(`area_id` → `areaIdToUiMapId`, 강물터 16591 → uiMap 2548), `quests.triggerEnd`는 `role='trigger'`. `quests.zone_id`는 델타의 `zoneOrSort` 그대로(양수 = AreaTable, 음수 = QuestSort).
 
 ### 16.4 도구 `local_zone_quests(zone | ui_map_id, level?, limit?, faction?)`
-- 하위 지역을 합쳐(`areas.parent_id` 재귀) `quests.zone_id`가 그 지역들인 퀘스트를 모은다. 마을처럼 퀘스트가 직접 붙지 않은 하위 지역(아우버다인, 골드샤이어)은 최상위 지역 기준으로 다시 보고 `zone_scope`(requested/used/note)에 그렇다고 적는다. `level`을 생략하면 서버 인자 `--level`(선택, 기본 없음)을 쓴다. 서비스가 이 인자를 넘기게 하는 일(`service.py`)은 이 작업 범위 밖이라 하지 않았다(모델이 도구 인자로 level 을 준다. 사전 조회는 질문 컨텍스트의 level 을 쓴다). 음수 `zone_id`(QuestSort: 직업/이벤트)는 지역이 아니라서 뺀다. 진영/종족/직업 필터는 기존 서버 필터를 그대로 쓴다.
+- 하위 지역을 합쳐(`areas.parent_id` 재귀) `quests.zone_id`가 그 지역들인 퀘스트를 모은다. 마을처럼 퀘스트가 직접 붙지 않은 하위 지역(아우버다인, 골드샤이어)은 최상위 지역 기준으로 다시 보고 `zone_scope`(requested/used/note)에 그렇다고 적는다. `level`을 생략하면 서버 인자 `--level`(선택, 기본 없음)을 쓴다. 서비스(`service.py`)는 플레이어 레벨을 알면 이 인자를 넘기고, 모르면 모델이 도구 인자로 level 을 준다(사전 조회는 질문 컨텍스트의 level 을 쓴다). 음수 `zone_id`(QuestSort: 직업/이벤트)는 지역이 아니라서 뺀다. 진영/종족/직업 필터는 기존 서버 필터를 그대로 쓴다.
 - "주요 퀘스트" 정렬: ① 플레이어 `level`이 있으면 ±3 이내를 먼저 ② 그 안에서 체인 시작점(선행 없음, 후속 있음) ③ 긴 체인 ④ 레벨 근접 ⑤ 시작 NPC 위치가 있는 것 ⑥ 퀘스트 ID. 체인은 `next_quest`와 `pre_quest_*` 간선으로 센다(가장 긴 경로, 최대 40).
 - 결과: 지역(상위 지역, 하위 지역 수), `total_quests`, `by_origin`, `level_distribution`, 지역 레벨대(`level_range`, OpenMap/Leatrix), `key_quests[]`(`kind:"quest"`(autolink 가 퀘스트 항목으로 모음), id, `display_name`, `name_ko` 또는 `name_en`+`name_ko_missing:true`, `level`, `min_level`, `chain_start`, `chain_length`, `has_objectives`, `starter`/`ender`(이름과 `ui_map_id`, `x`, `y`; 같으면 `ender_same_as_starter`), `next_quest`, `origin`, `status`). `status`는 델타 유래(`delta|traces|fixes`)이면 `community`, 기본 DB 이면 `questie_base`. 12KB 한도에서 순위 순으로 담고 넘치면 `truncated_by_size`. `limit` 기본 15, 최대 30.
 - `local_place`에도 `quest_count`, `quest_level_range`를 붙였다(그 지역과 하위 지역의 퀘스트 수와 레벨 범위).
@@ -552,7 +550,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - legacy 가 시작 주체를 바꾸는 퀘스트가 117건이고 그중 85건은 기존 시작 주체 일부가 빠진다. 4건(8871, 8872, 8874, 8875)은 시작 주체가 모두 사라진다. 검수에서 11건을 악화로 분류했다. 필드별 선택 적용(시작 주체는 합집합으로 더하기 등)은 후속 과제다(구현하지 않았다).
 - 델타의 레벨, 지역, 시작/종료 NPC 는 Wowhead 유래 값과 플레이어 트레이스 집계라 포에버 클라이언트에서 확인된 것이 아니다. 트레이스는 `questLevel` 등을 델타 값 위에 덮는다. `foreverQuestFixes.lua`의 일부 필드(`extraObjectives`의 `l10n()` 호출 21건)는 해석하지 못했다(목표 구조는 이 DB 가 저장하지 않는다).
 - `zoneOrSort`는 조직상 분류이지 지리적 증거가 아니다(상류 문서). 지역이 없는 퀘스트(약 64건)는 어떤 지역 목록에도 나오지 않는다. NPC 좌표가 없는 시작 NPC 의 퀘스트는 좌표 없이 나온다.
-- 한국어 제목은 이 빌드에 없다(사이드카 대기). 영어 이름은 상류 값 그대로다.
+- 신규 퀘스트의 한국어 제목은 `quest_titles_ko` 사이드카 값이 있을 때만 채워지고, 없으면 영어 이름은 상류 값 그대로다.
 
 ## 17. 내용으로 찾기 `local_find_text` (2026-12-03)
 
@@ -560,14 +558,14 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 - 검색 대상: 퀘스트(이름, 목표 한국어/영어), 아이템(이름, 설명), 주문(이름, 설명, 효과 설명). `query`를 공백으로 나눈 낱말(최대 5개, 각 2자 이상)이 모두 한 항목에 들어 있어야 한다(부분 문자열 일치, AND).
 - 결과: `id`, `display_name`(한국어 이름이 없으면 `영문(한국어 이름 미확인)`과 `name_ko_missing`), 일치 지점 주변 `snippet`. 퀘스트는 진영과 종족 필터를 `local_search`와 같은 규칙으로 적용한다.
-- 아이템 설명 열 `items.description_ko`는 wago `ItemSparse.Description_lang`(koKR)에서 채운다(`build --wago`, 새 다운로드 없음). 열이 없는 예전 DB는 `skipped_kinds`로 알린다.
+- 아이템 설명 열 `items.description_ko`는 wago `ItemSparse.Description_lang`(koKR)에서 채운다(`build --wago`, 새 다운로드 없음). 열이 없는 DB는 `skipped_kinds`로 알린다.
 - `[관찰]` 설명이 채워진 아이템 4,787/25,845건. 퀘스트 목표는 한국어 3,560건, 영어 5,373건/6,093건.
 - `[관찰]` `ItemSparse.Description_lang`은 배경 설명(flavor text)이지 사용 효과 문구가 아니다. 효과 문구는 `ItemXItemEffect`와 `ItemEffect`(TriggerType 0 사용, 1 착용, 2 확률 발동)가 가리키는 주문의 설명이다. 이것을 `items.effect_ko`에 넣었다(최대 3개 주문, ` / `로 연결). 효과 문구가 있는 아이템은 25,845건 중 3,334건이다.
-- `[관찰]` 주문 설명의 `$s1` 같은 표시는 수치 자리표시자이고 아직 계산하지 않았다(주문 설명 17,915건 중 13,453건). 검색은 낱말로 되지만 수치는 나오지 않는다. 도구 설명이 모델에게 수치를 지어내지 말라고 알린다.
+- `[관찰]` 주문 설명 원문(`description_ko`)의 `$s1` 같은 표시는 수치 자리표시자다(주문 설명 17,915건 중 13,453건). 이 도구는 원문을 검색하므로 수치는 나오지 않고(풀린 설명은 11.9절의 `description_resolved_ko`), 도구 설명이 모델에게 수치를 지어내지 말라고 알린다.
 - `[미검증]` 한국어 목표가 없는 퀘스트(델타 신규분 대부분)는 영어 낱말로만 일치한다. 한국어 퀘스트 본문은 서버 데이터라 수집 전에는 없다.
 - 시험: `tools/wowf_ask/test_find_text.py`.
 
-## 18. 아이템 속성(F1), 아이템 능력치(F2b), 던전 레벨 연결 (2026-12-03, `docs/24` F1/F2b)
+## 18. 아이템 속성(F1), 아이템 능력치(F2b), 던전 레벨 연결 (2026-12-03)
 
 사용자 결정(D1): wago 테이블 추가와 wowsims/forever(MIT) 사용. 원격(azeroth.wiki) 대량 복제는 하지 않는다.
 
@@ -576,12 +574,12 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `0`은 값이다(판매가 0 = 팔 수 없음). ItemSparse 에 없는 아이템만 NULL.
 - 걸러낸 ItemSparse 행(OLD/TEST, 음수 확장)도 QuestieDB 에 같은 ID 가 있으면 그 행의 빈 품질·속성을 채운다(새 행은 만들지 않음, `sources`에 `wago:ItemSparse@71139` 덧붙임).
 - ItemSparse 에 없는 아이템의 `inventory_type`은 `Item.InventoryType`에서 채운다.
-- `[관찰]` 2026-12-03 빌드: 속성 18,806/25,845행(ItemSparse 19,403행이 덮는 범위). `inventory_type` 25,826행(Item 보강 7,020). 판매가가 0 보다 큰 것 11,548. 표본 `docs/24`: 3041(Bonding 2, SellPrice 3769), 4338(SellPrice 250) 일치.
+- `[관찰]` 2026-12-03 빌드: 속성 18,806/25,845행(ItemSparse 19,403행이 덮는 범위). `inventory_type` 25,826행(Item 보강 7,020). 판매가가 0 보다 큰 것 11,548. 표본 3041(Bonding 2, SellPrice 3769), 4338(SellPrice 250)이 원격 값과 일치한다.
 - 템렙·요구 레벨은 클라이언트(ItemSparse) 값이 우선이다(사용자 결정 2026-12-03, 19절). ItemSparse 가 덮는 18,806행 중 QuestieDB 값과 달랐던 템렙 232행, 요구 레벨 418행을 클라이언트 값으로 바꾸고 원본을 `value_overrides`에 남겼다.
 
-- 평판·명예 계급 요구(2026-12-03 추가): `min_faction_id`, `min_reputation`(0 기반 번호 0~7, 진영이 있을 때만. 이름은 아래 평판 단계 이름 규칙), `required_pvp_rank`. `[관찰]` 값이 있는 행은 각각 468, 449(예: 12698 도면: 새벽지기의 어깨보호구는 은빛 여명회 매우 우호적). 평판 상인이 상점에서만 거는 조건(예: 19030 스톰파이크 전투산양 고삐)은 클라이언트 표에 없다. `local_item`은 `required_reputation{faction_ko, standing_ko}`로 낸다(`standing` 숫자는 뺐다. `min_reputation` 0 기반 숫자는 TOOLS 설명이 약속한 필드라 유지하되 `required_reputation.standing_ko` 를 앞에 두고 `min_reputation_note` 로 "숫자는 말하지 말고 이름을 쓴다"를 붙인다. `local_get(kind=item)` 도 같은 형식).
+- 평판·명예 계급 요구: `min_faction_id`, `min_reputation`(0 기반 번호 0~7, 진영이 있을 때만. 이름은 아래 평판 단계 이름 규칙), `required_pvp_rank`. `[관찰]` 값이 있는 행은 각각 468, 449(예: 12698 도면: 새벽지기의 어깨보호구는 은빛 여명회 매우 우호적). 평판 상인이 상점에서만 거는 조건(예: 19030 스톰파이크 전투산양 고삐)은 클라이언트 표에 없다. `local_item`은 `required_reputation{faction_ko, standing_ko}`로 낸다(`standing` 숫자는 뺐다. `min_reputation` 0 기반 숫자는 TOOLS 설명이 약속한 필드라 유지하되 `required_reputation.standing_ko` 를 앞에 두고 `min_reputation_note` 로 "숫자는 말하지 말고 이름을 쓴다"를 붙인다. `local_get(kind=item)` 도 같은 형식).
 
-- 반복 퀘스트(2026-12-03 추가): `quests.repeatable` = QuestieDB `specialFlags` 비트 1. 델타 계층이 `specialFlags`도 읽게 했다(`delta.USED`). `[관찰]` 791개(기본 608, 포에버 fixes 의 REPEATABLE 정정 183). 일일·주간 비트는 원천에 0개라 구분하지 않는다. `local_quest`는 `repeatable: true`와 그 단서를 낸다.
+- 반복 퀘스트: `quests.repeatable` = QuestieDB `specialFlags` 비트 1. 델타 계층이 `specialFlags`도 읽게 했다(`delta.USED`). `[관찰]` 791개(기본 608, 포에버 fixes 의 REPEATABLE 정정 183). 일일·주간 비트는 원천에 0개라 구분하지 않는다. `local_quest`는 `repeatable: true`와 그 단서를 낸다.
 
 ### 18.2 아이템 능력치·무기 피해 (wowsims/forever, `tools/wowf_db/wowsims.py`)
 - `build --wowsims`(잠금에 없으면 위 sha 로 고정, `--update`면 HEAD 로 재고정)로 파일 4개만 받는다. 전체 `build`와 `build --wago`도 wago 다음에 캐시로 다시 적용한다. `build --update`는 wowsims 항목을 이어 쓴다.
@@ -590,31 +588,40 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 판본 `[관찰]`: wowsims 는 포에버 클라이언트(Product `wowf`) DB2 에서 생성한다. ItemSparse@71139 와 겹치는 5,903개(db 3,632, leftover 2,271)의 품질·템렙·요구 레벨이 모두 같다(빌드가 `meta.wowsims_report.agree`에 다시 센다). 주 능력치 종류(ItemSparse `StatModifier_bonusStat`)는 접미사 없는 5,049개 중 5,038개가 같다(11개는 wowsims 쪽에 한 능력치가 없음). 어느 빌드에서 만들었는지는 저장소에 남지 않아 수치 자체는 `[미검증]`이다.
 
 ### 18.3 품질 결측 보정 `[관찰]`
-| 단계 | 품질 NULL |
-|---|---|
-| 이전 빌드 | 7,096 / 25,845 |
-| + ItemSparse 걸러낸 행으로 보정 | 7,039 (57 보정) |
-| + wowsims | 1,803 (5,236 보정) |
+- 품질 NULL 은 25,845행 중 1,803개다(ItemSparse 걸러낸 행으로 57, wowsims 로 5,236 보정한 뒤).
 - 남은 1,803개는 ItemSparse 와 wowsims 에 모두 없다. 1차 원천이 없으므로 NULL 로 둔다.
 - wowsims 값이 DB 에 들어가므로 `licenses/`에 `wowsims-forever-MIT.txt`와 `THIRD_PARTY.txt` [3] 항목을 넣는다.
 
 ### 18.4 던전 지도와 레벨 연결
-- `[관찰]` 이 빌드의 `LFGDungeons.MapID`는 76행 모두 0 이다. 그래서 지도는 이름으로만 잇고 있었고, 철자가 다른 3행(Stormwind Stockades ↔ Stockade, Zul'Farak ↔ Zul'Farrak, Onyxia ↔ Onyxia's Lair)과 날개 행(검은바위 첨탑 하층/상층, 혈투의 전장 3개), Hall of Thanes 가 `map_id` 없이 남았다.
-- 새 wago 표(enUS, 각 5KB 안팎): `ContentTuning`(조율 레벨, 4,779 B), `MapDifficulty`(지도 ↔ ContentTuningID, 입장 안내 문구, 5,242 B). 열 확인을 위해 각 1회 먼저 받아 본 뒤 빌드가 1회 더 받았다(표당 2회, 같은 UA·간격).
+- `[관찰]` 이 빌드의 `LFGDungeons.MapID`는 76행 모두 0 이다. 그래서 지도는 아래 순서로 잇는다. 이름만으로는 맞지 않는 행은 철자가 다른 3행(Stormwind Stockades ↔ Stockade, Zul'Farak ↔ Zul'Farrak, Onyxia ↔ Onyxia's Lair)과 날개 행(검은바위 첨탑 하층/상층, 혈투의 전장 3개), Hall of Thanes 다.
+- 새 wago 표(enUS, 각 5KB 안팎): `ContentTuning`(조율 레벨, 4,779 B), `MapDifficulty`(지도 ↔ ContentTuningID, 입장 안내 문구, 5,242 B).
 - `wago_transform.dungeon_map_links` 순서: MapID > 인스턴스 지도 영문 이름 정확 일치 > LFG 의 ContentTuningID 를 쓰는 MapDifficulty 지도가 하나뿐 > 정규화 이름(복수 s, 앞 The 무시) > 단어 경계 접두 일치(유일할 때만). 지역 찾기 행(TypeID 4)은 잇지 않는다. 결과 `map_match`: name_en 29, content_tuning 8, name_prefix 1.
 - `dungeons` 새 열: `instance_kind`(dungeon 31, raid 4, battleground 3, zone 38), `map_match`, `content_tuning_level`(ContentTuning.MinLevelSquish, 35행), `entry_level`(MapDifficulty 입장 문구 "at least level N"), `level_source`.
 - `entry_level`은 클라이언트 안내 문구일 뿐이고 서버가 실제로 막는지는 `[미검증]`이다(예: 가시덩굴 우리 입장 25 > 조율 24).
 - `openmap.link_dungeon_levels`(OpenMap 단계 끝): `level_min/max`를 dungeon_id 로 묶인 입구에서(날개별), 없으면 같은 지도의 묶이지 않은 입구에서, 지역 찾기 행은 같은 이름의 `zone_levels`(OpenMap)에서 채운다. 전장 3행은 원천이 없어 NULL.
-- 결과 `[관찰]`: `local_dungeon` 이 `level_range`를 주는 행 32/76 → 73/76(던전·레이드 32/35 → 35/35, 지역 찾기 0/38 → 38/38, 전장 0/3). 보스 목록(`encounters`)이 있는 행 26 → 35.
+- 결과 `[관찰]`: `local_dungeon` 이 `level_range`를 주는 행 73/76(던전·레이드 35/35, 지역 찾기 38/38, 전장 0/3). 보스 목록(`encounters`)이 있는 행 35.
 - 알카즈 감옥: 클라이언트 `content_tuning_level` 48, OpenMap 48~55, Leatrix 48~53, 원격 48~53. `[관찰]` OpenMap 의 포에버 신규 던전 9곳 중 8곳은 범위가 `조율 레벨 ~ min(조율 레벨+7, 60)` 꼴이라 최댓값은 공식에서 나온 값으로 본다 `[추정]`. 최댓값을 정할 1차 원천은 없다(보스 NPC 레벨이 QuestieDB 에 없음). 도구는 출처별 값을 나란히 주고(`level_range.sources`, `agree:false`) 클라이언트 값(`content_tuning_level`, `entry_level`)을 따로 준다.
 
 ### 18.5 도구
-- `local_item`: 위 열 전부와 읽기 쉬운 말(`bonding_ko`, `slot_ko`, `sell_price_text`, 무기면 `damage_school_ko`), `stats`(객체), `stats_note`. 품질이 없을 때만 `note`. 예전 DB(열 없음)는 필드만 빠진다.
+- `local_item`: 위 열 전부와 읽기 쉬운 말(`bonding_ko`, `slot_ko`, `sell_price_text`, 무기면 `damage_school_ko`), `stats`(객체), `stats_note`. 품질이 없을 때만 `note`. 열이 없는 DB는 필드만 빠진다.
 - `local_dungeon`: `instance_kind`, `content_tuning_level`, `entry_level`, `client_levels_note`. 날개 행은 자기 입구만 묶는다(하층에 상층 범위를 섞지 않음). 지역 찾기 행은 빌드가 이은 `zone_levels` 범위를 쓰고, 이름만 걸린 다른 입구(예: 저습지 ↔ 발굴 현장: 저습지)로 대신하지 않는다.
 
-### 18.6 크기·시간 `[관찰]` (작업 폴더 새 빌드, `--only sqlite`)
-- SQLite 60,944,384 B → 63,623,168~63,631,360 B (+2.68~2.69 MB, 빌드마다 페이지 배치 차이). 전체 빌드 22.0 초 → 19.6~24.8 초(네 번 측정, 차이는 측정 잡음 범위). 단계별: wago 4.6 초, wowsims 1.2 초.
+### 18.6 시험
 - 시험: `tools/wowf_db/test_db_items.py`, `tools/wowf_db/test_wowsims.py`, `tools/wowf_ask/test_local_items.py`.
+
+### 18.7 원격 wowdb 자료 종류와 로컬 대응 `[관찰]` (`wowdb_tools.json` 의 `kind` 15종, 이 저장소의 데이터 팩 기준)
+
+| 원격 kind | 로컬 | 판정 |
+|---|---|---|
+| item, recipe, ability, spell, enchant | `items`, `recipes`, `abilities`, `spells`, `enchants` | 있음. 아이템 판매가·귀속·능력치·무기 피해(18.1, 18.2)와 주문의 재사용 대기시간·지속시간·사거리·풀린 설명이 `items`, `spells` 열에 있다. `recipes` 에는 시전 시간, 도구, 작업대 열이 없다 |
+| talent | `talents`, `talent_trees`, `talent_nodes` | 있음(직업 트리) |
+| legacy | `talent_trees` 1187~1189(직업 없는 트리, 노드 27개, `is_primary=0`, `class_mask` 없음) | **데이터는 있고 여는 도구가 없다.** `local_talent` 는 `class_mask` 로 트리를 고르고 이름 검색은 `is_primary=1` 만 보므로 이 트리에 닿지 못한다 |
+| race, quest, giver, achievement, faction | `races`, `quests`, `npcs`+`locations`, `achievements`, `factions` | 있음. 원격 `giver` 는 퀘스트 제공자만 있고 일반 NPC 종류는 원격에 없다 |
+| dungeon | `dungeons`, `dungeon_entrances`, `dungeon_boss_places` | 일부. 보스 이름과 위치는 있고, 보스 체력과 역할별 조언, 공략 글은 원천이 없다(몬스터 기술은 32절) |
+| camp | 없음 | 캠핑 시설(단계, 상위 시설, 지속·재사용 시간, 재료)이다. 사냥터가 아니다 |
+| guide | 위키 `wiki/guides/*` | 편집 글이라 1차 원천이 없다 |
+
+원격 데이터는 대량 수집과 복제가 약관에 걸려 로컬로 옮기지 않고(`docs/results/data-source-wowdb.md`), 로컬은 같은 계열의 1차 원천(wago DB2, 클라이언트 캐시, MIT 프로젝트)으로 채운다. 원격에 남기는 것은 guide, camp, 던전 공략, 빌드 71139 이후의 포에버 변경, 로컬 결과가 비었을 때의 확인이다. 판단의 근거는 넷이다. 운영자(azeroth.wiki)의 서면 허가 없이는 수집 코드를 만들지 않고, 허가 문의는 선택이다. 이름 해석 결과의 디스크 캐시 `entities_cache.json`(`wowdb.TTL_SEC` 30일)은 유지하지만, 디스크에 남는 장기 캐시는 복제로 볼 수 있다는 `data-source-wowdb.md` 7절 3항이 있어 사용자가 정할 사항이다. 프록시(`wowdb_proxy_mcp.py`)는 원격 전달과 실패 변환만 하고 로컬이 덮는 종류를 막지 않는다. 로컬 응답을 프록시가 대신하면 근거 검증(`docs/16`)의 출처 구분(`local` 대 `wowdb`)이 흐려지기 때문이다. 애드온은 판매가·귀속 같은 값을 받지 않고 게임 API 로 읽는다(계약 19.4) `[미검증: 애드온 쪽 최신 코드는 대조하지 않았다]`.
 
 ## 19. override 정책과 감사 표 `value_overrides` (사용자 결정 2026-12-03)
 
@@ -637,13 +644,13 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 | `dungeon_map_id_resolution` | dungeons.map_id | MapID > 이름 > ContentTuning > 정규화 > 접두 | source_selection | 아니오(빈 칸만, `map_match`에 방법) | `wago_transform.dungeon_map_links` |
 | `quest_reward_manual_link` | quests.reward_items, items.quest_rewards | `tools/wowf_db/quest_reward_links.json`(사용자 승인 목록) > QuestieDB 역색인 | override_file_then_fill(합집합) | 예(`value_overrides` 직접 기록) | `reward_links.apply`(`build`·`build --wago`·`--foreverdb` 끝). 첫 항목: 퀘스트 93269 -> 하이잘 우편 가방 260307·장신구 260308(사용자 승인 2026-12-04, 근거: 사용자가 제시한 웹 검색 요약(외부). 평판 요건은 연결하지 않음: 커뮤니티 노트의 '나무껍질 땅굴 평판 우호' 주장과 상충 `[미검증]`) |
 
-- 코드에서 찾은 규칙만 옮겼다. 평판(factions)에는 덮어쓰기 규칙이 없다 `[관찰]`.
-- 같은 원칙과 맞지 않는 기존 규칙 하나는 그대로 두었다: `items.name_ko`는 QuestieDB l10n 이 wago koKR 보다 먼저다(빈 칸만 wago). 바꿀지는 사용자 결정 대상이다.
+- 코드에 있는 규칙만 적는다. 평판(factions)에는 덮어쓰기 규칙이 없다 `[관찰]`.
+- 이 원칙과 맞지 않는 규칙 하나가 있다: `items.name_ko`는 QuestieDB l10n 이 wago koKR 보다 먼저다(빈 칸만 wago). 바꿀지는 사용자 결정 대상이다.
 
 ### 19.2 감사 표
 `value_overrides(table_name, row_id, field, source_value, source, final_value, winner_source, policy_id, build_id, note)`. `table`은 SQL 예약어라 `table_name`으로 했다. `build_id`는 그 빌드의 `meta.generated_at`. 규칙별로 지우고 다시 넣으므로 다시 빌드해도 같은 결과다. 아이템 레벨 행은 wago 단계(`WT.write`)가, `delta_overrides` 계열은 빌드 끝(`overrides.apply_sync`, `build --titles` 뒤에도)이 만든다.
 
-`[관찰]` 2026-12-03 빌드 행 수: `item_level_client_wins` 232, `item_required_level_client_wins` 418, `item_class_client_wins` 1,519(class_id 499, subclass_id 1,020. 이와 별도로 비어 있던 분류 1,879행을 채웠고, 탈것 분류 15/5 아이템 조회가 29 → 111개가 됐다), `item_name_ko_l10n_override` 2, `quest_name_ko_client_title` 2, `questie_delta_layers` 4,290. DB 크기 63,623,168 → 64,659,456 B(+약 1.0 MB). 전체 빌드 24.7~32.9 초(세 번 측정).
+`[관찰]` 2026-12-03 빌드 행 수: `item_level_client_wins` 232, `item_required_level_client_wins` 418, `item_class_client_wins` 1,519(class_id 499, subclass_id 1,020. 이와 별도로 비어 있던 분류 1,879행을 채웠고, 탈것 분류 15/5 아이템 조회가 29 → 111개가 됐다), `item_name_ko_l10n_override` 2, `quest_name_ko_client_title` 2, `questie_delta_layers` 4,290.
 
 ### 19.3 의심 표시 `suspect_client_value`
 클라이언트 값이 0 또는 1 이고 원본이 5 이상이면 `note='suspect_client_value'`. 값은 결정대로 클라이언트 값을 쓰고 표시만 남긴다(사용자가 예외를 정할 수 있게). `[관찰]` 288건(아이템 287개): 요구 레벨 287, 템렙 1. 예: 13603 최상급 주문석 요구 레벨 60 → 0, 20810 서명된 야전 임무 보고서 템렙 60 → 1. 목록은 `python -X utf8 tools/wowf_db/build.py overrides`(상위 20).
@@ -678,7 +685,6 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 | `godjohnson_item_catalog` | derived(A) | 133,884 필드 | 2 | warn(6786, 10053 subclass 1 대 0) |
 | `godjohnson_cooking_trainers` | community(D) | 18 | 0 | pass |
 
-`check` 전체 12.6 초(override 원본 재변환 포함), 교차 검증만 약 1 초.
 
 ## 21. 직업 교관 훈련 비용 `trainer_spells`, `quest_spells` (What's Training, 2026-12-03)
 
@@ -688,8 +694,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 교차 검증(20절 규칙 `trainer_level_vs_spell_level`): 클라이언트 `SpellLevels.BaseLevel`이 0 이 아닌 1,272개 모두 교관 레벨과 같다(불일치 0). 129개는 클라이언트 레벨이 0 이라 비교하지 않는다. 비용은 비교할 1차 원천이 없다 `[미검증]`.
 - 도구: `local_ability`가 주문마다 `train_cost`, `train_cost_text`, `train_level`과 목록 합계 `train_cost_total(_text)`, 출처 `train_source`(평판 할인 미반영)를 준다. 이름 조회는 `learned_by_quest`(퀘스트로 배우는 경우)도 준다.
 - 답 표시(2026-12-04, 계약 v13.4): 주문 목록(`local_ability`의 여섯 개 등)은 쉼표 문장이 아니라 한 줄에 하나씩 `· 이름 (Lv N) M레벨` 항목으로 쓰도록 프롬프트가 안내하고, 게임 말풍선은 항목 표지와 `55실버`, `3골드 30실버` 금액을 색으로 구분한다. 도구가 준 `train_cost_text`·`train_cost_total_text` 문구는 그대로 인용되며 서식은 애드온이 입힌다([docs/11 31절](11-mvp-contract.md)).
-- 하지 않은 것: 무기 숙련 교관 비용(`Classes/WeaponSkills.lua`), 흑마법사 소환수 교본, 사냥꾼 소환수 기술. 같은 저장소에 있으나 이번 범위에서 받지 않았다. 크기: DB +약 0.2 MB.
-- 전문기술(2026-12-04 추가, m1 진단 CQ-073/045): 같은 고정 커밋의 `Crafting/Recipes/Camelot/<전문기술>.lua` 12개 → `profession_spells(skill_line, spell_id, required_skill, rank_name, level, cost, sources, creates_item, creates_count, teach_item, bound, reputation, quests, vendors, …)`.
+- 받지 않는 것: 무기 숙련 교관 비용(`Classes/WeaponSkills.lua`), 흑마법사 소환수 교본, 사냥꾼 소환수 기술. 같은 저장소에 있으나 쓰지 않는다.
+- 전문기술(m1 진단 CQ-073/045): 같은 고정 커밋의 `Crafting/Recipes/Camelot/<전문기술>.lua` 12개 → `profession_spells(skill_line, spell_id, required_skill, rank_name, level, cost, sources, creates_item, creates_count, teach_item, bound, reputation, quests, vendors, …)`.
   - `[관찰]` 2,195행. 숙련 단계는 36개(12개 전문기술마다 수습·숙련·전문)다. 초급(Apprentice) 단계는 원천에 없다. 비용이 있는 행은 499개다.
   - 수습(Journeyman) 5실버(레벨 10), 숙련(Expert) 50실버(레벨 20), 전문(Artisan) 5골드(레벨 35)다. 요리·응급치료·낚시의 숙련은 책(판매)으로 배우고, 전문은 퀘스트로 배운다. 단계 이름은 클라이언트 한국어 기준이다.
   - 교차 검증 `profession_creates_vs_recipe_product`: 만드는 아이템이 `recipes.product_item_id`와 1,984건 모두 같다. 비용과 요구 숙련도는 대조할 1차 원천이 없다 `[미검증]`.
@@ -707,7 +713,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 ## 23. 이동망 `taxi_nodes`, `taxi_paths`, `travel_links` (2026-12-04, `local_level_route`)
 
-- 하나로 정리: 옛 `tools/wowf_db/taxi.py`와 따로 둔 `TAXI.lock.json`을 없애고, 빌드 단계 `build.apply_travel`(`tools/wowf_db/travel.py`)로 옮겼다. 전체 `build`, `build --wago`, `build --openmap`, `build --foreverdb`가 OpenMap·Leatrix 다음에 다시 만든다. CSV 3개(`TaxiNodes` enUS·koKR, `TaxiPath`)는 `WAGO_TABLES`와 `SOURCES.lock.json`의 `wago.files`로 옮겼다(sha256 은 옛 잠금과 같다).
+- 구성: 빌드 단계 `build.apply_travel`(`tools/wowf_db/travel.py`)이 만든다. 전체 `build`, `build --wago`, `build --openmap`, `build --foreverdb`가 OpenMap·Leatrix 다음에 다시 만든다. CSV 3개(`TaxiNodes` enUS·koKR, `TaxiPath`)는 `WAGO_TABLES`와 `SOURCES.lock.json`의 `wago.files`에 있다.
 - 비교와 선택: 비행 그래프는 1차 원천인 클라이언트 표(`TaxiNodes` 100행: 한/영 이름, 대륙 좌표, 진영별 탈것 / `TaxiPath` 327행: 이웃과 비용)로 만든다. forever-db 이동망은 클라이언트 표에 없는 값만 보탠다. 경로별 비행 시간 `TaxiPaths.seconds`(288개 중 288), 배·비행선 노선 `Routes`(정박 순서·도착/출발 시각·주기)와 `Docks` 좌표, 포털 `Portals`가 여기에 해당한다. forever-db `TaxiNodes`(67)와 `fdb_taxi`(101)는 같은 클라이언트 표의 다른 사본이라 그래프에는 쓰지 않는다. 직업 순간이동(`Teleports`)은 쓰지 않는다.
 - 지점의 지역: forever-db `agrid`(클라이언트 지형 파일의 33야드 칸마다 지역 ID)로 월드 좌표에서 찾고(`match='terrain'`), 하위 지역은 `areas.parent_id`로 `zone_levels` 지역까지 올린다. forever-db 가 없으면 이름 접미사 휴리스틱(`name_suffix`)을 쓴다.
 - `[관찰]` 2026-12-04: 노드 81개(지형으로 78, 못 정함 3: Programmer Isle, 알터랙 계곡 둘), 경로 296개(비행 시간 288), `travel_links` 27개(대륙을 넘는 것 20). 예: 저습지 → 힐스브래드 → 어둠의 해안 배, 타나리스 ↔ 강물터 배, 알터랙 산맥·멀고어 ↔ 제프라스 섬 비행선. 지역을 정하지 못한 정박지가 있는 노선 구간 47개(심층 지하철, 승강기 등)는 버렸다.
@@ -745,9 +751,9 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 빌드 이동망 단계가 `ui_map_bounds`(클라이언트 `UiMapAssignment`의 지도 월드 경계, 55행)와 `travel_teleports`(forever-db `Teleports` 중 도착 좌표가 있는 7행)를 같이 만든다. `travel_links`에는 정박지·포털의 월드 좌표 열이 붙는다.
 - `tools/wowf_ask/wask/routing_geo.py`: 지도 좌표 ↔ 월드 야드, 직선 거리, 다익스트라 경로. 속도 상수 `SPEEDS`(걷기 7.0, 60% 11.2, 100% 14.0, 클래식 규칙 `[미검증]`)는 이 파일 한 곳에만 둔다.
 - 도구: `local_distance(from, to | nearest)`, `local_route(from, to, modes?, mount?)`. 선택 도구 허용 목록에 넣었고 `LOCAL_PROMPT`는 그대로다.
-- 2026-12-04 `fix/route-dup`: `{place}` 도착은 그 지역의 간선 있는 비행 지점들 중 총 시간 최소로 도착한다(`to.basis=zone_flight_node`, 프로필에 하나도 없으면 `zone_flight.known=false`). 비행 시간은 방향별 행을 먼저 쓴다. `nearest` 결과에 `map_name`, 점 이름에서 지도 번호 제거. 자세한 규칙은 `docs/29` 3.2절.
+- `{place}` 도착은 그 지역의 간선 있는 비행 지점들 중 총 시간 최소로 도착한다(`to.basis=zone_flight_node`, 프로필에 하나도 없으면 `zone_flight.known=false`). 비행 시간은 방향별 행을 먼저 쓴다. `nearest` 결과에 `map_name`, 점 이름에서 지도 번호 제거. 자세한 규칙은 `docs/29` 3.2절.
 
-## 27. 도구 응답 확장 (2026-12-04, m1 진단 `docs/results/eval/m1-diagnosis.md` B 유형)
+## 27. 도구 응답 확장 (2026-12-04, m1 진단 B 유형)
 
 새 수집 없이 가진 표를 쿼리·직렬화로 내보낸다. DB 재빌드는 필요 없다(모두 질의 시점 계산).
 
@@ -765,7 +771,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   - 대상 진영: `npcs.faction_template`(QuestieDB factionID, 빌드가 새로 담는 열) → `faction_templates.faction_id` → `factions`(평판이 있는 진영만, reputation_index >= 0). `[관찰]` 판매·교관 NPC 1,702명 중 1,417명에 템플릿이 있다. 예: 스톰윈드 요리 교관 3087 → 스톰윈드(72).
   - 응답: `local_npc`는 판매 목록이 있으면 `rep_discount`(진영, 할인율 표, 프로필 평판이 있으면 플레이어 단계·할인율)와 1골드 이상 client 가격의 `price_by_standing`, 프로필 단계가 있으면 `price_viewer_text`. 교관이면 `rep_discount.applies_to`. 관측가(observed)는 이미 할인됐을 수 있어 표를 붙이지 않는다. `local_ability`는 짧은 `rep_discount_note`(사전 조회 6KB 상한 때문에 단계별 합계는 넣지 않음), `local_catalog kind=trainer`·`local_recipe`는 `cost_by_standing`, `kind=mount`는 판매 NPC 진영이 있으면 `price_by_standing`·`discount_faction`.
   - 메모: 아주 싼 물건은 내림 계산으로 할인가가 0코퍼가 될 수 있다(예 1코퍼 × 80% → 0). 클래식에 최소 1코퍼 규칙이 있는지는 확인하지 못해 코드는 그대로 둔다 `[미검증]`.
-  - 프로필 평판: 범주 `reputation`(애드온 State.lua, `C_Reputation` 우선·구형 `GetFactionInfo` 폴백으로 수집한 standing 1~8, 진영 이름·단계 이름·절대 수치 포함, fix/rep-collect)이 있으면 쓴다. 플레이어 단계 이름은 레코드의 `grade`(클라이언트 문자열)를 우선하고, 내장 표 이름이면 `viewer_standing_src=fallback` 을 붙인다. 수집 수정 전에는 이 범주 수신 기록이 없었다 `[관찰]`(구형 전역만 쓰던 수집기가 매번 생략됨). 수정 후 수신은 게임에서 `/reload` 로 확인해야 한다 `[미검증]`.
+  - 프로필 평판: 범주 `reputation`(애드온 State.lua, `C_Reputation` 우선·구형 `GetFactionInfo` 폴백으로 수집한 standing 1~8, 진영 이름·단계 이름·절대 수치 포함)이 있으면 쓴다. 플레이어 단계 이름은 레코드의 `grade`(클라이언트 문자열)를 우선하고, 내장 표 이름이면 `viewer_standing_src=fallback` 을 붙인다. 이 범주의 수신은 게임에서 `/reload` 로 확인해야 한다 `[미검증]`.
   - 승마 교관(예: 5026 Horse Riding Trainer)은 FactionTemplate 35(일반 '아군', 평판 없음)라 어느 도시 평판으로 할인되는지 정하지 못한다 `[미검증]`. 승마 비용은 계속 노출하지 않는다. QuestieDB 가정 주석의 NPC 265756 값 1,052,631 코퍼는 1,000,000 / 0.95 = 1,052,631.6 과 같아, 100골드 상품을 5% 할인가로 거꾸로 계산한 값일 수 있다 `[추정]`.
   - 웹 조사 결과(2026-12-04, Aside 위임, `docs/results/eval/sources/rep-discount-riding-aside.md`, 모두 웹 보고 `[미검증]`): 우호적(Honored) 10%는 여러 가이드와 핫픽스 문구가 일치하고 상인 물건·직업 훈련·승마 훈련·탈것에 적용된다고 한다(게임 내 미확인). 약간 우호적(Friendly) 5%, 매우 우호적(Revered) 15%, 확고한 동맹(Exalted) 20%는 자료가 상충한다(10% 뒤 추가 할인이 없다는 포럼·가이드 보고가 있다). 표 값(`REP_DISCOUNT_PCT`)은 그대로 두고, 응답 `rep_discount.confidence_by_standing`(우호적 `web_agreed`, 나머지 `conflicting`)과 note 문구로 이 차이를 밝힌다. 조사 문서의 한국어 단계 이름(우호=Friendly, 매우 우호=Honored, 존경=Revered)은 인게임 표기(약간 우호적=Friendly, 우호적=Honored, 매우 우호적=Revered)와 한 칸씩 다르다. 한국어 이름끼리 비교하지 말고 영어 단계나 아래 규칙의 인게임 이름으로 비교한다.
   - 승마 웹 보고: 레벨 40 수습 타기 100골드(첫 탈것 포함), 레벨 60 전문 타기 1,000골드(첫 에픽 탈것 포함), 자기 종족 진영 우호(Honored)에서 90·900골드. 웹 가이드뿐이라 DB·응답에는 계속 넣지 않는다(웹 답이 정답 경로).
@@ -773,13 +779,13 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 - 보상 역색인·지역 체인 폴백(2026-12-04, 하이잘 우편 가방 질문): `local_item.reward_of`(`quests.reward_items` 역색인, 최대 5건 id·이름·레벨·지역, 항상 맨 끝 키. 5건을 넘으면 `reward_of_total`이 그 바로 앞), `local_chain(name)`이 큐레이션 체인에 없고 지역 이름이면(정확 일치 대소문자 무시, 또는 줄임 이름: 한국어 첫 낱말 3자 이상·수식어 어미 '의은는진' 제외, 영어는 'Mount ' 뺀 이름·첫 낱말 5자 이상, 퀘스트가 붙은 지역이 하나뿐일 때만. '산'·'숲'·'죽음의' 같은 짧거나 모호한 입력은 지역으로 보지 않는다) `source:"zone_chains"` 폴백(지역 안 선행·후속으로 이어진 퀘스트 3개 이상 체인 최대 5개, 보상 아이템이 연결된 체인 우선, 큐레이션이 아니라 DB 관계로 구성한 `[추정]`), `local_search(kind=quest)`가 지역 이름과 정확히 같거나(줄임 이름이면 결과 2건 이하일 때만) `notes`에 local_zone_quests 힌트. 도구 설명·스키마는 그대로, 응답 필드만 늘었다.
 
-- 보스별 대표 드롭(2026-12-04, docs/26 2.3절): `local_dungeon.encounters[]`마다 같은 영어 이름 NPC(`npc_ids`)의 드롭을 붙인다(`loot`, 고급 이상, 품질·forever-db 확률 순, 보스가 많으면 보스마다 2~5개로 줄여 12KB 안에서 보스 목록을 지킨다). DungeonEncounter 에 NPC id 가 없어 이름으로 맞춘 근사다 `[관찰]` 359명 중 338명 매칭. 보스 전용 전리품표가 아니다. 정렬은 품질 → forever-db 확률이 있는 것 먼저(월드 드롭·델타 NPC 드롭 표시는 뒤) → 확률이고, 맞췄는데 드롭 기록이 없는 보스에도 `loot_note`를 단다. 사전 조회 블록에서는 `loot`를 빼고 `loot_hint` 한 줄만 둔다(6KB 상한). 메모: 혈투의 전장(동·서·북)·검은바위 첨탑(하층·상층)처럼 날개가 지도를 공유하는 던전은 `dungeons.encounters`가 날개마다 겹쳐 같은 보스가 여러 날개에 나온다(기존 표 구조 문제, 이번에 고치지 않음).
+- 보스별 대표 드롭(2026-12-04, docs/26 2.3절): `local_dungeon.encounters[]`마다 같은 영어 이름 NPC(`npc_ids`)의 드롭을 붙인다(`loot`, 고급 이상, 품질·forever-db 확률 순, 보스가 많으면 보스마다 2~5개로 줄여 12KB 안에서 보스 목록을 지킨다). DungeonEncounter 에 NPC id 가 없어 이름으로 맞춘 근사다 `[관찰]` 359명 중 338명 매칭. 보스 전용 전리품표가 아니다. 정렬은 품질 → forever-db 확률이 있는 것 먼저(월드 드롭·델타 NPC 드롭 표시는 뒤) → 확률이고, 맞췄는데 드롭 기록이 없는 보스에도 `loot_note`를 단다. 사전 조회 블록에서는 `loot`를 빼고 `loot_hint` 한 줄만 둔다(6KB 상한). 메모: 혈투의 전장(동·서·북)·검은바위 첨탑(하층·상층)처럼 날개가 지도를 공유하는 던전은 `dungeons.encounters`가 날개마다 겹쳐 같은 보스가 여러 날개에 나온다(기존 표 구조 문제로 남아 있다).
 
-- 아이템 세트(2026-12-04, docs/26 2.2절): wago `ItemSet`(koKR·enUS)·`ItemSetSpell`을 받아 `item_sets`(545개, 구성품 ID 목록)·`item_set_spells`(1,505행, 필요 개수 → 효과 주문)를 만든다 `[관찰]`. `local_item.item_set`은 세트 이름, 구성품, 효과(필요 개수, 수치를 채운 주문 설명)를 준다. `items.item_set_id`가 비어 있어도 구성품 목록으로 찾는다(전에는 세트 164개만 연결).
+- 아이템 세트(2026-12-04, docs/26 2.2절): wago `ItemSet`(koKR·enUS)·`ItemSetSpell`을 받아 `item_sets`(545개, 구성품 ID 목록)·`item_set_spells`(1,505행, 필요 개수 → 효과 주문)를 만든다 `[관찰]`. `local_item.item_set`은 세트 이름, 구성품, 효과(필요 개수, 수치를 채운 주문 설명)를 준다. `items.item_set_id`가 비어 있어도 구성품 목록으로 찾는다.
 
-- 평판 단계 이름 규칙(2026-12-04, 사용자 요청 "평판의 단계를 숫자보다 인게임 용어로"; fix/rep-terms): 답변이 "단계 6", "존경", "약간 우호 시작"처럼 숫자와 모델이 임의로 쓴 이름을 섞었다. 평판 단계는 인게임 이름으로만 말한다.
-  - 단일 출처: `tools/wowf_ask/wask/rep_standing.py` 의 `STANDING_KO`(standing 1~8). `local_mcp` 의 예전 0 기반 별도 표(`우호`, `약간 우호` 같은 줄임말)는 없앴다. `State.lua` 의 내장 표만 Lua 라 복제하고, 시험이 일치를 확인한다.
-  - 이름표(standing → 이름): 1 매우 적대적, 2 적대적, 3 약간 적대적, 4 중립적, 5 약간 우호적, 6 우호적, 7 매우 우호적, 8 확고한 동맹. 근거의 강도가 다르다. `[관찰]` 5(약간 우호적)·6(우호적)만 포에버 koKR 퀘스트 본문·업적 문구(로컬 DB)에서 단계 이름으로 직접 확인했고 갓존슨 단계 표와 일치한다. 7·8 은 갓존슨 `RewardCatalog416.lua`·`ProfessionGuide472.lua` 의 단계 표 근거(간접)다 `[미검증]`. 4 는 퀘스트 본문의 단계 이름 용법이 '중립적 이상의 평판' 꼴이고 단독 '중립'은 나오지 않으며, 관찰된 5·6 이 '-적' 꼴이라는 일관성으로 '중립적'을 택했다(갓존슨 표는 '중립') `[미검증]`. 1~3 은 갓존슨 `RewardCatalog416.lua` 표 한 곳뿐이다 `[미검증]`. `FACTION_STANDING_LABELn` 전역 자체는 이 PC 에서 읽지 못했다(게임 실행 없음). 구 내장 표의 '증오'(1)는 갓존슨 데이터에서 아이템·지명으로만 나오고 단계 이름으로는 나오지 않아 '매우 적대적'으로 바꿨다.
+- 평판 단계 이름 규칙(사용자 요청 2026-12-04, "평판의 단계를 숫자보다 인게임 용어로"): 평판 단계는 인게임 이름으로만 말하고, 숫자나 모델이 임의로 쓴 이름("단계 6", "존경")을 섞지 않는다.
+  - 단일 출처: `tools/wowf_ask/wask/rep_standing.py` 의 `STANDING_KO`(standing 1~8). `State.lua` 의 내장 표만 Lua 라 복제하고, 시험이 일치를 확인한다.
+  - 이름표(standing → 이름): 1 매우 적대적, 2 적대적, 3 약간 적대적, 4 중립적, 5 약간 우호적, 6 우호적, 7 매우 우호적, 8 확고한 동맹. 근거의 강도가 다르다. `[관찰]` 5(약간 우호적)·6(우호적)만 포에버 koKR 퀘스트 본문·업적 문구(로컬 DB)에서 단계 이름으로 직접 확인했고 갓존슨 단계 표와 일치한다. 7·8 은 갓존슨 `RewardCatalog416.lua`·`ProfessionGuide472.lua` 의 단계 표 근거(간접)다 `[미검증]`. 4 는 퀘스트 본문의 단계 이름 용법이 '중립적 이상의 평판' 꼴이고 단독 '중립'은 나오지 않으며, 관찰된 5·6 이 '-적' 꼴이라는 일관성으로 '중립적'을 택했다(갓존슨 표는 '중립') `[미검증]`. 1~3 은 갓존슨 `RewardCatalog416.lua` 표 한 곳뿐이다 `[미검증]`. `FACTION_STANDING_LABELn` 전역 자체는 이 PC 에서 읽지 못했다(게임 실행 없음). 내장 표의 1 은 갓존슨 데이터에서 '증오'가 아이템·지명으로만 나오고 단계 이름으로는 나오지 않아 '매우 적대적'으로 둔다.
   - 응답: `player_state(category=reputation)` 은 레코드마다 `grade`(게임 표기 이름)를 항상 채우고, 클라이언트 문자열이 아니라 내장 표로 채운 이름이면 `grade_src=fallback` 을 붙인다(애드온이 flags 에 `f` 를 붙이거나, 구형 애드온처럼 grade 가 비어 백엔드가 채운 경우). 최상위 `note` 에 "grade 가 인게임 단계 이름이고 standing 은 1~8 내부 비교용 번호", 단계 순서(낮음→높음)를 한 번 적는다. 저장된 레코드는 그대로이고 읽을 때만 채운다(구형 4필드 호환). `changes`·`which=old` 도 같다. 도구 정의(TOOLS)는 건드리지 않는다(docs/28 캐시 원칙).
   - `local_*`: 단계를 말하는 곳(`required_reputation.standing_ko`, `reward_items_by_standing`, `price_by_standing`·`cost_by_standing`·`discount_pct_by_standing` 의 키, `viewer_standing_ko`)은 모두 같은 이름이다. `viewer_standing_ko` 는 프로필 레코드의 `grade`(클라이언트 문자열)를 우선한다. 평판 요구는 이름(`standing_ko`)을 우선 주고, 0 기반 `min_reputation` 숫자는 TOOLS 정의 해시(docs/28 캐시 원칙) 때문에 설명을 못 바꾸므로 응답에 남기되 note 로 플레이어 standing(1 기반)과 섞이지 않게 한다.
   - 하네스: `REPUTATION_HARNESS` 가 "단계는 grade 값을 글자 그대로 옮겨 쓰고, standing 번호는 말하지 않는다. grade 가 없으면 이름 없이 수치(value/max)만 쓴다"를 지시한다. 모델이 아는 다른 체계 이름을 부정 예시로 들면 오히려 그 이름을 떠올리게 하므로 예시는 넣지 않는다. 지시 문구의 존재만 시험하고, 모델이 실제로 따르는지는 게임에서 질문으로 확인해야 한다 `[미검증]`.
@@ -812,7 +818,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 필드 읽기: `delta.USED`에 `waypoints`를 더했다. 포에버 보정 계층(fixes > traces > delta > 기본)이 같은 필드를 바꾸면 따른다. 현재 fixes가 기본 경로를 **비우는** NPC가 9개(예: 464 경비병 파커), 기본 경로를 **다른 경로로 교체하는** NPC가 2개(10880, 14842)다. 비움 보정은 spawns를 한 점으로 고치는 것과 함께 오는 경우가 있다. 오브젝트 필드 7(`waypoints`)은 원본에 값이 없다 `[관찰]`.
 - 점 수 `[관찰]`(보정 계층 반영 후, 검수 재현): 원본 경로 23,184점 → 연속 중복 제거 22,822점 → 경로당 100점 상한 적용 후 **20,378점 저장**(`waypoints` 행, NPC 496명, 경로 579개). 보정 계층을 빼고 기본 표만 세면 22,934 → 22,570 → 20,389다.
 - 연속 중복점 제거: 좌표를 소수 둘째 자리로 맞추고 연속 같은 점을 하나로(경로 모양·순서 유지, 단순화 알고리즘 없음). 효과는 작다(1.6%). 저장 상한은 경로당 **100점**(균등 간격, 처음·끝 유지): 100점은 그대로, 101점부터 100점으로 솎는다(시험으로 고정). 크기 보호용이고 도구 응답은 대표 점 4개만 낸다.
-- 로밍 판정(`tools/wowf_db/roaming.py`, 2026-12-04 야드 기준으로 변경): 정리 뒤 점 ≥ 3이고 경로 bbox 대각선이 **30야드 이상**(정확히 30은 로밍, 시험). 지도 %로는 지도 크기가 달라 같은 값이 도시에서는 수 야드, 야외에서는 수십 야드라서(NPC 2790 도시 범위 14.6야드가 로밍으로 잡히고 14873 야외 139.8야드는 로밍이 아니던 사례) 지도 경계 `ui_map_bounds`로 환산한다(`routing_geo.to_world`와 같은 식: 지도 x%는 월드 Y 구간, y%는 월드 X 구간). 경계는 이동망 단계가 만들므로 `transform`은 후보(지도 0.1% 이상. 0.5%일 때는 큰 지도에서 32~34야드인 NPC 7307(불타는 평원 3경로)·15552(여명의 설원)가 후보에서 탈락했다. 0.1%는 가장 큰 지도에서도 30야드 이하라 임계 근처를 잃지 않는다)만 `roaming`에 넣고, `apply_travel` 끝의 `roaming.apply_yards`가 `diag_yd`, `length_yd`를 채우고 30야드 미만을 지운다(다시 실행해도 같다). 경계가 없는 지도(6개 경로)는 옛 기준(지도 2% 이상)을 쓴다. 지도 경계 표가 비어 있으면 후보를 그대로 둔다(`--only sqlite` 같은 부분 빌드).
+- 로밍 판정(`tools/wowf_db/roaming.py`, 야드 기준): 정리 뒤 점 ≥ 3이고 경로 bbox 대각선이 **30야드 이상**(정확히 30은 로밍, 시험). 지도 %로는 지도 크기가 달라 같은 값이 도시에서는 수 야드, 야외에서는 수십 야드라서(NPC 2790 도시 범위 14.6야드가 로밍으로 잡히고 14873 야외 139.8야드는 로밍이 아니던 사례) 지도 경계 `ui_map_bounds`로 환산한다(`routing_geo.to_world`와 같은 식: 지도 x%는 월드 Y 구간, y%는 월드 X 구간). 경계는 이동망 단계가 만들므로 `transform`은 후보(지도 0.1% 이상. 0.5%일 때는 큰 지도에서 32~34야드인 NPC 7307(불타는 평원 3경로)·15552(여명의 설원)가 후보에서 탈락했다. 0.1%는 가장 큰 지도에서도 30야드 이하라 임계 근처를 잃지 않는다)만 `roaming`에 넣고, `apply_travel` 끝의 `roaming.apply_yards`가 `diag_yd`, `length_yd`를 채우고 30야드 미만을 지운다(다시 실행해도 같다). 경계가 없는 지도(6개 경로)는 지도 2% 이상 기준을 쓴다. 지도 경계 표가 비어 있으면 후보를 그대로 둔다(`--only sqlite` 같은 부분 빌드).
 - 임계 근거 `[관찰]`: 점 3개 이상 경로 NPC 496명의 대각선(야드) 분포는 중앙값 약 190, 하위 10%가 26 이하이고 뚜렷한 틈은 없다(10야드 구간 막대가 20~30에서 26개, 30~40에서 15개). 30야드는 서성임(상인·경비·광부, 임계 근처 22~29야드 표본: 개빈 그날트리 23, 다시 24, 니사 아가맨드 29.4 등)을 빼고 순찰 NPC의 시야 안 이동을 넘는 값으로 골랐다 `[추정]`. 임계별 NPC 수(퀘스트 NPC): 20야드 436(60), 30야드 410(53), 50야드 381(49), 100야드 321(36). 위 사례의 분류: 2790(14.6야드)·11833(20.0야드) 비로밍, 11406(31.5야드)·14374(105.4야드)·14873(139.8야드)·1721(146.4야드) 로밍. 경계 근처 11406(31.5야드)처럼 임계에서 몇 야드 차이로 갈리는 NPC가 있어 임계를 옮기면 이런 NPC가 바뀐다.
 
 ### 29.3 분포 `[관찰]` (2026-12-04 작업 폴더 빌드, 기준 30야드)
@@ -820,11 +826,11 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 |---|---:|
 | 전체 NPC | 15,837 |
 | 경로가 있는 NPC(`waypoints`) | 496 (경로 579개, 20,378점) |
-| 로밍 NPC(`roaming`) | 416 (경로 487개). 후보 기준을 0.5%에서 0.1%로 낮추기 전 414 (경로 483개), 옛 지도 2% 기준은 365 (경로 428개) |
+| 로밍 NPC(`roaming`) | 416 (경로 487개) |
 | 퀘스트 시작·종료 NPC | 2,274 |
-| 그중 로밍 | 53 (옛 기준 48). 시작 NPC만 보면 1,989명 중 51 |
-| 시작·종료에 로밍 NPC가 낀 퀘스트 | 176 / 6,361 (옛 기준 173) |
-| DB 크기 | 약 85.06 MB(이 변경 전 85.04 MB, `roaming`에 열 2개) |
+| 그중 로밍 | 53. 시작 NPC만 보면 1,989명 중 51 |
+| 시작·종료에 로밍 NPC가 낀 퀘스트 | 176 / 6,361 |
+| DB 크기 | 약 85.06 MB |
 
 ### 29.4 도구
 - `local_npc`, `local_get(npc)`, `local_quest`의 시작·종료 NPC(`starters[]`, `enders[]`), 판매·교관·드롭 참조(`_ref`)가 로밍 NPC면 맨 끝에 `roaming:true`, `route{ui_map_id, map_name, x_range, y_range, points(대표 점 4개), closed, length_pct}`, `roaming_note`를 더한다. `roaming_note`는 "정적 좌표는 경로 위 또는 근처의 한 점"이라고 쓰고, 정적 spawn 이 경로와 다른 지도에만 있는 NPC(844, 2714, 7050, 10182)에는 "다른 지도의 점이라 맞지 않을 수 있다"는 문구(`ROAM_NOTE_OTHER_MAP`)를 쓴다. 정적 spawn 이 경로에서 0.5% 넘게 벗어난 NPC가 14명 더 있어 "경로 위"로 단정하지 않는다. `local_zone_quests`는 시작·종료 NPC에 `roaming`, `route`를 붙이고 응답 맨 끝에 `roaming_note` 한 번이다. 로밍이 아닌 응답은 키 순서·바이트가 그대로다(시험으로 고정). 기존 정적 좌표(`loc`, `locations`)는 그대로 둔다. `TOOLS` 정의 불변.
@@ -847,14 +853,14 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 | 순찰 경로 | forever fixes가 경로를 비우는 NPC 9, 더하는 NPC 2 | **확정**: 포에버 보정 계층 값 | 구현(29.2절). 덮어쓰기 아님이라 `value_overrides` 기록 없음, 정책 `npc_waypoints_forever_layers` |
 
 - 결론: 사용자 방침에 따라 `value_overrides`로 덮어쓸 확정 항목은 **없다**(클라이언트 값이 없고, 같은 비클라이언트 출처끼리의 어긋남이다). 새 정책 규칙은 `npc_waypoints_forever_layers`(순찰 경로, 포에버 보정 계층 순서) 하나다. 방침이 요구한 "원본값 감사 기록"은 덮어쓰기가 생길 때 `overrides.record_client_wins` 방식으로 쓴다.
-- 웹 확인 필요(Aside 위임, 직접 웹 조사는 하지 않음):
+- 웹 확인 필요:
   1. 관찰 좌표(포에버 실제 위치)가 필요한 퀘스트 NPC: 5082, 10182, 11625, 11626, 15563, 15570, 15576, 15895.
   2. forever-db `nyi`가 "포에버에 아직 구현되지 않음"인지, 그렇다면 311개 판매 쌍(286개 아이템)을 `vendors`에서 뺄지.
   3. 포에버 델타 NPC 1,097개의 rank(엘리트 여부)와 레벨 ±1: QuestieDB 새 커밋과의 차이가 갱신인지 오류인지.
   4. 퀘스트 `level`이 -1인 forever-db 값 5건(우리 20, 예 1472·1476·1507)이 가변 레벨 표기인지.
 
 ### 29.6 퀘스트 목표 NPC와 경로 패턴 (사용자 지시 2026-12-04, 단계 2)
-**목표 NPC 적재**(`quest_objective_npcs`): 퀘스트 필드 `objectives`(필드 10)와 포에버 보정 계층(`delta.USED`에 `objectives` 추가, 보정 계층 값이 기본을 교체)에서 퀘스트별 목표 NPC를 읽는다. 종류: `creature`(처치·말 걸기 대상, 1,261행·1,121명), `killcredit`(처치로 인정되는 NPC, 48행·48명), `item_drop`(퀘스트 아이템 목표를 **떨구는 NPC가 12명 이하**인 경우만, 5,407행·2,397명. 리넨 옷감 같은 흔한 재료는 특정 목표 NPC가 아니라 뺀다, 처음 상한 없이 넣었을 때 93,750행이었다). `objectives` 안의 못 푸는 심볼(`Questie.ICON_TYPE_EVENT` 등 아이콘 종류)은 그 칸만 비우고 숫자 id는 살린다(`delta.resolve(lenient=True)`, `objectives` 필드 전용. 이전에는 심볼 하나로 필드 전체를 건너뛰어 ICON_TYPE 퀘스트 233개 중 205개가 목표 NPC 0행이었다. 퀘스트 91294(NPC 246394), 99134(NPC 1737·1739·1742·1744·5725), 99411(NPC 277154)이 이제 로밍 목표 NPC로 잡힌다). 다른 필드는 기존대로 심볼이 있으면 필드 통째로 건너뛴다. `npcs` 표에 없는 id(퀘스트 7786의 NPC 230949 등)는 이름·위치를 못 찾는 고아 행이라 적재에서 뺀다.
+**목표 NPC 적재**(`quest_objective_npcs`): 퀘스트 필드 `objectives`(필드 10)와 포에버 보정 계층(`delta.USED`에 `objectives` 추가, 보정 계층 값이 기본을 교체)에서 퀘스트별 목표 NPC를 읽는다. 종류: `creature`(처치·말 걸기 대상, 1,261행·1,121명), `killcredit`(처치로 인정되는 NPC, 48행·48명), `item_drop`(퀘스트 아이템 목표를 **떨구는 NPC가 12명 이하**인 경우만, 5,407행·2,397명. 리넨 옷감 같은 흔한 재료는 특정 목표 NPC가 아니라 뺀다). `objectives` 안의 못 푸는 심볼(`Questie.ICON_TYPE_EVENT` 등 아이콘 종류)은 그 칸만 비우고 숫자 id는 살린다(`delta.resolve(lenient=True)`, `objectives` 필드 전용. 예: 퀘스트 91294(NPC 246394), 99134(NPC 1737·1739·1742·1744·5725), 99411(NPC 277154)이 로밍 목표 NPC로 잡힌다). 다른 필드는 기존대로 심볼이 있으면 필드 통째로 건너뛴다. `npcs` 표에 없는 id(퀘스트 7786의 NPC 230949 등)는 이름·위치를 못 찾는 고아 행이라 적재에서 뺀다.
 - NPC 550(데피아즈단 전령, 서부 몰락지대 지도 1436)은 퀘스트 시작·종료 NPC도 아니고 `creature`·`killcredit` 목표도 아니다 `[관찰]`. **퀘스트 142의 아이템 1381을 떨구는 NPC**(`item_drop`)로만 연결된다. 퀘스트 진행 중 대상으로 보이는 다른 연결은 원천에 없다.
 - NPC 467(데피아즈단 변절자)은 퀘스트 155의 시작 NPC이고 경로 데이터가 **없다**(`waypoints` 0, `roaming` 없음). 에스코트형 이동은 원천에 없어 "수락 후 이동" 같은 서술은 근거가 없다 `[추정]`. 하네스 9번이 route 없는 NPC의 이동을 지어내지 않도록 한다.
 
@@ -863,8 +869,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 사례: **550은 순환이 아니라 왕복**이다(겹침 0.97). 시작 (45.1,69.33)에서 북쪽 약 1,195야드 지점 (45.86,18.13)까지 갔다 같은 길로 돌아오며 총 길이 약 3,959야드다. 1721은 순환(겹침 0.10, 총 길이 327야드, 시작에서 가장 먼 점은 남동 102야드). 표본: 3547 왕복 1.0, 5124 순환 0.0, 7044 순환 0.14, 840 왕복 1.0, 14402 순환 0.17, 1271 순환 0.57(경계 근처), 10202 왕복 0.98, 869 왕복 1.0.
 - 오분류 후보 `[관찰]`: 겹침 0.4~0.8 구간 74경로는 표본 15개를 눈으로 대조했을 때 약 절반이 판정과 실제 모양이 달랐다. 그래서 이 구간은 단정하지 않는다: `pattern_ko`가 "왕복 추정(애매) ... 대체로 같은 길로 돌아옴, 일부는 다른 길일 수 있음" 또는 "순환 추정(애매)"로 낮춰 말하고(겹침 `retrace_share`를 `roaming` 열에 저장해 응답이 쓴다), 0.8 이상 왕복과 0.4 미만 순환만 확정 어투다. 한계는 그대로다: 방향·반복 순서 정보가 원천에 없다. 예: 겹침 0.4~0.8 구간(예: 468, 848, 936, 1140, 1271 순환 0.4~0.57, 519·844·797·864 왕복 0.69~0.78)은 길의 일부만 되돌아오는 경로라 순환/왕복 경계가 모호하다. 원천에 방향·반복 순서 정보가 없어 이 구간은 `[추정]`이다. 실제 이동 확인은 웹/관찰 필요.
 - `far_yards`(`far_yd`)는 시작점에서 가장 먼 점까지의 **직선거리**이고 걸은 길이는 `length_yards`다. `pattern_ko`가 "직선거리 약 N야드"로 밝힌다. 키 이름은 그대로 둔다.
-- 도구: `route`에 `path_kind`, `pattern_ko`, `start`, `far_point`, `far_bearing`, `far_yards`, `length_yards`, `legs`가 기존 `route` 키 뒤에 붙는다. `local_quest`는 시작·종료와 별개로 **목표 NPC가 순찰 NPC일 때만** 응답 맨 끝에 `objective_npcs`(최대 6, `objective_kind`, 아이템이면 `via_item_id`)를 더한다(없으면 응답 불변). 옛 DB(표·열이 없음)에서는 키가 붙지 않는다. 애드온 쪽 표시는 범위 밖.
-- 하네스(`QUEST_HARNESS` 9번)를 시작·종료·목표 NPC, 지역·패턴(순환/왕복/편도)·시작점·반환점 설명, 시점에 따라 위치가 다름을 알림, route 없는 NPC 이동 단정 금지로 고쳤다.
+- 도구: `route`에 `path_kind`, `pattern_ko`, `start`, `far_point`, `far_bearing`, `far_yards`, `length_yards`, `legs`가 기존 `route` 키 뒤에 붙는다. `local_quest`는 시작·종료와 별개로 **목표 NPC가 순찰 NPC일 때만** 응답 맨 끝에 `objective_npcs`(최대 6, `objective_kind`, 아이템이면 `via_item_id`)를 더한다(없으면 응답 불변). 표·열이 없는 DB에서는 키가 붙지 않는다.
+- 하네스(`QUEST_HARNESS` 9번)는 시작·종료·목표 NPC, 지역·패턴(순환/왕복/편도)·시작점·반환점 설명, 시점에 따라 위치가 다름을 알림, route 없는 NPC 이동 단정 금지를 지시한다.
 
 ## 30. 퀘스트 제출 아이템 획득 방법 `acquire` (사용자 지시 2026-12-04, 경매장 시세는 없음)
 
@@ -872,12 +878,12 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 - **필드**: `local_quest`(수집 목표 `quest_objective_npcs.kind='item_drop'`의 아이템 중 드롭 말고 다른 길이 있는 것만, 최대 6)와 `local_item`(수집 목표인 아이템, 대안이 있을 때만)의 **응답 맨 끝**에 `acquire`. 항목은 `methods` 목록(`drop`: 원천 수 `source_count`와 최고 확률 `best_chance_pct`는 둘 다 forever-db 드롭 기록(npc·object, 꾸러미 제외) 기준이고(`source_basis`, 기록이 없을 때만 QuestieDB 목록 건수), 최고 확률이 1% 미만이면 `rare:true`(청동관은 QuestieDB 3곳이 아니라 forever-db 24곳), `craft`: 직업·숙련도 색 구간 `skillup_low/high`(습득 요구치 아님, `skill_note`)·재료·도안 필요 여부, `vendor`: 판매 NPC 수·앞 2곳·관측 구매가가 있을 때 `price_text`, `auction_tradable`: 귀속 유형)과 거래 가능일 때만 `auction_note`(귀속 유형별: 0 은 거래 후보, 2 는 착용 전에만, 3 은 사용 전에만).
 - **거래 가능 판정**: `items.bonding` 이 0(귀속 없음), 2(착용 시 귀속), 3(사용 시 귀속)이고 `class_id` 가 12(퀘스트 아이템 분류)가 아니면 `auction_tradable`(경매장 거래 후보). 1(획득 시 귀속)·4(퀘스트 아이템)·귀속 모름(NULL)은 아니다/모른다. 사용 시 귀속은 사용 전까지만 거래된다. 실제 경매장 등록 가능 여부와 포에버 경매장 운영 규칙은 확인하지 못했다(`[미검증]`).
-- **바이트 불변**: 해당 아이템이 없으면 키를 붙이지 않는다. 귀속 열(`items.bonding`)이나 `quest_objective_npcs` 가 없는 구 DB 에서는 `acquire` 가 붙지 않는다. 도구 정의(`TOOLS` sha256)는 바뀌지 않는다.
-- **하네스**: `QUEST_HARNESS` 10번 문장(`acquire` 의 거래 가능·제작·드롭률로 빠른 길을 말하고 시세·경매장 관행은 출처 없이 단정하지 않는다). 1000자 상한 때문에 1~9번 일부 문구를 줄였다(의미 불변).
+- **바이트 불변**: 해당 아이템이 없으면 키를 붙이지 않는다. 귀속 열(`items.bonding`)이나 `quest_objective_npcs` 가 없는 DB 에서는 `acquire` 가 붙지 않는다. 도구 정의(`TOOLS` sha256)는 바뀌지 않는다.
+- **하네스**: `QUEST_HARNESS` 10번 문장(`acquire` 의 거래 가능·제작·드롭률로 빠른 길을 말하고 시세·경매장 관행은 출처 없이 단정하지 않는다).
 - **일반화 수치(`[관찰]`, forever-db 2026.12.03.70 로컬 DB)**: 전체 아이템 32,280개 중 귀속을 아는 것 18,806개, 그중 거래 가능 40.6%. 수집 목표 아이템 1,248개 중 귀속을 아는 것 1,167개, 거래 가능 63개(5.4%). 대부분이 퀘스트 아이템(귀속 4)이라 경매장 지름길은 소수 퀘스트의 이야기다(수집 목표가 있는 퀘스트 1,424개 중 114개). 거래 가능한 목표 63개 중 제작 가능 24개(38%), 상점 판매 14개(22%), 최고 드롭률 20% 이하 21개(33%), 이 셋 중 하나라도 해당 39개(62%).
 - **한계**: 가격·시세 없음. 시세를 읽으려면 애드온이 게임 안에서 경매장 스캔 값(Auctionator 등 SavedVariables)을 읽는 별도 설계가 필요하다. 제작 재료의 거래 가능 여부는 재료 아이템을 `local_item` 으로 따로 본다.
 
-## 31. 퀘스트 보상 경험치 `quest_xp`와 `local_zone_xp` (사용자 요청 2026-12-04, `feat/zone-quest-xp`)
+## 31. 퀘스트 보상 경험치 `quest_xp`와 `local_zone_xp` (사용자 요청 2026-12-04)
 
 질문 예: "이 지역 퀘스트를 다 하면 레벨업해?", "다음 레벨까지 몇 % 남아?". 지역에서 지금 할 퀘스트의 보상 경험치를 합치고 현재 경험치에 더해 답한다.
 
@@ -918,10 +924,10 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 빼는 것과 규칙: 이미 완료(`done`), 반복 퀘스트(`quests.repeatable`), 같은 `exclusive_to` 묶음은 하나만(`exclusive_alternative`: 이미 완료했거나 진행 중인 택일 짝이 있는 퀘스트는 받을 수 없으니 뺀다(완료·진행 중 퀘스트의 `exclusive_to` 가 한쪽에만 적혀 있어도 막는다). 둘 다 받을 수 있으면 진행 중인 쪽을, 없으면 경험치가 큰 쪽을 센다), 최소 레벨 부족(`level_locked`), 선행이 지역 밖이고 미완료(`blocked_by_prereq`), 경험치 값 없음(`no_xp_data`), 반대 진영·종족·직업 제한(`faction_filtered` 등), QuestSort(직업·이벤트, 음수 zone).
 - 플레이어 진행 정보(프로필)가 없으면 이미 끝낸 퀘스트도 세어 합계가 커질 수 있고(`progress_note`), 선행이 다른 지역에 있는 체인은 못 센다. 진행 정보가 있으면 완료 목록 기준으로 정확하다.
 - 응답: `xp_total`(전체 합계), `quests_counted`, `by_state{available,chain,in_log}`, `level_up{xp_now, xp_to_level, pct_now, quest_xp_pct_of_level, levelup_possible, pct_after, pct_remaining, xp_remaining | overflow_xp}`, `not_counted`, `quests[]`(경험치 큰 순 `limit` 개, 기본 10 최대 30; 합계는 목록 길이와 무관), `summary`(모델이 산술하지 않도록 문장째), `must_state`("몹 사냥 경험치는 포함하지 않았다"), `limits[]`. 12KB 한도 안에서 `quests` 를 자른다(`truncated_by_size`). 레벨업 후 남는 %는 다음 레벨 필요 경험치를 몰라 계산하지 않고 `overflow_xp` 만 준다. 레벨업 직전(반올림하면 100.0% 인데 아직 모자람)은 `level_up.almost_levelup:true` 와 `summary` 의 "레벨업 직전이다(약 N 경험치 부족)"로 말한다('0.0% 남음'으로 읽히지 않게). 레벨이 오르면 낮은 퀘스트 경험치가 줄 수 있어 합계는 지금 레벨 기준이다.
-- 구 DB(`quest_xp` 표 없음): `data_available:false`, `xp_total:null`, 만드는 명령 안내. 수치를 지어내지 않는다. `quests` 에 `repeatable`, `exclusive_to`, `origin` 열이 없는 DB 도 동작한다(그 필터만 빠짐).
-- **TOOLS 정의와 캐시**: `local_zone_xp` 는 `local_zone_quests` 에 필드를 더하지 않고 **새 도구로 맨 끝에 붙였다**. 기존 응답 바이트를 건드리지 않고(13개 호출 전후 비교 동일), 앞 도구들의 정의 해시(`7442b79b…`)는 그대로다. 다만 도구 정의 블록 전체의 바이트는 바뀌므로 배포 뒤 **첫 질의 1회는 도구 정의 접두 캐시가 무효화된다**(이후는 새 접두로 다시 적중한다). 도구를 맨 끝에 붙이는 이유는 앞 도구의 정의 내용과 순서를 고정해 정의 해시 시험이 변경을 잡게 하기 위해서다. 전체 해시는 `bb2f8c4f…` 로 바뀌었고 `test_sells_list` 가 두 값을 모두 고정한다. `claude_runner.OPTIONAL_LOCAL_TOOLS` 에 추가(서버 소스에 정의가 있을 때만 허용).
-- **하네스**: `QUEST_HARNESS` 는 994/1000자라 건드리지 않았다(골든 해시 보존). 성장 하네스 끝에 한 문장을 더하고(`지역 퀘스트 경험치로 레벨업까지 남은 %를 말할 때는 local_zone_xp 의 summary 값만 쓰고 몹 사냥 경험치는 포함하지 않았다고 밝힌다`), 상황 하네스의 "경험치 수치는 쓰지 않는다"(`local_level_route` 후보의 xp=null 때문이었다)를 "후보 지역 xp 는 쓰지 않고 지금 지역 경험치는 local_zone_xp 값만 쓴다"로 바꿨다. 퀘스트 범주만 걸린 질문은 도구 설명과 응답의 `must_state`·`summary`가 같은 지시를 한다. `test_categories` 골든은 두 변경을 빼면(성장 문장 제거, 상황 문장 되돌림) 변경 전 해시와 같음을 확인한다.
-- `local_level_route` 의 `data_gaps` 첫 줄(XP_GAP)과 `explain` 끝 문장은 "데이터가 없다"에서 "이 응답은 합산하지 않는다, 지역 합계는 local_zone_xp"로 바꿨다(옛 문구가 거짓이 되었다). 다른 필드 바이트는 같다.
+- `quest_xp` 표가 없는 DB: `data_available:false`, `xp_total:null`, 만드는 명령 안내. 수치를 지어내지 않는다. `quests` 에 `repeatable`, `exclusive_to`, `origin` 열이 없는 DB 도 동작한다(그 필터만 빠짐).
+- **TOOLS 정의와 캐시**: `local_zone_xp` 는 `local_zone_quests` 에 필드를 더하지 않는 **맨 끝의 새 도구**다. 기존 응답 바이트는 그대로이고 앞 도구들의 정의 해시는 `7442b79b…`이다. 도구를 맨 끝에 붙이는 이유는 앞 도구의 정의 내용과 순서를 고정해 정의 해시 시험이 변경을 잡게 하기 위해서다. `local_zone_xp` 를 포함한 전체 해시는 `bb2f8c4f…` 이고 `test_sells_list` 가 두 값을 모두 고정한다. `claude_runner.OPTIONAL_LOCAL_TOOLS` 에 추가(서버 소스에 정의가 있을 때만 허용).
+- **하네스**: `QUEST_HARNESS` 는 1000자 상한에 가까워 건드리지 않는다(골든 해시 보존). 성장 하네스 끝의 한 문장(`지역 퀘스트 경험치로 레벨업까지 남은 %를 말할 때는 local_zone_xp 의 summary 값만 쓰고 몹 사냥 경험치는 포함하지 않았다고 밝힌다`)과 상황 하네스의 "후보 지역 xp 는 쓰지 않고 지금 지역 경험치는 local_zone_xp 값만 쓴다"가 이 도구의 사용을 안내한다. 퀘스트 범주만 걸린 질문은 도구 설명과 응답의 `must_state`·`summary`가 같은 지시를 한다.
+- `local_level_route` 의 `data_gaps` 첫 줄(XP_GAP)과 `explain` 끝 문장은 "이 응답은 합산하지 않는다, 지역 합계는 local_zone_xp"라고 밝힌다.
 
 ### 31.6 한계
 몹 처치·탐험 경험치와 버프·휴식 경험치 제외, 경험치 값 없는 퀘스트 제외(합계는 하한), classic 값(997건은 traces 와 겹치지 않는 classic 단독)은 Forever 에서 달라졌을 수 있음 `[미검증]`, 그룹·던전·정예·시작 아이템 필요 퀘스트를 거르지 못함(`questFlags` 미적재), 체인이 지역을 가로지르면 지역 밖 선행은 완료 목록이 있을 때만 충족, 진행 정보가 없으면 상한/하한이 섞임, 최대 레벨 미확인, 레벨업 뒤 남는 %는 모름.
@@ -945,7 +951,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 | (h) Wowhead, 에뮬레이터 DB 직접(vmangos·cmangos classic-db) | 받지 않았다 | (있을 수 있음) | 허용 목록에 없고 라이선스·포에버 일치 불명(아래 32.5). 사용자 결정 없이 추가하지 않는다 |
 | (i) 갓존슨 설치본 | 설치된 `GodJohnsonGoldBorder` 의 `Dungeon*.lua` 를 겉핥기로 열었고 NPC 기술 표는 보이지 않았다(전수 확인 아님) `[관찰]` | 확인 못 함 | 갓존슨 데이터 가져오기는 허용된 방침(교차 검증 입력). 전수 확인은 후속 |
 
-요청 기록(전부 순차): wago CSV 헤더 4회(UA `wowf-db/1.0 (personal use)`, 2초 간격), wowdb 호출 3회(`search` 1, `get_entity` 2 — 같은 던전 1곳. 두 번째는 키 구조를 보려고 한 번 더 받았다), `gh api` 2회(OpenMap 디렉터리 목록, `DungeonBosses.lua` 원문). 받은 wowdb 원문은 저장소에 두지 않았다.
+받은 wowdb 원문은 저장소에 두지 않는다.
 
 ### 32.2 구현: 보스 위치 표 `dungeon_boss_places` (`tools/wowf_db/openmap.py`)
 - 원천: OpenMap `OpenMap/Data/Forever/DungeonBosses.lua`, 기존 고정 커밋 `0c8c812`(같은 sha에서 파일만 추가로 잠금: `SOURCES.lock.json` blob `5122dd90…`, 12,198 B). `pin_openmap`은 파일 목록이 늘면 같은 커밋에서 다시 고정하고 취득일은 그대로 둔다.
@@ -956,16 +962,16 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 ### 32.3 도구 `local_dungeon` 응답 키 (도구 설명·스키마·`LOCAL_PROMPT` 불변)
 - 보스별 `level`("25", "27-28"), `rank_ko`(정예, 희귀 정예, 보스), `place{floor, x, y}`: 맞춘 NPC(`npc_ids`)의 `npcs.level_min/max/rank`에서. 9999 같은 포에버 델타 자리표시는 레벨로 쓰지 않는다. 값이 없으면 키를 넣지 않는다. 영어 이름으로 맞춘 근사라는 기존 `loot_note`가 그대로 적용된다. 위치가 하나라도 있으면 `place_note`: 포에버에서 확인되기 전 데이터라고 답에 밝히고, 층 번호와 그림 기준 대략적인 방향(왼쪽·오른쪽, 위·아래)만 말하며, x·y 숫자와 `{m:}` 토큰은 쓰지 않는다. `{m:}` 는 게임 지도(uiMapID) 좌표용이고 이 x·y 는 던전 지도 그림 위 비율이라 토큰으로 바꿀 수 없다.
-- `mobs`(최대 12종: 이름, 레벨, 정예 등급), `mobs_total`, `mobs_note`: 던전 지역의 QuestieDB 인스턴스 위치 행(`locations.status='instance'`, spawn `-1,-1`)을 가진 NPC 를 이름별로 묶었다. 던전 지역은 보스 NPC 들의 `zone_id` 최빈값을 먼저 쓰고(검은바위 나락은 `dungeons.map_area_id` 1584 가 아니라 보스 쪽 1585 에 NPC 79명) 없으면 `map_area_id`. 보스(인카운터 NPC id, 그리고 공백 제거 후 같거나 3글자 이내 접미 차이로 앞부분이 같은 이름: `Ras Frostwhisperer`/`Ras Frostwhisper`), 변신 전 보스 NPC(`TRANSFORM_BOSS_NPC_IDS`: 10812 십자군사령관 다스로한), 레벨 없는 행, 개발용 이름(`[PH]`, `Visual`, `Marker` 등)은 뺀다. 던전 레벨대(`level_range`, 없으면 `dungeons.level_min/max`)에서 2레벨 넘게 벗어난 NPC 행(놈리건 "깊은굴일족 복병"에 합산되던 포에버 델타 행 id 217582 레벨 41 등)도 뺀다. 그래도 `mobs_note` 에 "보스·변신 NPC 가 섞일 수 있다"와 레벨 행 제외 기준을 적는다. 날개가 지역을 공유하는 던전(혈투의 전장, 검은바위 첨탑 하층·상층)은 날개를 나누지 못한다. 잇지 못하면 이름을 지어내지 않는다는 `mobs_note`만 준다. 실DB `[관찰]`: 던전·레이드 35행 중 27행에 목록(보강 뒤 몬스터 종수는 스칼로맨스 29→26, 스트라솔름 39→38, 놈리건 28→24 등으로 준다), 보스 359명 중 286명에 레벨.
+- `mobs`(최대 12종: 이름, 레벨, 정예 등급), `mobs_total`, `mobs_note`: 던전 지역의 QuestieDB 인스턴스 위치 행(`locations.status='instance'`, spawn `-1,-1`)을 가진 NPC 를 이름별로 묶었다. 던전 지역은 보스 NPC 들의 `zone_id` 최빈값을 먼저 쓰고(검은바위 나락은 `dungeons.map_area_id` 1584 가 아니라 보스 쪽 1585 에 NPC 79명) 없으면 `map_area_id`. 보스(인카운터 NPC id, 그리고 공백 제거 후 같거나 3글자 이내 접미 차이로 앞부분이 같은 이름: `Ras Frostwhisperer`/`Ras Frostwhisper`), 변신 전 보스 NPC(`TRANSFORM_BOSS_NPC_IDS`: 10812 십자군사령관 다스로한), 레벨 없는 행, 개발용 이름(`[PH]`, `Visual`, `Marker` 등)은 뺀다. 던전 레벨대(`level_range`, 없으면 `dungeons.level_min/max`)에서 2레벨 넘게 벗어난 NPC 행(예: 놈리건 "깊은굴일족 복병"에 합산될 포에버 델타 행 id 217582 레벨 41)도 뺀다. 그래도 `mobs_note` 에 "보스·변신 NPC 가 섞일 수 있다"와 레벨 행 제외 기준을 적는다. 날개가 지역을 공유하는 던전(혈투의 전장, 검은바위 첨탑 하층·상층)은 날개를 나누지 못한다. 잇지 못하면 이름을 지어내지 않는다는 `mobs_note`만 준다. 실DB `[관찰]`: 던전·레이드 35행 중 27행에 목록, 보스 359명 중 286명에 레벨.
 - `monster_spells`: 항상 "확인된 기술 데이터가 없다: 로컬 DB 에 보스·몬스터 기술 표가 없다. 보스·몬스터 기술을 직접 묻는 질문일 때만 wowdb 던전 레코드(`search kind=dungeon` → `get_entity` 의 `encounters[].abilities`, `stages[].trash`)를 한 번 확인하고(레벨·입구·위치·보스 이름 질문에는 부르지 않는다), 거기에도 없으면 모른다고 답한다. 기술을 지어내지 않는다." 응답의 앞쪽(`source`, `kind` 바로 뒤)에 둔다. 레벨·입구 질문마다 원격을 부르지 않게 "직접 묻는 질문일 때만"으로 한정했고 위치 하네스 문장도 같은 한정을 쓴다.
 - 적용 범위: `instance_kind`가 던전·레이드인 행과 OpenMap 항목으로만 답하는 행. 전장·지역 찾기 행(41개)에는 보스·몬스터 키를 넣지 않는다.
-- 12KB: 새 키가 늘려도 기존 키(`encounters`, `entrances`)를 `fit()`이 자르지 않도록 `_fit_dungeon_extras`가 몬스터 수 → 보스 위치 → 보스 레벨 순으로 먼저 덜어낸다(덜어낸 몬스터 수는 `mobs_note`에 실제 보인 종수로 적고, `mobs_note` 자체도 한도 계산에 넣는다. 목록을 못 싣는 경우의 안내는 짧은 문장). 실DB `[관찰]`: 던전·레이드 35행 최대 11,973 B(한도 12,288에서 여유 300 B 유지)이고 `truncated` 없음. 보강 전 측정은 최대 12,181 B 였다(앞서 적은 12,170 B 는 틀린 값).
-- 사전 조회(`prefetch._trim_for_block`)는 6KB 블록에 맞추려고 `loot`에 더해 `mobs`, `mobs_note`, `mobs_total`, `place_note`, 보스별 `place`를 빼고 `extras_hint`(필요하면 `local_dungeon`을 직접 부른다)를 붙인다. `monster_spells`, 보스 레벨·등급은 남는다. 실DB 76행의 사전 조회 블록은 최대 5,382 B `[관찰]`(보강 전 5,285 B, 앞서 적은 4.9KB 는 틀린 값. 6KB 블록 한도 안).
-- 이전 DB(`dungeon_boss_places`, `npcs.level_min`, `locations.status`가 없는 DB)에서도 오류 없이 해당 키만 빠진다. 보스 위치 원본 캐시(`DungeonBosses.lua`)만 없는 작업 폴더에서는 `apply_openmap`이 `boss_places`만 건너뛰고 두 OpenMap 표는 그대로 만든다. 그 폴더에서 `build --openmap`을 한 번 돌리면 파일을 받는다.
+- 12KB: 새 키가 늘려도 기존 키(`encounters`, `entrances`)를 `fit()`이 자르지 않도록 `_fit_dungeon_extras`가 몬스터 수 → 보스 위치 → 보스 레벨 순으로 먼저 덜어낸다(덜어낸 몬스터 수는 `mobs_note`에 실제 보인 종수로 적고, `mobs_note` 자체도 한도 계산에 넣는다. 목록을 못 싣는 경우의 안내는 짧은 문장). 실DB `[관찰]`: 던전·레이드 35행 최대 11,973 B(한도 12,288에서 여유 300 B 유지)이고 `truncated` 없음.
+- 사전 조회(`prefetch._trim_for_block`)는 6KB 블록에 맞추려고 `loot`에 더해 `mobs`, `mobs_note`, `mobs_total`, `place_note`, 보스별 `place`를 빼고 `extras_hint`(필요하면 `local_dungeon`을 직접 부른다)를 붙인다. `monster_spells`, 보스 레벨·등급은 남는다. 실DB 76행의 사전 조회 블록은 최대 5,382 B `[관찰]`(6KB 블록 한도 안).
+- `dungeon_boss_places`, `npcs.level_min`, `locations.status`가 없는 DB에서도 오류 없이 해당 키만 빠진다. 보스 위치 원본 캐시(`DungeonBosses.lua`)만 없는 작업 폴더에서는 `apply_openmap`이 `boss_places`만 건너뛰고 두 OpenMap 표는 그대로 만든다. 그 폴더에서 `build --openmap`을 한 번 돌리면 파일을 받는다.
 
 ### 32.4 하네스와 분류
 - `categories.LOCATION_MONSTER_NOTE`(두 문장: 기술을 직접 묻는 질문에서만 `monster_spells` 안내대로 확인한다, 보스 `place` 는 포에버 확인 전 위치라고 밝히고 층과 대략적 방향만 말한다)를 위치 하네스(`LOCATION_HARNESS`, 772자 ≤ 1000)에 더했다. 기본 프롬프트(`LOCAL_PROMPT`, `SYSTEM_PROMPT`)는 그대로라 프롬프트 접두 캐시와 `test_prompt_budget`에 영향이 없다.
-- "보스 기술", "몬스터 스킬", "몹이 쓰는 주문" 같은 문장은 전엔 "기술" 낱말 때문에 성장(직업 기술) 범주로만 갔다. `categories.MONSTER_SPELL`(보스·몬스터·몹·정예·쫄 바로 뒤의 기술·스킬·주문·능력("능력치" 제외)·패턴, 사이에 "어떤", "쓰는"만 허용. 같은 문장에 직업명이나 "추천·로테이션·순서·좋아·뭐 써" 같은 플레이어 조언 신호가 있으면 제외) 패턴을 위치 범주에 3점으로 더해 위치 하네스로 보내고 성장(직업 기술) 하네스는 떼고, `prefetch._ability_call`은 이 패턴이면 플레이어 직업 기술 목록 사전 조회를 하지 않는다. 시험: "몹 잡는 스킬 뭐가 좋아", "보스전 스킬 순서", "쫄 사용 스킬 추천", "사냥꾼 몹 기술 뭐 써", "보스 스킬 로테이션 알려줘", "정예 능력치" 같은 플레이어 기술·능력치 문장은 이 패턴에 걸리지 않고, 역량 질문 CSV 198개와 평가 질문 JSON·보고서 줄 8,548개에서 이 패턴에 걸린 문장은 0개 `[관찰]`. 한계 `[관찰]`: 보스 이름만 있고 "보스" 낱말이 없는 문장("에드윈 반클리프 어떤 스킬 써")은 여전히 성장으로 간다. 그 경우 `local_dungeon`을 부르면 `monster_spells` 안내가 나온다.
+- "보스 기술", "몬스터 스킬", "몹이 쓰는 주문" 같은 문장은 "기술" 낱말 때문에 성장(직업 기술) 범주로만 가기 쉬우므로 `categories.MONSTER_SPELL`(보스·몬스터·몹·정예·쫄 바로 뒤의 기술·스킬·주문·능력("능력치" 제외)·패턴, 사이에 "어떤", "쓰는"만 허용. 같은 문장에 직업명이나 "추천·로테이션·순서·좋아·뭐 써" 같은 플레이어 조언 신호가 있으면 제외) 패턴을 위치 범주에 3점으로 더해 위치 하네스로 보내고 성장(직업 기술) 하네스는 떼고, `prefetch._ability_call`은 이 패턴이면 플레이어 직업 기술 목록 사전 조회를 하지 않는다. 시험: "몹 잡는 스킬 뭐가 좋아", "보스전 스킬 순서", "쫄 사용 스킬 추천", "사냥꾼 몹 기술 뭐 써", "보스 스킬 로테이션 알려줘", "정예 능력치" 같은 플레이어 기술·능력치 문장은 이 패턴에 걸리지 않고, 역량 질문 CSV 198개와 평가 질문 JSON·보고서 줄 8,548개에서 이 패턴에 걸린 문장은 0개 `[관찰]`. 한계 `[관찰]`: 보스 이름만 있고 "보스" 낱말이 없는 문장("에드윈 반클리프 어떤 스킬 써")은 여전히 성장으로 간다. 그 경우 `local_dungeon`을 부르면 `monster_spells` 안내가 나온다.
 
 ### 32.5 남은 결정(사용자) — 몬스터 기술을 로컬 DB 에 넣으려면
 1. **forever-db 에 요청**: `meta.sourceList`가 vmangos·cmangos 를 병합 입력으로 적고 있으니, 작성자에게 몬스터 주문(creature spell) 내보내기를 요청하는 길. 라이선스는 지금 쓰는 GPL-3.0 범위. 일정은 상대 몫.
@@ -974,7 +980,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 4. 허용하지 않음: Wowhead 등 라이선스가 없는 웹 사이트 전량 수집, wowdb 대량 수집.
 
 
-## 33. 퀘스트 NPC가 제자리에 없을 때: 조사와 `local_npc_absent` (사용자 요청 2026-12-04, `feat/npc-absent`)
+## 33. 퀘스트 NPC가 제자리에 없을 때: 조사와 `local_npc_absent` (사용자 요청 2026-12-04)
 
 요청: 와린이가 "퀘스트를 걸거나 완료해야 하는 필드 NPC가 자리에 없다"를 어려워한다. 다른 유저의 퀘스트 진행 때문에 NPC가 자리를 비운 경우 이유를 명확히 설명할 수 있어야 한다. 예는 '장군 마커스 조나단'. 제품 원칙(확인된 사실만 말한다)에 맞춰 **확인된 것, 일반론, 모름을 나눠 말하는** 도구와 안내를 만들었다. 표기: `[관찰]` 이 PC에서 확인, `[추정]`, `[미검증]`.
 
@@ -1007,13 +1013,12 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 결론: **"퀘스트 단계에 따라 NPC가 이동·스폰 변경·연출한다"를 NPC 단위로 표현한 필드는 확인된 원천에 없다.** 표현이 있는 것은 순찰 경로뿐이다. 그래서 이유를 데이터로 설명할 수 있는 NPC는 53명이고 나머지는 "모른다"가 정직한 답이다.
 
 ### 33.4 구현: 도구 `local_npc_absent(id|name, quest?)` (`TOOLS` 맨 끝)
-- 새 원천도 새 표도 없다. 기존 `locations`, `roaming`, `quests`(시작·종료), `quest_objective_npcs`만 읽는다(옛 DB에는 해당 표가 없어도 동작).
+- 새 원천도 새 표도 없다. 기존 `locations`, `roaming`, `quests`(시작·종료), `quest_objective_npcs`만 읽는다(해당 표가 없는 DB에서도 동작).
 - 응답 키(기존 도구와 같은 `source`, `kind`, 진영 필터 뒤): `npc`, `spawn`(`count`, 지도별 `maps`와 단서 `note`: 한 곳이면 "다른 상황에서도 같은 자리인지는 자료에 없다", 여러 곳이면 "어느 때 어디인지는 자료에 없다", 행이 없으면 `no_static_spawn`과 `[미검증]`, 인스턴스 안뿐이면 `instance_only`), `patrol`(`roaming` NPC만. `route`는 29절과 같다), `quests`(요청한 `quest`가 먼저, 최대 8. `role` start/end/both, 목표 문구 140자, 델타 유래면 `status:community`, 같은 퀘스트의 **다른 시작·완료 NPC `alternates`**), `requested_quest`(요청 퀘스트가 이 NPC의 시작·완료로 기록돼 있는지), `objective_links`(이 NPC가 퀘스트 목표 NPC인 경우), `confirmed_reasons`, `unknown`, `general_causes`, `try_general`, `must_state`, `limits`.
 - **확인된 이유(`confirmed_reasons`)는 순찰 경로 자료가 있을 때 `patrol` 하나뿐이다.** 그 밖의 이유는 비어 있고, 이벤트·호위·연출·리스폰·단계별 스폰은 `unknown`(4항목)에 "모른다"로 있다. `general_causes`는 "일반론: 이 NPC에 대해 확인된 것이 아니다" 라벨과 일반 규칙 4문장이다. 시험이 확인 필드(`confirmed_reasons`, `patrol`, `quests`)에 '이벤트·연출·호위·리스폰' 낱말이 새어 들어가지 않음을 고정한다(`spawn.note`는 "자료에 없다"는 단서 문장이다).
-- `TOOLS` 정의: 맨 끝에 붙여 앞 도구 정의 바이트는 그대로다(앞 두 해시 `7442b79b…`, `bb2f8c4f…` 불변, 전체 해시 `28f08881…`). `test_sells_list`가 세 해시를 고정한다. 새 도구가 늘면 해시 상수와 `TOOLS[-1]`을 확인하는 시험 5곳(`test_sells_list`, `test_roaming_tools`, `test_pvp_rank`, `test_tool_output`, `test_zone_xp`)을 함께 고친다. 배포 뒤 첫 질의 1회는 도구 블록 접두 캐시가 무효화된다(docs/28).
-- 하네스: 범주 모듈(`QUEST_HARNESS` 994/1000자)은 건드리지 않았다. `categories.npc_absent_signal`이 켜질 때만 `ABSENT_NOTICE`(약 300자)를 `harness_for` 끝에 붙인다. 신호는 부재 표현(자리를 비웠다·어디 갔다/간·안 보인다·안 나타난다·사라졌다·~이/가 없다)과 **주어가 NPC로 읽힐 때**의 조합이다: ① 질문에 NPC·에게/한테·말 걸기·대화 낱말, ② 부재 표현 앞에 직함(상인, 길드장, 장군 등), ③ 주격 조사나 '어디 갔다' 앞에 낱말 둘 이상의 이름(마커스 조나단이). 주어가 아이템·보상·목록·창·캐릭터 같은 물건이거나 친구·파티원이면 켜지 않는다. 호칭만 있는 사용자 문장("장군 마커스 조나단이 없어요")도 켜지고, 위치 질문("마커스 조나단 어디 있어?")과 평가 문항 156개·일상 문장 40개는 켜지지 않는다(시험이 고정). 범위 밖 고지가 함께 있으면 그 앞에 오고 `SCOPE_NOTICE`가 계속 맨 끝이다. 물품·장소·시스템 낱말 끝말 목록(`_NOT_NPC`: 물약·광맥·입구·포인트·광역기·정령·던전·재료·길·장소·상자 등), 내 소유 표지(우리·내·제), 앞 낱말이 물품·몬스터인 명사구(해골 기사, 마나 물약)는 제외한다. 질문에 NPC가 명시돼 있으면 "사람" 같은 일반 사람 낱말은 제외어에서 뺀다. "~이 없어요"는 문장 끝일 때만 센다(설명문 오탐 방지). 저장소 json 한국어 문장 2천여 개, 평가 문항 156개, 일상 문장 40개에서 켜지는 것은 0건이다(시험). `[한계]` 목록 기반 휴리스틱이라 완전하지 않다. 미탐: 한 단어 이름 + 퀘스트 낱말 없음("렉사르가 자리를 비웠어요")은 물건·사람과 가를 근거가 없어 켜지지 않고, "~이 없어요" 뒤에 말이 더 붙은 문장("장군 마커스 조나단이 없어요 어떡하죠")도 켜지지 않는다. 낱말 목록에 없는 물품·장소 명사구("은빛 열매가 안 보여요" 류)는 낱말 둘 이상 이름으로 읽혀 오탐이 될 수 있다. 신호가 틀려도 비용은 하네스 문장 300자 추가뿐이고 도구 호출은 모델이 정한다. 러너 허용 목록(`OPTIONAL_LOCAL_TOOLS`)에 이름을 더했다.
+- `TOOLS` 정의: 맨 끝에 붙여 앞 도구 정의 바이트는 그대로다(앞 두 해시 `7442b79b…`, `bb2f8c4f…` 불변, 전체 해시 `28f08881…`). `test_sells_list`가 세 해시를 고정한다.
+- 하네스: 범주 모듈(`QUEST_HARNESS` 994/1000자)은 건드리지 않는다. `categories.npc_absent_signal`이 켜질 때만 `ABSENT_NOTICE`(약 300자)를 `harness_for` 끝에 붙인다. 신호는 부재 표현(자리를 비웠다·어디 갔다/간·안 보인다·안 나타난다·사라졌다·~이/가 없다)과 **주어가 NPC로 읽힐 때**의 조합이다: ① 질문에 NPC·에게/한테·말 걸기·대화 낱말, ② 부재 표현 앞에 직함(상인, 길드장, 장군 등), ③ 주격 조사나 '어디 갔다' 앞에 낱말 둘 이상의 이름(마커스 조나단이). 주어가 아이템·보상·목록·창·캐릭터 같은 물건이거나 친구·파티원이면 켜지 않는다. 호칭만 있는 사용자 문장("장군 마커스 조나단이 없어요")도 켜지고, 위치 질문("마커스 조나단 어디 있어?")과 평가 문항 156개·일상 문장 40개는 켜지지 않는다(시험이 고정). 범위 밖 고지가 함께 있으면 그 앞에 오고 `SCOPE_NOTICE`가 계속 맨 끝이다. 물품·장소·시스템 낱말 끝말 목록(`_NOT_NPC`: 물약·광맥·입구·포인트·광역기·정령·던전·재료·길·장소·상자 등), 내 소유 표지(우리·내·제), 앞 낱말이 물품·몬스터인 명사구(해골 기사, 마나 물약)는 제외한다. 질문에 NPC가 명시돼 있으면 "사람" 같은 일반 사람 낱말은 제외어에서 뺀다. "~이 없어요"는 문장 끝일 때만 센다(설명문 오탐 방지). 저장소 json 한국어 문장 2천여 개, 평가 문항 156개, 일상 문장 40개에서 켜지는 것은 0건이다(시험). `[한계]` 목록 기반 휴리스틱이라 완전하지 않다. 미탐: 한 단어 이름 + 퀘스트 낱말 없음("렉사르가 자리를 비웠어요")은 물건·사람과 가를 근거가 없어 켜지지 않고, "~이 없어요" 뒤에 말이 더 붙은 문장("장군 마커스 조나단이 없어요 어떡하죠")도 켜지지 않는다. 낱말 목록에 없는 물품·장소 명사구("은빛 열매가 안 보여요" 류)는 낱말 둘 이상 이름으로 읽혀 오탐이 될 수 있다. 신호가 틀려도 비용은 하네스 문장 300자 추가뿐이고 도구 호출은 모델이 정한다. 러너 허용 목록(`OPTIONAL_LOCAL_TOOLS`)에 이름을 더했다.
 - 응답 세부: 순찰 자료가 없는 NPC에는 `general_causes`의 순찰 항목을 내지 않는다. 이름이 여러 NPC에 맞아 하나를 골랐으면(`candidates` 있음) `must_state` 앞에 "여러 NPC가 이름에 일치해 하나를 골랐다. 이름이 맞는지 확인한다."를 붙인다. 진영은 `local_npc` 와 같은 규약이다: id 로 부른 반대 진영 NPC도 제외하지 않고 `npc.faction`·`npc.opposite_faction` 으로 표기하며(`_mark`), 시작·완료 퀘스트와 대체 NPC 는 반대 진영 전용이면 뺀다.
-- 애드온(`dev/WowAsk`)·대시보드 서식은 바꾸지 않았다.
 
 ### 33.5 답 구조와 예(마커스 조나단, 도구 응답이 위 33.1과 같을 때)
 확인된 것 / 일반론 / 모르는 것을 나눈다.
@@ -1032,26 +1037,19 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 6. 도구가 말하는 "순찰이라 자리에 없다"는 경로 데이터 기준이라 정확한 시각 위치는 알 수 없다(29절 한계 그대로).
 
 ### 33.7 남은 결정(원천 후보와 라이선스)
-- **후보 A: `questFlags`·`specialFlags`를 `quests`에 적재**(같은 QuestieDB 고정 sha, 라이선스 변동 없음). 호위형(STAY_ALIVE)과 비트 2 퀘스트를 표시할 수 있다. 다만 비트 2의 뜻이 고정 원천에 정의되지 않아 CMaNGOS 문서 등 별도 확인이 필요하고, 마커스 조나단의 퀘스트(120·121·84377·95195)에는 어느 쪽도 해당하지 않는다 `[관찰]`. 그래서 이번에는 적재하지 않았다.
+- **후보 A: `questFlags`·`specialFlags`를 `quests`에 적재**(같은 QuestieDB 고정 sha, 라이선스 변동 없음). 호위형(STAY_ALIVE)과 비트 2 퀘스트를 표시할 수 있다. 다만 비트 2의 뜻이 고정 원천에 정의되지 않아 CMaNGOS 문서 등 별도 확인이 필요하고, 마커스 조나단의 퀘스트(120·121·84377·95195)에는 어느 쪽도 해당하지 않는다 `[관찰]`. 그래서 적재하지 않는다.
 - **후보 B: forever-db `spz` 보조 점을 로컬 DB에 적재**(forever-db GPL-3.0, 이미 가져오는 원천). 마커스 조나단의 둘째 점이 도구에 나올 수 있으나 점의 의미를 모르는 채 "다른 자리"로 오독될 위험이 있다. 의미 확인 전에는 권하지 않는다.
-- **후보 C: 외부 원천(Wowhead, 에뮬레이터 DB 직접, 위키 대량 수집)**: NPC 스크립트·이벤트 정보의 가능성이 있으나 라이선스·약관 문제로 **사용자 결정 전에는 쓰지 않는다**(`results/data-source-matrix.md`). 질문별 wowdb 조회는 허용된 방식이며 이번 조사에서 `search` 1회, `get_entity` 1회만 썼다(요약만 남기고 원문은 저장소에 두지 않았다).
+- **후보 C: 외부 원천(Wowhead, 에뮬레이터 DB 직접, 위키 대량 수집)**: NPC 스크립트·이벤트 정보의 가능성이 있으나 라이선스·약관 문제로 **사용자 결정 전에는 쓰지 않는다**(`results/data-source-matrix.md`). 질문별 wowdb 조회는 허용된 방식이다(원문은 저장소에 두지 않는다).
 - **후보 D: 게임 안 관찰**: 사용자가 만난 상황을 관찰로 남기면 위키 페이지(`wiki/`)에 `unverified` 사실로 기록해 도구가 읽게 할 수 있다(13절 위키 chain 블록과 같은 방식은 NPC 부재용으로는 아직 없다).
 
-## 34. 전문기술 숙련 단계 상한(150 이상) 질문: 단계 습득 정보와 `local_recipe_range` (사용자 보고 2026-12-04, `feat/profession-tiers`)
+## 34. 전문기술 숙련 단계 상한(150 이상) 질문: 단계 습득 정보와 `local_recipe_range` (사용자 보고 2026-12-04)
 
-### 34.1 사건과 원인 분석
-거래 채널 질문 "응급치료 숙련 150이상 올리는곳"을 와스크에 두 번 물었다(질의 wF5yY4-1, wF5yY4-2, `data/ask/queries.jsonl`). 둘 다 1~150 구간까지만 답하고 두 번째는 "150을 넘긴 뒤의 다음 단계(전문, 숙련도 225, 퀘스트 필요)는 확인된 범위 밖"이라 끝냈다. 호출한 도구는 `local_catalog(kind=trainer)`, `local_ability`(0건 오류), `local_recipe(profession)`, `wiki_search` 2회였다. `[관찰]`
+### 34.1 계기와 원인
+거래 채널 질문 "응급치료 숙련 150이상 올리는곳"(질의 wF5yY4-1, wF5yY4-2)에서 와스크가 1~150 구간까지만 답했다. `[관찰]` 원인은 둘이다.
+- `training_ranks` 의 숙련(Expert) 행에는 책 아이템 id 만, 전문(Artisan) 행에는 퀘스트 이름만 있고 판매 NPC·시작 NPC·위치·요구 레벨·단계별 최대 숙련도(150/225/300)가 없었다. `PROFESSION_HARNESS` 에는 "확인된 범위 밖" 문구가 없다. 그 말은 모델이 책 판매처·퀘스트 시작 NPC 를 응답에서 못 찾고 만든 문장이다. `local_ability` 의 0건 오류는 정상 동작이다(전문기술은 주문 랭크 표에 없고 오류 문구가 `local_recipe` 로 안내한다).
+- 긴 전문기술은 `local_recipe(profession)` 목록이 `fit()`(12KB, 긴 목록을 반씩 자름)에 걸려 **높은 숙련 구간이 통째로 잘린다**. 응급치료(32건)는 안 잘리지만 대장기술은 507건 중 SQL `LIMIT 400` 뒤 50건만 남아 trivial_low 85에서 끝나고, 가죽세공 75, 재봉술 80, 연금술 145, 기계공학 165, 요리·마법부여 175에서 끊긴다(2026-12-04, 작업 폴더 DB). 150 이상 질문에는 이 목록이 쓸모가 없어 34.3의 `local_recipe_range` 를 쓴다.
 
-| 도구 | 응답에 있던 것 | 150 이후가 끊긴 지점 |
-|---|---|---|
-| `local_recipe(profession=응급치료)` 5.6KB | 제작법 32건 전부(315까지), `training_ranks` 세 단계 | 숙련(Expert) 행은 책 아이템 id 만 있고 판매 NPC·위치가 없었다. 전문(Artisan) 행은 퀘스트 이름만 있고 시작 NPC·위치·요구 레벨이 없었다. 단계별 최대 숙련도(150/225/300)도 없었다. 재료 칸이 목록에 없어 "재료 확인 못 함"이 나왔다 |
-| `local_catalog(trainer)` | 교관 목록과 같은 `training_ranks` | 위와 같다 |
-| `local_ability` | 0건 오류(전문기술은 주문 랭크 표에 없다) | 정상 동작. 오류 문구가 `local_recipe` 로 안내한다 |
-| 하네스 | `PROFESSION_HARNESS` 에 "확인된 범위 밖" 문구는 없다 | 그 말은 모델이 책 판매처·퀘스트 시작 NPC 를 응답에서 못 찾고 만든 문장이다. 숙련 상한 질문 답 구조를 알려 주는 문장이 없었다 |
-
-같은 점검에서 찾은 별개의 결함: 긴 전문기술은 `local_recipe(profession)` 목록이 `fit()`(12KB, 긴 목록을 반씩 자름)에 걸려 **높은 숙련 구간이 통째로 잘린다**. 응급치료(32건)는 안 잘리지만 대장기술은 507건 중 SQL `LIMIT 400` 뒤 50건만 남아 trivial_low 85에서 끝났고, 가죽세공 75, 재봉술 80, 연금술 145, 기계공학 165, 요리·마법부여 175에서 끊긴다. 150 이상 질문에는 이 도구 목록이 쓸모가 없다. `[관찰]` (2026-12-04, 작업 폴더 DB)
-
-### 34.2 원천 조사: 데이터는 이미 로컬 DB 에 있었다 (분기 A)
+### 34.2 원천 조사: 데이터는 로컬 DB 에 있다
 | 항목 | 원천 | 값 `[관찰]` | 교차 확인 |
 |---|---|---|---|
 | 숙련 단계 습득 조건 | `profession_spells`(What's Training, MIT) | 응급치료 수습 요구 숙련 50(교관 5실버), 숙련 125(책), 전문 225·레벨 35(퀘스트) | 클라이언트 주문 설명(`spells.description_ko`): 수습 150, 숙련 225, 전문 300으로 증가 |
@@ -1074,14 +1072,14 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
    - `quests[]`: 이름·진영에 `level`, `min_level`, `starters`(시작 NPC, 위치, 부제 `title`), `preceded_by`(`next_quest` 로 이어지는 앞 퀘스트와 `preceded_by_note`, 필수 여부는 모른다고 표시)를 더했다. `book_item`: 도안 표의 책(입수처 미확인). 퀘스트와 책이 함께 있는 행에는 `note`(책이 필요하다고 단정하지 않는다).
    - `training_note` 끝에 `TIER_NOTE`(skill_cap 의미, 입수처 표에 없는 단계는 모른다고 말하기)를 붙였다. `local_recipe(name)` 의 `learn.vendors` 에도 `loc` 를 더했다.
    - 긴 목록(40건 초과)은 `recipes` 에서 재료를 빼고 `range_hint` 를 붙인다. 40건 이하는 `reagents`([아이템 id, 개수])를 싣는다.
-2. 새 도구 `local_recipe_range(profession, skill_from?, skill_to?, faction/race/class)`(TOOLS 맨 끝, `local_zone_xp` 다음). 전체 단계 표와 그 숙련 구간(`trivial_high > skill_from` 이고 `trivial_low <= skill_to`, 기본 폭 75)의 제작법을 trivial_low 순으로 준다. 한 줄에 재료, 도안 습득 숙련(`learn_skill_rank`), 도안 아이템 id. 응답은 12KB 안에 들도록 12KB 에서 단계 표·머리말을 뺀 바이트만큼 낮은 쪽부터 채우고(`fit()` 이 목록을 반씩 자르면 커서와 어긋나므로 본문 크기를 재서 맞추고, 그래도 잘리면 더 줄여 다시 만든다) 잘리면 `truncated`, `omitted`, `next_cursor` 를 준다. 이어 부르기는 **같은 skill_from·skill_to 에 `cursor=next_cursor`**(`trivial_low:spell_id`, 정렬 키 `(trivial_low, spell_id)`)다. 처음 만든 `next_skill_from` 방식은 `trivial_high > skill_from` 이 겹쳐 같은 쪽이 반복되거나(재봉술 150이 163건 중 40건에서 멈춤) 한 점짜리(`trivial_low = trivial_high`) 제작법이 빠졌다(독립 검수). 지금은 매 호출 새 행이 앞으로만 가고 누락·중복이 없다. 한 점짜리는 `skill_from` 이상이면 구간에 든다. `skill_to` 기본값은 `min(skill_from+75, 450)`, `skill_from: null` 은 0 으로 본다. 원천에 완전히 같은 행이 겹쳐 있어(흑요석 약탈자 1213492, 대장기술) `DISTINCT` 로 한 번만 센다. 이어 받는 쪽 응답에는 단계 표를 다시 싣지 않는다. 응답 크기 실측 최대 11,240B(12개 전문기술 × 진영 필터 3종 × 시작 숙련 25 단위 첫 쪽, `local_recipe`·`local_catalog(trainer)` 포함). 옛 DB 호환: `npcs`, `locations`, `quests`, `spells` 표나 `recipes.taught_by_items`, `quests` 열이 없으면 그 키만 빠지고 오류 없이 동작한다.
+2. 새 도구 `local_recipe_range(profession, skill_from?, skill_to?, faction/race/class)`(TOOLS 맨 끝, `local_zone_xp` 다음). 전체 단계 표와 그 숙련 구간(`trivial_high > skill_from` 이고 `trivial_low <= skill_to`, 기본 폭 75)의 제작법을 trivial_low 순으로 준다. 한 줄에 재료, 도안 습득 숙련(`learn_skill_rank`), 도안 아이템 id. 응답은 12KB 안에 들도록 12KB 에서 단계 표·머리말을 뺀 바이트만큼 낮은 쪽부터 채우고(`fit()` 이 목록을 반씩 자르면 커서와 어긋나므로 본문 크기를 재서 맞추고, 그래도 잘리면 더 줄여 다시 만든다) 잘리면 `truncated`, `omitted`, `next_cursor` 를 준다. 이어 부르기는 **같은 skill_from·skill_to 에 `cursor=next_cursor`**(`trivial_low:spell_id`, 정렬 키 `(trivial_low, spell_id)`)다. 매 호출 새 행이 앞으로만 가고 누락·중복이 없다. 한 점짜리는 `skill_from` 이상이면 구간에 든다. `skill_to` 기본값은 `min(skill_from+75, 450)`, `skill_from: null` 은 0 으로 본다. 원천에 완전히 같은 행이 겹쳐 있어(흑요석 약탈자 1213492, 대장기술) `DISTINCT` 로 한 번만 센다. 이어 받는 쪽 응답에는 단계 표를 다시 싣지 않는다. 응답 크기 실측 최대 11,240B(12개 전문기술 × 진영 필터 3종 × 시작 숙련 25 단위 첫 쪽, `local_recipe`·`local_catalog(trainer)` 포함). `npcs`, `locations`, `quests`, `spells` 표나 `recipes.taught_by_items`, `quests` 열이 없으면 그 키만 빠지고 오류 없이 동작한다.
 3. 하네스: `categories.PROFESSION_TIER_NOTE` 한 문장(새 문장 269자, 전문기술 하네스 전체 372자 ≤ 1000). 숙련 상한 질문은 `local_recipe_range` 로 읽고, 내 상태 기준 경로와 상태와 무관한 전체 경로(수습, 숙련 습득, 전문 습득, 그 뒤 구간)를 구분하며, 판매·시작 NPC 위치는 도구 값이 있으면 쓰고, 확인된 값·일반 규칙(숙련도는 단계 상한에서 멈춘다)·모르는 것(책과 퀘스트의 관계, 표에 없는 입수처)을 나눠 쓰고 모르는 것을 단정하지 않게 한다. 전문 단계 행에 `quests` 와 `book_item` 이 함께 있으면 행의 `note` 가 "책이 필요하다고 단정하지 않는다"를 적는다. 단계 숫자는 문장에 적지 않았다. 범주 골든은 이 문장을 빼고 비교한다(골든 파일 불변).
-4. TOOLS 캐시: 새 도구는 끝에만 붙었다. TOOLS 순서는 …, `local_zone_xp`, `local_npc_absent`(33절), `local_recipe_range`. 앞 도구 정의 해시 `7442b79b…`(zone_xp 전), `bb2f8c4f…`(zone_xp 포함), `28f08881…`(npc_absent 포함)는 그대로이고 커서 인자까지 반영한 전체 해시 `8d06958b…`가 새로 고정됐다(`test_sells_list`). 배포 뒤 첫 질의 1회는 도구 블록이 달라 접두 캐시가 무효화된다. `claude_runner.OPTIONAL_LOCAL_TOOLS` 에 `local_npc_absent`, `local_recipe_range` 순으로 등록. 33절의 신호 고지(`ABSENT_NOTICE`, 끝에 덧붙임)와 이 문장은 서로 독립이고 함께 붙어도 각각 한 번이다(`test_profession_tiers.HarnessInteraction`).
+4. TOOLS 캐시: 새 도구는 끝에만 붙인다. TOOLS 순서는 …, `local_zone_xp`, `local_npc_absent`(33절), `local_recipe_range`. 앞 도구 정의 해시 `7442b79b…`(zone_xp 전), `bb2f8c4f…`(zone_xp 포함), `28f08881…`(npc_absent 포함)와 커서 인자까지 반영한 전체 해시 `8d06958b…`를 `test_sells_list` 가 고정한다. `claude_runner.OPTIONAL_LOCAL_TOOLS` 에 `local_npc_absent`, `local_recipe_range` 순으로 등록. 33절의 신호 고지(`ABSENT_NOTICE`, 끝에 덧붙임)와 이 문장은 서로 독립이고 함께 붙어도 각각 한 번이다(`test_profession_tiers.HarnessInteraction`).
 
 5. 자동 링크: `autolink.harvest_local` 이 `kind=recipe_range` 와 새 키(`training_ranks[].vendors`, `quests[].starters`, `preceded_by`, `book_item`, `recipes[].taught_by_items`)에서 NPC(`g:`, 위치 포함)·퀘스트·아이템을 수집한다. 반대 진영 NPC 는 도구가 이미 걸러 수집되지 않는다(`test_autolink`).
 
 ### 34.4 시험
-`test_profession_tiers.py`(27건, 실제 DB 시험 포함, DB 가 없으면 그 건만 건너뜀): 합성 DB(커서로 끝까지 이으면 SQL 건수와 같고 중복 0·매 호출 전진, 한 점짜리 포함, `skill_from` null·449, 앞 퀘스트, 책·퀘스트 note, 표·열이 빠진 옛 DB 8종, 단계 상한, 책 판매 NPC 진영 필터와 위치, 전문 퀘스트 시작 NPC, 낚시 책 효과문 대체, 원천에 없는 상한은 키 없음, 구간 창, 긴 목록이 150 앞에서 잘리는 원인 재현과 새 도구의 150 이상 응답, 이어 부르기, 잘못된 인자, 예전 DB), 로컬 DB 가 있으면 실제 값(읽기 전용, 응급치료 양 진영, 요리·낚시·여섯 제작 전문기술의 150~225)과 모든 응답 12KB 이하. 기존 `test_categories`, `test_prompt_budget`, `test_sells_list`, `test_profession_training`, `test_local_mcp` 등 전체 통과.
+`test_profession_tiers.py`(27건, 실제 DB 시험 포함, DB 가 없으면 그 건만 건너뜀): 합성 DB(커서로 끝까지 이으면 SQL 건수와 같고 중복 0·매 호출 전진, 한 점짜리 포함, `skill_from` null·449, 앞 퀘스트, 책·퀘스트 note, 표·열이 빠진 옛 DB 8종, 단계 상한, 책 판매 NPC 진영 필터와 위치, 전문 퀘스트 시작 NPC, 낚시 책 효과문 대체, 원천에 없는 상한은 키 없음, 구간 창, 긴 목록이 150 앞에서 잘리는 원인 재현과 새 도구의 150 이상 응답, 이어 부르기, 잘못된 인자, 예전 DB), 로컬 DB 가 있으면 실제 값(읽기 전용, 응급치료 양 진영, 요리·낚시·여섯 제작 전문기술의 150~225)과 모든 응답 12KB 이하.
 
 ### 34.5 같은 질문의 도구 응답 요지 (모델 답이 아니라 도구가 주는 것)
 - 확인(DB 값): 수습 교관 5실버·요구 50·최대 150, 숙련은 고급 응급치료서(1골드)로 요구 125·최대 225, 판매 NPC·위치(진영별), 전문은 요구 225·레벨 35·퀘스트 "응급 치료"(시작 NPC·위치·최소 레벨 35)·최대 300, 150~300 구간 제작법과 재료·도안 판매처.
@@ -1093,7 +1091,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 2. 게임 안 확인 목록: (a) 고급 응급치료서 판매 NPC 두 명의 위치와 가격 1골드, (b) 책을 사용(우클릭)하면 최대 숙련도 225로 열리는지, (c) 전문 퀘스트 최소 레벨 35와 시작 NPC 위치, (d) 퀘스트 완료 뒤 전문 단계가 자동으로 열리는지 책을 따로 읽는지, (e) 낚시 수습·전문 단계의 최대 숙련도 값, (f) 대도시 상급자 교관에게서 숙련 단계를 못 배운다는 것(주의: 아이언포지 교관 5150, 1454 지도 교관 3373 은 전문 단계 후속 퀘스트 6625·6623 을 시작하는 NPC 라고 DB 에 있다. "교관에게서 배울 수 없다"와 "교관이 퀘스트를 시작한다"는 양립하며, 후속 퀘스트가 전문 단계에 필수인지는 (g)에서 본다), (g) 응급의학회 퀘스트(6625·6623)를 먼저 해야 6624·6622 를 받을 수 있는지.
 3. 하위 지역 이름은 `areas` 에 있지만 NPC 좌표→하위 지역 연결이 없다. 지금은 상위 지역 이름과 좌표로만 안내한다. 연결하려면 지역 경계 자료(예: OpenMap)가 필요하다(후보, 미조사).
 
-## 35. 기반 데이터와 포에버가 다른 곳: 위키 포에버 차이 메모 `forever_notes`와 도구 응답 `forever_note` (사용자 보고 2026-12-05, `feat/forever-diffs`)
+## 35. 기반 데이터와 포에버가 다른 곳: 위키 포에버 차이 메모 `forever_notes`와 도구 응답 `forever_note` (사용자 보고 2026-12-05)
 
 이 절의 목적: 기반 데이터(클래식 기반)와 포에버가 다른 곳을 위키로 계속 비교해 채우고, 찾은 차이를 도구 응답으로 자동 전달해 정합성을 높인다. 지속 작업 정의는 `docs/13-backlog.md`, 항목 작성법과 비교 현황은 `wiki/README.md`, `wiki/guides/forever-differences.md` 다.
 
@@ -1114,7 +1112,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 ### 35.2 선례와의 관계
 - 값을 바꾸는 선례: `override_policy.json`(클라이언트 값 우선, 감사 표 `value_overrides`, 19절)과 `quest_reward_links.json`(사용자 승인 보상 연결, 첫 항목 하이잘 우편 가방). 이들은 **기반 데이터의 값을 고치고** 감사 행을 남긴다.
-- 이번 구조는 값을 고치지 않는다. 396 의 완료 NPC 데이터는 이미 맞고 틀린 쪽은 목표문 문장이라, 원천 문자열을 보존하고 메모를 덧붙인다. 값 교정이 필요한 항목이 생기면 위의 정책 경로(사용자 승인, 감사 표)로 따로 처리한다.
+- 이 구조는 값을 고치지 않는다. 396 의 완료 NPC 데이터는 이미 맞고 틀린 쪽은 목표문 문장이라, 원천 문자열을 보존하고 메모를 덧붙인다. 값 교정이 필요한 항목이 생기면 위의 정책 경로(사용자 승인, 감사 표)로 따로 처리한다.
 - 위키 관리: 13절 `chain` 블록과 같은 방식이다(위키 페이지의 구조화 펜스 → `curated.py` 와 같은 단계에서 SQLite 로, 검사는 `wiki.py`). NPC 가 자리에 없는 질문의 일반론은 33절 `local_npc_absent` 가 이미 준다. 이 메모는 그 일반론에 이 NPC 의 관찰 한 건을 더한다.
 
 ### 35.3 구조
@@ -1129,15 +1127,15 @@ wiki/guides/forever-differences.md 의 ```forever JSON 목록
 - 메모가 붙지 않는 곳: `local_chain`(단계에 `kind` 키가 없다)과 `local_zone_quests` 의 `candidates`(`kind` 없음). `local_zone_quests` 는 `key_quests`(최대 15개, `kind` 있음)에 대상 퀘스트가 들어 있을 때만 붙는다. 스톰윈드 레벨 28·31·35 호출의 `key_quests` 에는 396 이 없었다 `[관찰]`.
 - 항목 키는 `text`다(`note`, `sources`, `pages` 는 prefetch 의 `_DROP` 키라 블록에서 지워진다). prefetch 블록(`prompt_block`)에서는 호출마다 반복하지 않고, 같은 `about`+`text` 메모와 `forever_note_use` 를 블록 맨 끝에 **한 줄로 한 번만** 싣는다. 본문이 먼저 예산을 받고(메모 몫으로 250B 만 미리 뗀다) 메모는 본문 뒤 블록의 남은 예산(6,000B 한도) 안에서만 들어간다. 블록에는 `forever_note_use` 대신 한 줄 머리말(`NOTES_HEAD`)을 쓰고 `page` 는 뺀다. 같은 `text` 는 대상(`about`)이 달라도 한 번만 싣는다(5호출 395·396·1646·1749·`local_npc_absent` 에서도 목표문·완료 NPC·선행이 잘리지 않는다, 시험 `TestPrefetch`).
 - 12KB: 본문이 이미 한도에 가까우면 메모 바이트를 먼저 남기고 `fit(res, reserve)` 가 본문의 긴 목록을 줄인다. 바이트 단위로 잘린 응답(JSON 이 아닌 것)에는 붙이지 않는다.
-- 도구 정의(`TOOLS`)와 `SYSTEM_PROMPT` 는 바꾸지 않았다. 그래서 앞 도구 정의 해시(`test_sells_list`)도 그대로다.
+- 도구 정의(`TOOLS`)와 `SYSTEM_PROMPT` 는 바꾸지 않는다. 그래서 앞 도구 정의 해시(`test_sells_list`)도 그대로다.
 
 ### 35.4 하네스 문장을 응답에 넣은 이유
 `QUEST_HARNESS` 는 994자로 모듈 상한 1000자(`test_prompt_budget`)에 6자 남아 문장을 더할 수 없고, 기존 문장을 줄이면 범주 골든(`test_categories_golden.json`) 해시가 바뀐다. 그래서 규칙 문장을 `forever_note_use` 로 메모와 함께 응답에 둔다(`ABS_MUST_STATE`, `repeatable_note`, `preceded_by_note` 와 같은 방식, 메모가 없는 응답에는 나가지 않아 일반 질의 비용이 없다). 문장: 기반 데이터와 다르면 메모를 따르고 등급을 함께 밝히며 `unverified` 는 원인이나 규칙으로 단정하지 않는다.
 
 ### 35.5 시험
-`test_forever_note.py`(30건): 항목 검사 12개 위반 유형과 300자 경계, 위키 페이지 파싱·읽기에서 블록 생략, 대상마다 행과 출처 문자열, 잘못된 페이지 통째 건너뜀과 페이지 간 id 중복 거부, 저장소 위키 검사(396 두 항목 등급 `verified`/`unverified`, 팔란다르 항목 `community`), `curated.apply` 의 같은 패스 적용·멱등·위키에서 지우면 표도 비움·단독 적용, `local_quest`·`local_npc`·`local_get`·`local_search` 응답 맨 끝 키, 대상 없는 응답과 표 없는 옛 DB 의 응답 불변, 오류 응답 불변, 최대 3항목과 순서, 12KB 예산, 도구 정의 불변, prefetch 블록에서 메모 한 번만 싣기·본문(목표문, 완료 NPC, 선행) 보존(합성 5호출과 실제 DB 5호출), 위키 검색 9개 질의(국왕 알현, 바리안 린, 카트라나, 카트리나, An Audience with the King, 다른 사람이 진행 중 등)가 모두 이 페이지를 1위로 반환, 실제 DB 복사본에 적용 후 읽기(원천 값 `enders`, 목표문 불변). 전체 결과: `tools/wowf_ask` 1,446건(건너뜀 3, 예상 실패 1, 실제 DB 복사본을 둔 상태, 약 520초), `tools/wowf_db` 238건 통과. wowdb 프록시 시간 초과 시험 1건(`test_wowdb_proxy`, 이 변경과 무관)은 전체 실행에서 한 번 실패했고 단독 실행과 이전 전체 실행에서는 통과했다. 기존 `test_sells_list`(도구 정의 해시), `test_prompt_budget`, `test_categories`(골든), `test_prefetch`, `test_wiki`, `test_curated` 포함.
+`test_forever_note.py`(30건): 항목 검사 12개 위반 유형과 300자 경계, 위키 페이지 파싱·읽기에서 블록 생략, 대상마다 행과 출처 문자열, 잘못된 페이지 통째 건너뜀과 페이지 간 id 중복 거부, 저장소 위키 검사(396 두 항목 등급 `verified`/`unverified`, 팔란다르 항목 `community`), `curated.apply` 의 같은 패스 적용·멱등·위키에서 지우면 표도 비움·단독 적용, `local_quest`·`local_npc`·`local_get`·`local_search` 응답 맨 끝 키, 대상 없는 응답과 표 없는 옛 DB 의 응답 불변, 오류 응답 불변, 최대 3항목과 순서, 12KB 예산, 도구 정의 불변, prefetch 블록에서 메모 한 번만 싣기·본문(목표문, 완료 NPC, 선행) 보존(합성 5호출과 실제 DB 5호출), 위키 검색 9개 질의(국왕 알현, 바리안 린, 카트라나, 카트리나, An Audience with the King, 다른 사람이 진행 중 등)가 모두 이 페이지를 1위로 반환, 실제 DB 복사본에 적용 후 읽기(원천 값 `enders`, 목표문 불변).
 
-### 35.6 병합 후 적용 `[관찰]`
+### 35.6 DB 에 적용 `[관찰]`
 ```
 python -X utf8 tools/wowf_db/build.py build --curated     # 위키 chain 블록과 forever 블록만 로컬 DB 에 다시 적용(네트워크 없음, 다시 빌드 아님)
 python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항목 목록(선택)
@@ -1151,7 +1149,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 4. 중첩 참조(예: 앞 퀘스트, 보상 아이템 응답 안의 396 참조)도 메모를 붙인다. 소음이 크면 루트와 시작·완료 NPC 로 좁힌다.
 5. `forever_note` 가 12KB 한도 때문에 본문 목록을 줄일 수 있다(`truncated: true`). 바이트 단위로 잘린 응답에는 메모가 붙지 않는다.
 
-### 35.8 NPC 가 자리에 없다는 보고: 야전 지휘관 팔란다르(221471) (사용자 보고 2026-12-05, `feat/palandar-absent`)
+### 35.8 NPC 가 자리에 없다는 보고: 야전 지휘관 팔란다르(221471) (사용자 보고 2026-12-05)
 - 항목 `npc-221471-not-spawned`(`wiki/guides/forever-npc-spawns.md`, 등급 `community`)가 NPC 221471 과 퀘스트 81730 에 붙는다. 로컬 DB 는 이 NPC 를 그늘숲(ui_map 1431) 좌표 4곳에 두고 퀘스트 81730~81747(그늘숲 임무 I~XVIII, 18개)의 시작·완료 NPC 로 둔다. 전부 `origin` 이 `delta` 이고 이 PC 에서 게임으로 확인된 적이 없다 `[관찰: 로컬 DB]`.
 - 근거: 사용자 인게임 관찰 한 건과 블리자드 US 포럼 버그 보고 글의 플레이어 3명(운영진 답변 없음, 좌표·퀘스트 이름·조건 언급 없음)이다. 포럼 글은 `[관찰: 2026-12-05 접근]`, 원인과 조건은 `[미검증]`. 포럼 글 제목의 지명 Emerald Grove 는 로컬 DB 에 같은 이름이 없다(`areas` 의 에메랄드 숲 1397 은 Emerald Forest 다).
 - 등급: 원천 확인이 없는 커뮤니티 보고라 `community` 로 했다. 사용자 관찰 한 건만이면 `unverified`(위키 README 등급 기준)이나, 포럼 보고 3명이 같은 내용이라 `community` 기준(커뮤니티에만 있는 사실)에 맞다. 원인과 조건은 항목 문장에서 단정하지 않는다.
@@ -1159,7 +1157,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 - 페이지를 나눈 이유: `forever-differences.md` 는 본문이 한도(`wiki_read` 는 12KB 에서 2KB 를 뺀 10,220바이트)에 가까워 새 절을 더할 수 없다. 탈것 비용(`forever-mount-costs.md`)과 같이 주제별 페이지로 나누고 `forever-differences.md` 비교 현황 표에는 한 행으로 연결했다.
 - 적용 시험: 메인 DB 를 복사한 파일에 `curated.py apply --db <복사본>` 으로 적용하면 `forever_notes` 에 NPC 행과 퀘스트 행이 들어가고, `local_npc_absent(id=221471)`, `local_quest(81730)`, `local_npc(221471)` 응답 맨 끝에 `forever_note_use`, `forever_note` 가 붙는다. 메인 DB 에는 `build.py build --curated`(35.6)로 적용한다.
 
-## 36. 연퀘(퀘스트 시리즈) 자동 도출과 `local_quest_series` (사용자 요청 2026-12-05, `feat/quest-series`)
+## 36. 연퀘(퀘스트 시리즈) 자동 도출과 `local_quest_series` (사용자 요청 2026-12-05)
 
 이 절의 목적: 연퀘를 퀘스트 범주 안의 세부 분류로 따로 다룬다. 아직 끝내지 않은 연퀘를 물으면 전체 단계, 현재 위치, 시작 유의점, 지역별 루트, 보상 요약을 함께 답하게 한다. 13절 위키 `chain` 블록은 사람이 손으로 관리하는 소수 체인(지금 `cozy-bedroll`, `stars-darkshire` 둘)이고, 이 절의 시리즈는 모든 퀘스트에 대해 로컬 DB 의 선행·후속 관계에서 자동으로 도출한다. 둘이 같은 퀘스트를 덮으면 위키 체인이 우선이다.
 
@@ -1227,21 +1225,18 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 
 ### 36.4 하네스와 사전 조회
 - `QUEST_HARNESS` 는 994자라 1000자 모듈 예산(`test_prompt_budget`)에 문장을 더할 수 없다. 규약은 도구 설명(`TOOLS` 끝, 캐시 접두 뒤)과 응답에 두고, 질문에 연퀘 낱말(연퀘, 연속·연계·연쇄·선행·후속·이어지는 퀘, 퀘스트 시리즈·체인, 전체 단계, 몇 단계, 시작 방법, 퀘스트 루트. "다음 퀘"는 다음에 할 일·경험치 질문에도 쓰여 넣지 않는다)이 있고 범주에 퀘스트가 있을 때만 `categories.SERIES_NOTICE`(189자)를 하네스 끝에 붙인다. 이 문장은 `co_prereq_omitted` 가 있으면 길이는 최소값이고 `alt` 는 하나만 하면 되는 대안이라고도 알린다. 특성 "몇 단계", 전문기술 "시작하는 방법"에는 붙지 않는다. 평가 세트 156문항 중 켜지는 문항은 CQ-057(하이잘 연퀘 시작 위치) 하나이고, 범주 골든 시험은 이 문장을 빼고 비교한다. 기본 시스템 프롬프트는 그대로다.
-- 사전 조회(`prefetch.py`, 사용자 결정 2026-12-05): 조회가 퀘스트 하나뿐이고(`local_quest {id}` 와 그 진행 상태 `player_state` 만), 그 시리즈가 3단계 이상이고, 25단계 상한에 걸리지 않았고, 프로필 완료 목록에 대상이 없을 때만 `local_quest_series` 를 싣는다. 연퀘 낱말이 없어도 켜진다. 다른 엔티티 조회(NPC, 아이템, 위키 등)가 같은 질문에 있으면 블록 몫이 나뉘어 그 조회가 잘리므로 싣지 않는다. 허브·상한 시리즈는 질문이 시리즈를 물을 때 모델이 직접 부른다. "나르탈라스 연감 퀘스트"는 연퀘가 아니라 시리즈를 싣지 않고 `series_hint` 도 없다. 검수 재현 질문 4개("치안대장 맥브라이드 코볼트 소탕", "바로스 알렉스턴 국왕 알현 퀘스트", "린의 인장 국왕 알현", "내부의 위협 퀘스트")에는 시리즈가 실리지 않는다. 시험의 비교 기준 `base_block` 은 이 브랜치의 본문으로 균등 배분(c727115 의 `prompt_block` 규칙)을 다시 구현한 것이고, 그 기준에 대해 기존 조회 본문은 짧아지지 않고 783 블록은 바이트까지 같다. c727115 코드와 직접 비교하면 브랜치 블록은 base 블록에 `local_quest` 의 `series_hint` 를 더한 것이다(`local_quest` 본문 +151~153B, 얼라이언스 783 은 873B → 1,026B, 힌트 `length: "25+"`) `[관찰]`.
+- 사전 조회(`prefetch.py`, 사용자 결정 2026-12-05): 조회가 퀘스트 하나뿐이고(`local_quest {id}` 와 그 진행 상태 `player_state` 만), 그 시리즈가 3단계 이상이고, 25단계 상한에 걸리지 않았고, 프로필 완료 목록에 대상이 없을 때만 `local_quest_series` 를 싣는다. 연퀘 낱말이 없어도 켜진다. 다른 엔티티 조회(NPC, 아이템, 위키 등)가 같은 질문에 있으면 블록 몫이 나뉘어 그 조회가 잘리므로 싣지 않는다. 허브·상한 시리즈는 질문이 시리즈를 물을 때 모델이 직접 부른다. "나르탈라스 연감 퀘스트"는 연퀘가 아니라 시리즈를 싣지 않고 `series_hint` 도 없다. 검수 재현 질문 4개("치안대장 맥브라이드 코볼트 소탕", "바로스 알렉스턴 국왕 알현 퀘스트", "린의 인장 국왕 알현", "내부의 위협 퀘스트")에는 시리즈가 실리지 않는다.
 - 블록 표현: 단계를 한 줄씩 줄이고(`1. 은둔자(165) Lv25/17 일레인 카레빈@그늘숲 75.34,48.75 → 에이버크롬비 [done]`, 완료 NPC 좌표와 보상은 빼고 `steps_hint` 로 알린다), 같은 칸 대안은 `[대안]`, 칸 없는 대안은 번호 대신 `대안.`, 싣지 않은 대안은 `[외 N개 대안]` 으로 적는다(사전 조회는 연퀘 낱말 없이도 켜지므로 하네스 안내 없이 줄만 보고 알 수 있게), 단계 줄 합계가 2,400B 를 넘으면 대상에서 먼 단계부터 `…(a~b단계 생략)` 로 바꿔 대상 단계 주변을 남긴다(`_keep_near`). "국왕 알현 퀘스트"는 프로필 없는 2호출(`local_quest`, `local_quest_series`) 블록이 얼라이언스 5,105B, 얼라이언스·인간·마법사 5,150B 이고 잘림 없이 12단계 대상 줄이 남는다 `[관찰]`.
-- 블록 예산(`_lend`): 6,000B 를 호출 수로 똑같이 나눈 몫이 기본이고, 짧은 본문이 남긴 몫은 긴 본문에 빌려준다. 포에버 메모 줄 전체 크기는 빌려주지 않고 남긴다(시험: 396 시리즈를 함께 사전 조회해도 메모 두 항목이 잘리지 않는다). 이 배분은 시리즈가 없는 블록에도 적용된다. 평가 세트 156문항 + 2문항(실제 DB, 프로필 없음, 얼라이언스·인간·마법사 28레벨) 측정: 조회 없음 106, 단일 호출 47(전부 균등 배분과 바이트 같음), 다중 호출 5(같음 2, 달라짐 3: "이글거리는 협곡 퀘랑 검은바위 산 안쪽 던전 퀘" 3,575B → 5,486B, "아이언포지 바로스 알렉스턴" 5,598B → 5,951B, "화염구 화염 작렬" 5,592B → 5,942B, 모두 늘기만 했다), 시리즈 사전 조회 0. 블록 바이트는 합성 골든 두 개(`test_block_golden_bytes`)로 고정했다.
+- 블록 예산(`_lend`): 6,000B 를 호출 수로 똑같이 나눈 몫이 기본이고, 짧은 본문이 남긴 몫은 긴 본문에 빌려준다. 포에버 메모 줄 전체 크기는 빌려주지 않고 남긴다(시험: 396 시리즈를 함께 사전 조회해도 메모 두 항목이 잘리지 않는다). 이 배분은 시리즈가 없는 블록에도 적용된다. 블록 바이트는 합성 골든 두 개(`test_block_golden_bytes`)로 고정한다.
 - 253 사전 조회(가짜 프로필 1~12단계 완료): `local_quest` 1,917B, `player_state` 199B(진행 중 퀘스트 일치 0건이라 짧다), `local_quest_series` 3,306B, 3호출 블록 5,319B 잘림 없음. 가짜 프로필 내용에 따라 5,274B 도 나온다(45B 차). 같은 호출을 균등 배분하면 시리즈 본문이 잘린다. `player_state` 가 길면 빌려줄 몫이 줄어 시리즈 본문 뒤쪽이 잘릴 수 있다 `[미검증]`.
 - 비용: 위 조건을 만족하는 미완료 연퀘 질문은 의도와 상관없이 블록에 시리즈 본문 약 2~4KB 가 더 실린다.
 - 시간: 같은 프로세스에서 3호출 사전 조회는 첫 실행 57ms(그래프 생성 포함), 이후 15~17ms 다(어휘 적재 제외) `[관찰]`. 사전 조회 예산은 1.0초다.
 
 ### 36.5 시험
-`test_quest_series.py`(합성 DB 32건, 실제 DB 18건): 선형(키 순서, 단계 필드, 시작 유의점, 지도 구간 루트, 보상 요약, 완료한 대상에는 `series_use` 없음), 어느 단계로 물어도 같은 시리즈, 분기·합류(`next_branches`, `pre_mode=all`, 택일), all 합류는 어느 멤버로 물어도 같은 시리즈, 합류 없는 형제 갈래는 갈래 끝으로 물으면 다른 갈래가 `other_series`, any 합류 대안(시작 선택지 다섯이 한 칸, 대안 3개와 `alternatives_more`, 수집 퀘스트형 2단계는 연퀘 아님과 `series_hint` 없음, 사슬 있는 대안 옆 시작 대안은 칸 없음), all 합류 공동 선행 상한(`co_prereq_omitted`, `length_exact`, `start_is_head`, `series_hint` 의 `"11+"`; `SERIES_CO_MAX` 를 800 으로 바꾸면 실패), 순환 종료, 단일·둘짜리는 시리즈 아님, 반복 단계를 빼고 가상 간선으로 이은 순서·머리·모양(5101→5102 반복→5103→5104, 반복 퀘스트 자신(5102)으로 물어도 같은 단계와 `target_between`, 진행 중인 반복 대상의 앞 단계는 `implied_done`, 머리가 가장 큰 id 인 9903→9902 반복→9901→9900), 다른 진영 단계 제외와 반대 진영 전용 대상 표시(시청자 진영, `SERIES_USE_RESTRICTED`), 25단계 상한이 걸리는 40단계 합성 시리즈(조상이 잘리면 `start_is_head: false`, 자손만 잘리면 머리 유지), 이름 조회, 프로필 진행(`available_now`, 진행 중 단계 앞 `implied_done`, 완료 목록 없으면 `available_now` 없음, 다른 갈래는 implied 아님), 위키 체인 우선(대상이 위키 체인에 있을 때만)과 `local_chain` 불변, `forever_note` 맨 끝과 가운데 단계 메모, `series_hint`(미완료·3단계 이상만, 상한이면 `25+`·`13/25`), 사전 조회 추가 조건(다른 엔티티·상한·완료면 생략, 같은 퀘스트 `player_state` 는 허용), 블록에서 시리즈가 잘리지 않음, `_keep_near`, `_lend`, 블록 골든 바이트, `autolink` 링크 후보, 도구 등록. 실제 DB: 253 시리즈 15단계 순서·루트·보상, 165·159·252 로 물어도 같은 시리즈, 253 힌트, 호드로 물은 253(`restricted_target`), 반복 퀘스트 다섯 곳(반복 퀘스트 자신 포함, 갈래 없는 시리즈는 모든 멤버, 갈래 있는 시리즈는 앞뒤 이웃)으로 물어 같은 순서·머리·꼬리·모양·길이와 맞는 칸 위치·`series_hint`(1641·2998·3681·1642·1643 같은 단계, 호드 8315 의 머리 8304), 연결 성분으로 합치지 않음(9034 단계 `[9121,9122,9123,9033,9034]`, 805 5단계, 234·92463 3단계, 2852 all 합류 7단계, 9033 허브 자신은 후속과 잘림 표시, 8742 머리 8286 포함 24단계와 사전 조회 대상), 양 진영 전수 불변식(멤버는 대상의 조상·자손·자손의 조상뿐, 상한 도달 127·143), 97286 수집 퀘스트 40개가 연퀘 아님과 "나르탈라스 연감 퀘스트" 사전 조회, 4023 위치 1/2, 8733·8286 공동 선행 생략 값, 진행 중인 반복 퀘스트 대상 전수(양 진영)의 앞 단계 `implied_done`, 175 위키 체인 우선(`stars-darkshire`), 783 상한(필터·프로필이 있어도 25단계), 8985 머리 잘림(56, 13/25, 전체 칸 56), 97286 길이·위치·전체 칸 일치, 3441·1643 사전 조회 블록에 "None" 없이 대안 표시, 1643 에서 2998 완료 시 3681 은 `available_now` 아님(같은 칸 대안 조건을 빼면 실패), 396 사전 조회에서 포에버 메모 두 항목 보존, 검수 재현 질문 4개와 "국왕 알현 퀘스트"(12단계 대상 줄 보존), 253 사전 조회 블록. 그 밖에 도구 정의 해시(`test_sells_list` 앞 네 해시 불변, 전체 해시 `59d70250…`), 도구 순서 단언(`test_roaming_tools`, `test_zone_xp`, `test_npc_absent`, `test_profession_tiers`, `test_forever_note`, `test_pvp_rank`, `test_tool_output`, 인덱스만 한 칸 옮기고 단언은 그대로), `test_categories`(연퀘 신호, "다음 퀘" 오탐 3문장 음성 예, 안내 문장 낱말, 골든 carve-out).
+`test_quest_series.py`(합성 DB 32건, 실제 DB 18건): 선형(키 순서, 단계 필드, 시작 유의점, 지도 구간 루트, 보상 요약, 완료한 대상에는 `series_use` 없음), 어느 단계로 물어도 같은 시리즈, 분기·합류(`next_branches`, `pre_mode=all`, 택일), all 합류는 어느 멤버로 물어도 같은 시리즈, 합류 없는 형제 갈래는 갈래 끝으로 물으면 다른 갈래가 `other_series`, any 합류 대안(시작 선택지 다섯이 한 칸, 대안 3개와 `alternatives_more`, 수집 퀘스트형 2단계는 연퀘 아님과 `series_hint` 없음, 사슬 있는 대안 옆 시작 대안은 칸 없음), all 합류 공동 선행 상한(`co_prereq_omitted`, `length_exact`, `start_is_head`, `series_hint` 의 `"11+"`; `SERIES_CO_MAX` 를 800 으로 바꾸면 실패), 순환 종료, 단일·둘짜리는 시리즈 아님, 반복 단계를 빼고 가상 간선으로 이은 순서·머리·모양(5101→5102 반복→5103→5104, 반복 퀘스트 자신(5102)으로 물어도 같은 단계와 `target_between`, 진행 중인 반복 대상의 앞 단계는 `implied_done`, 머리가 가장 큰 id 인 9903→9902 반복→9901→9900), 다른 진영 단계 제외와 반대 진영 전용 대상 표시(시청자 진영, `SERIES_USE_RESTRICTED`), 25단계 상한이 걸리는 40단계 합성 시리즈(조상이 잘리면 `start_is_head: false`, 자손만 잘리면 머리 유지), 이름 조회, 프로필 진행(`available_now`, 진행 중 단계 앞 `implied_done`, 완료 목록 없으면 `available_now` 없음, 다른 갈래는 implied 아님), 위키 체인 우선(대상이 위키 체인에 있을 때만)과 `local_chain` 불변, `forever_note` 맨 끝과 가운데 단계 메모, `series_hint`(미완료·3단계 이상만, 상한이면 `25+`·`13/25`), 사전 조회 추가 조건(다른 엔티티·상한·완료면 생략, 같은 퀘스트 `player_state` 는 허용), 블록에서 시리즈가 잘리지 않음, `_keep_near`, `_lend`, 블록 골든 바이트, `autolink` 링크 후보, 도구 등록. 실제 DB: 253 시리즈 15단계 순서·루트·보상, 165·159·252 로 물어도 같은 시리즈, 253 힌트, 호드로 물은 253(`restricted_target`), 반복 퀘스트 다섯 곳(반복 퀘스트 자신 포함, 갈래 없는 시리즈는 모든 멤버, 갈래 있는 시리즈는 앞뒤 이웃)으로 물어 같은 순서·머리·꼬리·모양·길이와 맞는 칸 위치·`series_hint`(1641·2998·3681·1642·1643 같은 단계, 호드 8315 의 머리 8304), 연결 성분으로 합치지 않음(9034 단계 `[9121,9122,9123,9033,9034]`, 805 5단계, 234·92463 3단계, 2852 all 합류 7단계, 9033 허브 자신은 후속과 잘림 표시, 8742 머리 8286 포함 24단계와 사전 조회 대상), 양 진영 전수 불변식(멤버는 대상의 조상·자손·자손의 조상뿐, 상한 도달 127·143), 97286 수집 퀘스트 40개가 연퀘 아님과 "나르탈라스 연감 퀘스트" 사전 조회, 4023 위치 1/2, 8733·8286 공동 선행 생략 값, 진행 중인 반복 퀘스트 대상 전수(양 진영)의 앞 단계 `implied_done`, 175 위키 체인 우선(`stars-darkshire`), 783 상한(필터·프로필이 있어도 25단계), 8985 머리 잘림(56, 13/25, 전체 칸 56), 97286 길이·위치·전체 칸 일치, 3441·1643 사전 조회 블록에 "None" 없이 대안 표시, 1643 에서 2998 완료 시 3681 은 `available_now` 아님(같은 칸 대안 조건을 빼면 실패), 396 사전 조회에서 포에버 메모 두 항목 보존, 검수 재현 질문 4개와 "국왕 알현 퀘스트"(12단계 대상 줄 보존), 253 사전 조회 블록. 그 밖에 도구 정의 해시(`test_sells_list` 앞 네 해시 불변, 전체 해시 `59d70250…`), 도구 순서 단언(`test_roaming_tools`, `test_zone_xp`, `test_npc_absent`, `test_profession_tiers`, `test_forever_note`, `test_pvp_rank`, `test_tool_output`), `test_categories`(연퀘 신호, "다음 퀘" 오탐 3문장 음성 예, 안내 문장 낱말, 골든 carve-out).
 
 ### 36.6 모델 확인(구독 호출 2회)
-`claude_runner.ask` 를 직접 2번 불렀다(서비스 미사용, 실제 DB 복사본, 가짜 프로필, wowdb 끔). 질문은 연퀘 낱말이 없는 문장이다. 답 문장은 `[관찰]`, 도구 경로는 `[미검증]` 이다. 두 호출의 응답에는 `rewards`·`series_use`·`start_is_head`·`implied_done`·`alt` 와 사전 조회 생략 정책이 없었다. 253 시리즈(선형 15단계)의 단계 순서·길이는 지금과 같다.
-1. "장의사의 신부 완료했어?"(1~12단계 완료, 401 완료 대기 프로필): 답이 15단계 중 12단계까지 끝냈다는 것, 13단계 401 은 보고만 남았다는 것, 14단계 252 다음 253 순서를 단계 번호로 말했다. 18.3초. 보상 요약은 없었다. 결과에 도구 호출 수와 사전 조회 요약이 남지 않아(`tool_counts`, `prefetch` 가 비어 있다) 사전 조회가 시리즈를 실었는지, `player_state` 를 더 불렀는지는 확인하지 못했다. 답의 단계 번호와 진행 수는 시리즈 응답에만 있는 값이다.
-2. "장의사의 신부 받을 수 있어?"(시리즈 단계 완료 없음 프로필): 선행 252, 최소 레벨 20 충족, 165 로 시작하는 15단계 연퀘, 시작 NPC 633(그늘숲), 12~15단계 NPC 순서, 401 대기 조건은 '확인하지 못함'을 답했다. 27.7초. 보상 요약과 지역별 루트 문장은 따로 없었다(모든 단계가 그늘숲이다).
-보상 요약을 빼는 경향은 2건으로는 판단할 수 없다. 점수 평가 세트에 연퀘 문항을 넣어 측정하는 일은 남았다.
+연퀘 낱말이 없는 질문("장의사의 신부 완료했어?", "장의사의 신부 받을 수 있어?")으로 `claude_runner.ask` 를 직접 불러(서비스 미사용, 실제 DB 복사본, 가짜 프로필, wowdb 끔) 답에 15단계 중 진행 수와 단계 번호, 시작 NPC 와 12~15단계 순서가 시리즈 응답의 값대로 들어감을 확인했다 `[관찰]`. 모델이 보상 요약과 지역별 루트를 답에 쓰는 경향과 점수 평가 세트에서의 효과는 확인하지 않았다 `[미검증]`.
 
 ### 36.7 한계 `[미검증]`
 1. 원천의 선행·후속 관계가 포에버 실제 진행 순서와 같은지는 게임에서 확인하지 않았다. 253 시리즈의 15단계 순서도 DB 값이다.
@@ -1253,13 +1248,12 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 7. 선행이 없는 대상이 1번이 아닐 수 있다(얼라이언스 42개, 호드 35개 `[관찰]`). all 합류의 병렬 시작 단계는 모두 필요하고 순서가 정해져 있지 않아 id 순으로 번호가 붙는다(예: 485 는 3/7, 204 는 2/12). 시작 단계들은 `heads` 에 모두 나온다.
 8. 공동 선행 상한(8)과 대안 표시 상한(3) 때문에 같은 시리즈라도 묻는 멤버에 따라 보이는 선행이 다를 수 있다(측정: 얼라이언스 7개, 호드 0개). 이때 길이는 최소값 표기(`length_exact: false`)나 `alternatives_more` 로 알린다.
 9. 사전 조회 블록의 단계는 한 줄 문자열이라 `autolink` 링크 후보가 되지 않는다(대상, 시작 유의점, 진행 중 단계만 된다). 모델이 도구를 직접 부르면 모든 단계가 후보가 된다.
-10. 절 번호 36 은 이 브랜치가 먼저 `master` 에 들어가는 순서로 유지한다. 뒤 브랜치(`fix/mount-cost-harness`)가 37절과 도구 순서·해시를 맞춘다.
 
-## 37. 탈것 비용: 타기 교관 훈련비와 탈것 아이템 구매가, wowf.io 질문별 조회 (사용자 보고 2026-12-05 HCAa1p-1, `fix/mount-cost-harness`)
+## 37. 탈것 비용: 타기 교관 훈련비와 탈것 아이템 구매가, wowf.io 질문별 조회 (사용자 보고 2026-12-05 HCAa1p-1)
 
 상세 감사는 `docs/results/mount-cost-audit.md`.
 
-- 사건 `[관찰]`: 소지금 질문(범주 `situation`, 선조회 없음)에서 모델이 `local_catalog {"kind":"mount","level_max":40}`(11,338B, 잘림 없음)을 불렀다. 20골드는 일반 탈것, 100골드는 검은 전투 탈것의 아이템 구매가(`items.buy_price`, wago `ItemSparse.BuyPrice`)다. 훈련비는 로컬 DB 에 없어(`trainer_spells` 에 33388·33391 행 0) "확인하지 못했다"고 썼다. 실제 결함은 세 가지였다. 검은 전투 탈것의 명예 계급 요구가 클라이언트 표에 없고(0, Wowhead 툴팁은 11), 웹에서 확인되는 훈련비 구조를 도구가 전하지 못했고, 응답에 두 비용을 구분하는 종류 키가 없었다.
+- 사건 `[관찰]`: 소지금 질문(범주 `situation`, 선조회 없음)에서 모델이 `local_catalog {"kind":"mount","level_max":40}`(11,338B, 잘림 없음)을 불렀다. 20골드는 일반 탈것, 100골드는 검은 전투 탈것의 아이템 구매가(`items.buy_price`, wago `ItemSparse.BuyPrice`)다. 훈련비는 로컬 DB 에 없어(`trainer_spells` 에 33388·33391 행 0) "확인하지 못했다"고 썼다. 원인은 세 가지다. 검은 전투 탈것의 명예 계급 요구가 클라이언트 표에 없고(0, Wowhead 툴팁은 11), 웹에서 확인되는 훈련비 구조를 도구가 전하지 못했고, 응답에 두 비용을 구분하는 종류 키가 없었다.
 - 사용자 관찰(20골드가 기술 비용, 100골드가 탈것 비용)은 클래식 1.12 구조(기술 20 + 탈것 80)와 같다. 포에버 2차 자료 넷(Wowhead 가이드, 비공식센터, games.gg, wowf.io)은 훈련비 100골드(평판 할인 10% 90골드), 첫 종족 탈것은 퀘스트로 무료, 추가 색상 탈것 20골드라고 적는다. 사용자가 본 20골드는 추가 색상 탈것의 아이템 구매가로 본다 `[미검증: 2차 자료]`.
 - 블리자드 패널 요약 원문(2026-12-05 열람)은 불타는 성전식 방식(탈것 값을 훈련비로 옮기고 기술을 배울 때 탈것을 줌)만 밝히고 금액·할인은 적지 않는다 `[관찰]`. 그래서 메모 등급은 `community` 다. 게임 안 교관 창이나 금액이 적힌 1차 자료로 확인되면 올린다(사용자는 아직 레벨이 안 되어 확인 전).
 - 경위(사용자 보고와 자료 비교)는 이 절과 `docs/results/mount-cost-audit.md` 에만 둔다. 위키 본문과 메모에는 사실만 쓴다.
@@ -1270,7 +1264,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
   - `sold_by` 의 영어 이름은 한국어 이름이 없을 때만 싣는다.
   - `forever_note` 는 `riding.trainers` 와 `sold_by` 의 NPC 로도 붙는다.
 - 위키 `wiki/guides/forever-mount-costs.md` 의 `forever` 메모 두 개:
-  - `riding-fee-forever`(`community`: 웹 자료 넷, 100골드·할인 90, 첫 탈것 퀘스트 무료, 추가 색상 20골드, 빠른 탈것 200골드): 타기 교관 9명(3690, 4732, 4752, 4753, 4772, 4773, 7953, 7954, 265756)에 붙는다. 이를 위해 위키 `forever` 항목 refs 상한을 6에서 12로 올렸다(`wiki.FOREVER_MAX_REFS`).
+  - `riding-fee-forever`(`community`: 웹 자료 넷, 100골드·할인 90, 첫 탈것 퀘스트 무료, 추가 색상 20골드, 빠른 탈것 200골드): 타기 교관 9명(3690, 4732, 4752, 4753, 4772, 4773, 7953, 7954, 265756)에 붙는다. 위키 `forever` 항목 refs 상한은 12다(`wiki.FOREVER_MAX_REFS`).
   - `black-war-mount-rank`(`conflict`: 클라이언트 계급 요구 0 대 툴팁 11): 판매 NPC 12783, 12796 에 붙는다. 선조회 블록 끝에서 잘려도 핵심이 남게 계급 요구를 문장 앞에 둔다.
 - 하네스: `categories.mount_cost_signal`(탈것 낱말과 비용 낱말이 함께 있을 때. '있어야'·'모아'·'돈다'·'얼마나 빨라' 는 비용 낱말이 아니고, '말 값'·'○마 마구' 는 탈것 낱말이다)이 켜지면 `MOUNT_COST_NOTICE`(438자)를 범주 하네스 뒤, 범위 밖 고지 앞에 붙인다. 두 비용을 나눠 쓰라는 내용이고, 근거가 있는 항목을 "확인하지 못했다"고 쓰지 말라고 한다. 로컬 DB·메모에 훈련비가 없을 때만 wowf.io 를 한 번 쓰라고 안내한다. 평가 세트에서 켜지는 문항은 CQ-035 하나다.
 - 로컬 우선 모드(`--local-first`): 탈것 비용 신호가 켜진 질문은 `local_sufficient` 가 False 라 웹과 `wowf_io_lookup` 이 허용된 채로 답한다. 안내문을 모드별로 나누는 것보다 작은 변경이고 프롬프트 바이트가 하나로 남는다.
@@ -1292,7 +1286,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 3. 클라이언트 표에 없는 서버 측 구매 요구(계급, 평판)의 전수 검사.
 4. 탈것 목록의 종족 필터(`AllowableRace`).
 
-## 38. 능력치(지능 등) 1포인트의 효과: `local_list` 응답의 `stat_effect` (사용자 보고 2026-12-05 D5DP5Y-002, `fix/int-stat-misread`)
+## 38. 능력치(지능 등) 1포인트의 효과: `local_list` 응답의 `stat_effect` (사용자 보고 2026-12-05 D5DP5Y-002)
 계기: "냉기 법사에게 지능 1포인트 차이는 스킬 데미지에 어떤 영향? (아이템 선택 참고용)"에 특성 포인트(얼음 파편, 산산조각) 이야기로 답했다. 원인은 낱말 규칙과 스레드 메모리 두 가지다(`docs/19` 5.9, `docs/23` 3.2).
 - **응답 필드(도구 정의는 그대로)**: `local_list(kind=gear, stat=지능|민첩성|정신력|힘|체력)` 응답에 `stat_effect` 를 더했다. `filters` 바로 뒤, `items` 앞에 둔다(사전 조회 블록이 뒤쪽을 자르므로). 도구 설명과 스키마는 바꾸지 않았다. 프롬프트 접두 캐시와 `TOOLS` 해시(`test_sells_list`)는 그대로다(응답 필드 추가). `stat` 인자가 5대 능력치가 아니면(방어도, 주문력 등) 필드가 없다. 구현: `tools/wowf_ask/wask/stat_effects.py`.
 - **지능(`Intellect`)**: `known=true`, `status="unverified"`.
@@ -1308,11 +1302,10 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
   - 재질문 기준(유사도 0.8)에도 대상 이름 한 낱말만 바뀐 같은 틀의 질문(유사도 0.86~0.87)이 재질문으로 잡혀 이전 답이 숨겨질 수 있다. 진짜 재질문과 같은 대역이라 기준으로는 가를 수 없다.
   - 능력치 낱말은 지능·민첩·정신력·힘·체력(한국어)만 본다. '공격력 1포인트', 영문 'INT', 'intellect', 능력치끼리 비교('지능 vs 정신력')는 `stat_effect` 가 붙지 않거나(낱말 없음) 한 능력치만 붙는다. 비교 질문에서는 먼저 나온 낱말의 효과만 사전 조회된다.
 - 시험: `test_int_stat.py`.
-- **평가(실제 모델 호출, 2026-12-05)** `[관찰]`: `bench/eval_int_stat.json` 4문항(INT-001 "지능-" 질문, INT-002 같은 질문 + 1턴 오해석 스레드 메모리 주입, INT-003 새 스레드 질문(92EP5N), INT-004 "기능" 오타 질문). 모두 특성 포인트를 설명하지 않았고, 지능이 주문 공격력을 직접 올리지 않는다고 답했으며 마나 약 15와 치명타(60레벨 참고치 0.017~0.019%p, 28레벨 값은 확인하지 못함)를 말했다. 답 비용 합계 $0.025, 채점 심사 $0.075, 전체 96.2(acc 96.4). INT-004 는 첫 문장에서 '기능'을 '지능'의 오타로 읽었다고 밝혔다. `thread` 문항 필드는 서비스 `assemble()` 결과와 같은 형식이고 `eval_state.build` 가 질의에 넣는다.
-- **재평가(실제 모델 호출, 2026-12-05, 조사 규칙·재질문 0.8·마나 `basis` 문구 반영)** `[관찰]`: 같은 4문항 전체 98.33(acc 98.90), 답 비용 합계 $0.0096, 채점 심사 $0.061. 모든 답이 지능은 주문 공격력을 직접 올리지 않는다고 했고 특성 포인트를 설명하지 않았다. 마나는 '클래식 일반 규칙으로는 지능 1당 15이지만 포에버에서는 확인하지 못했습니다'로 답했고 검색 요약·열어서 확인 같은 작성 과정 서술은 없었다. 예외는 비전 작렬 문장이 잘리지 않고 인용됐다.
+- 평가: `bench/eval_int_stat.json` 4문항(INT-001 "지능-" 질문, INT-002 같은 질문 + 1턴 오해석 스레드 메모리 주입, INT-003 새 스레드 질문(92EP5N), INT-004 "기능" 오타 질문)을 실제 모델로 돌린다. `thread` 문항 필드는 서비스 `assemble()` 결과와 같은 형식이고 `eval_state.build` 가 질의에 넣는다.
 
 
-## 39. 받는 곳과 하는 곳이 다른 퀘스트: `local_zone_quests` 의 `also_here` (사용자 보고 2026-12-05, `fix/quest-giver-elsewhere`)
+## 39. 받는 곳과 하는 곳이 다른 퀘스트: `local_zone_quests` 의 `also_here` (사용자 보고 2026-12-05)
 
 `[관찰]` 「실종된 사신」(1241~1265 등 한 연퀘)은 그늘숲 NPC(순찰대원 바커스 840)가 시작·완료하는 단계가 있지만 `quests.zone_id`(퀘스트 분류 지역)가 연퀘 전체에서 스톰윈드(1519)로 같다.
 `local_zone_quests` 의 `key_quests` 는 이 `zone_id` 로만 고르므로 그늘숲 목록에는 이 연퀘가 없다. 시작·완료·목표 NPC의 실제 위치는 `key_quests` 규칙에 들어 있지 않다.
@@ -1378,9 +1371,9 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 
 ### 39.6 시험
 `tools/wowf_ask/test_giver_elsewhere.py`: 합성 DB·합성 프로필(규칙, 필터, 연퀘 묶음, 한도와 사유, 12KB 예약, 포에버 꼬리, 항목 필드, 사전 조회 줄임), 실제 DB(읽기 전용: 그늘숲 사례, `limit` 30에서도 「실종된 사신」 유지, 다르나서스 꼬리, 지역 9곳 스윕, 스톰윈드 사전 조회 블록). 환경변수 `WOWF_FULL_SWEEP=1` 이면 스윕이 위치가 있는 모든 지역(90곳) x `limit` 8/15/30 x 프로필 유무 x 진영 2(1,080호출, 5분 안팎)로 늘어난다.
-스윕 기준(합성 프로필, 레벨 30): 옛 코드는 후보가 있는데 `also_here` 0건인 호출이 155건, 2건 미만이 161건, 12KB 응답에서 본문 목록이 반으로 잘린 호출이 8건이었다. 지금은 모두 0건이고 최대 응답은 12,286바이트다.
+스윕 기준(합성 프로필, 레벨 30): 후보가 있는데 `also_here` 0건인 호출, 2건 미만인 호출, 12KB 응답에서 본문 목록이 반으로 잘린 호출은 모두 0건이고 최대 응답은 12,286바이트다.
 
-## 40. 용어 '연퀘': 이어지는 퀘스트 묶음 (사용자 결정 2026-12-05, `fix/term-yeonque`)
+## 40. 용어 '연퀘': 이어지는 퀘스트 묶음 (사용자 결정 2026-12-05)
 
 이어지는 퀘스트 묶음은 한글 은어 '연퀘'로 부릅니다.
 "연작", "체인퀘스트", "체인 퀘스트"는 사용자와 모델이 읽는 글에 쓰지 않습니다.
@@ -1423,7 +1416,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 - 사용자 화면에 노출되는 "체인"을 `git grep` 으로 전수 확인했습니다.
   대시보드 정적 파일(`tools/wowf_ask/dashboard`)과 애드온 UI(`dev/WowAsk`)에는 없습니다.
   `dev/WowAsk/UI/Drag.lua`, `tests/mock_wow.py` 의 "부모 체인"은 프레임 상속 설명 주석이고, `tests/run_tests.py` 의 한 줄은 진행 말풍선 폭 시험용 가짜 라벨이라 둡니다.
-- 식별자, 주석, 정규식(`categories.py` 의 신호 낱말), 질문 분류 이름, 평가 범주 이름 "인기 체인", 개발 문서(`docs/`, `README.md`, `docs/html/project-overview.html`)의 `chains`·`chain_steps` 표와 위키 chain 블록 이름은 기능 이름과 맞물려 있어 바꾸지 않습니다.
+- 식별자, 주석, 정규식(`categories.py` 의 신호 낱말), 질문 분류 이름, 평가 범주 이름 "인기 체인", 개발 문서(`docs/`, `README.md`)의 `chains`·`chain_steps` 표와 위키 chain 블록 이름은 기능 이름과 맞물려 있어 바꾸지 않습니다.
 - `wiki/guides/*.md`(침낭 3페이지, 별 관측, 은어 페이지, 차이 페이지)의 "퀘스트 체인", "체인"은 모델이 `wiki_search` 와 사전 조회로 읽습니다.
   `local_chain` 단계 본문(`chain_steps` 의 설명)도 위키에서 오므로 바꾸려면 로컬 DB 를 다시 빌드해야 합니다.
   제목과 태그의 "퀘스트 체인"은 `prefetch._GENERIC_TAGS` 와 검색이 쓰므로, 고친다면 본문만 고치고 태그에는 '연퀘'를 더하는 쪽이 안전합니다.
@@ -1432,7 +1425,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 - 모델이 쓰는 "시리즈"는 막지 않습니다(`series_note`, `other_series` 필드 이름 때문입니다).
   후처리도 "시리즈"와 단독 "체인"(체인 갑옷)은 바꾸지 않습니다.
 
-### 40.5 시험과 실제 모델 확인
+### 40.5 시험
 - `test_term_yeonque.py`(13건): 안내 꼬리와 하네스에 용어가 있고 금지어("연작", "체인퀘스트", "체인")가 없음, 합성 DB 와 그늘숲 실제 DB 의 `local_zone_quests`·`local_quest_series`·`local_quest`·`local_chain` 응답에 금지어가 없음, `local_chain` 지역 폴백 `note`(건수 있음, 0건)·오류 문장·`progress_basis_note` 에 금지어가 없음, `ranking` 문구, 응답 12KB 이내.
   실제 DB 시험 3건(`RealDb`)은 `WOWF_REAL_DB` 나 `data/db/local.sqlite` 가 없으면 건너뜁니다.
 - `test_term_yeonque_post.py`(27건): 후처리의 순수 함수와 서비스 경로를 확인합니다.
@@ -1442,11 +1435,6 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
   실제 DB 시험은 모든 텍스트 열에 이 낱말이 없음을 확인하며 DB 가 없으면 건너뜁니다.
   변이 시험으로 치환 제거, 토큰 보호 제거, `_finish` 호출 제거, `_finalize` 호출 제거, `_finish` 의 `answers` 호출 제거, 조사 교정 제거, 조사 `이` 경계 제거, 해요체 조사 제거, 중복 뒤 조사 교정 제거, 예외 폴백 제거, 경고 로그 제거, 따옴표 보호 제거가 모두 실패로 잡힘을 확인했습니다.
 - 진행 사실 문장은 `test_progress.py` 가 "연퀘: …" 로 고정합니다.
-- 실제 모델 확인: 기본 답 모델 haiku, `bench/eval_run.py`, 채점 없음, 서비스 미사용, 그늘숲 28레벨 얼라이언스 마법사, 진행 정보 없음, 사전 조회 켬.
-  지금 위치에서 할 퀘스트를 묻는 3문항을 한 번씩 돌린 답에서 "연작"은 0회, "연퀘"는 14회, "체인"은 1회입니다.
-  "체인" 1회는 별 관측 위키 본문을 읽은 질문에서 나왔습니다.
-  답 비용은 합계 $0.0264 입니다.
-  문항 수가 적어 효과 크기는 판단할 수 없습니다.
 
 ### 40.6 모델이 낱말을 어겨도 서비스가 바꿉니다 `[관찰]` (사용자 지적 2026-12-05 `D4A66Y-001`)
 "설명 해줘" 같이 연퀘 낱말이 없는 질문에는 안내 꼬리가 붙지 않아 모델이 `연작`을 썼습니다(`[연작 순서]`, `'데피아즈단' 연작의 5단계`).
@@ -1475,9 +1463,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
   위키 제목과 태그의 "퀘스트 체인"은 모델이 답에 옮겨 쓰면 `연퀘`로 바뀝니다.
 - 빈도 `[관찰]`: 2026-12-05 `data/ask/queries.jsonl` 113건(`lines`와 `headline`) 중 `연작`이 든 기록은 10건, 체인 퀘스트 계열(`체인 퀘스트`, `퀘스트 체인`)은 0건, `시리즈` 8건, `체인`(단독 포함) 20건입니다.
 - 이 후처리는 모델 호출을 늘리지 않고 접두 캐시 해시를 바꾸지 않습니다.
-  이미 실행 중인 서비스에는 재시작 뒤부터 적용됩니다.
 - 근거 검증(`grounding.py`)의 단계 수 주장은 `8단계 체인`뿐 아니라 `8단계 연퀘`도 인식합니다(후처리 뒤 문장).
-  `eval_grounding.py --rescore` 로 기준 실행(2026-12-03)을 다시 채점한 결과는 이 변경 전후로 같습니다.
 
 #### 알려진 한계 `[관찰]`
 - 다른 뜻의 낱말도 바뀝니다. `연작가`, `연작품`, `연작시`, `연작 소설`의 `연작`도 `연퀘`가 됩니다. 게임 답에서는 쓰이지 않는 낱말입니다.
@@ -1493,7 +1479,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 
 퀘스트 시작·완료 NPC 의 한국어 이름이 원천 어디에도 없을 때 포에버 클라이언트의 캐시에서 이름을 학습해 채웁니다.
 정책은 `override_policy.json` 의 `ko_fill_client_wdb`(fill_only)입니다.
-사용자 결정(`docs/24` D2): 게임 클라이언트 캐시(`creaturecache.wdb`)를 읽는 방식은 개발 과정에서 학습 방식으로 씁니다.
+사용자 결정(2026-12-05): 게임 클라이언트 캐시(`creaturecache.wdb`)를 읽는 방식은 개발 과정에서 학습 방식으로 씁니다.
 배포 후에는 유지할 수 없는 방식입니다.
 
 ### 41.1 학습 도구와 배포 경계
@@ -1625,7 +1611,7 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 - `client_wdb_prev` 에 남은 forever-db 값은 채운 시점의 판입니다.
 `build --foreverdb` 나 전체 build 가 forever-db 값을 다시 판단합니다.
 
-## 42. 퀘스트 경험치 예상: `local_quest` 응답의 `xp_estimate` (사용자 요청 2026-12-05 4K75N8-002, `feat/quest-xp-estimate`)
+## 42. 퀘스트 경험치 예상: `local_quest` 응답의 `xp_estimate` (사용자 요청 2026-12-05 4K75N8-002)
 
 질문 예: "숲 속의 늑대인간은 어디서 하고 어떤 보상과 몹이 있나요?", "이 퀘스트 하면 레벨업 할 수 있어?".
 퀘스트 하나의 보상 경험치와 목표 몹 처치 경험치를 더해, 현재 경험치 기준으로 레벨 진행률과 레벨업 여부를 답에 싣습니다.
@@ -1683,7 +1669,7 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
   이 퀘스트로 레벨업하지 않으면 '지금 경험치 + 이 퀘스트의 보상과 처치(범위의 낮은 값) + 다음 단계 보상'으로 레벨업 여부나 진행률을 냅니다.
   다음 단계의 처치 경험치는 더하지 않습니다.
 - 휴식 경험치: 계산 함수는 `rested` 를 받아 처치 경험치에만 더합니다.
-  서비스는 아직 휴식 경험치를 보내지 않으므로, 응답은 "휴식 경험치는 반영하지 않았다(휴식 상태면 처치 경험치가 최대 2배)"라고 밝힙니다.
+  서비스는 휴식 경험치를 보내지 않으므로, 응답은 "휴식 경험치는 반영하지 않았다(휴식 상태면 처치 경험치가 최대 2배)"라고 밝힙니다.
 
 ### 42.4 근거
 | 항목 | 근거 | 구분 |
@@ -1697,10 +1683,8 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 
 ### 42.5 캐시와 크기
 - `lm.TOOLS` 정의, `claude_runner.SYSTEM_PROMPT`, 하네스 꼬리는 바뀌지 않습니다.
-  응답 필드만 늘었습니다.
-- 측정(2026-12-05, 작업 폴더 DB, forever-db 2026.12.03.70): 퀘스트 6,361개를 레벨 없음·28·60으로 19,083회 호출했습니다.
-  레벨 없음과 60 응답은 main 코드와 바이트가 같습니다.
-  `xp_estimate` 가 붙은 응답도 그 키를 빼면 main 과 같습니다.
+  바뀌는 것은 응답 필드뿐입니다.
+- 측정(2026-12-05, 작업 폴더 DB, forever-db 2026.12.03.70): 퀘스트 6,361개를 레벨 없음·28·60으로 19,083회 호출했을 때 레벨 없음과 60 응답에는 키가 붙지 않습니다.
   가장 큰 응답은 7,365B 이고 `xp_estimate` 단독 최대는 2,106B 입니다(12KB 한도).
 - 사전 조회기는 서비스의 `--xp-cur`, `--xp-max` 를 그대로 받아 도구 직접 호출과 같은 값을 냅니다.
 
@@ -1713,7 +1697,7 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 - 드롭 확률로 낸 처치 수는 평균값이라 실제 처치 수와 차이가 큽니다.
 - 지역 질문 순위(`local_zone_xp`)에는 처치 경험치가 들어가지 않습니다(`docs/13` 후속).
 
-## 43. NPC 한국어 이름 수집: 애드온 툴팁 → 사이드카 → `npcs.name_ko` (사용자 지시 2026-12-05, `feat/npc-names-addon`)
+## 43. NPC 한국어 이름 수집: 애드온 툴팁 → 사이드카 → `npcs.name_ko` (사용자 지시 2026-12-05)
 
 사용자 지시(2026-12-05): DB 의 모든 NPC 중 한국어 이름이 빈 것(`npcs.name_ko` NULL, 4,866행)을 애드온 API 로 채웁니다.
 클라이언트 캐시 파싱(41절)은 개발 과정의 학습 도구로만 쓰고 배포 후에는 유지하지 않습니다.
@@ -1735,17 +1719,17 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
   2. 서비스를 띄울 셸에서 `$env:WASK_DEV = '1'` 을 설정한 뒤 서비스를 시작합니다. 시작 로그에 `[ask] 개발 모드: NPC 이름 수집` 줄이 나옵니다.
   3. 새 애드온 폴더라 `/reload` 가 아니라 게임 클라이언트를 다시 시작합니다.
 - 게임 안 메시지는 `[dev]` 접두의 개발자용 문구입니다. 개발 애드온이 없으면 `/wask npc …` 는 알 수 없는 명령(사용법 줄)입니다.
-- 개발용 빈틈: 개발 애드온에서 수집을 켜고 제목 수집을 끈 채 `WASK_DEV` 없이 서비스를 띄우면 `nn=1;qc=0` CP 에 응답이 없습니다. 그 세션의 CP 는 27.7절처럼 멈추고 게임 안 안내는 없습니다(개발 전용).
+- 개발용 빈틈: 개발 애드온에서 수집을 켜고 제목 수집을 끈 채 `WASK_DEV` 없이 서비스를 띄우면 `nn=1;qc=0` CP 에 응답이 없습니다. 그 세션의 CP 는 `docs/11` 27.7절처럼 멈추고 게임 안 안내는 없습니다(개발 전용).
 
 ### 43.1 조사: 애드온이 NPC id 로 한국어 이름을 읽는 방법
 | 방법 | 근거 | 판정 |
 |---|---|---|
-| 숨은 스캔 툴팁 `GameTooltip:SetHyperlink("unit:Creature-0-0-0-0-<id>-0")` 뒤 첫 줄(`<툴팁 이름>TextLeft1`) | 와스크 `Chat/Refs.lua` 의 `A.NpcName`(16.3절)이 이미 이 방식으로 채팅 참조의 NPC 이름을 읽습니다. 이 경로가 보낸 NAMES 값 `g:221471` = `야전 지휘관 팔란다르` 가 `data/ask/names_ko.json` 에 있습니다(NAMES 는 클라이언트 API 로 얻은 이름만 보냅니다) | `[관찰]` 이 클라이언트에서 캐시에 있는 NPC 의 이름을 돌려줍니다 |
+| 숨은 스캔 툴팁 `GameTooltip:SetHyperlink("unit:Creature-0-0-0-0-<id>-0")` 뒤 첫 줄(`<툴팁 이름>TextLeft1`) | 와스크 `Chat/Refs.lua` 의 `A.NpcName`(`docs/11` 16.3절)이 이미 이 방식으로 채팅 참조의 NPC 이름을 읽습니다. 이 경로가 보낸 NAMES 값 `g:221471` = `야전 지휘관 팔란다르` 가 `data/ask/names_ko.json` 에 있습니다(NAMES 는 클라이언트 API 로 얻은 이름만 보냅니다) | `[관찰]` 이 클라이언트에서 캐시에 있는 NPC 의 이름을 돌려줍니다 |
 | 같은 방식으로 캐시에 없는 NPC | 221471 은 `creaturecache.wdb` 에도 있는 NPC 입니다(41.6절의 19행 중 하나). 첫 조회가 서버에 이름을 요청하고 다음 조회에서 이름이 나오는지는 확인하지 못했습니다 | `[미검증]` 이 결과가 전체 수집의 성패를 정합니다. 게임 안 확인 1단계(43.8)가 이것을 봅니다 |
 | `C_TooltipInfo.GetHyperlink(link)` 의 `lines[1].leftText`, 비동기 도착 이벤트 `TOOLTIP_DATA_UPDATE` | 갓존슨 `EquipmentComparison.lua`, `BiSComparison.lua` 가 아이템 링크로 `C_TooltipInfo.GetHyperlink` 를 부르고, `DungeonItemReference.lua` 가 `TOOLTIP_DATA_UPDATE` 를 등록합니다(존재 검사 뒤 호출) | `[미검증]` unit 링크에도 되는지 모릅니다. 이번 구현은 쓰지 않습니다(위 방식으로 안 될 때의 대안) |
 | `UnitName("npc"/"target")` + `UnitGUID` | 갓존슨 `ClassQuestEvidence.lua` 의 `C.RecordKnownNPCName` 이 대화·대상 지정 때 이 둘로 한국어 이름을 저장합니다 | id 로 부를 수 없고 사용자가 그 NPC 를 대상으로 잡아야 합니다. 전체 수집에 맞지 않습니다 |
 | Questie, Leatrix | 설치본 Lua 에서 `Creature-0-0-0-0`, `SetHyperlink("unit:`, `creaturecache` 검색 결과가 없습니다. Questie 는 자체 DB(l10n)의 이름을 씁니다 | 해당 기법 없음 `[관찰]` |
-| `C_CreatureInfo`, 퀘스트 로그·지도 API | `C_CreatureInfo` 는 종족·직업 정보 API 이고 NPC id 로 이름을 주지 않습니다. 퀘스트 API 는 퀘스트 제목만 줍니다(27절) | 쓸 수 없습니다 `[미검증]`(문서 근거) |
+| `C_CreatureInfo`, 퀘스트 로그·지도 API | `C_CreatureInfo` 는 종족·직업 정보 API 이고 NPC id 로 이름을 주지 않습니다. 퀘스트 API 는 퀘스트 제목만 줍니다(`docs/11` 27절) | 쓸 수 없습니다 `[미검증]`(문서 근거) |
 
 - 판정: 스캔 툴팁 방식을 씁니다.
 같은 기법이 이미 애드온 안에 있고, 이 클라이언트에서 한국어 이름을 돌려준 기록이 있습니다.
@@ -1772,7 +1756,7 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 다시 볼 id 는 64개까지만 들고 있습니다.
 - 모두 실패해도(500 x 3회 / 초당 8회) 한 묶음은 약 190초입니다.
 4,866개 전체는 10묶음, 재시도 포함 약 20~30분으로 봅니다 `[미검증]`.
-- 전투 중, 로딩 화면과 월드 진입 뒤 8초, 질문 처리 중에는 조회하지 않습니다(27.4절의 중지 규칙을 그대로 씁니다).
+- 전투 중, 로딩 화면과 월드 진입 뒤 8초, 질문 처리 중에는 조회하지 않습니다(`docs/11` 27.4절의 중지 규칙을 그대로 씁니다).
 일시 중지가 300초 이어지면 그 묶음을 끝내고 남은 id 는 서비스가 다음에 다시 줍니다.
 - `probe` 도 같은 틱당 상한과 중지 규칙을 따르고, 총 조회 수는 id 수 x 4 입니다.
 수집 묶음이 도는 동안에는 `probe` 를 시작하지 않고, `probe` 중에는 수집 확인(CP)을 보내지 않습니다.
@@ -1798,9 +1782,9 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 애드온 ─ NAMES(nc=<cid>, g<id>=이름 ≤8개) · QS(start/pause/resume/done) ─▶ 서비스 → 사이드카(src addon-tooltip)
 build --npc-names-apply (또는 전체 build) → npcs.name_ko, names_ko, value_fills
 ```
-- 서비스→애드온은 27절의 수집 확인(CP)과 슬롯 레코드를 그대로 씁니다.
+- 서비스→애드온은 `docs/11` 27절의 수집 확인(CP)과 슬롯 레코드를 그대로 씁니다.
 새 종류 `kind="npc_names"` 만 더했습니다.
-- 애드온→서비스는 13.4절의 `NAMES` 와 27절의 `QS` 를 그대로 씁니다.
+- 애드온→서비스는 `docs/11` 13.4절의 `NAMES` 와 27절의 `QS` 를 그대로 씁니다.
 수집 프레임은 `nc` 필드로 구분합니다.
 - 진행 상태(남은 id, 실패한 id)는 서비스 쪽 `data/ask/collect/npc_names_status.json` 에만 둡니다.
 개발 애드온은 켜짐 여부(`WowAskDevToolsDB.npcNames`)와 속도(`WowAskDevToolsDB.npcRate`)만 저장합니다.
@@ -1821,7 +1805,7 @@ build --npc-names-apply (또는 전체 build) → npcs.name_ko, names_ko, value_
 이름은 `addon_name_check`(43.1절의 규칙: `clean_name`, 자리표시, 마크업, 허용 밖 글자, 길이)를 통과해야 합니다. 거부 사유별 건수는 `reject_reasons` 로 셉니다.
 - 길이 상한은 수집 프레임(`nc`)이 40자, 학습 프레임과 이름 사전 값이 29자입니다.
 DB 의 한국어 NPC 이름은 최대 39자이고, 40자 x 8개 x 3바이트는 약 1KB 라 NAMES 한 프레임(3500바이트) 안에 들어갑니다.
-학습 NAMES 는 13.4절 규칙상 애드온이 30자로 잘라 보내므로, 잘린 이름이 들어가지 않게 29자 이하만 받습니다.
+학습 NAMES 는 `docs/11` 13.4절 규칙상 애드온이 30자로 잘라 보내므로, 잘린 이름이 들어가지 않게 29자 이하만 받습니다.
 - 같은 id 를 다른 이름으로 받으면 나중 값으로 바꾸고 `changed` 로 셉니다. 앞의 이름은 그 항목의 `alt`(최대 5개)에 남습니다.
 캐시 학습분과 툴팁 수집분이 다를 때도 같습니다(둘 다 같은 클라이언트가 본 값이라 최신 관찰을 씁니다).
 - 사이드카가 JSON 이 아니면 덮어쓰지 않고 받은 이름을 메모리에 들고 다음에 다시 씁니다.
@@ -1980,6 +1964,6 @@ DB 가 없는 환경(복제 직후, 배포 점검)에서는 1~5 만 본다. 다�
 - wago.tools 나 Blizzard Entertainment 가 이 데이터의 재배포를 허락했는지는 확인하지 못했다. 이 팩을 커밋·배포하는 것은 허락을 받았다는 뜻이 아니다(`docs/release-audit.md` 15항에 열린 항목으로 둔다).
 - Leatrix 추출 값(허락 미확보, `docs/36d` 4절)과 QuestieDB 델타 계층의 Wowhead 유래 주석(`docs/release-audit.md` 12·14항)도 이 팩에 들어 있다.
 - 커밋한 팩은 git 이력에 남는다. 한 번 올린 팩은 이력에서 지워도 이미 받은 사본을 회수할 수 없다. 팩을 다시 만들어 커밋할 때마다 git 이력이 약 11MB 늘어난다.
-- wago 값만 팩에서 빼는 빌드 옵션은 아직 없다(`build --no-leatrix` 는 Leatrix 전용). 필요해지면 만든다 `[미검증]`.
+- wago 값만 팩에서 빼는 빌드 옵션은 없다(`build --no-leatrix` 는 Leatrix 전용).
 - 제3자 공개 글의 작성자 닉네임, 글 제목, 주소는 팩과 위키·문서에 넣지 않는다. 위키 frontmatter 의 `author` 는 쓰지 않고(`wiki/README.md`), `curated.py` 가 `chains.sources_json` 에 `url, title, date, accessed` 만 옮긴다(`SOURCE_KEYS`, 시험 `test_curated`). 해당 글은 `local:third-party-public-guide-<구분 글자>` 중립 항목으로 표기한다. 개인 공개 글을 근거로 한 위키 문장과 단계의 `status`(community, conflict)는 그대로이고 근거 줄만 중립 표기다 `[관찰]`. `guides/korean-slang*.md` 의 용례 출처와 `forever-npc-spawns.md` 의 포럼 플레이어 글도 같은 중립 항목이고, 연퀘 단계 메모(`chain_steps.notes`)는 그런 글을 플랫폼 이름이나 연재 번호 대신 "공개 공략 글", "공개 후기 글"로 가리킨다 `[관찰]`. 공략 사이트, 언론 기사, 데이터베이스 사이트의 주소와 제목은 위키·문서에 있다 `[관찰]`.
 - 원격 `origin/main` 과 `v0.0.1` 태그(둘 다 같은 이력에 속한다)에는 이미 올라간 위키·문서의 식별 값이 있다. 이 저장소의 변경으로 회수되지 않고, 로컬 이력에도 이전 팩 blob 이 남을 수 있다 `[관찰 git ls-remote, git grep]`.

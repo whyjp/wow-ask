@@ -1,6 +1,6 @@
 # tools/wowf_ask — WowAsk 백엔드 (B)
 
-기준 문서: `docs/11-mvp-contract.md`(2~4, 7, 9절). 배경 설명: `docs/10-mvp-design.md`.
+기준 문서: `docs/11-mvp-contract.md`(2~4, 7, 9절). 통신 방식의 근거: `docs/08-beyond-wow-ai-architecture.md`.
 B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py`, 이 README, 그리고 `dev/WowAskSlots/**`다.
 `claude_runner.py`, `test_claude_runner.py`는 완성본이라 import만 한다. `install.ps1`, `uninstall.ps1`은 메인 소유다.
 모두 표준 라이브러리만 쓴다. tail과 이스케이프 코드는 초기 PoC(통신 방식 검증용, 코드는 저장소 밖 보관함으로 옮김)에서 가져와 단순화했다.
@@ -117,7 +117,7 @@ service 옵션:
   로그에는 건수만 남긴다.
 - **대화 이력:** 이력의 답 요약에서는 토큰을 이름으로 바꾼다. `ko`가 있으면 `ko`, 없으면 `n`을 쓰고, 모르는 토큰은 지운다.
 - **대시보드:**
-  - 상세에 `entities`(`entities_used` + `ko`, `ip` 포함)를 추가했다.
+  - 상세에 `entities`(`entities_used` + `ko`, `ip` 포함)가 들어 있다.
   - `/api/icon?p=`는 `claude_runner.icon_path`를 통과한 경로만 `https://azeroth.wiki<경로>`에서 받는다.
     - 요청 UA는 `Mozilla/5.0 (compatible; wowf-ask)`다. 2026-12-02에 확인한 결과, 기본 urllib UA는 403이고 이 UA는 200이다.
     - 10초, 1MB 제한이 있고, 받은 데이터가 WEBP 매직(`RIFF....WEBP`)이 아니면 거부한다.
@@ -350,11 +350,11 @@ python -X utf8 -m wask.report K7R4XQ-003 --full # 전부 (--json, --offline)
 
 두 요청 모두 UA는 `Mozilla/5.0 (compatible; wowf-ask)`다.
 
-에이전트의 wowdb 도구(`mcp__wowdb__search`, `get_entity`, `list_entities`)는 로컬 stdio 프록시 `wowdb_proxy_mcp.py`를 거친다. `claude -p`가 원격 HTTP MCP 접속을 기다리느라 질문마다 기동이 수 초 늦어지던 문제 때문이다.
+에이전트의 wowdb 도구(`mcp__wowdb__search`, `get_entity`, `list_entities`)는 로컬 stdio 프록시 `wowdb_proxy_mcp.py`를 거친다. `claude -p`가 원격 HTTP MCP 접속을 기다리느라 질문마다 기동이 수 초 늦어지는 문제를 피하려는 것이다.
 - `initialize`와 `tools/list`는 원격에 묻지 않고 `wowdb_tools.json`(원격 `tools/list` 응답 그대로)으로 답한다. 원격에는 `tools/call`이 올 때만, 모델이 준 도구 이름과 인자만 보낸다(같은 UA).
-- 원격 시간 초과(호출당 12초), 연결 실패, HTTP 오류, 잘못된 JSON은 `isError` 도구 결과로 돌려준다. 러너의 `wd_calls`가 이것을 실패로 세어 서킷 브레이커가 예전처럼 동작한다.
+- 원격 시간 초과(호출당 12초), 연결 실패, HTTP 오류, 잘못된 JSON은 `isError` 도구 결과로 돌려준다. 러너의 `wd_calls`가 이것을 실패로 세어 서킷 브레이커가 동작한다.
 - 원격 스키마가 바뀌었는지는 `python -X utf8 -m wask.wowdb_proxy_mcp --check-schema`(`tools/wowf_ask` 폴더에서, 원격 1회)로 확인하고, 다르면 `wask/wowdb_tools.json`을 갱신한다.
-- `WOWF_WOWDB_PROXY=0`이면 예전처럼 CLI가 원격 HTTP MCP에 직접 붙는다(되돌리기와 지연 비교용).
+- `WOWF_WOWDB_PROXY=0`이면 프록시 없이 CLI가 원격 HTTP MCP에 직접 붙는다(되돌리기와 지연 비교용).
 
 캐릭터명과 계정 정보는 전달되지 않는다. 로컬 `data/ask/cache.json`의 키에는 지역 이름과 질문 해시가 들어가고, 답변 본문도 저장된다.
 

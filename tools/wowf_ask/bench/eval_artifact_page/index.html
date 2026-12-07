@@ -171,7 +171,7 @@
     </div>
     <p class="hc-note-block">두 실행은 156문항 전체를 한 번씩 돌렸고 채점기 판이 같다(판 2). 문항 세트는 v3(해시 2d93)에서 v4(해시 e301)로 바뀌었다. v4는 채점 needs와 도구 호출 체크에 local_list 대안을 더한 판이라 acc에 영향을 줄 수 있다. 피할 수 있던 원격(첫 줄)의 라벨은 v3와 같아 같은 값으로 센다. 마지막 줄은 m2-all의 저장된 점수에서 규칙 항목만 v4로 다시 맞춘 상한(심사 재실행 없음)이라, m2에서 m3로 acc 차이는 -0.01에서 +0.65 사이다 [추정]. 그래서 acc는 칠하지 않았다.</p>
     <p class="hc-note-block">문항별로 보면 m2-all 대비 acc가 5점 이상 떨어진 문항이 <b data-draw="v" data-fmt="n0" data-source="noise" data-where="key=pair_down" data-field="value">—</b>개, 5점 이상 오른 문항이 <b data-draw="v" data-fmt="n0" data-source="noise" data-where="key=pair_up" data-field="value">—</b>개이고 문항별 차이의 표준편차는 <b data-draw="v" data-fmt="n1" data-source="noise" data-where="key=pair_sd" data-field="value">—</b>점이다(모집단 기준, 단일 실행 두 번). 평균 차이는 이 흩어짐보다 훨씬 작아 노이즈 범위다. 문항 표의 기준선 열은 m2-all(세트 v3 채점), 최신 열은 m3-all(세트 v4 채점)이라 024, 037, 077, 145는 세트 변경 몫이 섞여 있다 [추정].</p>
-    <p class="hc-note-block">감시기 [관찰]: 도구 블록이 있는 메시지 486개 중 231개(47.5%)가 도구 블록을 이벤트 2~5개로 쪼개 보냈다. 이전 코드는 이벤트마다 새 묶음을 만들어 앞 도구가 오래 걸리면 뒤 도구가 시작도 못 했는데 시계는 가서 멈춤으로 판정될 수 있었다(CQ-098 가설 확정). 같은 message.id의 도구를 한 묶음으로 고친 뒤 멈춤 판정은 m1-all 2문항, m2-all 1문항, m3-all 0문항이다. 출처: docs/results/eval/m3-diagnosis.md.</p>
+    <p class="hc-note-block">감시기 [관찰]: 도구 블록이 있는 메시지 486개 중 231개(47.5%)가 도구 블록을 이벤트 2~5개로 쪼개 보냈다. 이전 코드는 이벤트마다 새 묶음을 만들어 앞 도구가 오래 걸리면 뒤 도구가 시작도 못 했는데 시계는 가서 멈춤으로 판정될 수 있었다(CQ-098 가설 확정). 같은 message.id의 도구를 한 묶음으로 고친 뒤 멈춤 판정은 m1-all 2문항, m2-all 1문항, m3-all 0문항이다.</p>
 
     <h3 class="hc-h3" id="m-compare-prev">마일스톤 1에서 2로: <span data-draw="v" data-fmt="text" data-source="compare_prev" data-row="0" data-field="from_tag">—</span> → <span data-draw="v" data-fmt="text" data-source="compare_prev" data-row="0" data-field="to_tag">—</span></h3>
     <div class="hc-scroll">
@@ -230,7 +230,7 @@
         <tbody data-draw="rows"></tbody>
       </table>
     </div>
-    <p class="hc-note-block">세트 v3는 웹이 정답 경로인 26문항의 expected_gap을 web으로 바꾼 판이다. 같은 scores.json의 원격 호출 기록에 두 라벨을 적용했을 뿐이고 모델 호출은 없다. 그래서 v2 라벨로 센 값(46, 51, 48)과 v3 라벨로 센 값은 직접 비교하지 않는다. m2-all과 m3-all의 저장값은 처음부터 v3 라벨이다(세트 v4의 라벨은 v3와 같다). 근거: docs/results/eval/avoidable-recount.md [관찰].</p>
+    <p class="hc-note-block">세트 v3는 웹이 정답 경로인 26문항의 expected_gap을 web으로 바꾼 판이다. 같은 scores.json의 원격 호출 기록에 두 라벨을 적용했을 뿐이고 모델 호출은 없다. 그래서 v2 라벨로 센 값(46, 51, 48)과 v3 라벨로 센 값은 직접 비교하지 않는다. m2-all과 m3-all의 저장값은 처음부터 v3 라벨이다(세트 v4의 라벨은 v3와 같다). [관찰].</p>
 
     <h3 class="hc-h3">같은 코드를 다시 돌렸을 때의 흔들림</h3>
     <div class="hc-scroll">
@@ -251,7 +251,7 @@
 
   <section class="hc-card" id="gaps">
     <h2 class="hc-h2">병합 현황과 데이터 공백</h2>
-    <p class="hc-sub">원격 wowdb에서 자주 물었던 것을 로컬 DB가 얼마나 채웠는지 줄여 본 표다(docs/24, 26, 27). 채운 것: <span data-draw="v" data-fmt="n0" data-source="gap_summary" data-field="filled" data-row="0">—</span>건, 일부 남음: <span data-draw="v" data-fmt="n0" data-source="gap_summary" data-field="partial" data-row="0">—</span>건, 원격 유지: <span data-draw="v" data-fmt="n0" data-source="gap_summary" data-field="remote" data-row="0">—</span>건, 하지 않음: <span data-draw="v" data-fmt="n0" data-source="gap_summary" data-field="skipped" data-row="0">—</span>건.</p>
+    <p class="hc-sub">원격 wowdb에서 자주 물었던 것을 로컬 DB가 얼마나 채웠는지 줄여 본 표다(docs/26, 27). 채운 것: <span data-draw="v" data-fmt="n0" data-source="gap_summary" data-field="filled" data-row="0">—</span>건, 일부 남음: <span data-draw="v" data-fmt="n0" data-source="gap_summary" data-field="partial" data-row="0">—</span>건, 원격 유지: <span data-draw="v" data-fmt="n0" data-source="gap_summary" data-field="remote" data-row="0">—</span>건, 하지 않음: <span data-draw="v" data-fmt="n0" data-source="gap_summary" data-field="skipped" data-row="0">—</span>건.</p>
     <div class="hc-scroll">
       <table class="hc-table" id="gaps-table" data-source="gaps" data-row-key="key">
         <thead><tr>

@@ -28,6 +28,7 @@ if str(ASK_DIR) not in sys.path:
     sys.path.insert(0, str(ASK_DIR))
 
 from wask.api_catalog import LuaParseError, _Parser  # noqa: E402  (재사용, 수정 금지)
+from luavals import plain_int as _num  # noqa: E402
 
 WT_REPO = "fusionpit/WhatsTraining"
 WT_PIN = "59763c2105428ccf99926919824c23d850bfbaa4"      # 처음 고정한 커밋(2026-11-26T14:56:35Z master)
@@ -40,7 +41,6 @@ PROFESSIONS = {"Alchemy": 171, "Blacksmithing": 164, "Cooking": 185, "Enchanting
                "Fishing": 356, "Herbalism": 182, "Leatherworking": 165, "Mining": 186, "Skinning": 393, "Tailoring": 197}
 WT_RECIPE_FILES = [f"Crafting/Recipes/Camelot/{p}.lua" for p in PROFESSIONS]
 WT_FILES = [WT_LICENSE] + WT_CLASS_FILES + [WT_QUEST] + WT_RECIPE_FILES
-WT_LICENSE_SHORT = "MIT (Copyright (c) 2019, What's Training)"
 
 SCHEMA = """
 DROP TABLE IF EXISTS trainer_spells;
@@ -90,10 +90,6 @@ def _arr(v) -> list:
 
 def _ints(v) -> list[int]:
     return [x for x in _arr(v) if isinstance(x, int) and not isinstance(x, bool)]
-
-
-def _num(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
 def _scalar(v):

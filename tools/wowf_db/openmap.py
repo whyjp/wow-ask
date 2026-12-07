@@ -26,6 +26,7 @@ if str(ASK_DIR) not in sys.path:
     sys.path.insert(0, str(ASK_DIR))
 
 from wask.api_catalog import LuaParseError, _Parser  # noqa: E402  (재사용, 수정 금지)
+from luavals import plain_num as _num  # noqa: E402
 
 OM_REPO = "openmap-world/openmap"
 OM_LEVELS = "OpenMap/Data/Forever/Levels.lua"
@@ -83,10 +84,6 @@ def _table(src: str, name: str):
         return p.table(1)
     except LuaParseError as ex:
         raise OpenMapError(f"ns.{name} 파싱 실패: {ex}") from None
-
-
-def _num(v):
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
 def _int(v):

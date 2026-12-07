@@ -2,7 +2,6 @@
 
     python -X utf8 -m unittest discover -s tools/wowf_db -p "test_roaming.py"
 """
-import re
 import sqlite3
 import sys
 import tempfile

@@ -288,11 +288,6 @@ def _route(adj: dict, src: list, dst: list) -> tuple[int, int | None] | None:
     return None
 
 
-def _hops(adj: dict, src: list, dst: list) -> int | None:
-    r = _route(adj, src, dst)
-    return r[0] if r else None
-
-
 def _flight(taxi, za: int, zb: int) -> dict | str:
     by_zone, adj = taxi
     a, b = by_zone.get(za, []), by_zone.get(zb, [])

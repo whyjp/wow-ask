@@ -31,7 +31,7 @@ class AlreadyRunning(RuntimeError):
     (같은 저장소의 정식이 쥐고 있는데 dev 로 띄우면 "정식 서비스가 실행 중"이라고 말해야 한다)."""
 
     def __init__(self, path: Path, name: str, info: dict):
-        self.path, self.service, self.info = Path(path), name, dict(info)
+        self.path, self.info = Path(path), dict(info)
         self.holder = info.get("name") or name
         pid = info.get("pid")
         super().__init__(f"{self.holder} 가 이미 실행 중입니다{f'(pid {pid})' if pid else ''}. 같은 쓰기 위치를 쓰는 서비스는 하나만 실행할 수 있습니다 "

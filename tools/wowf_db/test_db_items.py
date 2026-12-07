@@ -24,7 +24,7 @@ def isp_row(**kw) -> dict:
 
 class TestItemAttrs(unittest.TestCase):
     def test_weapon_row(self):
-        # docs/24 표본: 아이템 3041 은 Bonding 2, SellPrice 3769 (원본 CSV 값)
+        # 표본: 아이템 3041 은 Bonding 2, SellPrice 3769 (원본 CSV 값)
         d = WT.item_attrs(3041, isp_row(SellPrice=3769, BuyPrice=18846, Bonding=2, Stackable=1, InventoryType=26,
                                         ItemDelay=2800, DamageType=0, OverallQualityID=2, ItemLevel=31,
                                         RequiredLevel=26, AllowableClass=-1))

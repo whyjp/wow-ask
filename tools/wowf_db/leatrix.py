@@ -23,7 +23,6 @@ from pathlib import Path
 
 import openmap as OM
 
-TAG = "Leatrix Maps (Leatrix)"
 DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
 ADDON_DIR = "Leatrix_Maps"
 TOC = "Leatrix_Maps.toc"

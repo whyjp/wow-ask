@@ -23,6 +23,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from luavals import plain_int as _int
+
 FDB_REPO = "foreverfraddons/forever-db"
 FDB_TAG = "latest"
 FDB_ASSET = "forever.json.gz"
@@ -112,10 +114,6 @@ def load(p: Path) -> dict:
 
 def _ko(v):
     return v if isinstance(v, str) and HANGUL.search(v) else None
-
-
-def _int(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
 def build_rows(d: dict, local: dict) -> dict:

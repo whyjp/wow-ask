@@ -263,7 +263,7 @@ class RunInstr:
             self.usage = _result_usage(ev)
 
     def timing(self, exit_info=None, boot_stalled: bool = False, tally: "UsageTally | None" = None, boot_extra=None) -> dict:
-        """timing 에 끝에 덧붙일 키. 모두 선택 키이며 옛 소비자는 무시한다."""
+        """timing 에 끝에 덧붙일 키. 모두 선택 키라 모르는 소비자는 무시한다."""
         out = {"init_ms": self.init_ms, "result_ms": self.result_ms, "first_out_ms": self.first_out_ms,
                "msg_start_ms": list(self.msg_start_ms), "msgs": self.msgs, "mcp": list(self.mcp),
                "mcp_failed": self.mcp_failed, "boot_stalled": bool(boot_stalled)}
@@ -283,7 +283,7 @@ class RunInstr:
 
 def new_exit_info(mode: str) -> dict:
     """result 수신부터 프로세스 종료까지의 기록. 키를 처음에 모두 만들어 두고 값만 바꾼다(반환 뒤 정리 스레드가 채우는 동안
-    다른 스레드가 json 으로 직렬화해도 안전하도록). mode: early(반환 뒤 뒤쪽에서 정리) | wait(옛 방식, 종료까지 기다림)."""
+    다른 스레드가 json 으로 직렬화해도 안전하도록). mode: early(반환 뒤 뒤쪽에서 정리) | wait(종료까지 기다림)."""
     return {"mode": mode, "eof_ms": None, "wait_ms": None, "code": None, "killed": False, "post_events": 0,
             "post_types": [], "post_stderr_bytes": 0, "pipe_open": False, "error": None, "done": False}
 
@@ -609,7 +609,7 @@ class ClaudeCliExecutor:
             if do_early:    # 반환 뒤 정리: 프로세스가 스스로 끝나기를 grace 만큼 기다리고, 못 끝나면 트리 종료
                 exit_info = new_exit_info("early")
                 start_reaper(proc, exit_info, t_res_real, self.reap_grace if self.reap_grace else reap_grace_s())
-            else:           # 옛 방식: 위에서 proc.wait() 로 끝까지 기다렸다
+            else:           # 종료까지 기다린 경로: 위에서 proc.wait() 로 끝까지 기다렸다
                 exit_info = new_exit_info("wait")
                 rc = getattr(proc, "returncode", None)
                 exit_info.update(eof_ms=int((t_eof_real - t_res_real) * 1000),

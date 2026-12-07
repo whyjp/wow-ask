@@ -28,7 +28,6 @@ import wask.local_mcp as LM  # noqa: E402
 
 GOLDEN = HERE / "lookup_golden.json"
 _STEP = re.compile(r"([^.\[\]]+)|\[(\d*)\]")
-MISSING = object()
 
 
 def default_db() -> Path:

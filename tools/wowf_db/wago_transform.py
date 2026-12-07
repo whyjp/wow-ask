@@ -100,33 +100,13 @@ REQ = {
     "Creature": ["ID", "Name_lang"],
     "GameObjects": ["ID", "Name_lang"],
     "ItemSet": ["ID", "Name_lang", "RequiredSkill", "RequiredSkillRank"] + [f"ItemID_{i}" for i in range(17)],
-    "ItemSetSpell": ["ID", "SpellID", "Threshold", "ItemSetID"],                     # 받기·고정만(열 확인 전). 변환은 아직 없음
+    "ItemSetSpell": ["ID", "SpellID", "Threshold", "ItemSetID"],                     # item_set_spells 표의 원천
 }
 
 
+_i, _f, _s = W.to_int, W.to_float, W.nonblank
+
 ITEM_EFFECT_TRIGGERS = (0, 1, 2)     # [관찰] 0 사용, 1 착용, 2 확률 발동. 6(주문 배우기) 등은 효과 문구가 아니라 뺀다
-
-
-def _i(v):
-    try:
-        return int(v)
-    except (TypeError, ValueError):
-        try:
-            f = float(v)
-            return int(f) if f.is_integer() else None
-        except (TypeError, ValueError):
-            return None
-
-
-def _f(v):
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return None
-
-
-def _s(v):
-    return v if isinstance(v, str) and v.strip() else None
 
 
 def race_mask64(lo, hi) -> int:

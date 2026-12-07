@@ -8,7 +8,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import wask.service as sv  # noqa: E402
 import test_dashboard as td  # noqa: E402
 
 DASH = Path(__file__).resolve().parent / "dashboard"
