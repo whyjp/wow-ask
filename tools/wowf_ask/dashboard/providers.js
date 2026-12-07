@@ -473,7 +473,7 @@
     const cur = pickedModel(r);
     if (models.length === 1) return h('p', { class: 'pv-models' }, h('span', { class: 'pv-k', text: '모델' }), h('span', { text: models[0].label }));
     const name = `pv-model-${r.id}`;
-    const disabled = !!P.busy[r.id];
+    const disabled = !!P.busy[r.id] || isUnavailable(r);   // 어댑터가 없는 경로는 모델도 고를 수 없다
     return h('div', { class: 'pv-models', role: 'radiogroup', 'aria-label': `${r.label} 모델` },
       h('span', { class: 'pv-k', text: '모델' }),
       models.map((m, i) => {

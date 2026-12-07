@@ -752,6 +752,13 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertIn("needsAck(r, 'select') && !(await ensureAck(r))", self.pjs)
         self.assertIn("needsAck(r, 'login') && !(await ensureAck(r))", self.pjs)
         self.assertIn("window.WaskDash = Object.freeze({ registerView, writeFetch, onSse });", self.app)
+        # 카드 그리기: 어댑터 없음(unavailable)은 로그인·확인·로그아웃·사용·모델 선택을 모두 끄고, 모르는 상태에서는 로그아웃을 끈다. 활성 경로 머리에 aria-current
+        act = self.pjs.split("function actions(r, active)", 1)[1].split("function installBox", 1)[0]
+        for frag in ("unavail || noCli || inFlow", "() => check(r), 'btn-ghost', unavail)", "unavail || loggedOut", "'unknown'].includes(st)", "const blocked = unavail ||"):
+            self.assertIn(frag, act, frag)
+        self.assertIn("|| isUnavailable(r);", self.pjs.split("function modelRow(r)", 1)[1].split("const name", 1)[0])
+        self.assertIn("'aria-current': active ? 'true' : null", self.pjs)
+        self.assertIn("str(st.message) ||", self.pjs.split("function stateText(r)", 1)[1].split("// ----", 1)[0])
 
 
 class LayoutStabilityTest(unittest.TestCase):
