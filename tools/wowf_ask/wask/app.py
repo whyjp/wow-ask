@@ -116,7 +116,7 @@ def spawn_service(paths, forward=(), serve_args=(), *, popen=subprocess.Popen, e
 
 
 def service_log_tail(paths, n: int = 2) -> str:
-    """`service.log` 에서 이번 시작 뒤의 마지막 의미 있는 줄 최대 `n` 개(줄바꿈으로 이은 문자열, 없으면 빈 문자열). 오류 상자와 `app.log` 에 같이 보여
+    """`service.log` 에서 이번 시작 뒤의 마지막 의미 있는 줄 최대 `n` 개(줄바꿈으로 이은 문자열, 없으면 빈 문자열). 오류 상자와 호출한 프로세스의 로그(`tray.log`·`window.log`)에 같이 보여
     사용자가 원인을 바로 알게 한다. 예외 추적 전체는 넣지 않는다(`file_log.meaningful_tail`)."""
     lines = file_log.meaningful_tail(paths.service_log, n, after=SERVICE_LOG_MARK)
     return "\n".join(lines)

@@ -118,6 +118,25 @@ class ConcurrentAppendTest(TmpCase):
 
 
 class OpenFailureTest(TmpCase):
+    def test_an_oserror_from_the_append_only_open_is_raised_not_swallowed_by_a_fallback(self):
+        """`ctypes` 를 쓸 수 없을 때만 내장 open 으로 물러난다. 열기 자체의 오류(권한, 공유 위반)는 그대로 올라가 호출한 쪽이 처리한다(내장 open 으로 다시 시도하지 않는다)."""
+        log = self.td / "a.log"
+        fallback = mock.Mock(side_effect=AssertionError("내장 open 으로 물러나면 안 된다"))
+        with mock.patch.object(file_log, "_open_append_only", side_effect=PermissionError(13, "거부")), \
+                mock.patch("builtins.open", fallback):
+            with self.assertRaises(PermissionError):
+                file_log.open_log(log)
+        fallback.assert_not_called()
+
+    @unittest.skipUnless(WIN, "ctypes 로 여는 경로는 Windows 의 것이다")
+    def test_a_missing_ctypes_falls_back_to_the_builtin_open(self):
+        log = self.td / "a.log"
+        with mock.patch.object(file_log, "_open_append_only", side_effect=ImportError("ctypes 없음")):
+            fh = file_log.open_log(log)
+        fh.write("물러나도 쓴다\n")
+        fh.close()
+        self.assertIn("물러나도 쓴다", log.read_text(encoding="utf-8"))
+
     def test_a_directory_in_the_place_of_the_log_is_an_oserror_not_a_crash(self):
         bad = self.td / "isdir"
         bad.mkdir()
@@ -262,8 +281,10 @@ class RoleFilesTest(TmpCase):
                 continue
             text = f.read_text(encoding="utf-8")
             code = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
-            self.assertNotIn('"app.log"', code, f.name)
+            self.assertNotIn("app.log", text, f.name)                     # 독스트링과 주석에서도 옛 단일 로그 이름을 말하지 않는다
             self.assertNotIn('"service.log"', code, f.name)
+        for f in (HERE / "wask" / "service.py", HERE / "wask" / "wask_paths.py"):
+            self.assertNotIn("app.log", f.read_text(encoding="utf-8"), f.name)
 
     def test_main_gui_writes_the_tray_log_by_default_and_the_window_log_for_window_only(self):
         data = self.td / "d"
@@ -417,6 +438,11 @@ class InstallLogTest(InstallBase):
         self.assertEqual(rc, 0, out)
         self.assertFalse(self.paths.install_log.exists())
         self.assertFalse(self.paths.log_dir.exists())
+        self.assertEqual(self.install()[0], 0)                                                # 설치를 한 번 한 뒤에는 데이터 폴더가 있다
+        before = self.paths.install_log.read_bytes()
+        rc, out = self.run_cli("install", "--game-root", str(self.game), "--dry-run")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.paths.install_log.read_bytes(), before)                         # `--dry-run` 은 있는 로그에도 한 줄 더하지 않는다
         with mock.patch.object(cli, "_resource_dir", return_value=None):
             self.assertIsNone(cli._install_paths(mock.Mock(dry_run=False, resource_dir=None, data_dir=str(self.user), variant=None)))
 
@@ -551,6 +577,17 @@ class RedactTest(unittest.TestCase):
         self.assertEqual(r(r"D:\World of Warcraft\Interface", HOME_ENV), r"D:\World of Warcraft\Interface")
         self.assertEqual(r(r"C:\Users\bob", HOME_ENV), "%USERPROFILE%")
 
+    def test_homepath_without_a_drive_is_replaced_too(self):
+        env = {"HOMEPATH": r"\Users\bob"}
+        self.assertEqual(file_log.redact_home(r"D:\Users\bob\Documents\x 와 \Users\bob\y", env), r"D:%HOMEPATH%\Documents\x 와 %HOMEPATH%\y")
+        self.assertEqual(file_log.redact_home(r"C:\Users\bob\x", {**HOME_ENV, "HOMEPATH": r"\Users\bob"}), r"%USERPROFILE%\x")      # 드라이브가 있는 긴 접두가 먼저
+
+    def test_documented_limits_are_not_replaced(self):
+        """문서가 한계로 적은 꼴: Git Bash 경로, URL 인코딩, 8.3 짧은 이름."""
+        r = file_log.redact_home
+        for text in ("/c/Users/bob/x", "C:%5CUsers%5Cbob%5Cx", r"C:\Users\BOBBY~1\x"):
+            self.assertEqual(r(text, HOME_ENV), text)
+
     def test_missing_short_or_root_values_change_nothing(self):
         r = file_log.redact_home
         for env in ({}, {"USERPROFILE": ""}, {"USERPROFILE": "C:"}, {"USERPROFILE": "C:\\"}, {"USERPROFILE": "/"}):
@@ -569,6 +606,64 @@ class RedactTest(unittest.TestCase):
 
 
 class MainGuiScrubTest(TmpCase):
+    def test_a_crash_after_the_second_tray_moved_to_the_window_log_points_the_box_at_that_file(self):
+        """둘째 트레이(트레이 뮤텍스를 못 얻음)가 창 일을 맡으며 window.log 로 옮긴 뒤 예외가 나면, 상자 글과 예외 추적이 지금 쓰는 window.log 를 가리킨다."""
+        import wask.app_lock as app_lock
+        boxes = []
+        logs = self.td / "d" / "ask" / "logs"
+        with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", None), mock.patch.object(sys, "stdin", None), \
+                mock.patch.object(file_log, "_OWNED", []), mock.patch.object(file_log, "_OWNED_PATH", []), \
+                mock.patch.object(app_lock.AppLock, "acquire", lambda name, api=None: None), \
+                mock.patch.object(app, "run", side_effect=RuntimeError("창 흐름의 예외")), \
+                mock.patch.object(app, "show_error", lambda t, x: boxes.append(x)):
+            rc = cli.main_gui(["--data-dir", str(self.td / "d")])
+            sys.stdout.close()
+        self.assertEqual(rc, 1)
+        self.assertEqual(len(boxes), 1)
+        self.assertIn(str(logs / "window.log"), boxes[0])
+        self.assertNotIn(str(logs / "tray.log"), boxes[0])
+        self.assertIn("창 흐름의 예외", (logs / "window.log").read_text(encoding="utf-8"))
+        self.assertIn("트레이가 이미 실행 중이라 창만 엽니다", (logs / "tray.log").read_text(encoding="utf-8"))
+
+    def test_the_box_names_the_entry_log_when_nothing_was_moved(self):
+        boxes = []
+        logs = self.td / "d" / "ask" / "logs"
+        with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", None), mock.patch.object(sys, "stdin", None), \
+                mock.patch.object(file_log, "_OWNED", []), mock.patch.object(file_log, "_OWNED_PATH", []), \
+                mock.patch.object(app, "run", side_effect=RuntimeError("x")), mock.patch.object(app, "show_error", lambda t, x: boxes.append(x)):
+            cli.main_gui(["--window-only", "--data-dir", str(self.td / "d")])
+            sys.stdout.close()
+        self.assertIn(str(logs / "window.log"), boxes[0])
+
+    def test_a_thread_exception_is_scrubbed_in_the_log(self):
+        out = io.StringIO()
+        err = RuntimeError(r"C:\Users\bob\AppData\Local\x 가 없다")
+        with mock.patch.dict(os.environ, HOME_ENV), mock.patch.object(sys, "stderr", out), mock.patch.object(threading, "excepthook", threading.excepthook):
+            file_log.install_thread_excepthook()
+            self.assertIs(threading.excepthook, file_log.thread_excepthook)
+            t = threading.Thread(target=lambda: (_ for _ in ()).throw(err), name="작업자")
+            t.start()
+            t.join(timeout=10)
+        text = out.getvalue()
+        self.assertIn("작업자", text)
+        self.assertIn("%LOCALAPPDATA%", text)
+        self.assertNotIn(r"C:\Users\bob", text)
+
+    def test_the_windowless_entry_installs_the_thread_hook(self):
+        with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", None), mock.patch.object(sys, "stdin", None), \
+                mock.patch.object(file_log, "_OWNED", []), mock.patch.object(file_log, "_OWNED_PATH", []), \
+                mock.patch.object(threading, "excepthook", threading.excepthook), mock.patch.object(app, "run", lambda paths, **kw: 0):
+            cli.main_gui(["--window-only", "--data-dir", str(self.td / "d")])
+            hook = threading.excepthook
+            sys.stdout.close()
+        self.assertIs(hook, file_log.thread_excepthook)
+
+    def test_a_system_exit_in_a_thread_is_silent_like_the_default_hook(self):
+        out = io.StringIO()
+        with mock.patch.object(sys, "stderr", out):
+            file_log.thread_excepthook(mock.Mock(exc_type=SystemExit, exc_value=SystemExit(), exc_traceback=None, thread=None))
+        self.assertEqual(out.getvalue(), "")
+
     def test_main_gui_traceback_is_scrubbed(self):
         with mock.patch.dict(os.environ, {**HOME_ENV, app.NO_DIALOG_ENV: "1"}), mock.patch.object(sys, "stdout", None), \
                 mock.patch.object(sys, "stderr", None), mock.patch.object(sys, "stdin", None), \

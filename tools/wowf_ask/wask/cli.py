@@ -139,6 +139,7 @@ def main_gui(argv: list | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     log = _gui_log_path(args)
     file_log.ensure_stdio(log)
+    file_log.install_thread_excepthook()
     try:
         return main(["app", *args], gui=True)
     except SystemExit:
@@ -148,7 +149,7 @@ def main_gui(argv: list | None = None) -> int:
         import wask.app as app
         text = file_log.scrub(traceback.format_exc())            # 경로의 사용자 이름과 비밀 모양 값은 로그에 남기지 않는다
         sys.stderr.write(text)
-        app.show_error("와스크", f"예기치 않은 오류로 끝났습니다. 로그: {log}")
+        app.show_error("와스크", f"예기치 않은 오류로 끝났습니다. 로그: {file_log.current_log_path() or log}")      # 둘째 트레이가 window.log 로 옮겼으면 그 파일
         return 1
 
 

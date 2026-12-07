@@ -196,7 +196,7 @@ def _home_regex(items: "tuple[tuple[str, str], ...]"):
 
 
 def redact_home(text: str, environ: "dict | None" = None) -> str:
-    """사용자 프로필 아래 폴더의 접두(환경 변수 `LOCALAPPDATA`·`APPDATA`·`USERPROFILE` 의 값)를 `%LOCALAPPDATA%` 같은 이름으로 바꾼다. 사용자 이름이 로그에 남지 않게 한다.
+    """사용자 프로필 아래 폴더의 접두(환경 변수 `LOCALAPPDATA`·`APPDATA`·`USERPROFILE`·`HOMEPATH`(드라이브 없는 `\\Users\\<이름>`)의 값)를 `%LOCALAPPDATA%` 같은 이름으로 바꾼다. 사용자 이름이 로그에 남지 않게 한다.
     값이 없거나 너무 짧거나(드라이브 루트 등) 하면 건드리지 않는다. 경로 밖에 나오는 사용자 이름은 알아보지 못한다."""
     env = os.environ if environ is None else environ
     items = []
@@ -216,6 +216,31 @@ def scrub(text: str) -> str:
 
 
 _OWNED: list = []              # `ensure_stdio` 가 끼운 로그 핸들(`redirect_stdio` 가 다른 로그로 옮길 수 있게 기억한다)
+_OWNED_PATH: list = []         # 그 핸들이 가리키는 파일 경로(오류 상자가 지금 쓰는 로그를 가리키게 한다)
+
+
+def current_log_path() -> "Path | None":
+    """`ensure_stdio`·`redirect_stdio` 가 끼운 로그의 지금 경로. 우리가 끼운 것이 없으면(콘솔 실행) None."""
+    return _OWNED_PATH[0] if _OWNED_PATH and _OWNED else None
+
+
+def thread_excepthook(args) -> None:
+    """`threading.excepthook` 대용: 스레드의 처리하지 못한 예외 추적을 `scrub` 를 거쳐 `sys.stderr` 로 쓴다(기본 훅은 가리지 않고 쓴다). `SystemExit` 는 기본 훅처럼 조용히 둔다."""
+    if args.exc_type is SystemExit or sys.stderr is None:
+        return
+    import traceback
+    name = getattr(args.thread, "name", None) or "?"
+    text = "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))
+    try:
+        sys.stderr.write(scrub(f"Exception in thread {name}:\n{text}"))
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass
+
+
+def install_thread_excepthook() -> None:
+    """창 없는 프로세스의 진입(`main_gui`)이 부른다: 스레드 예외 추적도 로그에 쓰기 전에 가린다."""
+    threading.excepthook = thread_excepthook
 
 
 def redirect_stdio(log_path: Path) -> bool:
@@ -233,6 +258,7 @@ def redirect_stdio(log_path: Path) -> bool:
     if sys.stderr is old:
         sys.stderr = new
     _OWNED[:] = [new]
+    _OWNED_PATH[:] = [Path(log_path)]
     try:
         old.close()
     except (OSError, ValueError):
@@ -250,6 +276,7 @@ def ensure_stdio(log_path: Path) -> "list[str]":
         try:
             out = open_log(log_path)
             _OWNED[:] = [out]
+            _OWNED_PATH[:] = [Path(log_path)]
         except OSError:
             out = open(os.devnull, "w", encoding="utf-8")
         if sys.stdout is None:
