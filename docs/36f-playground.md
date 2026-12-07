@@ -361,7 +361,7 @@
 | `wask/playground.py` | 새 | `Entrance`, `SlotGate`, `Sessions`, `TraceStore`, `tap_ask`, `capabilities`, 마스킹, HTTP 처리 함수, `main`(헤드리스) | 500~700 | 새 모듈이므로 `EPOCH_EXCLUDED` 에 넣는다 |
 | `wask/service.py` | `EPOCH_EXCLUDED` | `"wask/playground.py": "playground 입구·트레이스(답 조립 순서를 바꾸지 않는다)"` | 1 | 이 사전은 epoch 재료가 아니다 `[관찰]` `compute_cache_epoch` |
 | `wask/service.py` | `_serve` | `pg = playground.install(svc)`(슬롯 래퍼, tap 래퍼 설치), `dashboard_server.start(..., playground=pg)` | 3~4 | `_serve` 는 재료가 아니다 |
-| `wask/dashboard_server.py`(P5a·36e B1 위) | 위임 | 36e 규칙대로 B1 병합 뒤 위임만 더한다 `[인용]` 36e 7.2: playground 두 쓰기 경로를 같은 W1~W7 판정에 태우는 쓰기 표 합치기(예: `WRITE_ROUTES.update(playground.WRITE_ROUTES)` 와 `_available`·`_w_*` 위임), `/api/playground/` 접두 GET 을 `playground.handle_get` 으로 넘기는 줄. 정확한 모양은 B1 의 위임 지점에 맞춘다 | 4~8 | 재료 아님(`EPOCH_EXCLUDED`) |
+| `wask/dashboard_server.py`(P5a·36e B1 위) | `API_EXTENSIONS` | B1 이 둔 확장 목록에 playground 모듈 한 줄을 더한다 `[인용]` 36e(커밋 `655ebea`). 모듈은 `write_route(path, method) -> (action, kind, max_body, rate_rule) \| None` 으로 `/api/playground/ask`·`/cancel` 의 POST 를 돌려주고, `handle(handler, method, path, body, req_id) -> bool` 로 처리한다. `_write()` 가 W1~W7 판정과 감사 기록을 끝낸 뒤에만 `handle` 을 부르고 이미 읽은 본문을 넘긴다. GET(`capabilities`, `sessions`, `trace`)은 `do_GET` 의 기존 분기 뒤에서 같은 목록으로 넘어온다 | 1 | 재료 아님(`EPOCH_EXCLUDED`) |
 | 같은 파일 | `/api/stream` | 고치지 않는다(버스 이벤트를 이름과 상관없이 흘린다 `[관찰]`) | 0 | |
 | `testdata/wheel_files.txt` | 목록 | `wask/playground.py` 한 줄(G1), `wask/resources/css/dashboard-playground.css` 한 줄(G3, CSS 는 파일마다 적는다) | 2 | |
 | `tools/wowf_ask/dashboard/*`, `css/` | 4.3 | | 4.3 | 재료 아님 |
@@ -421,7 +421,7 @@
 |---|---|---|---|---|---|---|---|
 | G0 | P5a 병합(쓰기 보안 W1~W7, 설정, 감사) | - | (P5a) | P5a 의 기준 | (P5a) | 0 | - |
 | G1 | 서비스 입구: `Entrance`, `SlotGate`, 세션 이력, `capabilities` 함수, 취소(억제), 헤드리스 `python -m wask.playground` | 없음(G0 와 병렬 구현 가능, HTTP 는 G2) | 새 `wask/playground.py`, 새 `test_playground.py`, `service.py`(`EPOCH_EXCLUDED` 1, `_serve` 3~4), `testdata/wheel_files.txt` 1 | 6.1 전부, 6.2 의 앞 여섯 행, 6.5, 기존 서비스 시험 전부 통과 | M | 1 | 낮음(`_serve` 의 대시보드 시작 줄은 P5a 도 고친다 → G0 뒤에 병합) |
-| G2 | HTTP·SSE·트레이스: 쓰기 두 경로, 읽기 세 경로, `pg_trace`(버스 publish 만), `tap_ask`, `TraceStore`, 마스킹, 프롬프트 요약 | G0, G1, 36e B1(서버 위임 지점) | `wask/playground.py`, `dashboard_server.py`(위임 4~8줄), 새 `test_playground_api.py`, P5a `security_cases.json` 행 추가 | 6.4 전부, 5.1 의 응답 모양, 감사 로그 기록 | M | 36e 7.2 순서(B4 뒤) | 낮음(B1 뒤 위임 줄만) |
+| G2 | HTTP·SSE·트레이스: 쓰기 두 경로, 읽기 세 경로, `pg_trace`(버스 publish 만), `tap_ask`, `TraceStore`, 마스킹, 프롬프트 요약 | G0, G1, 36e B1(서버 위임 지점) | `wask/playground.py`, `dashboard_server.py`(`API_EXTENSIONS` 에 한 줄), 새 `test_playground_api.py`, P5a `security_cases.json` 행 추가 | 6.4 전부, 5.1 의 응답 모양, 감사 로그 기록 | M | 36e 7.2 순서(B4 뒤) | 낮음(B1 뒤 위임 줄만) |
 | G3 | FE 뷰: `playground.js`, CSS, `app.js` 등록부, `index.html`, `dev_mock`, README | API 계약(5.1). 화면 개발은 `dev_mock` 으로 G2 와 병렬 | 4.3 표, `testdata/wheel_files.txt`(CSS 한 줄) | 6.3 전부, 두 테마 1280px 확인, 키보드 조작 | M | 3 | 중간(`app.js` 의 `VIEWS`·`PANEL_TITLE` 한 줄 배열을 36e 도 고친다. 나중에 병합하는 쪽이 한 줄 충돌을 푼다) |
 | G4a | 데이터 부재 내성(앵커 밖): 로그 파일 있음 표시, 슬롯 오류 로그 합치기, playground 오류 문구 | G1 | `service.py`(`state`, `_note_slot_errors`, 시작 로그), `app.js`·`playground.js` 문구 | 2.9 의 G4a 행, 6.2, 앵커 불변 | S | 4 | 낮음 |
 | G4b | 앵커에 닿는 개선: 진짜 컨텍스트 없음(`validate_query`·`build_prompt`·캐시 키), wowlocal DB 없음 문구 | 사용자 확인 | `claude_runner.py`, `local_mcp.py`, 골든·해시 시험 | epoch 변경을 의도한 변경으로 기록, `SYSTEM_PROMPT` sha12 불변, 프롬프트 골든 갱신 근거 | M | 별도 게이트 | 높음(36e·P5b 가 `claude_runner` 를 고칠 수 있다) |
@@ -435,7 +435,7 @@
 | 접점 | 36f 가 쓰는 것 | 36e 가 정하는 것 | 규칙 |
 |---|---|---|---|
 | API 경로 | `/api/playground/*` 만 | `/api/providers`(읽기), `/api/providers/select`(쓰기) 등 | 서로 다른 접두. 36f 는 `/api/providers` 를 읽기만 한다 |
-| 서버 파일·쓰기 등록 | B1 병합 뒤 `dashboard_server.py` 에 위임 줄(쓰기 표 합치기, GET 위임) | B1 만 그 파일을 고친다 | playground 쓰기는 같은 W1~W7 판정을 지난다. action 이름 접두로 `_available` 분기 |
+| 서버 파일·쓰기 등록 | B1 병합 뒤 `API_EXTENSIONS` 에 playground 모듈 한 줄, 모듈의 `write_route`·`handle` | B1 이 확장 목록과 호출 규칙을 둔다(`655ebea`) | playground 쓰기는 `_write()` 의 W1~W7 판정·감사 뒤에만 처리된다. 키 한도는 `write_route` 의 `rate_rule` 로 준다 |
 | SSE | 버스에 `pg_trace` publish 만 | `_stream` 은 그대로 | 서버 수정 없음 `[관찰]` |
 | FE 보기 | `?view=playground`, `playground.js`, `css/dashboard-playground.css`, `index.html` 한 줄, `VIEWS`·`PANEL_TITLE` 한 줄씩 | `?view=providers`, `providers.js`, `css/dashboard-providers.css`, 같은 모양의 한 줄씩 | 등록부 `window.WaskDash = Object.freeze({registerView, writeFetch, onSse})` 하나를 함께 쓴다. B4 와 G3 중 먼저 통합되는 쪽이 4.2 명세대로 넣는다 |
 | 상태 표시 | `GET /api/providers` 의 `selection{route, model}`, `ready`, `setup`, `routes[].status.state`·`gate`·`models` | 경로와 필드 | `ready=false` 면 "모델 선택으로" 버튼. 없으면 `capabilities.executor` |
@@ -477,7 +477,7 @@
 
 ## 10. 확인하지 못한 것
 
-- P5a 의 최종 모양: `WRITE_ROUTES`, `_available`, `check_rate(key, rule)`, `security_cases.json` 형식은 미병합 작업 트리를 읽은 것이다 `[미검증]`.
+- P5a·B1 의 최종 모양: `check_rate(key, rule)`, `security_cases.json` 형식, `API_EXTENSIONS` 의 호출 규칙은 설계 문서와 미병합 작업 트리를 읽은 것이다 `[미검증]`.
 - 36e 의 경로·필드 이름은 초안(HEAD `85a3419`)과 메시지를 따랐다. 병합본과 다를 수 있다 `[미검증]`.
 - 실제 실행기(`claude`)로 도구가 빠진 질의를 돌렸을 때의 답 품질과 시간: 유료 호출이라 하지 않았다 `[미검증]`.
 - `defer` 두 스크립트의 실행 순서와 `readyState`: 브라우저 규칙에서 추정했고 이 대시보드에서 돌려 보지 않았다 `[미검증]`.
