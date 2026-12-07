@@ -99,6 +99,7 @@ class Env:
         self.srv.audit = AuditLog(self.tmp / "audit.jsonl")
         self.srv.guard.limiter = wg.RateLimiter(__import__("time").monotonic)
         self.rt = ConnectRuntime(self.store, None, cache_route=sv.cache_route, environ={}, runner=tc.GuardRunner())
+        self.rt.poll_max_s = 0          # 터미널 로그인 뒤 폴링 스레드를 띄우지 않는다(공유 기록 FakeAuth.calls 가 다른 사례로 새지 않게)
         for rid in ("claude.cli", "claude.oauth"):
             a = FakeAuth(self.rt.ctx)
             a.route_id = rid
