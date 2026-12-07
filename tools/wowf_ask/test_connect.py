@@ -684,9 +684,15 @@ class HookTest(unittest.TestCase):
             self.assertEqual(errors.classify({"ok": False, "error": k}), k)
 
     def test_tool_host_factory_without_builder_is_not_implemented(self):
+        import wask.tool_host as th
         rt = runtime(None)
-        with self.assertRaises(NotImplementedError):
-            rt.tool_host_factory(())
+        saved = th.build
+        try:
+            del th.build                                                 # 도구 호스트가 build 를 내놓지 않는 상태
+            with self.assertRaises(NotImplementedError):
+                rt.tool_host_factory(())
+        finally:
+            th.build = saved
 
 
 class SpawnGuardTest(unittest.TestCase):
