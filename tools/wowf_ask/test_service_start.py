@@ -32,7 +32,7 @@ import test_tray as tt  # noqa: E402
 
 WIN = sys.platform == "win32"
 KEY = "SSLKEYLOGFILE"
-START_MARK = f"--- {app.SERVICE_LOG_MARK} ---"
+START_MARK = f"--- wask app {app.SERVICE_LOG_MARK} ---"
 OPENSSL_LINE = "OPENSSL_Uplink(00007FFB12340000,08): no OPENSSL_Applink"
 REAL_START = cli.start_service_after_install            # test_addon_link.Base 가 시험마다 가짜로 바꾸므로 import 시점의 진짜를 잡아 둔다
 
@@ -81,6 +81,82 @@ class ScrubEnvTest(unittest.TestCase):
             wp.scrub_process_env()
             r = subprocess.run([sys.executable, "-c", "import os; print(os.environ.get('SSLKEYLOGFILE'))"], capture_output=True, text=True)
         self.assertEqual(r.stdout.strip(), "None")
+
+
+KEEP = wp.ENV_KEEP_SSLKEYLOGFILE
+PROBE_ENV = """
+import json, os, subprocess, sys
+grand = subprocess.run([sys.executable, "-c", "import os; print(os.environ.get('SSLKEYLOGFILE'))"], capture_output=True, text=True).stdout.strip()
+print("RESULT:" + json.dumps({"env": os.environ.get("SSLKEYLOGFILE"), "grandchild": grand}))
+"""
+
+
+class KeepSwitchTest(tas.TmpCase):
+    """`WASK_KEEP_SSLKEYLOGFILE`: 비어 있지 않으면 제거를 건너뛴다(TLS 디버깅용). 없거나 비어 있으면 기본대로 지운다. 판단은 `wask_paths.keep_unsafe_env` 한 곳이다."""
+
+    def test_keep_decision_is_one_function_with_the_expected_truth_table(self):
+        self.assertFalse(wp.keep_unsafe_env({}))
+        self.assertFalse(wp.keep_unsafe_env({KEEP: ""}))
+        self.assertFalse(wp.keep_unsafe_env({KEEP: "   "}))
+        self.assertTrue(wp.keep_unsafe_env({KEEP: "1"}))
+        self.assertTrue(wp.keep_unsafe_env({KEEP: "yes"}))
+        self.assertTrue(wp.keep_unsafe_env({KEEP.lower(): "1"}))                 # 윈도우 환경 변수 이름은 대소문자를 가리지 않는다
+        self.assertTrue(wp.keep_unsafe_env({KEEP: "0"}))                         # 비어 있지 않으면 켜짐이다(값의 뜻을 해석하지 않는다)
+
+    def test_scrub_respects_the_switch_for_set_unset_and_empty(self):
+        for label, extra, removed in (("없음", {}, True), ("빈 값", {KEEP: ""}, True), ("공백", {KEEP: " "}, True), ("켬", {KEEP: "1"}, False)):
+            with self.subTest(keep=label):
+                env = {KEY: "k.log", "PATH": "p", **extra}
+                gone = wp.scrub_process_env(env)
+                self.assertEqual(KEY in env, not removed)
+                self.assertEqual(gone, [KEY] if removed else [])
+                self.assertEqual(env["PATH"], "p")
+                if "켬" == label:
+                    self.assertEqual(env[KEEP], "1")                              # 스위치 자신은 건드리지 않는다
+
+    def test_child_env_respects_the_switch(self):
+        self.assertEqual(wp.child_env({KEY: "k", KEEP: "1", "P": "p"}), {KEY: "k", KEEP: "1", "P": "p"})
+        self.assertEqual(wp.child_env({KEY: "k", KEEP: "", "P": "p"}), {KEEP: "", "P": "p"})
+        self.assertEqual(wp.child_env({KEY: "k", "P": "p"}), {"P": "p"})
+        with mock.patch.dict(os.environ, {KEY: "k", KEEP: "1"}):
+            self.assertEqual(wp.child_env()[KEY], "k")
+        with mock.patch.dict(os.environ, {KEY: "k", KEEP: ""}):
+            self.assertNotIn(KEY, wp.child_env())
+
+    def test_spawn_service_environment_keeps_it_only_when_asked(self):
+        for extra, kept in (({}, False), ({KEEP: ""}, False), ({KEEP: "1"}, True)):
+            with self.subTest(extra=extra):
+                calls = []
+                app.spawn_service(self.paths(), popen=lambda cmd, **kw: calls.append(kw) or mock.Mock(pid=1), environ={KEY: "C:\\k\\ssl.log", "PATH": "p", **extra})
+                self.assertEqual(KEY in calls[0]["env"], kept)
+
+    def test_tray_window_process_environment_keeps_it_only_when_asked(self):
+        for extra, kept in (({}, False), ({KEEP: ""}, False), ({KEEP: "1"}, True)):
+            with self.subTest(extra=extra):
+                rig = tt.Rig("setUp")
+                rig.setUp()
+                self.addCleanup(rig.doCleanups)
+                ctl = rig.controller()
+                ctl.d.environ = {KEY: "C:\\k\\ssl.log", "PATH": "p", **extra}
+                ctl.spawn_window()
+                self.assertEqual(KEY in rig.spawned[0][1]["env"], kept)
+
+    def run_entry(self, entry, keep):
+        extra = {KEY: str(self.td / "ssl.log")}
+        if keep is not None:
+            extra[KEEP] = keep
+        code = ("import sys, wask.cli as c\ntry:\n    c." + entry + "\nexcept SystemExit:\n    pass\n") + PROBE_ENV
+        r, res = run_child(code, str(self.td / "data"), env_extra=extra)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return res
+
+    def test_entry_points_keep_or_remove_by_the_switch_for_the_process_and_its_children(self):
+        keylog = str(self.td / "ssl.log")
+        for entry in ("main(['--version'])", "main_gui(['--data-dir', sys.argv[1], '--help'])"):
+            for keep, kept in ((None, False), ("", False), ("1", True)):
+                with self.subTest(entry=entry.split("(")[0], keep=keep):
+                    res = self.run_entry(entry, keep)
+                    self.assertEqual(res, {"env": keylog, "grandchild": keylog} if kept else {"env": None, "grandchild": "None"})
 
 
 class EntryPointTest(tas.TmpCase):
@@ -215,6 +291,90 @@ class MeaningfulTailTest(tas.TmpCase):
     def test_only_the_end_of_a_big_file_is_read(self):
         p = self.write("처음 줄\n" + ("x" * 100 + "\n") * 1000 + "끝 줄\n")
         self.assertEqual(file_log.meaningful_tail(p, 1), ["끝 줄"])
+
+    # ---- ESC 시퀀스
+    def test_ansi_escape_sequences_are_removed_entirely(self):
+        esc = chr(27)
+        text = f"{esc}[31mERROR{esc}[0m 서비스 {esc}[1;33;40m경고{esc}[m 끝\n{esc}]0;제목{chr(7)}OSC 뒤\n{esc}[?25l커서{esc}[2K\n"
+        got = file_log.meaningful_tail(self.write(text), 3)
+        self.assertEqual(got, ["ERROR 서비스 경고 끝", "OSC 뒤", "커서"])
+        for g in got:
+            self.assertNotIn("[31m", g)
+            self.assertNotIn("[0m", g)
+            self.assertNotIn(esc, g)
+
+    def test_a_bracket_that_is_not_an_escape_sequence_stays(self):
+        self.assertEqual(file_log.meaningful_tail(self.write("값 [31m 은 그대로\n"), 1), ["값 [31m 은 그대로"])
+
+    # ---- 비밀 값 가리기
+    def test_secrets_are_masked_and_ordinary_lines_are_untouched(self):
+        ant = "sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx"
+        cases = {
+            f"인증 실패 키 {ant} 입니다": ("인증 실패 키 *** 입니다", ant),
+            "Authorization: Bearer abc123def456ghi": ("Authorization: ***", "abc123def456ghi"),
+            "authorization=Basic dXNlcjpwYXNzd29yZA==": ("authorization=***", "dXNlcjpwYXNzd29yZA"),
+            "요청 헤더 Bearer ya29.a0AfH6SMBx_tokenvalue": ("요청 헤더 Bearer ***", "ya29"),
+            'cfg {"api_key": "hunter2xyz", "n": 1}': ('cfg {"api_key": "***", "n": 1}', "hunter2xyz"),
+            "X-API-Key=ABCD1234efgh": ("X-API-Key=***", "ABCD1234"),
+            "token=abc123": ("token=***", "abc123"),
+            "client_secret: s3cr3tValue": ("client_secret: ***", "s3cr3t"),
+            "password=hunter": ("password=***", "hunter"),
+            "https://x/?access_token=zzzz9999&a=1": ("https://x/?access_token=***&a=1", "zzzz9999"),
+            "gh 토큰 ghp_abcdefghijklmnopqrstuv9": ("gh 토큰 ***", "ghp_abcdef"),
+            "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2QT4 끝": ("jwt *** 끝", "eyJhbGci"),
+        }
+        for line, (want, leaked) in cases.items():
+            with self.subTest(line=line):
+                got = file_log.meaningful_tail(self.write(line + "\n"), 1)
+                self.assertEqual(got, [want])
+                self.assertNotIn(leaked, got[0])
+
+    def test_general_sentences_are_not_masked(self):
+        plain = ["token: expired", "the token limit is 5", "Bearer authentication failed", "tokenizer: ok", "비밀번호 확인 필요",
+                 "password 가 필요합니다", "secret 은 없습니다", "ask-1234 처리 완료", "sk-short", OPENSSL_LINE,
+                 "ValueError: 포트가 이미 사용 중입니다", r"C:\Users\x\AppData\Local\wask\logs\service.log"]
+        for line in plain:
+            with self.subTest(line=line):
+                self.assertEqual(file_log.meaningful_tail(self.write(line + "\n"), 1), [line])
+
+    def test_masking_happens_before_the_cut_so_no_token_prefix_remains(self):
+        ant = "sk-ant-api03-" + "A1b2C3d4E5" * 8
+        line = "가" * 150 + " " + ant + " 끝"
+        got = file_log.meaningful_tail(self.write(line + "\n"), 1)
+        self.assertNotIn("sk-", got[0])
+        self.assertNotIn("A1b2", got[0])
+        self.assertLessEqual(len(got[0]), file_log.LINE_MAX)
+
+    def test_masked_text_reaches_the_error_box_text_and_the_install_output(self):
+        p = self.paths()
+        p.log_dir.mkdir(parents=True, exist_ok=True)
+        ant = "sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx"
+        (p.log_dir / "service.log").write_text(f"--- wask app {app.SERVICE_LOG_MARK} ---\nAuthorization: Bearer {ant}\nanthropic 오류 {ant}\n", encoding="utf-8")
+        text = app.with_log_tail("서비스가 시작하지 못하고 끝났습니다(종료 코드 1)", p)
+        self.assertNotIn("sk-ant", text)
+        self.assertNotIn("AbCdEf", text)
+        self.assertIn("Authorization: ***", text)
+        self.assertIn("anthropic 오류 ***", text)
+
+    # ---- 160자 상한(오류 상자 경로)
+    def test_with_log_tail_cuts_each_line_at_the_default_limit(self):
+        p = self.paths()
+        p.log_dir.mkdir(parents=True, exist_ok=True)
+        (p.log_dir / "service.log").write_text(f"--- wask app {app.SERVICE_LOG_MARK} ---\n" + "가" * 500 + "\n" + "b" * 161 + "\n", encoding="utf-8")
+        text = app.with_log_tail("메시지", p)
+        lines = text.splitlines()[2:]
+        self.assertEqual([len(x) for x in lines], [160, 160])
+        self.assertTrue(all(x.endswith("…") for x in lines))
+        self.assertEqual(file_log.LINE_MAX, 160)
+        (p.log_dir / "service.log").write_text(f"--- wask app {app.SERVICE_LOG_MARK} ---\n" + "c" * 160 + "\n", encoding="utf-8")
+        self.assertEqual(app.with_log_tail("메시지", p).splitlines()[2], "c" * 160)            # 정확히 160자는 자르지 않는다
+
+    # ---- 시작 표시줄
+    def test_the_start_mark_is_found_for_both_starters_and_for_old_logs(self):
+        for starter in (app.STARTER_APP, app.STARTER_INSTALL, "wask app"):
+            with self.subTest(starter=starter):
+                text = f"옛 오류\n--- {starter} {app.SERVICE_LOG_MARK} ---\n이번 오류\n"
+                self.assertEqual(file_log.meaningful_tail(self.write(text), 2, after=app.SERVICE_LOG_MARK), ["이번 오류"])
 
 
 class FailureShownTest(tas.TmpCase):
@@ -449,6 +609,85 @@ class InstallStartTest(tal.Base):
         self.install()
         self.assertEqual(seen, [(tal.N, True)])
 
+    def test_a_failed_shortcut_step_still_starts_the_service_and_keeps_exit_code_1(self):
+        """정책: 연결이 끝난 뒤에는 바로가기 단계가 실패(종료 코드 1)해도 서비스를 시작한다. 종료 코드는 1 그대로다."""
+        from types import SimpleNamespace
+        item = SimpleNamespace(state="new", kind="desktop", path="x")
+        with mock.patch.object(cli, "_shortcut_plan", lambda a, paths, marker: ([item], "waskw.exe")), \
+                mock.patch.object(cli, "_apply_shortcuts", lambda *a, **k: 1):
+            rc, out = self.install()
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(len(self.ensured), 1)
+        self.assertIn("서비스: WowAskService 를 시작했습니다", out)
+        self.assertEqual(len(self.names()), tal.N)
+
+    def test_ctrl_c_in_the_shortcut_step_does_not_start_the_service(self):
+        from types import SimpleNamespace
+        item = SimpleNamespace(state="new", kind="desktop", path="x")
+        with mock.patch.object(cli, "_shortcut_plan", lambda a, paths, marker: ([item], "waskw.exe")), \
+                mock.patch.object(cli, "_apply_shortcuts", lambda *a, **k: 130):
+            rc, out = self.install()
+        self.assertEqual(rc, 130, out)
+        self.assertEqual(self.ensured, [])
+
+    def test_the_install_start_marks_service_log_as_started_by_wask_install(self):
+        self.install()
+        spawn = self.ensured[0][3]["spawn"]
+        calls = []
+        with mock.patch.object(app, "spawn_service", lambda *a, **k: calls.append((a, k)) or mock.Mock(pid=1)):
+            spawn("P", ["--x"], ["--y"])
+        self.assertEqual(calls, [(("P", ["--x"], ["--y"]), {"starter": "wask install"})])
+
+    def test_spawn_service_writes_the_starter_in_the_mark_line(self):
+        for starter, kw in (("wask app", {}), ("wask install", {"starter": app.STARTER_INSTALL})):
+            with self.subTest(starter=starter):
+                td = Path(tal.tempfile.mkdtemp(prefix="wask_mark_", dir=os.environ.get("WASK_TEST_TMP") or None))
+                self.addCleanup(tal.shutil.rmtree, td, True)
+                p = wp.Paths.dev(None, td, variant="dev")
+                app.spawn_service(p, popen=lambda cmd, **k: mock.Mock(pid=1), **kw)
+                first = (p.log_dir / "service.log").read_text(encoding="utf-8").splitlines()[0]
+                self.assertTrue(first.endswith(f"--- {starter} 이 서비스를 시작합니다 ---"), first)
+
+    def test_timeout_is_reported_as_still_starting_and_does_not_suggest_wask_serve(self):
+        def slow(*a, **k):
+            raise app.ServiceTimeout("서비스가 30초 안에 준비되지 않았습니다. 시작 중일 수 있으니 잠시 뒤 다시 실행하거나 로그를 보세요: D:\\x\\service.log")
+        self.ensure_fn = slow
+        rc, out = self.install()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("서비스가 아직 준비되지 않았습니다", out)
+        self.assertNotIn("시작하지 못했습니다", out)
+        tail = out[out.index("다음 할 일"):]
+        self.assertIn("잠시 뒤 바탕화면의 와스크 아이콘", tail)
+        self.assertIn("`wask doctor`", tail)
+        self.assertNotIn("`wask serve`", tail)
+        self.assertEqual(len(self.names()), tal.N)
+
+    def test_a_dead_service_still_suggests_wask_serve(self):
+        def boom(*a, **k):
+            raise app.ServiceError("서비스가 시작하지 못하고 끝났습니다(종료 코드 1). 로그: D:\\x\\service.log")
+        self.ensure_fn = boom
+        rc, out = self.install()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("`wask serve`", out[out.index("다음 할 일"):])
+
+    def test_relative_path_options_reach_the_service_as_absolute_paths(self):
+        """작업 폴더가 사용자 데이터 폴더인 서비스에 상대 경로를 그대로 주면 `user\\user` 같은 엉뚱한 폴더가 된다."""
+        old = os.getcwd()
+        os.chdir(self.root)
+        self.addCleanup(os.chdir, old)
+        rel = lambda p: os.path.relpath(p, self.root)                              # noqa: E731
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cli.main(["install", "--resource-dir", rel(self.res), "--data-dir", rel(self.user), "--game-root", rel(self.game) + os.sep, "--yes"])
+        self.assertEqual(rc, 0, buf.getvalue())
+        forward = self.ensured[0][1]
+        want = {"--game-root": os.path.abspath(self.game), "--resource-dir": os.path.abspath(self.res), "--data-dir": os.path.abspath(self.user)}
+        for flag, val in want.items():
+            got = forward[forward.index(flag) + 1]
+            self.assertTrue(os.path.isabs(got), (flag, got))
+            self.assertEqual(os.path.normcase(got), os.path.normcase(val), flag)
+            self.assertNotIn("..", got)
+
     def test_the_wait_is_bounded(self):
         self.install()
         self.assertEqual(self.ensured[0][3]["wait_s"], cli.INSTALL_START_WAIT_S)
@@ -465,6 +704,36 @@ class InstallStartTest(tal.Base):
 
     def test_the_real_helper_is_not_the_test_double(self):
         self.assertIs(cli.start_service_after_install, REAL_START)
+
+
+class ServiceForwardTest(tas.TmpCase):
+    """`wask app`/`waskw` 가 시작할 서비스에 넘기는 옵션도 절대 경로다(서비스의 작업 폴더는 데이터 폴더다)."""
+
+    def test_service_forward_makes_paths_absolute_and_leaves_the_variant(self):
+        from types import SimpleNamespace
+        a = SimpleNamespace(resource_dir="res", data_dir="user", variant="dev")
+        old = os.getcwd()
+        os.chdir(self.td)
+        self.addCleanup(os.chdir, old)
+        got = cli._service_forward(a, "game")
+        self.assertEqual(got, ["--game-root", os.path.abspath("game"), "--resource-dir", os.path.abspath("res"), "--data-dir", os.path.abspath("user"), "--variant", "dev"])
+        self.assertEqual(cli._service_forward(SimpleNamespace(resource_dir=None, data_dir="", variant=None)), [])
+        self.assertEqual(cli._service_forward(SimpleNamespace(resource_dir=None, data_dir="a/../b", variant=None)), ["--data-dir", os.path.abspath("b")])
+
+    def test_wask_app_passes_absolute_data_dir_to_the_service_start(self):
+        seen = {}
+
+        def fake_run(paths, **kw):
+            seen.update(kw)
+            return 0
+        old = os.getcwd()
+        os.chdir(self.td)
+        self.addCleanup(os.chdir, old)
+        with mock.patch.object(app, "run", fake_run), contextlib.redirect_stdout(io.StringIO()):
+            rc = cli.main(["app", "--no-window", "--data-dir", "user", "--variant", "dev", "--", "--fake"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(seen["forward"], ["--data-dir", os.path.abspath("user"), "--variant", "dev"])
+        self.assertEqual(seen["serve_args"], ["--fake"])
 
 
 @unittest.skipUnless(WIN, "Windows")

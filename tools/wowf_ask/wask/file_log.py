@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -40,12 +41,40 @@ def stamp(msg: str, now: "float | None" = None) -> str:
 TAIL_BYTES = 8192              # `meaningful_tail` 이 파일 끝에서 읽는 크기
 LINE_MAX = 160                 # 보여 주는 로그 한 줄의 최대 글자 수
 
+# 터미널 색 같은 ESC 시퀀스(CSI `ESC [ … 끝글자`, OSC `ESC ] … BEL|ESC 역슬래시`). 제어 문자를 공백으로 바꾸기 전에 지운다(안 지우면 `[31m` 꼬리가 글자로 남는다).
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+
+# 로그 줄에서 화면에 보이기 전에 가리는 비밀 값. 보수적으로: 알려진 토큰 모양(`sk-`, GitHub, Slack, Google, JWT), `Bearer <토큰>`, 그리고 `Authorization`·`api_key`·`token`·`secret`·
+# `password` 같은 이름 바로 뒤의 `:`·`=` 다음 값만 가린다(일반 문장은 그대로 둔다).
+MASK = "***"
+_TOKEN_RE = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*)")
+_BEARER_RE = re.compile(r"\b(Bearer)\s+(?:(?=[\w.~+/=-]*\d)[\w.~+/=-]{6,}|[\w.~+/=-]{20,})", re.IGNORECASE)
+_KV_RE = re.compile(
+    r"""(?P<key>\b(?:authorization|api[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|client[_-]?secret|token|secret|passwd|password)["']?)"""
+    r"""(?P<sep>\s*[:=]\s*["']?)(?:(?:Bearer|Basic|Digest|Token)\s+)?(?P<val>[^\s"',;&)\]}]{4,})""", re.IGNORECASE)
+
+
+def _mask_kv(m: "re.Match") -> str:
+    sep, val = m.group("sep"), m.group("val")
+    definite = "=" in sep or '"' in sep or "'" in sep          # `=` 나 따옴표가 붙은 값은 값으로 본다
+    if not definite and val.isalpha() and len(val) < 12:
+        return m.group(0)                      # `token: expired` 같은 문장은 그대로 둔다(숫자·기호가 없는 짧은 낱말은 비밀 값이 아니다)
+    return m.group("key") + sep + MASK
+
+
+def mask_secrets(text: str) -> str:
+    """로그 한 줄에서 비밀 값(`sk-…` 토큰, `Bearer <토큰>`, `Authorization`·`api_key`·`token`·`secret`·`password` 뒤의 값)을 `***` 로 가린다."""
+    text = _KV_RE.sub(_mask_kv, text)
+    text = _BEARER_RE.sub(lambda m: m.group(1) + " " + MASK, text)
+    return _TOKEN_RE.sub(MASK, text)
+
 
 def meaningful_tail(path: Path, n: int = 2, *, after: "str | None" = None, line_max: int = LINE_MAX) -> "list[str]":
     """로그 파일의 마지막 의미 있는 줄 최대 `n` 개(오래된 줄부터). 사용자에게 실패 원인을 보이는 용도라 짧게 줄인다.
     - 빈 줄, 구분선(`--- … ---`), 예외 추적의 뼈대(`Traceback …`, 들여쓴 줄, `^^^` 표시)는 건너뛴다. 예외 추적의 마지막 줄(`ValueError: …`)은 들여쓰지 않으므로 남는다.
     - `after` 가 있으면 파일에서 그 문구가 든 마지막 줄 **뒤**만 본다(이전 실행의 낡은 줄을 보이지 않는다). 문구가 없으면 끝 부분 전체를 본다.
-    - 한 줄은 `line_max` 글자로 자르고(`…` 표시), 제어 문자는 공백으로 바꾼다. 못 읽거나 없으면 빈 목록이다."""
+    - 보이기 직전에 한 곳에서 ESC 시퀀스를 지우고(`_ANSI_RE`), 제어 문자를 공백으로 바꾸고, 비밀 값을 가리고(`mask_secrets`), `line_max` 글자로 자른다(`…` 표시).
+      가리기를 자르기 앞에 두어 160자에서 잘린 토큰의 앞부분이 남지 않게 한다. 못 읽거나 없으면 빈 목록이다."""
     try:
         with open(path, "rb") as fh:
             fh.seek(0, os.SEEK_END)
@@ -64,11 +93,12 @@ def meaningful_tail(path: Path, n: int = 2, *, after: "str | None" = None, line_
                 break
     keep: list = []
     for ln in lines:
-        s = "".join(" " if ord(c) < 32 or ord(c) == 127 else c for c in ln).strip()
+        s = "".join(" " if ord(c) < 32 or ord(c) == 127 else c for c in _ANSI_RE.sub("", ln)).strip()
         if not s or s.startswith("Traceback (most recent call last)") or set(s) <= set("^~ "):
             continue
         if ln[:1] in (" ", "\t") or (s.startswith("---") and s.endswith("---")):
             continue
+        s = mask_secrets(s)
         keep.append(s if len(s) <= line_max else s[:line_max - 1] + "…")
     return keep[-n:] if n > 0 else []
 
