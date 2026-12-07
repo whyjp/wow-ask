@@ -15,7 +15,7 @@
 2. **슬롯 쓰기는 래퍼로 막는다.** 쓰기 지점이 다섯 곳이고 그중 `_on_lines` 는 답 캐시 epoch 재료(`EPOCH_SERVICE_NAMES`)라 고칠 수 없다. `svc.slots` 를 playground 질의 ID 의 쓰기만 버리는 래퍼로 바꾼다(2.7).
 3. **"컨텍스트 없음"은 지금 하네스로 표현할 수 없다.** `validate_query` 가 종족·진영·직업·레벨을 요구하고 `build_prompt` 가 `[캐릭터]` 줄을 항상 만든다 `[관찰]`. 둘 다 epoch 재료 파일(`claude_runner.py`)에 있다. 첫 구현은 화면에 "가정 캐릭터"로 드러낸 기본값을 보내고, 진짜 컨텍스트 없음은 epoch 영향 평가를 붙인 별도 묶음(G4b)으로 둔다(2.4).
 4. **도구 다섯 가운데 게임 데이터 없이 도는 것은 셋(wowdb, wowlocal, wowwiki)이다.** wowfstate 는 프로필이 없어 붙지 않고, wowgame 은 playground 에서 항상 끈다(게임이 없으면 호출마다 15초 대기) `[추정]`(1.3).
-5. **답 캐시 앵커는 그대로다.** 변경은 새 파일 중심이고 `service.py` 는 `EPOCH_EXCLUDED` 한 줄과 `_serve` 서너 줄뿐이다. `EPOCH_FILES`, `EPOCH_SERVICE_NAMES` 의 본문, `CACHE_SCHEMA` 를 건드리지 않는다(5.3).
+5. **답 캐시 앵커는 그대로다.** 변경은 새 파일 중심이고 `service.py` 는 `EPOCH_EXCLUDED` 한 줄과 `_serve` 서너 줄뿐이다. `EPOCH_FILES`, `EPOCH_SERVICE_NAMES` 의 본문, `CACHE_SCHEMA` 를 건드리지 않는다. 기준 값은 정리 커밋 `a88c39d` 에서 이미 바뀌어 있다(본문 해시 `5cda3634d7f72b34`, epoch `b7bbe499efce`. 36c 에 적힌 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7` 의 값) `[관찰]`(5.3).
 6. **취소는 지금 "시작 전 취소"와 "결과 억제"만 된다.** 단일 실행 경로는 `proc_holder` 를 넘기지 않아 실행 중인 `claude` 를 끝낼 수 없다 `[관찰]`. 실제 종료는 별도 묶음(G5)이다(3.5).
 7. **후속 질문은 하네스 변경 없이 된다.** 검증된 `history`(최근 4턴)를 입구가 채우면 프롬프트에 `[이전 대화]` 블록이 붙는다 `[관찰]`. 맥락 의존 질의의 캐시 생략은 하네스가 아니라 `on_q` 의 규칙이라 입구가 같은 판정을 따라 한다(2.1, 3.6).
 8. 작업 묶음은 G1(입구), G2(HTTP·SSE·트레이스), G3(FE 뷰), G4a·G4b(데이터 부재 내성), G5(실행 중 취소), G6(36e 연동)이다(7절). 선행은 P5a 병합이다.
