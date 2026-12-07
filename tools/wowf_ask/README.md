@@ -17,11 +17,19 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 - 서비스와 대시보드: `service`, `dashboard_server`, `memory`, `retention`, `wowdb`, `progress`, `rpc_bridge`
 - 명령줄 도구: `slots`, `report`, `iconstore`, `npc_names`(`python -X utf8 -m wask.<이름>`), 명령 진입 `cli`(`wask`, `python -m wask`), 데이터 팩 해제 `datapack`, 게임 AddOns 연결 `addon_link`
 - 게임 API 카탈로그: `api_catalog`(+ `api_deny_ident.json`)
+- 앱 셸(`waskw`, `wask app`, docs/36c 10절): `app`(흐름과 폴백), `app_window`(pywebview 창, 지연 import), `app_lock`(창 뮤텍스), `webview2`, `window_state`, `file_log`. `cli` 가 `app` 명령 안에서만 불러오고 `wask serve` 경로는 import 하지 않는다
 - MCP 자식 5개(`python -m wask.<이름>` 으로 실행): `local_mcp`, `wiki_mcp`, `state_mcp`, `game_mcp`, `wowdb_proxy_mcp`(+ `wowdb_tools.json`)
 
 패키지 밖(`tools/wowf_ask` 바로 아래)에 남은 것: 평가·개발 도구(`eval_*`, `gen_rpc_deny`, `persona_cases`, `bench/`, `eval_grounding/`), 대시보드 정적 파일(`dashboard/`), 시험(`test_*.py`). 시작 파일은 없다. 이유와 묶음 표는 docs/36c 3.3.3·3.3.5·3.3.7.
 
 명령은 `tools/wowf_ask` 폴더에서 `python -X utf8 -m wask …`(설치한 환경에서는 `wask …`)로 실행한다. 코드 폴더가 모듈 경로에 있어야 `wask` 를 찾으므로 다른 폴더에서는 `PYTHONPATH` 에 이 폴더를 둔다. 버전 확인은 `python -m wask --version`. 패키지 안 모듈은 최상위 모듈을 import 하지 않는다(`test_wask_package`).
+
+## `wask app`·`waskw` 구현 기준
+사용자 안내는 `waskw` 로 바로가기가 생기는 단계(P4a 병합) 뒤에 README 에 더한다. 지금은 구현 기준만 적는다(docs/36c 10절).
+- `wask app`(콘솔)과 `waskw`(콘솔 창 없는 GUI 시작 파일, `wask.cli:main_gui`)는 같은 동작이다: 창 뮤텍스 → 서비스 확인·시작(`service.json`, 없으면 `wask serve` 를 `CREATE_NO_WINDOW` 분리 프로세스로) → 창(pywebview → `msedge --app` → 기본 브라우저). 서비스는 창을 닫아도 계속 산다.
+- 옵션: `--resource-dir`, `--data-dir`, `--variant`, `--backend auto|webview|edge|browser`, `--no-window`(서비스만 확인하고 주소 출력), `--wait 초`, `-- 서비스 옵션`(시작할 `wask serve` 에 전달). 개발 체크아웃에서 시험할 때는 `--data-dir` 로 쓰기 폴더를 옮기고 `-- --fake --no-local --dashboard-port 0` 을 준다.
+- 파일: 로그 `<앱 폴더>\logs\app.log`·`service.log`, 창 크기 `window.json`, 창 정보 `app.json`, 웹 저장소 `webview\`, Edge 폴백 프로필 `edge-profile\`. 앱 폴더는 설치 환경에서 사용자 데이터 폴더, 개발 체크아웃에서 `data/ask` 다(`Paths.shell_dir`).
+- 시험: `test_app_shell`(가짜 pywebview, 가짜 레지스트리, 실제 이름 있는 뮤텍스, `--no-window` 로 실제 `--fake` 서비스를 분리 실행). 실제 pywebview 창은 자동 시험에서 띄우지 않는다.
 
 ## `wask install`·`uninstall` 동작(wheel 로 설치한 정식 변형)
 사용자 안내(설치 순서, 제거 순서, 문제 해결)는 저장소 README 의 설치와 [`docs/install-troubleshooting.md`](../../docs/install-troubleshooting.md) 에 있고, 개발 체크아웃 설치는 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 에 있다. 아래는 명령의 구현 기준이다.
