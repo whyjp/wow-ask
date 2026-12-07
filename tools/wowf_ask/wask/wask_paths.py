@@ -46,12 +46,28 @@ ENV_VARIANT = "WASK_VARIANT"                       # 변형(prod|dev) 덮어쓰�
 # SSLKEYLOGFILE: 이 변수가 있으면 uv 가 관리하는 Python(OpenSSL 3.5.5, Windows)이 첫 HTTPS 연결에서 키 로그 파일을 열다가
 # `OPENSSL_Uplink(...): no OPENSSL_Applink` 를 내고 프로세스가 종료 코드 1 로 죽는다. 와스크는 키 로그가 필요 없어 진입점에서 지운다.
 UNSAFE_ENV = ("SSLKEYLOGFILE",)
+# TLS 디버깅에 일부러 쓰는 사용자를 위한 끄는 스위치: 이 변수가 켜져 있으면(`0`·`false`·`no`·`off`·빈 값이 아니면) 위 변수를 지우지 않는다(그러면 위 오류가 날 수 있다).
+# 지울지 말지의 판단은 `keep_unsafe_env` 한 곳이고 진입점(`cli.main`, `cli.main_gui`), 서비스(`app.spawn_service`), 트레이의 창 프로세스(`tray_app`)가 모두
+# `scrub_process_env`·`child_env` 를 거쳐 같은 판단을 쓴다.
+ENV_KEEP_SSLKEYLOGFILE = "WASK_KEEP_SSLKEYLOGFILE"
+KEEP_OFF_VALUES = ("", "0", "false", "no", "off")           # 이 값이면 켜지 않은 것으로 본다(소문자로 비교)
+
+
+def keep_unsafe_env(env=None) -> bool:
+    """`ENV_KEEP_SSLKEYLOGFILE` 가 `env`(기본 `os.environ`)에 켜는 값으로 있으면 True. 이름은 대소문자를 가리지 않는다.
+    끄는 값(= 지우기를 유지): 없음, 비어 있음·공백뿐, `0`, `false`, `no`, `off`(대소문자 무시). 그 밖의 값(예: `1`, `yes`)은 켠다."""
+    env = os.environ if env is None else env
+    want = ENV_KEEP_SSLKEYLOGFILE.upper()
+    return any(str(k).upper() == want and str(v).strip().lower() not in KEEP_OFF_VALUES for k, v in env.items())
 
 
 def scrub_process_env(env=None) -> list:
     """`UNSAFE_ENV` 를 환경에서 지우고 지운 이름 목록을 돌려준다(없으면 빈 목록). 기본은 이 프로세스의 `os.environ` 이라
-    이후에 뜨는 모든 자식(서비스, MCP, claude)이 물려받지 않는다. 윈도우 환경 변수는 대소문자를 가리지 않으므로 이름도 그렇게 비교한다."""
+    이후에 뜨는 모든 자식(서비스, MCP, claude)이 물려받지 않는다. 윈도우 환경 변수는 대소문자를 가리지 않으므로 이름도 그렇게 비교한다.
+    `WASK_KEEP_SSLKEYLOGFILE` 가 켜져 있으면 아무것도 지우지 않는다(`keep_unsafe_env`)."""
     env = os.environ if env is None else env
+    if keep_unsafe_env(env):
+        return []
     bad = {n.upper() for n in UNSAFE_ENV}
     gone = [k for k in list(env) if str(k).upper() in bad]
     for k in gone:
@@ -60,7 +76,7 @@ def scrub_process_env(env=None) -> list:
 
 
 def child_env(env=None) -> dict:
-    """자식 프로세스에 줄 환경의 사본(`UNSAFE_ENV` 를 뺀 것). 기본은 `os.environ`."""
+    """자식 프로세스에 줄 환경의 사본(`UNSAFE_ENV` 를 뺀 것, 단 `WASK_KEEP_SSLKEYLOGFILE` 가 켜져 있으면 그대로). 기본은 `os.environ`."""
     out = dict(os.environ if env is None else env)
     scrub_process_env(out)
     return out

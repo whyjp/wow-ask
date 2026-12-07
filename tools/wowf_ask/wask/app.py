@@ -47,12 +47,17 @@ EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
 
 
 ERROR_ACCESS_DENIED = 5          # CREATE_BREAKAWAY_FROM_JOB 을 job 이 허용하지 않을 때 CreateProcess 의 오류
-SERVICE_LOG_MARK = "wask app 이 서비스를 시작합니다"      # `spawn_service` 가 service.log 에 남기는 시작 표시(그 뒤의 줄만 이번 실행의 것이다)
+SERVICE_LOG_MARK = "이 서비스를 시작합니다"      # `spawn_service` 가 service.log 에 남기는 시작 표시 `--- <시작한 명령> 이 서비스를 시작합니다 ---` 의 공통 부분(그 뒤의 줄만 이번 실행의 것이다)
+STARTER_APP, STARTER_INSTALL = "wask app", "wask install"     # 표시줄에 적히는 시작한 명령(서비스를 누가 띄웠는지 로그에서 구분한다)
 _URL_RE = re.compile(r"http://127\.0\.0\.1:([1-9][0-9]{0,4})/")
 
 
 class ServiceError(Exception):
     """서비스를 찾거나 시작하지 못했다(메시지는 사용자에게 보인다)."""
+
+
+class ServiceTimeout(ServiceError):
+    """서비스가 제한 시간 안에 준비되지 않았다. 죽은 것이 아니라 아직 뜨는 중일 수 있다(호출자가 "다시 시작하라"고 안내하지 않게 구분한다)."""
 
 
 def dashboard_url(info) -> str:
@@ -76,19 +81,20 @@ def service_command(forward=(), serve_args=()) -> list:
     return [wask_paths.mcp_python(), "-X", "utf8", "-m", "wask", "serve", *forward, *serve_args]
 
 
-def spawn_service(paths, forward=(), serve_args=(), *, popen=subprocess.Popen, environ=None):
+def spawn_service(paths, forward=(), serve_args=(), *, popen=subprocess.Popen, environ=None, starter: str = STARTER_APP):
     """`wask serve` 를 창 없는 분리 프로세스로 띄운다(Popen 을 돌려준다).
     - `CREATE_NO_WINDOW`: 숨은 콘솔을 쥐므로 서비스가 띄우는 콘솔 자식(벤더 CLI, MCP)이 새 콘솔 창을 만들지 않고 숨은 콘솔을 물려받는다.
       `DETACHED_PROCESS` 는 콘솔이 없어서 그 자식마다 콘솔 창이 새로 뜨므로 쓰지 않는다 `[설계 판단]`.
     - `CREATE_NEW_PROCESS_GROUP`: 이 프로세스의 Ctrl+C 가 서비스에 가지 않는다. `CREATE_BREAKAWAY_FROM_JOB`: 부모가 job 에 묶여 있어도
       부모가 끝날 때 같이 죽지 않게 한다(job 이 허용하지 않아 접근 거부(오류 5)가 나면 플래그 없이 다시 시도한다. 그 밖의 오류와 재시도의 실패는 `ServiceError`).
+    - `starter`: service.log 의 시작 표시줄에 적는 시작한 명령(기본 `wask app`, 설치가 띄우면 `wask install`).
     - 표준 입출력은 명시한다: `stdin` 은 비움, `stdout`·`stderr` 는 `<로그 폴더>/service.log`. 작업 폴더는 앱 폴더(사용자 데이터 폴더)다."""
     log = paths.log_dir / "service.log"
     cwd = paths.shell_dir
     cwd.mkdir(parents=True, exist_ok=True)
     fh = file_log.open_log(log)
     try:
-        fh.write(file_log.stamp(f"--- {SERVICE_LOG_MARK} ---") + "\n")
+        fh.write(file_log.stamp(f"--- {starter} {SERVICE_LOG_MARK} ---") + "\n")
         fh.flush()
         env = wask_paths.child_env(os.environ if environ is None else environ)     # SSLKEYLOGFILE 는 뺀다(OpenSSL 이 키 로그를 열다 죽는다, wask_paths.UNSAFE_ENV)
         env.update(wask_paths.mcp_env())
@@ -137,7 +143,7 @@ def wait_for_service(paths, proc=None, *, timeout: float = SERVICE_WAIT_S, read=
         if rc is not None and rc != 3:
             raise ServiceError(with_log_tail(f"서비스가 시작하지 못하고 끝났습니다(종료 코드 {rc}). 로그: {paths.log_dir / 'service.log'}", paths))
         if clock() >= deadline:
-            raise ServiceError(with_log_tail(f"서비스가 {timeout:g}초 안에 준비되지 않았습니다. 시작 중일 수 있으니 잠시 뒤 다시 실행하거나 로그를 보세요: {paths.log_dir / 'service.log'}", paths))
+            raise ServiceTimeout(with_log_tail(f"서비스가 {timeout:g}초 안에 준비되지 않았습니다. 시작 중일 수 있으니 잠시 뒤 다시 실행하거나 로그를 보세요: {paths.log_dir / 'service.log'}", paths))
         sleep(POLL_S)
 
 
