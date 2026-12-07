@@ -22,8 +22,9 @@ import wask.slots as slots
 
 MARKER_FILE = "addon-links.json"           # 연결 기록의 파일 이름(쓰기 루트 바로 아래)
 MARKER_SCHEMA = 1
+TASKLIST_TIMEOUT = 15                      # 초
 ADDON_NAME = "WowAsk"                      # 정식 애드온 폴더 이름(docs/36c 14.2)
-_SLOT_RE = re.compile(r"WowAskSlot(\d{3})")
+_SLOT_RE = re.compile(r"WowAskSlot([0-9]{3})")      # 아스키 숫자만(\d 는 전각·아랍인도 숫자도 받는다)
 _REPARSE = 0x400                           # FILE_ATTRIBUTE_REPARSE_POINT(Windows junction·심볼릭 링크)
 
 
@@ -43,7 +44,7 @@ def is_link(p) -> bool:
 
 def link_target(p) -> Path | None:
     try:
-        return Path(os.readlink(p))
+        return Path(os.readlink(p).removeprefix("\\\\?\\"))      # 긴 경로 접두 \\?\ 는 떼고 돌려준다(출력과 비교 모두 접두 없이)
     except OSError:
         return None
 
@@ -75,14 +76,23 @@ def remove_link(p) -> None:
 # ---------------------------------------------------------------- 게임 실행 확인, AddOns 폴더
 def game_running(run=None) -> bool:
     """Wow.exe 가 실행 중이면 True(Windows). tasklist 는 콘솔 코드 페이지(한국어 Windows 는 cp949)로 출력하므로 바이트로 받아 줄 머리의
-    이미지 이름(ASCII)만 찾는다. 해석하지 못하는 글자는 보지 않는다. 확인하지 못하면(tasklist 없음 등) OSError 를 그대로 올린다.
+    이미지 이름(ASCII)만 찾는다. 해석하지 못하는 글자는 보지 않는다. 확인하지 못하면 OSError 를 올린다: tasklist 없음, 종료 코드가 0 이 아님, 시간 초과(15초),
+    출력이 비어 있음(결과가 없어도 tasklist 는 안내 줄을 내므로 빈 출력은 정상이 아니다). 호출하는 쪽은 이를 "확인하지 못함"으로 멈춘다.
     `run` 은 시험이 프로세스 확인을 대신 주입하는 자리다(`subprocess.run` 과 같은 모양)."""
     if os.name != "nt":
         return False
     if run is None:
         import subprocess
         run = subprocess.run
-    r = run(["tasklist", "/FI", "IMAGENAME eq Wow.exe", "/NH"], capture_output=True)
+    import subprocess
+    try:
+        r = run(["tasklist", "/FI", "IMAGENAME eq Wow.exe", "/NH"], capture_output=True, timeout=TASKLIST_TIMEOUT)
+    except subprocess.TimeoutExpired as ex:
+        raise OSError(f"tasklist 가 {TASKLIST_TIMEOUT}초 안에 끝나지 않았습니다") from ex
+    if getattr(r, "returncode", 0) != 0:
+        raise OSError(f"tasklist 종료 코드 {r.returncode}")
+    if not (r.stdout or b"").strip():
+        raise OSError("tasklist 출력이 비어 있습니다")
     return re.search(rb"(?im)^wow\.exe\s", r.stdout or b"") is not None
 
 
@@ -255,7 +265,9 @@ def merged_links(plan_items, marker: dict | None, made=()) -> dict:
     links = marker_links(marker)
     made = set(made)
     for it in plan_items:
-        if it.state == "same" or (it.state in ("new", "stale") and it.entry.name in made):
+        if it.state == "external":          # 기록에 있던 `WowAsk` 가 이제 CurseForge 등의 실제 폴더이면 기록에서만 뺀다(폴더는 건드리지 않는다)
+            links.pop(it.entry.name, None)
+        elif it.state == "same" or (it.state in ("new", "stale") and it.entry.name in made):
             links[it.entry.name] = str(it.entry.target)
     return links
 
@@ -265,7 +277,7 @@ def merged_links(plan_items, marker: dict | None, made=()) -> dict:
 class RemoveItem:
     name: str
     link: Path
-    state: str          # remove | absent | skip
+    state: str          # remove | absent | skip | forget(기록에서만 뺀다)
     detail: str = ""
 
 
@@ -282,7 +294,10 @@ def plan_uninstall(marker: dict, addons: Path, paths) -> list:
         if not os.path.lexists(link):
             out.append(RemoveItem(name, link, "absent"))
         elif not is_link(link):
-            out.append(RemoveItem(name, link, "skip", "연결이 아닌 폴더·파일이라 건드리지 않습니다"))
+            if name == ADDON_NAME and link.is_dir() and (link / f"{ADDON_NAME}.toc").is_file():
+                out.append(RemoveItem(name, link, "forget", "링크가 아닌 폴더(CurseForge 등)라 건드리지 않고 기록에서만 뺍니다"))
+            else:
+                out.append(RemoveItem(name, link, "skip", "연결이 아닌 폴더·파일이라 건드리지 않습니다"))
         else:
             t = link_target(link)
             if t is None or not same_path(t, rec):
@@ -306,7 +321,7 @@ def apply_uninstall(items) -> int:
 
 def done_names(items) -> set:
     """제거를 마친 이름: 이미 없던 것, 그리고 지금 AddOns 에서 사라진 것(지운 것)."""
-    return {it.name for it in items if it.state == "absent" or (it.state == "remove" and not os.path.lexists(it.link))}
+    return {it.name for it in items if it.state in ("absent", "forget") or (it.state == "remove" and not os.path.lexists(it.link))}
 
 
 def remaining_links(marker: dict, done: set) -> dict:

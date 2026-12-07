@@ -220,6 +220,10 @@ def cmd_install(a) -> int:
         except addon_link.LinkError as ex:
             print(f"[wask] 오류: {ex}")
             return 2
+        if marker is not None and marker["links"] and not addon_link.same_path(addons, marker["addons"]) and Path(marker["addons"]).is_dir():
+            print(f"[wask] 기록된 AddOns 폴더({marker['addons']})와 다른 폴더({addons})입니다. 이전 연결이 기록에서 빠져 남지 않도록 "
+                  "먼저 `wask uninstall` 로 이전 연결을 지운 뒤 다시 실행하세요(게임 폴더를 잘못 줬다면 `--game-root` 를 확인하세요)")
+            return 1
         items = addon_link.plan_install(addon_link.expected_entries(addons, paths), marker)
         conflicts = [it for it in items if it.state == "conflict"]
         if conflicts:
@@ -262,16 +266,21 @@ def cmd_install(a) -> int:
         print(f"[wask] 다음 할 일: `wask doctor` 로 상태를 보고 `wask serve` 로 {paths.service_name} 를 시작합니다")
         return 0
     made: list = []
-    failure = None
+    failure = interrupted = None
     try:
         addon_link.apply_install(items, on_made=lambda e: made.append(e.name))
     except (OSError, addon_link.LinkError) as ex:
         failure = ex
+    except KeyboardInterrupt as ex:            # Ctrl+C 에서도 그때까지 만든 연결은 기록한다
+        interrupted = ex
     try:                                       # 만든 만큼은 실패해도 기록한다(`wask uninstall` 이 지울 수 있게)
         addon_link.save_marker(addon_link.marker_path(paths), addons, addon_link.merged_links(items, marker, made), paths.variant, __version__)
     except OSError as ex:
         print(f"[wask] 오류: 연결 기록을 쓰지 못했습니다({ex}). 만든 연결 {len(made)}개는 `wask uninstall` 이 지우지 못합니다")
         failure = failure or ex
+    if interrupted is not None:
+        print(f"[wask] 중단했습니다(만든 연결 {len(made)}개는 기록했습니다). 다시 `wask install` 을 실행하면 이어서 만들고, `wask uninstall` 로 지울 수 있습니다")
+        return 130
     if failure is not None:
         print(f"[wask] 연결을 만들다 멈췄습니다(만든 것 {len(made)}개): {failure}")
         return 1
@@ -317,8 +326,10 @@ def cmd_uninstall(a) -> int:
     rm = [it for it in items if it.state == "remove"]
     skipped = [it for it in items if it.state == "skip"]
     absent = [it for it in items if it.state == "absent"]
+    forget = [it for it in items if it.state == "forget"]
     print(f"[wask] 서비스: {paths.service_name}(변형 {paths.variant}), AddOns 폴더: {addons}")
     print(f"[wask] 할 일: 기록한 연결 {len(items)}개 중 지움 {len(rm)}, 이미 없음 {len(absent)}, 건드리지 않음 {len(skipped)}"
+          + (f", 기록에서만 뺌 {len(forget)}(링크가 아닌 WowAsk 폴더)" if forget else "") +
           f"(데이터 폴더 {paths.write_root} 의 데이터·슬롯은 지우지 않습니다)")
     for it in skipped[:5]:
         print(f"[wask]   {it.name}: {it.detail}")

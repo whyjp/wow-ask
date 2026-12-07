@@ -26,6 +26,7 @@ import wask.wask_paths as wp  # noqa: E402
 from test_datapack import make_resource  # noqa: E402
 
 N = slots.N_SLOTS + 1         # 연결 257개
+BS2 = chr(92) * 2
 
 
 def mkjunction(link: Path, target: Path) -> None:
@@ -104,6 +105,83 @@ class InstallTest(Base):
         self.assertFalse(list(self.user.glob("*.tmp")))
         self.assertTrue(self.paths.db_path.is_file())                       # 데이터도 풀렸다
 
+    def test_ctrl_c_in_the_middle_keeps_what_was_made_in_the_record(self):
+        real, count = al.make_link, []
+
+        def flaky(link, target):
+            count.append(link)
+            if len(count) == 100:
+                raise KeyboardInterrupt
+            real(link, target)
+        with mock.patch.object(al, "make_link", flaky):
+            rc, out = self.install()
+        self.assertEqual(rc, 130, out)
+        self.assertEqual(len(self.names()), 99)
+        self.assertEqual(len(self.marker()["links"]), 99)                   # 만든 만큼 기록했다
+        self.assertEqual(set(al.marker_links(self.marker())), set(self.names()))
+        rc, out = self.uninstall()                                          # 기록이 있어 지울 수 있다
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.names(), [])
+        self.assertIsNone(self.marker())
+
+    def test_ctrl_c_then_install_again_finishes(self):
+        real, count = al.make_link, []
+
+        def flaky(link, target):
+            count.append(link)
+            if len(count) == 10:
+                raise KeyboardInterrupt
+            real(link, target)
+        with mock.patch.object(al, "make_link", flaky):
+            self.assertEqual(self.install()[0], 130)
+        rc, out = self.install()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(len(self.names()), N)
+        self.assertEqual(len(self.marker()["links"]), N)
+
+    def test_a_different_game_root_stops_while_the_record_points_elsewhere(self):
+        self.assertEqual(self.install()[0], 0)
+        other = self.root / "other"
+        (other / "Interface" / "AddOns").mkdir(parents=True)
+        before = al.marker_path(self.paths).read_text(encoding="utf-8")
+        for extra in ((), ("--dry-run",)):
+            rc, out = self.run_cli("install", "--game-root", str(other), "--yes", *extra)
+            self.assertEqual(rc, 1, out)
+            self.assertIn("wask uninstall", out)
+            self.assertIn(str(self.addons), out)
+        self.assertEqual(list((other / "Interface" / "AddOns").iterdir()), [])
+        self.assertEqual(al.marker_path(self.paths).read_text(encoding="utf-8"), before)    # 기록은 그대로
+        self.assertEqual(self.uninstall()[0], 0)                            # 먼저 지우면
+        rc, out = self.run_cli("install", "--game-root", str(other), "--yes")
+        self.assertEqual(rc, 0, out)                                        # 다른 폴더에 설치할 수 있다
+        self.assertEqual(al.marker_game_root(self.marker()), str(other))
+
+    def test_a_vanished_recorded_addons_folder_does_not_block_a_new_game_root(self):
+        self.assertEqual(self.install()[0], 0)
+        shutil.rmtree(self.game)                                            # 게임을 지웠다(연결도 함께 사라졌다)
+        other = self.root / "other"
+        (other / "Interface" / "AddOns").mkdir(parents=True)
+        rc, out = self.run_cli("install", "--game-root", str(other), "--yes")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(al.marker_game_root(self.marker()), str(other))
+
+    def test_recorded_wowask_that_became_a_curseforge_folder_is_dropped_from_the_record(self):
+        self.assertEqual(self.install()[0], 0)
+        link = self.addons / "WowAsk"
+        al.remove_link(link)                                                # CurseForge 가 링크를 지우고 실제 폴더를 놓았다
+        link.mkdir()
+        (link / "WowAsk.toc").write_text("## Title: cf\n", encoding="utf-8")
+        self.assertIn("WowAsk", al.marker_links(self.marker()))
+        rc, out = self.install()
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("WowAsk", al.marker_links(self.marker()))
+        self.assertEqual(len(self.marker()["links"]), slots.N_SLOTS)
+        self.assertTrue((link / "WowAsk.toc").is_file())
+        checks = {c["name"]: c for c in cli.doctor_checks(SimpleNamespace(resource_dir=str(self.res), data_dir=str(self.user), variant=None,
+                                                                        game_root=str(self.game), port=None, json=False))}
+        self.assertEqual(checks["연결 기록"]["state"], cli.OK, checks["연결 기록"])
+        self.assertEqual(checks["애드온 연결"]["state"], cli.OK, checks["애드온 연결"])
+
     def test_rerun_is_idempotent(self):
         self.install()
         before = (al.marker_path(self.paths).read_text(encoding="utf-8"), self.names())
@@ -120,6 +198,7 @@ class InstallTest(Base):
         self.assertEqual(rc, 1, out)
         self.assertIn("WowAskSlot005", out)
         self.assertIn(str(foreign), out)                                    # 이름과 대상을 보여 준다
+        self.assertNotIn(BS2 + "?" + chr(92), out)                              # 긴 경로 접두 \\?\ 는 출력에서 뗀다
         self.assertEqual(self.names(), ["WowAskSlot005"])                   # 다른 연결은 하나도 만들지 않았다
         self.assertTrue(al.same_path(self.target("WowAskSlot005"), foreign))
         self.assertTrue((foreign / "keep.txt").is_file())
@@ -275,10 +354,27 @@ class GameRunningTest(unittest.TestCase):
         self.assertTrue(self.run_with(b"\r\nwow.exe 99 Console 1 1 K\r\n"))
         none_cp949 = "정보: 지정된 조건에 맞는 실행 중인 작업이 없습니다.".encode("cp949")
         self.assertFalse(self.run_with(none_cp949))                          # cp949 바이트도 디코딩 없이 판정한다
-        self.assertFalse(self.run_with(b""))
         self.assertFalse(self.run_with(b"NotWow.exe 1 Console 1 1 K\r\n"))
         self.assertFalse(self.run_with(b"x Wow.exe\r\n"))
         self.assertTrue(self.run_with("메모장.exe 1 Console 1 1 K\r\nWow.exe 5 Console 1 1 K\r\n".encode("cp949")))
+
+    @unittest.skipUnless(os.name == "nt", "tasklist 는 Windows 만")
+    def test_unconfirmed_is_an_error_not_false(self):
+        """확인하지 못한 것(종료 코드, 시간 초과, 빈 출력)은 실행 안 함으로 보지 않고 OSError 로 올린다."""
+        import subprocess
+        for res in (SimpleNamespace(stdout=b"", returncode=1), SimpleNamespace(stdout=b"Wow.exe 1 Console 1 1 K", returncode=1),
+                    SimpleNamespace(stdout=b"", returncode=0), SimpleNamespace(stdout=None, returncode=0)):
+            with self.assertRaises(OSError, msg=res):
+                al.game_running(lambda cmd, **kw: res)
+
+        def slow(cmd, **kw):
+            raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+        with self.assertRaises(OSError):
+            al.game_running(slow)
+        seen = {}
+        al.game_running(lambda cmd, **kw: seen.update(kw) or SimpleNamespace(stdout=b"x", returncode=0))
+        self.assertEqual(seen.get("timeout"), al.TASKLIST_TIMEOUT)
+        self.assertLessEqual(al.TASKLIST_TIMEOUT, 30)
 
     @unittest.skipUnless(os.name == "nt", "tasklist 는 Windows 만")
     def test_uses_bytes_not_text(self):
@@ -286,7 +382,7 @@ class GameRunningTest(unittest.TestCase):
 
         def run(cmd, **kw):
             seen.update(kw)
-            return SimpleNamespace(stdout=b"", returncode=0)
+            return SimpleNamespace(stdout=b"x", returncode=0)
         al.game_running(run)
         self.assertNotIn("text", seen)
         self.assertNotIn("encoding", seen)
@@ -323,8 +419,9 @@ class GameRootTest(Base):
         other = self.root / "game2"
         (other / "Interface" / "AddOns").mkdir(parents=True)
         rc, out = self.run_cli("install", "--game-root", str(other), "--yes")
-        self.assertEqual(rc, 0, out)
-        self.assertEqual(len(list((other / "Interface" / "AddOns").iterdir())), N)
+        self.assertEqual(rc, 1, out)                                        # 명시한 값이 이긴다. 기록과 다르면 먼저 uninstall 하라고 멈춘다
+        self.assertIn(str(other), out)
+        self.assertEqual(list((other / "Interface" / "AddOns").iterdir()), [])
         # 옵션이 없으면 저장된 값(기록의 AddOns)을 쓴다: 환경 변수가 있어도 저장된 값이 먼저다
         third = self.root / "game3"
         (third / "Interface" / "AddOns").mkdir(parents=True)
@@ -413,7 +510,43 @@ class UninstallTest(Base):
         rc, out = self.uninstall()
         self.assertEqual(rc, 0, out)
         self.assertTrue((cf / "WowAsk.toc").is_file() and (cf / "WowAsk.lua").is_file())
-        self.assertIn("건드리지 않음 1", out)
+        self.assertIn("기록에서만 뺌 1", out)                                  # 기록만 정리하고 폴더는 건드리지 않는다
+        self.assertIsNone(self.marker())
+
+    def test_unicode_digit_names_are_not_ours(self):
+        """전각·아랍인도 숫자로 쓴 이름은 `int()` 로는 1~256 이지만 이 도구의 이름이 아니다(기록과 대상이 일치해도 지우지 않는다)."""
+        for n in ("WowAskSlot００７", "WowAskSlot" + "".join(chr(0x660 + int(c)) for c in "007"), "WowAskSlot٠٠٧"):
+            self.assertFalse(al.expected_name(n), n)
+            self.assertEqual(al.expected_name(n), False)
+        self.assertTrue(al.expected_name("WowAskSlot007"))
+        names = ["WowAskSlot００７", "WowAskSlot٠٠٨"]
+        links = al.marker_links(self.marker())
+        for n in names:
+            tgt = self.user / "slots" / n
+            mkjunction(self.addons / n, tgt)                                # 기록한 대상과 같은 실제 연결
+            links[n] = str(tgt)
+        al.save_marker(al.marker_path(self.paths), self.addons, links, "prod", "0")
+        rc, out = self.uninstall()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.names(), sorted(names))
+        self.assertTrue(all(al.is_link(self.addons / n) for n in names))
+        self.assertIn("건드리지 않음 2", out)
+
+    def test_wowask_that_became_a_curseforge_folder_is_only_dropped_from_the_record(self):
+        link = self.addons / "WowAsk"
+        al.remove_link(link)
+        link.mkdir()
+        (link / "WowAsk.toc").write_text("## Title: cf\n", encoding="utf-8")
+        (link / "WowAsk.lua").write_text("-- cf\n", encoding="utf-8")
+        rc, out = self.uninstall("--dry-run")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("기록에서만 뺌 1", out)
+        self.assertIn("WowAsk", al.marker_links(self.marker()))             # dry-run 은 기록도 건드리지 않는다
+        rc, out = self.uninstall()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.names(), ["WowAsk"])
+        self.assertTrue((link / "WowAsk.toc").is_file() and (link / "WowAsk.lua").is_file())
+        self.assertIsNone(self.marker())                                    # 슬롯도 모두 지웠고 기록은 비었다
 
     def test_boundary_a_tampered_marker_cannot_aim_the_removal(self):
         """기록의 대상이 이 설치의 애드온·슬롯 폴더가 아니면, 지금 연결이 그 대상을 가리켜도 지우지 않는다. 이름이 이 도구의 것이 아니면 경로로 쓰지 않는다."""
