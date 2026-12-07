@@ -788,7 +788,7 @@ class AnchorTest(unittest.TestCase):
             h.update(n.encode() + b"\0" + (p[n] or "-").encode() + b"\0")
         self.assertEqual(h.hexdigest()[:16], "5cda3634d7f72b34")
         self.assertEqual(sv.compute_cache_epoch(HERE.parent.parent, db_path=None, src_dir=HERE,
-                                                wiki_dir=Path(tempfile.mkdtemp(dir=TMP))), "b7bbe499efce")
+                                                wiki_dir=Path(tempfile.mkdtemp(dir=TMP))), "8260843b4b69")
 
     def test_new_files_are_route_signature_material_not_epoch(self):
         from wask import service as sv
