@@ -1199,7 +1199,7 @@ def prov_post(path, body):
                 return 200, {"schema": 1, "status": dict(st)}
             if act == "login":
                 nk = _cnotices.notice_key(r)
-                if nk is not None and PROV["acks"].get(f"{nk[0]}.{nk[1]}") != _cnotices.current(*nk)["version"]:
+                if nk is not None and nk[0] == "notice" and PROV["acks"].get(f"{nk[0]}.{nk[1]}") != _cnotices.current(*nk)["version"]:
                     return _perr("notice_required", "안내 확인이 필요합니다.", 409, route=r.id, group=nk[0], version=_cnotices.current(*nk)["version"])
                 if st["state"] == "not_installed":
                     return _perr("not_installed", "CLI 가 설치돼 있지 않습니다.", 409)

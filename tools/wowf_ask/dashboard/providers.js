@@ -70,6 +70,7 @@
       if (v === null || v === undefined || v === false) continue;
       if (k === 'text') el.textContent = String(v);
       else if (k === 'on') for (const [ev, fn] of Object.entries(v)) el.addEventListener(ev, fn);
+      else if (k === 'value') el.value = String(v);   // 붙여넣은 승인 코드가 속성(DOM 문자열)으로 남지 않게 속성이 아닌 값으로 넣는다
       else el.setAttribute(k, v === true ? '' : String(v));
     }
     for (const k of kids.flat(Infinity)) {
@@ -325,7 +326,7 @@
 
   async function login(r) {
     await act(r, 'login', async () => {
-      if (!(await ensureAck(r))) return;
+      if (r.notice && r.notice.group === 'notice' && !(await ensureAck(r))) return;   // 로그인 전에는 위험 안내(notice)만 요구한다. 전송 안내(transfer)는 경로를 고를 때 받는다(docs/36e 2.4)
       const res = await jpost(`/api/providers/${encodeURIComponent(r.id)}/login`, {});
       const b = res.body || {};
       if (res.status === 202 && b.kind === 'terminal') {
@@ -334,7 +335,7 @@
         note(r.id, '터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요.', '');
         P.last = `${r.label} 로그인 시작`;
       } else if (res.status === 202 && b.kind === 'browser') {
-        P.flow[r.id] = { kind: 'browser', loginId: str(b.login_id), receive: b.receive === 'paste' ? 'paste' : 'loopback', expiresAt: num(b.expires_at), state: b.receive === 'paste' ? 'awaiting_code' : 'awaiting_browser', since: Date.now() };
+        P.flow[r.id] = { kind: 'browser', loginId: str(b.login_id), receive: b.receive === 'paste' ? 'paste' : 'loopback', expiresAt: num(b.expires_at), state: b.receive === 'paste' ? 'awaiting_code' : 'awaiting_browser', errorCode: '', since: Date.now() };
         note(r.id, '', '');
         P.last = `${r.label} 로그인 시작`;
         pollLogin(r.id);
@@ -376,7 +377,7 @@
           return;
         }
       } catch (_) { /* 다음 주기에 다시 */ }
-      render();
+      render(true);   // 상태가 바뀐 때만 다시 그린다(붙여넣는 중인 칸을 지우지 않는다)
       P.timers.login[id] = setTimeout(tick, POLL_LOGIN_MS);
     };
     P.timers.login[id] = setTimeout(tick, POLL_LOGIN_MS);
@@ -515,7 +516,8 @@
     const blocked = !r.selectable || (r.gate && r.gate.passed === false);
     const noCli = st === 'not_installed' || st === 'version_unsupported';
     const loggedOut = ['logged_out', 'not_installed', 'version_unsupported', 'policy_blocked', 'logging_in'].includes(st);
-    const useDisabled = !!busy || blocked || (active && (P.data.selection.model ?? null) === pickedModel(r)) || st === 'policy_blocked';
+    const needAck = !!(r.notice && !r.notice.acked);   // 활성 경로여도 안내 문안이 바뀌어 다시 확인이 필요하면 이 버튼이 그 길이다
+    const useDisabled = !!busy || blocked || (active && !needAck && (P.data.selection.model ?? null) === pickedModel(r)) || st === 'policy_blocked';
     const btn = (key, text, onClick, cls, dis, title) => h('button', { type: 'button', class: `btn ${cls || ''}`.trim(), text, disabled: dis || !!busy, title: title || null, 'data-fk': `${key}:${r.id}`, on: { click: onClick } });
     return h('div', { class: 'pv-actions' },
       h('div', { class: 'pv-actions-row' },
