@@ -41,13 +41,34 @@ def _real_message_box_guard(title, text):
     raise AssertionError(f"시험이 진짜 메시지 상자에 닿았습니다(사용자 화면에 뜹니다): {title}: {text}")
 
 
+def _blocked(what):
+    def guard(*a, **k):
+        raise AssertionError(f"시험이 진짜 {what} 에 닿았습니다(가짜를 주입하세요)")
+    return guard
+
+
+_REAL_IMPORT_WEBVIEW = app_window.import_webview
+
+
+def _guarded_import_webview():
+    """진짜 pywebview 는 불러오지 않는다(창이 뜬다). `sys.modules['webview'] = None` 으로 import 를 막은 시험만 진짜 함수를 거친다(ImportError → Unavailable)."""
+    if sys.modules.get("webview", 0) is None:
+        return _REAL_IMPORT_WEBVIEW()
+    raise AssertionError("시험이 진짜 pywebview 를 불러오려 했습니다(가짜 webview 를 주입하세요)")
+
+
 class TmpCase(unittest.TestCase):
     def setUp(self):
         self.td = Path(tmpdir())
         self.addCleanup(self._rm)
         # 진짜 메시지 상자(ctypes MessageBoxW)는 사용자 화면에 뜬다. 이 프로세스에서는 상자 함수를 실패하게 막고, 자식 프로세스에는
         # WASK_NO_DIALOG 를 물려 상자 없이 로그에만 남게 한다(`app.show_error`). 상자를 시험하는 시험은 `_message_box` 를 다시 가짜로 바꾼다.
-        for p in (mock.patch.object(app, "_message_box", _real_message_box_guard), mock.patch.dict(os.environ, {app.NO_DIALOG_ENV: "1"})):
+        # 같은 방식으로 진짜 pywebview, 진짜 msedge 실행, 진짜 서비스 분리 실행, 진짜 기본 브라우저 열기도 기본값에서 막는다(시험은 가짜를 주입한다).
+        for p in (mock.patch.object(app, "_message_box", _real_message_box_guard), mock.patch.dict(os.environ, {app.NO_DIALOG_ENV: "1"}),
+                  mock.patch.object(app_window, "import_webview", _guarded_import_webview),
+                  mock.patch.dict(app.open_browser.__kwdefaults__, {"opener": _blocked("기본 브라우저")}),
+                  mock.patch.dict(app.open_edge.__kwdefaults__, {"popen": _blocked("msedge 실행")}),
+                  mock.patch.dict(app.spawn_service.__kwdefaults__, {"popen": _blocked("서비스 분리 실행")})):
             p.start()
             self.addCleanup(p.stop)
 
@@ -1100,6 +1121,27 @@ class MessageBoxGuardTest(TmpCase):
         self.assertEqual(os.environ.get(app.NO_DIALOG_ENV), "1")               # 자식 프로세스(waskw, wask app)도 상자 없이 로그에만 남긴다
         with self.assertRaises(AssertionError):
             app._message_box("t", "x")
+
+    def test_real_window_browser_edge_and_service_spawn_are_blocked_by_default(self):
+        with self.assertRaises(AssertionError):
+            app_window.import_webview()
+        with self.assertRaises(AssertionError):
+            app.open_browser("http://127.0.0.1:1/")
+        with self.assertRaises(AssertionError):
+            app.open_edge("http://127.0.0.1:1/", self.paths(), find=lambda reg: "msedge.exe")
+        with self.assertRaises(AssertionError):
+            app.spawn_service(self.paths())
+        with self.assertRaises(AssertionError):                                  # open_window 가 webview 를 안 받으면 진짜 pywebview 로 간다
+            app_window.open_window("u", title="t", state_file=self.td / "w.json", storage_path=self.td / "s", reg=fake_reg(OK_REG))
+        with mock.patch.dict(sys.modules, {"webview": None}):                    # import 를 막은 시험은 진짜 함수를 거쳐 Unavailable 이 된다
+            with self.assertRaises(app_window.Unavailable):
+                app_window.import_webview()
+
+    def test_default_deps_reach_only_blocked_actions(self):
+        d = app.Deps()
+        self.assertIs(d.open_webview, app_window.open_window)                    # 기본 Deps 는 실제 동작이다: 위 가드가 진짜 pywebview 에 닿기 전에 막는다
+        with self.assertRaises(AssertionError):
+            d.open_browser("http://127.0.0.1:1/")
 
     def test_show_error_with_the_env_var_logs_and_never_reaches_the_box(self):
         log = self.td / "app.log"
