@@ -6,7 +6,9 @@
 - 알 수 없는 최상위 키는 읽고 쓸 때 보존한다. `put()` 이 받은 문서의 알 수 없는 키는 저장된 값과 같아야 하고, 빠진 키는 저장된 값을 유지한다.
 - `ack`(고지 동의 기록)는 이 모듈에서 바뀌지 않는다. 받은 값이 저장된 값과 다르면 거부한다.
 - 쓰기는 같은 폴더의 임시 파일에 쓰고 fsync 한 뒤 `os.replace` 로 놓는다(Windows 공유 위반은 짧게 다시 시도). 실패하면 메모리와 파일 모두 이전 값이다.
-- 파일이 깨졌거나 이 코드가 모르는 스키마이면 `settings.json.bad`(있으면 `.bad.1`…)로 옮기고 기본값으로 시작한다. 덮어쓰지 않는다.
+- 파일의 내용이 깨졌거나(JSON 오류, 너무 깊은 중첩, 모양 오류) 이 코드가 모르는 스키마이면 `settings.json.bad`(있으면 `.bad.1`…)로 옮기고 기본값으로 시작한다. 덮어쓰지 않는다.
+  옮기지 못하면(`.bad`~`.bad.99` 가 모두 있음, 이동 실패) 저장소는 읽기 전용(`read_only`)이 되어 `put`·`patch` 가 `SaveFailed` 를 낸다.
+- 파일을 읽지 못하면(권한, 잠금) 짧게 다시 시도하고 `SettingsError("read_failed")` 로 올린다. 정상 파일을 `.bad` 로 옮기지 않는다. 호출하는 쪽은 설정 없이 계속한다.
 
 공개 인터페이스(5b 이후가 이 위에 올라간다):
 - `SettingsStore(path)`: `snapshot()`(깊은 복사한 현재 문서), `rev`(현재 rev), `put(body)`(클라이언트 갱신, rev 필수), `patch(changes)`(서버 안의 갱신, rev 를
@@ -39,6 +41,8 @@ USD_MAX = 1_000_000
 TOKENS_MAX = 10 ** 12
 REPLACE_TRIES = 5
 REPLACE_WAIT_S = 0.05
+READ_TRIES = 3                  # 읽기 OSError(백신·잠금 같은 일시 오류)를 짧게 다시 시도하는 횟수
+DEPTH_MAX = 32                  # 문서·요청 본문의 중첩 깊이 상한(깊으면 복사·비교가 재귀 한도에 걸린다)
 BAD_TRIES = 100
 _ACK_GROUPS = ("notice", "transfer")
 _ACK_KEY = re.compile(r"^[a-z]+(\.[a-z]+)?$")
@@ -64,6 +68,23 @@ class Invalid(SettingsError):
 
 class SaveFailed(SettingsError):
     pass
+
+
+def _depth_ok(v, limit: int = DEPTH_MAX) -> bool:
+    """dict·list 의 중첩 깊이가 limit 이하인가(재귀 없이 확인)."""
+    stack = [(v, 1)]
+    while stack:
+        o, d = stack.pop()
+        if isinstance(o, dict):
+            kids = o.values()
+        elif isinstance(o, list):
+            kids = o
+        else:
+            continue
+        if d > limit:
+            return False
+        stack += [(k, d + 1) for k in kids]
+    return True
 
 
 def _is_int(v) -> bool:
@@ -194,15 +215,21 @@ class SettingsStore:
         self.clock, self.sleep, self.replace = clock, sleep, replace
         self.lock = threading.Lock()
         self.bad_moved: Path | None = None
+        self.read_only = False       # 깨진 파일을 옮기지 못했을 때 True: put·patch 는 SaveFailed(깨진 원본을 덮어쓰지 않는다)
         self._doc = self._load()
 
     # ---------- 읽기 ----------
     def _load(self) -> dict:
         path = self.path
-        if path is None or not path.is_file():
+        if path is None:
+            return defaults()
+        data = self._read(path)
+        if data is None:
             return defaults()
         try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
+            raw = json.loads(data.decode("utf-8"))
+            if not _depth_ok(raw):
+                raise ValueError("depth")
             if not isinstance(raw, dict) or raw.get("schema") != SCHEMA or not _is_int(raw.get("rev")) or raw["rev"] < 0:
                 raise ValueError("shape")
             base = defaults()
@@ -215,20 +242,36 @@ class SettingsStore:
             doc.update(known, schema=SCHEMA, rev=raw["rev"], ack=ack,
                        updated_at=raw["updated_at"] if _is_int(raw.get("updated_at")) else 0)
             return doc
-        except (OSError, ValueError, UnicodeDecodeError, SettingsError):
-            self._move_bad(path)
+        except (ValueError, RecursionError, SettingsError):     # 파싱·모양 오류만 .bad 로 옮긴다(UnicodeDecodeError 는 ValueError)
+            if not self._move_bad(path):
+                self.read_only = True
             return defaults()
 
-    def _move_bad(self, path: Path) -> None:
+    def _read(self, path: Path) -> bytes | None:
+        """파일 내용. 없으면 None. 읽기 OSError 는 짧게 다시 시도하고, 계속되면 SettingsError(정상 파일을 .bad 로 옮기지 않는다)."""
+        for attempt in range(READ_TRIES):
+            try:
+                return path.read_bytes()
+            except FileNotFoundError:
+                return None
+            except OSError as e:
+                if attempt == READ_TRIES - 1:
+                    raise SettingsError("read_failed") from e
+                self.sleep(REPLACE_WAIT_S)
+        return None
+
+    def _move_bad(self, path: Path) -> bool:
+        """깨진 파일을 `.bad`(있으면 `.bad.1`…)로 옮긴다. 옮기지 못하면 False."""
         for i in range(BAD_TRIES):
             dst = path.with_name(path.name + (".bad" if i == 0 else f".bad.{i}"))
             if not dst.exists():
                 try:
                     os.replace(path, dst)
-                    self.bad_moved = dst
                 except OSError:
-                    pass
-                return
+                    return False
+                self.bad_moved = dst
+                return True
+        return False
 
     def snapshot(self) -> dict:
         with self.lock:
@@ -244,7 +287,11 @@ class SettingsStore:
         """검사하고 저장한다. (새 문서, 바뀐 키 이름 목록). 거부는 RevConflict·Invalid, 쓰기 실패는 SaveFailed(상태는 그대로)."""
         if not isinstance(body, dict):
             raise Invalid("body", "type")
+        if not _depth_ok(body):
+            raise Invalid("body", "too_deep")
         with self.lock:
+            if self.read_only:
+                raise SaveFailed("read_only")
             cur = self._doc
             if not _is_int(body.get("rev")):
                 raise Invalid("rev", "type")
@@ -263,7 +310,11 @@ class SettingsStore:
         extra = set(changes) - set(SECTIONS)
         if extra:
             raise Invalid("body", "unknown_key")
+        if not _depth_ok(changes):
+            raise Invalid("body", "too_deep")
         with self.lock:
+            if self.read_only:
+                raise SaveFailed("read_only")
             cur = self._doc
             return self._commit(cur, _validate_known(changes, cur))
 
@@ -273,6 +324,8 @@ class SettingsStore:
         if not isinstance(changes, dict) or set(changes) - {"selection", "default_provider"}:
             raise Invalid("body", "unknown_key")
         with self.lock:
+            if self.read_only:
+                raise SaveFailed("read_only")
             cur = self._doc
             if not _is_int(rev):
                 raise Invalid("rev", "type")
@@ -296,6 +349,8 @@ class SettingsStore:
         if not isinstance(version, str) or not _ACK_VERSION.match(version):
             raise Invalid("ack", "version")
         with self.lock:
+            if self.read_only:
+                raise SaveFailed("read_only")
             cur = self._doc
             ack = copy.deepcopy(cur["ack"])
             if not isinstance(ack.get(group), dict):

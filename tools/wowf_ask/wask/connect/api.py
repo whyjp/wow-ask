@@ -155,5 +155,9 @@ class ConnectApi:
         if not isinstance(body, dict) or set(body) != {"group", "version"} or body["group"] not in ("notice", "transfer") \
                 or not isinstance(body["version"], str):
             raise ConnectError(422, "invalid")
-        out = self.rt.ack(m["id"], body["group"], body["version"])
+        from wask.settings_store import SaveFailed
+        try:
+            out = self.rt.ack(m["id"], body["group"], body["version"])
+        except SaveFailed:
+            raise ConnectError(500, "settings_save_failed")
         return 200, out, {"rev": out["rev"], "changed_keys": [f"ack.{out['ack']['group']}.{out['ack']['key']}"]}

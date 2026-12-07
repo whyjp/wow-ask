@@ -3829,10 +3829,14 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
     if not store.root.is_dir():
         print(f"[ask] 경고: 슬롯 폴더 없음 {store.root} — 설치 환경은 `wask install`, 개발 체크아웃은 `python -X utf8 -m wask.slots init --variant {paths.variant} --root {store.root}`(tools/wowf_ask 폴더에서) 필요")
     # 설정 저장소는 하나(쓰기 주체가 서비스 하나). 연결 계층과 대시보드가 같은 객체를 쓴다. 대시보드가 없어도 선택은 읽는다
-    from wask.settings_store import SettingsStore
+    from wask.settings_store import SettingsError, SettingsStore
     import wask.connect.selection as connect_selection
     from wask.connect.runtime import ConnectRuntime, RunDefaults
-    settings = SettingsStore(paths.settings, validators={"selection": connect_selection.normalize})
+    settings = None
+    try:
+        settings = SettingsStore(paths.settings, validators={"selection": connect_selection.normalize})
+    except SettingsError as e:      # 설정 파일을 읽지 못해도 서비스는 설정 API 없이 올라온다(선택 없음: claude.cli 와 --model)
+        print(f"[ask] 경고: 설정 파일을 읽지 못함 ({e}) — 설정 API 없이 계속")
     fake_ask = make_fake_ask(a.fake_delay, a.fake_conf, a.fake_fail, mix=a.fake_mix, long=not a.fake_short,
                              fast_delay=a.fake_fast_delay) if a.fake else None
     # 연결 계층(docs/36e): 질의마다 활성 선택의 스냅샷. 선택이 없으면 claude.cli 와 --model(서명 claude_cli|<모델>, 현행 그대로).

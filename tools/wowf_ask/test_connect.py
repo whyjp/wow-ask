@@ -200,6 +200,16 @@ class SelectionAndStoreTest(unittest.TestCase):
         s = store(self.tmp)
         self.assertEqual((s.rev, s.snapshot()["selection"], s.bad_moved), (3, {"route": None, "models": {}}, None))
 
+    def test_read_only_store_refuses_update_and_ack(self):
+        from wask.settings_store import SaveFailed
+        s = store(self.tmp)
+        s.read_only = True                                   # 깨진 파일을 옮기지 못한 저장소(P5a)
+        with self.assertRaises(SaveFailed):
+            s.update(0, {"selection": {"route": "claude.cli", "models": {}}})
+        with self.assertRaises(SaveFailed):
+            s.set_ack("notice", "claude.oauth", "36e-risk-1")
+        self.assertEqual(s.rev, 0)
+
     def test_set_ack(self):
         s = store(self.tmp, clock=lambda: 1234)
         doc = s.set_ack("notice", "claude.oauth", "36e-risk-1")

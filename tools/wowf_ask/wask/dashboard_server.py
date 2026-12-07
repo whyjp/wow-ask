@@ -253,7 +253,7 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "json":
             try:
                 body = json.loads(self.rfile.read(n).decode("utf-8"))
-            except (ValueError, UnicodeDecodeError):
+            except (ValueError, UnicodeDecodeError, RecursionError):      # 깊게 중첩된 본문은 RecursionError
                 self._audit(action, "bad_json", req_id)
                 return self._error(400, "bad json")
         if action.startswith("provider_"):
