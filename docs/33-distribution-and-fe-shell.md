@@ -181,6 +181,7 @@ P안의 의존과 쟁점 `[인용 또는 추정, 모두 이 PC에서 미검증]`
 
 추가한 의존의 기록(항목별 내용은 한 곳에 둔다):
 - `pywebview>=6.2.1; sys_platform == 'win32'`(앱 창, P4b, 사용자 승인 2026-12-07): 이유, Windows 휠(`proxy_tools` 만 sdist), 라이선스, 폴백(지연 import, `msedge --app`, 기본 브라우저), 하한, 크기는 docs/36c 10.1 에 6항으로 적었다. `requires-python` 은 `>=3.11` 이다(C5).
+- `pystray>=0.19.5; sys_platform == 'win32'`(트레이, P4c, 사용자 승인 2026-12-07): 이유(`Shell_NotifyIconW` 와 메시지 루프를 직접 쓰지 않음), Windows wheel(`pystray` 순수 Python, `Pillow`·`six` 가 따라옴, 빌드 없음), 라이선스(LGPL-3.0, 이행은 docs/36d 3.1), 폴백(지연 import, 없으면 트레이 없이 창만), 하한, 크기는 docs/36c 10.2 에 6항으로 적었다. `Pillow` 는 `pystray` 의 의존으로만 받는다.
 
 ### 7.2 PyPI 공개 전 점검 (D9, R8)
 공개는 되돌리기 어렵다. 아래가 모두 끝나기 전에는 올리지 않는다 `[추정, 제안]`.

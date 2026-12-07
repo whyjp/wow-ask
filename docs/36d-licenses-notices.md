@@ -65,11 +65,11 @@ LGPL-3.0 4절(결합 저작물)의 요구 `[인용 PK E3]`: (a) 라이브러리�
 
 | 요구 | 이행 |
 |---|---|
-| (a) 고지 | `NOTICE.md` 의 실행 의존성 절과 설정의 라이선스 화면에 "트레이 아이콘은 pystray(LGPL-3.0)를 씁니다" |
-| (b) 사본 | 저장소와 wheel 에 GPL-3.0(이미 있다)과 LGPL-3.0 전문 |
-| (c) 실행 중 고지 | 라이선스 화면의 의존성 목록에 포함 |
-| (d) 교체 가능 | pystray 는 도구 환경에 따로 설치되는 패키지라 사용자가 다른 버전으로 바꿀 수 있다. PyPI 의존성으로 import 하는 형태는 4d1 에 가깝다 `[추정 PK]` |
-| (e) 설치 정보 | 해당 없음 |
+| (a) 고지 | `NOTICE.md` 의 "실행 의존성" 절 첫 항목이 "트레이 아이콘은 pystray(LGPL-3.0)를 씁니다"를 적고, 설정 > 라이선스 탭(인게임, `tools/addon_licenses.json` 의 `runtime-deps` 항목에서 `dev/WowAsk/Core/LicenseData.lua` 를 생성)이 같은 문장을 보인다. 시험이 NOTICE 의 문장, 항목의 `terms` 와 생성물의 최신 여부(`gen_addon_licenses.py --check`)를 본다 |
+| (b) 사본 | 저장소 루트 `LICENSE`(GPL-3.0)와 `LICENSE-LGPL-3.0`(gnu.org 의 공식 LGPL-3.0 전문, sha256 `e3a994d8…f23118`, 7,652바이트)이고, wheel 의 `.dist-info/licenses/` 에 둘 다 들어간다(`pyproject.toml` 의 `license-files`, sdist 의 `only-include`). `licenses/` 폴더는 데이터 팩 매니페스트가 해시로 묶으므로 LGPL 전문은 거기에 두지 않고 루트에 둔다 `[설계 판단]`. 시험 `test_wheel`(`License-File`, 골든 파일 목록), `test_tray.PackagingTest`(전문 내용) |
+| (c) 실행 중 고지 | 와스크는 실행 중 저작권 고지를 화면에 보이지 않는다. 설정의 라이선스 탭이 (a)의 문장과 의존성 항목을 보인다 |
+| (d) 교체 가능 | `NOTICE.md` 의 같은 항목이 "사용자는 그 환경에서 pystray 를 다른 버전으로 바꿀 수 있다"와 "와스크는 pystray 를 고치지 않는다"를 적는다. pystray 는 와스크 파일에 들어 있지 않고(wheel 에 pystray 코드 없음, 시험 `test_wheel` 의 파일 목록 골든) 도구 환경에 따로 설치되며 `wask/tray.py` 한 곳에서만 불러 쓴다. PyPI 의존성으로 import 하는 형태는 4d1(실행 시점에 사용자 시스템에 있는 사본을 쓰고 교체 가능)에 가깝다 `[추정 PK]` |
+| (e) 설치 정보 | 해당 없음(독립 실행 파일로 묶지 않는다) |
 
 와스크가 pystray 를 직접 배포하지 않으므로 이 의무가 와스크의 wheel 에 붙는지 자체가 분명하지 않다 `[추정]`. 붙는다고 보고 위를 한다(비용이 고지 몇 줄이다). FSF 의 공식 견해는 확인하지 못했다 `[미검증 PK]`. 독립 실행 파일로 묶는 배포는 하지 않으므로(사용자 결정 1) 동봉 때의 무거운 의무는 생기지 않는다.
 

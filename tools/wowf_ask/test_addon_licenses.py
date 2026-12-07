@@ -62,12 +62,12 @@ class AddonLicensesTest(unittest.TestCase):
         self.assertIn("GPL", self.by["wask"]["license"])
         self.assertIn("BLIZZARD", (ROOT / "licenses/Blizzard-WagoDB2.txt").read_text(encoding="utf-8").upper())
         self.assertEqual(len(self.by), len(self.data["entries"]))
-        self.assertEqual(len(self.data["entries"]), 12)   # NOTICE.md 의 `##` 절(요약, 한계 제외) 하나에 항목 하나
+        self.assertEqual(len(self.data["entries"]), 13)   # NOTICE.md 의 `##` 절(요약, 한계 제외) 하나에 항목 하나
 
     def test_trimmed_entries_are_gone(self):
-        # 설계 참고, 조사만 한 원천, LLM 위키 출처, 갓존슨 항목은 라이선스 목록에 두지 않는다(12개)
+        # 설계 참고, 조사만 한 원천, LLM 위키 출처, 갓존슨 항목은 라이선스 목록에 두지 않는다(13개)
         gone = ("wow-ai", "wow-forever-codex", "llm-wiki", "godjohnson", "research")
-        self.assertEqual(len(self.data["entries"]), 12)
+        self.assertEqual(len(self.data["entries"]), 13)
         for k in gone:
             self.assertNotIn(k, self.by)
         self.assertEqual(self.data["entries"][0]["id"], "wask")
@@ -80,7 +80,7 @@ class AddonLicensesTest(unittest.TestCase):
         lua = (ADDON / "Core" / "LicenseData.lua").read_text(encoding="utf-8")
         for k in gone:
             self.assertNotIn(f'id = "{k}"', lua)
-        self.assertEqual(lua.count("  { id = "), 12)
+        self.assertEqual(lua.count("  { id = "), 13)
 
     def test_wiki_fact_source_rows_stay_in_the_summary(self):
         # 위키 사실의 출처 3행은 탭 항목 없이 요약 표에만 남는다(begchi.com 은 CC BY-NC-ND 라 저작자 표시가 필요하다)

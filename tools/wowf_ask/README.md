@@ -18,6 +18,7 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 - 명령줄 도구: `slots`, `report`, `iconstore`, `npc_names`(`python -X utf8 -m wask.<이름>`), 명령 진입 `cli`(`wask`, `python -m wask`), 데이터 팩 해제 `datapack`, 게임 AddOns 연결 `addon_link`
 - 게임 API 카탈로그: `api_catalog`(+ `api_deny_ident.json`)
 - 앱 셸(`waskw`, `wask app`, docs/36c 10절): `app`(흐름과 폴백), `app_window`(pywebview 창, 지연 import), `app_lock`(창 뮤텍스), `webview2`, `window_state`, `file_log`. `cli` 가 `app` 명령 안에서만 불러오고 `wask serve` 경로는 import 하지 않는다
+- 트레이(`wask app` 의 기본 동작, docs/36c 11절): `tray`(pystray·Pillow 를 지연 import 하는 유일한 모듈), `tray_app`(메뉴 동작, 종료 순서, 첫 실행 안내. 필요한 함수는 `cli` 가 주입), `service_control`(서비스가 읽는 제어 파일 `control.json`), `proc_identity`(프로세스의 생성 시각·실행 파일 경로. `종료` 가 pid 재사용으로 남의 프로세스를 건드리지 않게 한다)
 - MCP 자식 5개(`python -m wask.<이름>` 으로 실행): `local_mcp`, `wiki_mcp`, `state_mcp`, `game_mcp`, `wowdb_proxy_mcp`(+ `wowdb_tools.json`)
 
 패키지 밖(`tools/wowf_ask` 바로 아래)에 남은 것: 평가·개발 도구(`eval_*`, `gen_rpc_deny`, `persona_cases`, `bench/`, `eval_grounding/`), 대시보드 정적 파일(`dashboard/`), 시험(`test_*.py`). 시작 파일은 없다. 이유와 묶음 표는 docs/36c 3.3.3·3.3.5·3.3.7.
@@ -25,11 +26,13 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 명령은 `tools/wowf_ask` 폴더에서 `python -X utf8 -m wask …`(설치한 환경에서는 `wask …`)로 실행한다. 코드 폴더가 모듈 경로에 있어야 `wask` 를 찾으므로 다른 폴더에서는 `PYTHONPATH` 에 이 폴더를 둔다. 버전 확인은 `python -m wask --version`. 패키지 안 모듈은 최상위 모듈을 import 하지 않는다(`test_wask_package`).
 
 ## `wask app`·`waskw` 구현 기준
-사용자 안내는 P4b·P4c 병합 뒤에 README 에 더한다. 지금은 구현 기준만 적는다(docs/36c 10절).
-- `wask app`(콘솔)과 `waskw`(콘솔 창 없는 GUI 시작 파일, `wask.cli:main_gui`)는 같은 동작이다: 창 뮤텍스 → 서비스 확인·시작(`service.json`, 없으면 `wask serve` 를 `CREATE_NO_WINDOW` 분리 프로세스로) → 창(pywebview → `msedge --app` → 기본 브라우저). 서비스는 창을 닫아도 계속 산다.
-- 옵션: `--resource-dir`, `--data-dir`, `--variant`, `--backend auto|webview|edge|browser`, `--no-window`(서비스만 확인하고 주소 출력), `--wait 초`, `-- 서비스 옵션`(시작할 `wask serve` 에 전달). 개발 체크아웃에서 시험할 때는 `--data-dir` 로 쓰기 폴더를 옮기고 `-- --fake --no-local --dashboard-port 0` 을 준다.
-- 파일: 로그 `<앱 폴더>\logs\app.log`·`service.log`, 창 크기 `window.json`, 창 정보 `app.json`, 웹 저장소 `webview\`, Edge 폴백 프로필 `edge-profile\`. 앱 폴더는 설치 환경에서 사용자 데이터 폴더, 개발 체크아웃에서 `data/ask` 다(`Paths.shell_dir`).
-- 시험: `test_app_shell`(가짜 pywebview, 가짜 레지스트리, 실제 이름 있는 뮤텍스, `--no-window` 로 실제 `--fake` 서비스를 분리 실행). 실제 pywebview 창은 자동 시험에서 띄우지 않는다.
+사용자 안내는 P4b·P4c 병합 뒤에 README 에 더한다. 지금은 구현 기준만 적는다(docs/36c 10·11절).
+- `wask app`(콘솔)과 `waskw`(콘솔 창 없는 GUI 시작 파일, `wask.cli:main_gui`)는 같은 동작이다. 기본은 트레이 프로세스다: 트레이 뮤텍스(이미 있으면 창만 열거나 앞으로 가져오고 끝) → 서비스 확인·시작(`service.json`, 없으면 `wask serve` 를 `CREATE_NO_WINDOW` 분리 프로세스로) → 트레이 아이콘(메뉴 7항목) → 창은 `열기` 때 별도 프로세스(`wask app --window-only`)로. `종료` 는 창, 서비스(제어 파일 `control.json` 의 `stop`, 응하지 않으면 강제), 트레이 순서로 끝낸다. `pystray` 가 없으면 트레이 없이 창 프로세스만 돈다.
+- 창 프로세스(`--window-only`)의 흐름: 창 뮤텍스 → 서비스 확인·시작 → 창(pywebview → `msedge --app` → 기본 브라우저). 서비스는 창을 닫아도 계속 산다.
+- 옵션: `--resource-dir`, `--data-dir`, `--variant`, `--backend auto|webview|edge|browser`, `--no-window`(서비스만 확인하고 주소 출력), `--window-only`(트레이 없이 창만), `--open-path 경로`(주소 뒤에 붙일 경로), `--wait 초`, `-- 서비스 옵션`(시작할 `wask serve` 에 전달). 개발 체크아웃에서 시험할 때는 `--data-dir` 로 쓰기 폴더를 옮기고 `-- --fake --no-local --dashboard-port 0` 을 준다.
+- 파일: 로그 `<앱 폴더>\logs\app.log`·`service.log`, 창 크기 `window.json`, 창 정보 `app.json`, 첫 실행 안내 기록 `tray.json`, 서비스 제어 `control.json`(쓰기 위치, `service.json` 옆), 웹 저장소 `webview\`, Edge 폴백 프로필 `edge-profile\`. 앱 폴더는 설치 환경에서 사용자 데이터 폴더, 개발 체크아웃에서 `data/ask` 다(`Paths.shell_dir`).
+- 시험: `test_app_shell`(가짜 pywebview, 가짜 레지스트리, 실제 이름 있는 뮤텍스, `--no-window` 로 실제 `--fake` 서비스를 분리 실행), `test_tray`(가짜 pystray 로 메뉴·종료 순서·첫 실행 안내·폴백, 제어 파일, 실제 `--fake` 서비스를 끄는 프로세스 시험). 실제 pywebview 창과 실제 트레이 아이콘은 자동 시험에서 띄우지 않는다.
+- 메뉴 7항목: `열기`(기본), 상태 줄, `로그인…`, `질문 처리 멈춤`/`다시 시작`, `로그 폴더 열기`, `업데이트 확인`, `종료`. 멈춤 중에는 새 질의 프레임을 받지 않고(`/api/state` 의 `paused`) 받은 질의는 끝낸다.
 
 ## `wask install`·`uninstall` 동작(wheel 로 설치한 정식 변형)
 사용자 안내(설치 순서, 제거 순서, 문제 해결)는 저장소 README 의 설치와 [`docs/install-troubleshooting.md`](../../docs/install-troubleshooting.md) 에 있고, 개발 체크아웃 설치는 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 에 있다. 아래는 명령의 구현 기준이다.

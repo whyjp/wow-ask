@@ -74,6 +74,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="창 방식(기본 auto: pywebview 창 → msedge --app 창 → 기본 브라우저 탭 순으로 되는 첫 번째)")
     ap.add_argument("--no-window", action="store_true", help="창을 열지 않고 서비스만 확인·시작해 대시보드 주소를 출력한다(진단용)")
     ap.add_argument("--wait", type=_finite_seconds, default=None, metavar="초", help="서비스가 준비될 때까지 기다리는 시간(0 보다 큰 유한한 초, 기본 60)")
+    ap.add_argument("--window-only", action="store_true",
+                    help="트레이 없이 이 프로세스에서 창만 연다(트레이가 띄우는 창 프로세스. 기본 동작은 트레이 아이콘과 서비스를 시작하고 창을 별도 프로세스로 연다)")
+    ap.add_argument("--open-path", default="", metavar="경로", help="창이 열 대시보드 경로(예: /?view=providers). 이미 열린 창이 있으면 앞으로만 가져온다")
     ap.add_argument("service_args", nargs=argparse.REMAINDER, metavar="-- 서비스 옵션",
                     help="`--` 뒤의 인자는 시작할 `wask serve` 에 그대로 전달한다(이미 떠 있는 서비스에는 영향이 없다)")
     return p
@@ -231,8 +234,33 @@ def cmd_app(a, *, gui: bool = False) -> int:
     rest = list(a.service_args)
     if rest[:1] == ["--"]:
         rest = rest[1:]
-    return app.run(paths, backend=a.backend, wait_s=a.wait if a.wait is not None else app.SERVICE_WAIT_S, forward=forward,
-                   serve_args=rest, no_window=a.no_window, notify=app.show_error if gui else _notify_console)
+    wait_s = a.wait if a.wait is not None else app.SERVICE_WAIT_S
+    notify = app.show_error if gui else _notify_console
+    if not (a.window_only or a.no_window):
+        return _cmd_tray(a, paths, forward, rest, wait_s, notify)
+    return app.run(paths, backend=a.backend, wait_s=wait_s, forward=forward, serve_args=rest, no_window=a.no_window, notify=notify,
+                   open_path=a.open_path)
+
+
+def _cmd_tray(a, paths, forward, rest, wait_s, notify) -> int:
+    """기본 동작: 트레이 아이콘과 서비스를 시작하고 창은 별도 프로세스로 연다(`wask.tray_app`, docs/36c 11절). 창·뮤텍스·로그 모듈은 여기서 조립해 넘긴다."""
+    import wask.app as app
+    import wask.app_lock as app_lock
+    import wask.file_log as file_log
+    import wask.tray_app as tray_app
+
+    def ensure_service(wait):
+        try:
+            return app.ensure_service(paths, forward, rest, wait_s=wait)
+        except app.ServiceError as ex:
+            raise tray_app.ServiceUnavailable(str(ex)) from ex
+
+    deps = tray_app.Deps(
+        acquire=lambda: app_lock.AppLock.acquire(tray_app.tray_mutex_name(app_lock.mutex_name(paths))),
+        ensure_service=ensure_service,
+        run_window=lambda: app.run(paths, backend=a.backend, wait_s=wait_s, forward=forward, serve_args=rest, notify=notify),
+        open_log=file_log.open_log, read_app_info=app_lock.read_info, say=file_log.say, notify_error=notify)
+    return tray_app.run(paths, forward=forward, serve_args=rest, backend=a.backend, wait_s=wait_s, notify=notify, deps=deps)
 
 
 def _notify_console(title: str, text: str) -> None:

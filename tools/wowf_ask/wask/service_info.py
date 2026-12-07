@@ -55,7 +55,7 @@ def remove(paths, started: "float | None" = None) -> None:
             if not isinstance(cur, dict) or cur.get("started") != started:
                 return
         path.unlink()
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError, OverflowError):
         pass
 
 
@@ -66,7 +66,7 @@ def read(paths) -> "dict | None":
         return None
     try:
         d = json.loads(info_path(paths).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError, OverflowError):      # 깊이 중첩된 JSON 은 RecursionError 다
         return None
     if not isinstance(d, dict) or d.get("schema") != SCHEMA or d.get("started") != held.get("started"):
         return None

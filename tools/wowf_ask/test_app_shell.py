@@ -813,6 +813,25 @@ class RunTest(TmpCase):
         self.assertEqual(web[1:], ("http://127.0.0.1:18000/", "와스크 (dev)", None))
         self.assertFalse(p.app_info_file.exists())                    # 끝나면 정보 파일을 지운다
 
+    def test_open_path_is_appended_to_the_dashboard_address(self):
+        """트레이의 `로그인…` 이 쓰는 `--open-path`: 창으로 가는 주소는 대시보드 주소 뒤에 경로가 정확히 한 번 붙은 것이다."""
+        for open_path, want in (("/?view=providers", "http://127.0.0.1:18000/?view=providers"), ("?view=providers", "http://127.0.0.1:18000/?view=providers"),
+                                ("", "http://127.0.0.1:18000/")):
+            rc, notes = self.run_app(self.deps(), self.paths(), open_path=open_path)
+            self.assertEqual((rc, notes), (0, []))
+            web = [e for e in self.events if isinstance(e, tuple) and e[0] == "webview"][0]
+            self.assertEqual(web[1], want, open_path)
+
+    def test_open_path_cannot_change_the_host_of_the_window_address(self):
+        import urllib.parse
+        for open_path, want in (("//evil.com", "http://127.0.0.1:18000/evil.com"), ("///evil.com/x", "http://127.0.0.1:18000/evil.com/x"),
+                                ("@evil.com", "http://127.0.0.1:18000/@evil.com"), ("/", "http://127.0.0.1:18000/")):
+            self.run_app(self.deps(), self.paths(), open_path=open_path)
+            web = [e for e in self.events if isinstance(e, tuple) and e[0] == "webview"][0]
+            self.assertEqual(web[1], want, open_path)
+            parts = urllib.parse.urlsplit(web[1])
+            self.assertEqual((parts.scheme, parts.hostname, parts.port), ("http", "127.0.0.1", 18000), open_path)
+
     def test_title_per_variant(self):
         self.assertEqual(app.title_for("prod"), "와스크")
         self.assertEqual(app.title_for("dev"), "와스크 (dev)")
@@ -1039,7 +1058,7 @@ class CliAppTest(TmpCase):
             got.update(kw, paths=paths)
             return 0
         with mock.patch.object(app, "run", fake_run):
-            rc = cli.main(["app", "--data-dir", str(self.td / "d"), "--variant", "dev", "--backend", "edge", "--wait", "9", "--",
+            rc = cli.main(["app", "--window-only", "--data-dir", str(self.td / "d"), "--variant", "dev", "--backend", "edge", "--wait", "9", "--",
                            "--fake", "--dashboard-port", "0"])
         self.assertEqual(rc, 0)
         self.assertEqual(got["forward"], ["--data-dir", str(self.td / "d"), "--variant", "dev"])
@@ -1063,9 +1082,9 @@ class CliAppTest(TmpCase):
     def test_gui_notify_is_a_message_box_and_console_notify_is_a_print(self):
         seen = {}
         with mock.patch.object(app, "run", lambda paths, **kw: seen.update(notify=kw["notify"]) or 0):
-            cli.main(["app", "--data-dir", str(self.td / "d")])
+            cli.main(["app", "--window-only", "--data-dir", str(self.td / "d")])
             self.assertEqual(seen["notify"], cli._notify_console)
-            cli.main(["app", "--data-dir", str(self.td / "d")], gui=True)
+            cli.main(["app", "--window-only", "--data-dir", str(self.td / "d")], gui=True)
             self.assertEqual(seen["notify"], app.show_error)
 
     def test_wait_accepts_only_finite_positive_seconds(self):
@@ -1092,7 +1111,7 @@ class CliAppTest(TmpCase):
             return 0
         with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", None), mock.patch.object(sys, "stdin", None), \
                 mock.patch.object(app, "run", fake_run):
-            rc = cli.main_gui(["--data-dir", str(self.td / "d")])
+            rc = cli.main_gui(["--window-only", "--data-dir", str(self.td / "d")])
             sys.stdout.close(); sys.stdin.close()
         self.assertEqual(rc, 0)
         self.assertFalse(seen["stdout_is_none"])
@@ -1106,7 +1125,7 @@ class CliAppTest(TmpCase):
             raise RuntimeError("뜻밖의 오류")
         with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", None), mock.patch.object(sys, "stdin", None), \
                 mock.patch.object(app, "run", boom), mock.patch.object(app, "show_error", lambda t, x: boxes.append((t, x))):
-            rc = cli.main_gui(["--data-dir", str(self.td / "d")])
+            rc = cli.main_gui(["--window-only", "--data-dir", str(self.td / "d")])
             sys.stdout.close(); sys.stdin.close()
         self.assertEqual(rc, 1)
         self.assertIn("뜻밖의 오류", log.read_text(encoding="utf-8"))
@@ -1235,7 +1254,7 @@ class PyprojectShellTest(unittest.TestCase):
         proj = self.cfg["project"]
         self.assertEqual(proj["gui-scripts"], {"waskw": "wask.cli:main_gui"})
         self.assertEqual(proj["scripts"], {"wask": "wask.cli:main"})
-        self.assertEqual(proj["dependencies"], ["pywebview>=6.2.1; sys_platform == 'win32'"])    # pystray 는 P4c
+        self.assertEqual(proj["dependencies"], ["pywebview>=6.2.1; sys_platform == 'win32'", "pystray>=0.19.5; sys_platform == 'win32'"])
         self.assertEqual(proj["requires-python"], ">=3.11")
         self.assertTrue(callable(cli.main_gui))
 

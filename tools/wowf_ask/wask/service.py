@@ -34,6 +34,7 @@ import wask.circuit as circuit  # noqa: E402
 import wask.single_instance as single_instance  # noqa: E402  (변형별 단일 실행 락, docs/36c 14.6)
 import wask.ports as ports  # noqa: E402  (대시보드 포트: 18000 부터 비어 있는 첫 포트, docs/36c 14.8)
 import wask.service_info as service_info  # noqa: E402  (FE 가 포트를 아는 상태 파일 service.json)
+import wask.service_control as service_control  # noqa: E402  (트레이가 멈춤·다시 시작·종료를 전하는 제어 파일 control.json, docs/36c 11.4)
 import wask.rpc_bridge as rpc_bridge  # noqa: E402
 import wask.autolink as autolink  # noqa: E402
 import wask.term_yeonque as term_yeonque  # noqa: E402  (용어 '연퀘' 결정적 후처리, docs/14 40절)
@@ -379,6 +380,10 @@ EPOCH_EXCLUDED = {
     "wask/single_instance.py": "단일 실행 락(같은 쓰기 위치의 서비스 하나만 실행)",
     "wask/ports.py": "대시보드 포트 선택(18000 부터 비어 있는 첫 포트)",
     "wask/service_info.py": "서비스 상태 파일 service.json(FE 가 포트를 아는 계약)",
+    "wask/proc_identity.py": "프로세스 정체(생성 시각, 실행 파일 경로) 읽기. 창 정보 파일과 트레이의 종료가 쓴다. 서비스 실행 경로와 답 경로가 import 하지 않는다",
+    "wask/service_control.py": "서비스 제어 파일 control.json(트레이가 멈춤·다시 시작·종료를 전한다). 멈춤 중에는 새 질의를 받지 않을 뿐 이미 접수한 질의의 답 조립은 바꾸지 않는다",
+    "wask/tray.py": "트레이 아이콘(pystray 를 가두는 모듈, 지연 import). 서비스 실행 경로와 답 경로가 import 하지 않는다",
+    "wask/tray_app.py": "트레이 프로세스의 동작(메뉴, 상태 줄, 창 프로세스 띄우기, 종료 순서, 첫 실행 안내). 서비스 실행 경로와 답 경로가 import 하지 않는다",
     "wask/app.py": "앱 셸(`waskw`, `wask app`): 서비스 확인·시작과 창 열기. 서비스 실행 경로와 답 경로가 import 하지 않는다",
     "wask/app_lock.py": "창 단일 인스턴스(이름 있는 뮤텍스, 열린 창 정보). 서비스 실행 경로와 답 경로가 import 하지 않는다",
     "wask/app_window.py": "pywebview 창(지연 import). 서비스 실행 경로와 답 경로가 import 하지 않는다",
@@ -1607,6 +1612,10 @@ class AskService:
         self._jobs_cv = threading.Condition(self.lock)   # 작업이 들어오면 작업 스레드를 깨운다(유휴 때 0.1초마다만 깸)
         self._idle_wakes = 0                             # 빈 큐에서 깬 횟수(시험용)
         self.stop_event = threading.Event()
+        self.paused = False        # 트레이의 "질문 처리 멈춤": 켜져 있으면 새 질의(Q 프레임)를 받지 않는다. 이미 접수한 질의는 끝까지 처리한다
+        self.control_error_said = False
+        self.control = None        # service_control.Receiver: 트레이가 쓴 제어 파일을 읽는다(없으면 제어 없음)
+        self.paused_drops = 0      # 멈춤 중에 받지 않은 질의 수
         self.stats = {"lines": 0, "frames": 0, "pump": 0, "dup": 0, "hello": 0, "q": 0, "giveup": 0,
                       "cache_hit": 0, "calls": 0, "errors": 0, "decode_errors": 0, "slot_errors": 0}
         self.worker = threading.Thread(target=self._work, name="wowf-ask-worker", daemon=True)
@@ -1734,6 +1743,7 @@ class AskService:
                 "memory": {"enabled": self.threads is not None,
                            "mode": getattr(self.threads, "mode", None), **self.mem_stats},
                 "retention": self.retention_state(),
+                "paused": self.paused,
                 "game": {"connected": age is not None and age <= GAME_CONNECTED_SEC,
                          "caps": dict(self.session.get("caps") or {}),
                          "addon_build": self.session.get("addon_build")}}   # 게임에 올라온 애드온 빌드 리비전(HELLO bld)
@@ -2390,6 +2400,10 @@ class AskService:
 
     def on_q(self, fr: Frame):
         self.stats["q"] += 1
+        if self.paused:                # 트레이의 "질문 처리 멈춤": 질의를 접수하지 않는다(애드온은 시간 초과로 안내한다). HELLO·상태 프레임은 계속 읽는다
+            self.paused_drops += 1
+            self._say("질문 처리가 멈춰 있어 질의를 받지 않았습니다", pub="질문 처리가 멈춰 있어 질의를 받지 않았습니다")
+            return
         t_recv = time.time()
         p = fr.payload
         qid = p.get("qid", "")
@@ -3454,12 +3468,44 @@ class AskService:
         if not self.worker.is_alive():
             self.worker.start()
 
+    def kill_inflight(self) -> None:
+        """진행 중인 질문의 claude 와 그 자식(MCP 서버)을 기존 취소 경로의 트리 종료(`claude_runner.kill_tree`)로 끝낸다. 서비스가 끝난 뒤 고아로 남지 않게 한다."""
+        for st in list(self._active.values()):
+            for tier in ("fast", "deep"):
+                for p in list(st.procs.get(tier) or []):
+                    try:
+                        claude_runner.kill_tree(p)
+                    except Exception:   # noqa: BLE001  (정리 실패가 종료를 막지 않는다)
+                        pass
+
     def stop(self, wait: float = 2.0):
         self.stop_event.set()
+        self.kill_inflight()
         for b in list(self._beats.values()):
             b.stop()
         if self.worker.is_alive():
             self.worker.join(timeout=wait)
+
+    def apply_control(self, cmd: "str | None") -> None:
+        """제어 파일에서 받은 명령(`service_control.COMMANDS`)을 적용한다. 없으면 아무것도 하지 않는다."""
+        if cmd == "pause" and not self.paused:
+            self.paused = True
+            self._say("제어: 질문 처리를 멈춥니다(새 질의를 받지 않음)", pub="질문 처리를 멈춥니다")
+        elif cmd == "resume" and self.paused:
+            self.paused = False
+            self._say("제어: 질문 처리를 다시 시작합니다", pub="질문 처리를 다시 시작합니다")
+        elif cmd == "stop":
+            self._say("제어: 종료 요청을 받았습니다", pub="종료 요청을 받았습니다")
+            self.stop_event.set()
+
+    def poll_control(self) -> None:
+        """실행 루프가 부르는 제어 파일 확인. 제어 파일의 어떤 내용이나 읽기 오류도 서비스를 멈추게 하지 않는다(처음 한 번만 로그에 남긴다)."""
+        try:
+            self.apply_control(self.control.poll())
+        except Exception as ex:   # noqa: BLE001
+            if not self.control_error_said:
+                self.control_error_said = True
+                self._say(f"제어 파일을 처리하지 못했습니다(무시하고 계속합니다): {type(ex).__name__}: {ex}")
 
     def run(self, max_seconds: float | None = None):
         self.start()
@@ -3469,6 +3515,8 @@ class AskService:
         try:
             while not self.stop_event.is_set():
                 mono = time.monotonic()
+                if self.control is not None:
+                    self.poll_control()
                 self.poll_once()
                 if self.rpc is not None:
                     self.rpc.tick()
@@ -3871,6 +3919,7 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
     svc.salvage_enabled = not a.no_salvage
     signal.signal(signal.SIGINT, lambda *_: svc.stop_event.set())
     if started is not None:      # FE 가 읽는 상태 파일: 락을 쥔 동안만 유효하고 정상 종료하면 지운다
+        svc.control = service_control.Receiver(service_control.control_path(paths), started)   # 트레이의 제어 파일(같은 실행의 started 만 받는다)
         service_info.write(paths, started=started, port=svc.dashboard_port, version=VERSION)
     try:
         svc.run(a.max_seconds)

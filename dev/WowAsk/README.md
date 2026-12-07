@@ -105,7 +105,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - **생성과 검사**: `python -X utf8 tools/gen_addon_fonts.py --src <WantedSans-Regular.otf>`, 검사는 `--check`. 인게임 렌더링은 확인하지 못했다. 확인 항목은 계약 35.7절.
 
 ## v13.14 설정 > 라이선스 탭 (계약 39절) — 새 파일 `UI/License.lua`, `Core/LicenseData.lua`(생성)
-- 설정 창 다섯째 탭. 쓰는 데이터 원천, 애드온, Wanted Sans 의 라이선스와 조건을 게임 안에서 읽는다(12개 항목, 읽기 전용). 열기: 탭 버튼, `/wfa 설정 라이선스`(별칭 `라이센스`, `license`).
+- 설정 창 다섯째 탭. 쓰는 데이터 원천, 애드온, Wanted Sans 의 라이선스와 조건을 게임 안에서 읽는다(13개 항목, 읽기 전용). 열기: 탭 버튼, `/wfa 설정 라이선스`(별칭 `라이센스`, `license`).
 - **단일 원천**: `tools/addon_licenses.json` -> `python -X utf8 tools/gen_addon_licenses.py` -> `Core/LicenseData.lua`. 검사는 `--check`(NOTICE.md 의 모든 `##` 절에 항목이 있는지, 문구가 NOTICE 에 있는지, 칸 폭, 파일 존재, 생성 파일이 최신인지). `Core/LicenseData.lua` 는 직접 고치지 않는다.
 - 확인하지 못한 항목(Leatrix Maps, QuestieDB, OpenMap, forever-db)은 조건 줄에 `확인 필요` 로 쓰고 경고색으로 칠한다.
 - **TOC 가 바뀌었다**(`Core\LicenseData.lua`, `UI\License.lua`)이므로 게임에서 `/reload` 만으로는 반영되지 않는다. 클라이언트를 다시 시작한다.

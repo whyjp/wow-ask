@@ -20,6 +20,7 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 | Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 게임 API 사전 배포(`datapack/api/`) | 게임 API 사전(`datapack/api/catalog.json`, 함수·이벤트·표의 이름과 인자·반환 형식), 파생 상수 1개(`dev/WowAsk/Query/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
 | [azeroth.wiki](https://azeroth.wiki)(구 wowdb.wiki) | 질문 단위 실시간 조회 | 없음(대량 수집 안 함) | 데이터 라이선스 없음 |
 | [wowf.io](https://wowf.io/ko) (비공식 팬 사이트) | 질문 단위 소량 조회(`wowf_io_lookup`, 허용 경로만), 위키 포에버 차이 항목의 출처 | 없음(사실 몇 줄과 URL 을 출처로 인용. 대량 수집·복제 안 함) | 라이선스 고지 없음. 이용약관은 출처를 밝힌 인용 허용, 통째 복제·자동 대량 수집 금지 |
+| [pystray](https://github.com/moses-palmer/pystray) 외 실행 의존성(pywebview 등) | 트레이 아이콘, 앱 창(설치 때 PyPI 에서 받음) | 없음(동봉하지 않음. 전문은 `LICENSE-LGPL-3.0`) | pystray LGPL-3.0, 나머지 BSD-3-Clause·MIT 등 |
 | 비공식센터(begchi.com) 탈것 가격 글(2026-11-15) | 위키 `forever-mount-costs` 의 훈련비·할인 사실 출처(사용자 제공) | 없음(수치 사실만 인용, 문장·구성은 옮기지 않음) | CC BY-NC-ND(저작자 표시, 비영리, 변경 금지). 출처를 밝히고 사실만 쓴다 |
 | games.gg 와우 포에버 탈것 가이드(2026-11-16, 11-25 수정) | 같은 위키 페이지의 훈련비·첫 탈것·직업 탈것 사실 출처(사용자 제공) | 없음(사실만 인용) | 각 작성자 권리. 라이선스 고지는 확인하지 않았다 |
 | Blizzard 뉴스 'WoW Forever deep dive panel recap' | 같은 위키 페이지의 탈것 비용 방식(훈련비에 탈것 포함) 출처 | 없음(한 문장 요지만) | Blizzard 권리 |
@@ -209,6 +210,15 @@ SOFTWARE.
   - 사이트를 훑거나 로컬 DB 에 적재하지 않는다. 저장소에는 데이터 사본이 없다.
   - 위키 `forever` 항목의 출처로 쓸 때는 URL 과 접근일을 적는다. 등급은 `community` 로 시작하고, 클라이언트 원문 기반 값(이름, 수치)이 로컬 DB·forever-db 와 일치할 때만 `verified` 로 올린다(`wiki/README.md`).
 - 사이트 운영자가 삭제나 중단을 요청하면 따른다.
+
+## 실행 의존성
+
+와스크는 아래 패키지를 동봉하지 않는다. `uv tool install` 이 PyPI 에서 각자 받아 설치 환경에 놓는다. 이름과 버전 하한은 `pyproject.toml`, 표를 정리한 곳은 `docs/36d-licenses-notices.md` 2절이다.
+
+- **트레이 아이콘은 pystray(LGPL-3.0)를 씁니다.** 출처: https://github.com/moses-palmer/pystray , `pystray>=0.19.5`(Windows 조건. PyPI 의 `License: LGPLv3`, 0.19.5 로 시험, 확인일 2026-12-07). 와스크의 파일 안에 pystray 의 코드는 없고(불러 쓰는 코드는 `wask/tray.py` 한 곳), 사용자의 도구 환경에 따로 설치된 패키지를 실행할 때 불러 쓴다. 사용자는 그 환경에서 pystray 를 다른 버전으로 바꿀 수 있다(교체). 와스크는 pystray 를 고치지 않는다.
+- 라이선스: pystray LGPL-3.0, 나머지는 MIT·BSD 계열. pystray 의 전문은 `LICENSE-LGPL-3.0`(저장소 루트, wheel 의 `.dist-info/licenses/`)이고 와스크 자체의 GPL-3.0 전문은 `LICENSE` 다. pystray 가 끌고 오는 Pillow(MIT-CMU `[미검증: HPND 계열과 같은지]`)와 six(MIT)의 조건은 각 패키지의 것을 따른다.
+- 앱 창은 pywebview(`>=6.2.1`, BSD-3-Clause)를 쓴다. Windows 에서 pythonnet(MIT), clr-loader(MIT), cffi(MIT-0), pycparser(BSD-3-Clause), bottle(MIT), typing-extensions(PSF-2.0), proxy-tools(MIT)가 따라온다. 모두 설치 때 받으며 와스크는 동봉하지 않는다.
+- 이 패키지들이 없어도 질문과 답은 돈다: pystray 가 없으면 트레이 없이 창만 열고, pywebview 가 없으면 `msedge --app` 창이나 기본 브라우저로 간다(`docs/36c-packaging.md` 10절, 11절).
 
 ## 한계
 

@@ -16,6 +16,8 @@ import re
 import time
 from pathlib import Path
 
+import wask.proc_identity as proc_identity
+
 ERROR_ALREADY_EXISTS = 183
 INFO_SCHEMA = 1
 
@@ -122,6 +124,9 @@ def write_info(path: Path, pid: int, backend: str, url: "str | None") -> None:
     """창을 연 프로세스를 적는다. 두 번째 실행이 이 pid 의 창을 앞으로 가져온다(`backend` 가 edge 면 Edge 프로세스의 pid)."""
     path = Path(path)
     body = {"schema": INFO_SCHEMA, "pid": pid, "backend": backend, "url": url, "started": time.time()}
+    ident = proc_identity.identity(pid)         # 트레이의 `종료` 가 pid 재사용을 가려내는 데 쓴다(생성 시각, 전체 경로). 읽지 못하면 적지 않는다
+    if ident:
+        body.update(ident)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -134,10 +139,16 @@ def write_info(path: Path, pid: int, backend: str, url: "str | None") -> None:
             pass
 
 
+INFO_MAX_BYTES = 64 * 1024
+
+
 def read_info(path: Path) -> "dict | None":
     try:
-        d = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        p = Path(path)
+        if p.stat().st_size > INFO_MAX_BYTES:
+            return None
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError, OverflowError):      # 깊이 중첩된 JSON 은 RecursionError 다
         return None
     return d if isinstance(d, dict) and d.get("schema") == INFO_SCHEMA and isinstance(d.get("pid"), int) else None
 

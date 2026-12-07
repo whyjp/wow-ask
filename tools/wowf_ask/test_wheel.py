@@ -238,7 +238,7 @@ class WheelContentsTest(unittest.TestCase):
             meta = z.read(f"{DIST}.dist-info/METADATA").decode("utf-8")
             ep = z.read(f"{DIST}.dist-info/entry_points.txt").decode("utf-8")
         self.assertIn("License-Expression: GPL-3.0-only AND LicenseRef-wask-mixed-data", meta)
-        for f in ("LICENSE", "NOTICE.md", "licenses/THIRD_PARTY.txt", "licenses/Leatrix-NOTICE.txt", "licenses/Blizzard-WagoDB2.txt"):
+        for f in ("LICENSE", "LICENSE-LGPL-3.0", "NOTICE.md", "licenses/THIRD_PARTY.txt", "licenses/Leatrix-NOTICE.txt", "licenses/Blizzard-WagoDB2.txt"):
             self.assertIn(f"License-File: {f}", meta)
             self.assertIn(f"{DIST}.dist-info/licenses/{f}", self.names)
         self.assertIn("wask = wask.cli:main", ep)
@@ -246,11 +246,12 @@ class WheelContentsTest(unittest.TestCase):
         self.assertIn("waskw = wask.cli:main_gui", ep)                       # 콘솔 창 없는 시작 파일(docs/36c 10절)
 
     def test_dependency_metadata(self):
-        """의존은 pywebview 하나(Windows 조건, 하한 6.2.1)이고 Python 은 3.11 이상이다. pystray 는 P4c 에서 더한다."""
+        """의존은 pywebview(하한 6.2.1)와 pystray(하한 0.19.5)이고 둘 다 Windows 조건이며, Python 은 3.11 이상이다."""
         with zipfile.ZipFile(self.whl) as z:
             meta = z.read(f"{DIST}.dist-info/METADATA").decode("utf-8")
         reqs = [ln for ln in meta.splitlines() if ln.startswith("Requires-Dist:") and "extra ==" not in ln]      # 선택 의존(dev)은 뺀다
-        self.assertEqual(reqs, ["Requires-Dist: pywebview>=6.2.1; sys_platform == 'win32'"])
+        self.assertEqual(sorted(reqs), ["Requires-Dist: pystray>=0.19.5; sys_platform == 'win32'",
+                                        "Requires-Dist: pywebview>=6.2.1; sys_platform == 'win32'"])
         self.assertIn("Requires-Python: >=3.11", meta)
 
     def test_every_package_module_is_in_the_wheel(self):
@@ -326,8 +327,8 @@ class WheelInstallTest(unittest.TestCase):
                            text=True, encoding="utf-8", errors="replace", timeout=300)
         assert r.returncode == 0, r.stderr
         cls.py = cls.venv / "Scripts" / "python.exe"
-        # 색인 없이 설치하므로 의존(pywebview)은 설치하지 않는다(--no-deps). 의존 선언은 test_dependency_metadata 가 보고, pywebview 없이도 명령이 도는 것이 곧
-        # 지연 import 의 검증이다(창은 폴백으로 간다).
+        # 색인 없이 설치하므로 의존(pywebview, pystray)은 설치하지 않는다(--no-deps). 의존 선언은 test_dependency_metadata 가 보고, pywebview·pystray 없이도 명령이 도는 것이 곧
+        # 지연 import 의 검증이다(창은 폴백으로 가고 트레이는 없이 창만 연다).
         r = subprocess.run([UV, "pip", "install", "--no-progress", "--offline", "--no-index", "--no-deps", "--python", str(cls.py), str(whl)], env=env,
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
         assert r.returncode == 0, r.stderr
