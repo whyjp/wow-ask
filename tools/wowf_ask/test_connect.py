@@ -87,11 +87,11 @@ def remove_spawn_guard():
 
 
 def setUpModule():
+    unittest.addModuleCleanup(remove_spawn_guard)       # 중간에 실패해도 Popen·PATH 를 되돌린다
     install_spawn_guard()
 
 
 def tearDownModule():
-    remove_spawn_guard()
     assert not SPAWNED, f"벤더 CLI 실행 시도: {SPAWNED}"
 
 
@@ -211,7 +211,7 @@ class ErrorsTest(unittest.TestCase):
         self.assertIsNone(errors.classify({"ok": True, "error_kind": "auth_required"}))
         self.assertEqual(errors.classify({"ok": False, "error_kind": "rate_limited"}), "rate_limited")
         self.assertEqual(errors.SALVAGE_SKIP, {"auth_required", "rate_limited", "policy_blocked", "cli_missing",
-                                               "cli_version_unsupported", "adapter_missing"})
+                                               "cli_version_unsupported", "adapter_missing", "cli_unsupported_install"})
         self.assertTrue(errors.skip_salvage({"error_kind": "auth_required"}))
         self.assertFalse(errors.skip_salvage({"error_kind": "stalled"}))
 
@@ -603,7 +603,7 @@ class AdapterMissingTest(unittest.TestCase):
         card = next(x for x in rt.providers_view()["routes"] if x["id"] == "claude.oauth")
         self.assertFalse(card["selectable"])
         self.assertEqual((card["status"]["state"], card["status"]["reason"], card["status"]["message"]),
-                         ("unavailable", "adapter_missing", "이 빌드에는 Claude 구독 연결 어댑터가 없습니다"))
+                         ("unavailable", "adapter_missing", "이 빌드에는 Claude · 구독 로그인(OAuth) 연결 어댑터가 없습니다."))
         self.assertEqual(card["gate"], {"passed": False, "reason": "adapter_missing"})
 
     def test_hand_edited_selection_reports_adapter_missing(self):
@@ -782,8 +782,64 @@ class StatusFollowUpTest(unittest.TestCase):
     def test_new_b2_error_kinds(self):
         for k in ("cmdline_too_long", "cli_unsupported_install"):
             self.assertEqual(errors.classify({"ok": False, "error": k}), k)
-            self.assertNotIn(k, errors.SALVAGE_SKIP)
             self.assertIn(k, errors.MESSAGES)
+
+
+class RecheckHookDetailTest(unittest.TestCase):
+    """실패 뒤 재확인 훅의 세부: Route 당 최소 간격을 지킨다, 공급자 예외를 삼킨다, spawn 거부 사유가 먼저다(B2)."""
+
+    class Rec(BaseAuth):
+        route_id = "claude.cli"
+        n = 0
+        boom = False
+
+        def status(self):
+            type(self).n += 1
+            return RouteStatus("logged_out")
+
+        def should_recheck(self, res):
+            return True
+
+        def classify_failure(self, res, st):
+            if self.boom:
+                raise RuntimeError("공급자 오류")
+            return {"error_kind": "auth_required"}
+
+    class Fail(GuardRunner):
+        def ask(self, query, **kw):
+            return {"ok": False, "error": "no result"}
+
+    def rt(self):
+        rt = runtime(store(tempfile.mkdtemp(prefix="wowf_connect_rh_")), runner=self.Fail())
+        self.Rec.n, self.Rec.boom = 0, False
+        rt._auth["claude.cli"] = self.Rec(rt.ctx)
+        return rt
+
+    def test_min_interval_is_respected(self):
+        rt = self.rt()
+        fn = rt.claude_cli_ask("haiku")
+        fn({}, tier="fast")
+        fn({}, tier="fast")
+        self.assertEqual(self.Rec.n, 1)                  # 10초 안의 두 번째 실패는 상태 명령을 다시 돌리지 않는다
+
+    def test_provider_exception_is_swallowed(self):
+        rt = self.rt()
+        self.Rec.boom = True
+        res = rt.claude_cli_ask("haiku")({}, tier="fast")
+        self.assertEqual((res["ok"], res.get("error_kind")), (False, None))
+
+    def test_spawn_refusal_wins_and_skips_recheck(self):
+        rt = self.rt()
+
+        class Sp:
+            def take_refusal(self):
+                return "cli_unsupported_install"
+        rt.ctx.spawn = Sp()
+        res = rt.claude_cli_ask("haiku")({}, tier="fast")
+        self.assertEqual(res["error_kind"], "cli_unsupported_install")
+        self.assertEqual(self.Rec.n, 0)
+        self.assertIn("cli_unsupported_install", errors.SALVAGE_SKIP)
+        self.assertNotIn("cmdline_too_long", errors.SALVAGE_SKIP)
 
 
 if __name__ == "__main__":

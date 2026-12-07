@@ -17,8 +17,8 @@ ENTITLEMENT_MISSING = "entitlement_missing"
 ISOLATION_VIOLATION = "isolation_violation"
 TRANSIENT_NETWORK = "transient_network"
 ADAPTER_MISSING = "adapter_missing"            # 이 빌드에 그 Route 의 인증 어댑터가 없다(routes.ADAPTERS)
-CMDLINE_TOO_LONG = "cmdline_too_long"          # 조립한 명령줄이 Windows 한도를 넘는다(B2). salvage(짧은 요청)는 될 수 있다
-CLI_UNSUPPORTED_INSTALL = "cli_unsupported_install"   # .cmd·.bat 래퍼(npm 설치)는 질의 경로가 지원하지 않는다(B2)
+CMDLINE_TOO_LONG = "cmdline_too_long"          # 조립한 명령줄이 Windows 한도를 넘는다(B2). salvage(증거 요약만의 짧은 요청)는 될 수 있어 건너뛰지 않는다
+CLI_UNSUPPORTED_INSTALL = "cli_unsupported_install"   # .cmd·.bat 래퍼(npm 설치)는 질의 경로가 지원하지 않는다(B2). salvage 도 같은 CLI 라 건너뛴다
 # 하네스가 이미 쓰는 분류(현행): stalled, timeout, bad_output, cancelled
 # 로그인 흐름 분류(질의와 무관)
 LOGIN_CANCELLED = "login_cancelled"
@@ -31,7 +31,8 @@ QUERY_KINDS = (CLI_MISSING, CLI_VERSION_UNSUPPORTED, POLICY_BLOCKED, UNSUPPORTED
 LOGIN_KINDS = (LOGIN_CANCELLED, LOGIN_TIMEOUT, LOGIN_STATE_MISMATCH)
 
 # salvage 를 건너뛰는 분류(A-29): 같은 경로로 다시 불러도 실패하거나, 사용자가 손대야 하는 상태
-SALVAGE_SKIP = frozenset({AUTH_REQUIRED, RATE_LIMITED, POLICY_BLOCKED, CLI_MISSING, CLI_VERSION_UNSUPPORTED, ADAPTER_MISSING})
+SALVAGE_SKIP = frozenset({AUTH_REQUIRED, RATE_LIMITED, POLICY_BLOCKED, CLI_MISSING, CLI_VERSION_UNSUPPORTED, ADAPTER_MISSING,
+                          CLI_UNSUPPORTED_INSTALL})
 
 # 질의 결과의 error 문자열(현행 claude_runner)에서 분류로. 여기에 없는 실패는 분류 없음(현행 처리)
 _ERROR_TEXT = {
@@ -48,9 +49,9 @@ MESSAGES = {
     ENTITLEMENT_MISSING: "이 계정으로는 이 모델을 쓸 수 없습니다.",
     ISOLATION_VIOLATION: "허용하지 않은 도구 사용이 감지되어 결과를 버렸습니다.",
     TRANSIENT_NETWORK: "네트워크 연결에 실패했습니다.",
-    ADAPTER_MISSING: "이 빌드에는 Claude 구독 연결 어댑터가 없습니다",
-    CMDLINE_TOO_LONG: "질문과 맥락이 너무 길어 CLI 로 보낼 수 없습니다.",
-    CLI_UNSUPPORTED_INSTALL: "이 설치 방식의 CLI(.cmd·.bat 래퍼)는 지원하지 않습니다. 실행 파일 설치본을 쓰세요.",
+    ADAPTER_MISSING: "이 빌드에는 이 경로의 연결 어댑터가 없습니다.",
+    CMDLINE_TOO_LONG: "요청이 너무 길어 실행할 수 없습니다.",
+    CLI_UNSUPPORTED_INSTALL: "npm 설치 래퍼(.cmd·.bat)는 질의에 쓸 수 없습니다. 실행 파일 설치본(claude.exe)을 설치하세요.",
 }
 
 
@@ -105,7 +106,7 @@ API_MESSAGES = {
     "bad_code": "코드 형식이 올바르지 않습니다.",
     "settings_save_failed": "설정을 저장하지 못했습니다.",
     "unavailable": "설정 저장소가 없습니다.",
-    ADAPTER_MISSING: "이 빌드에는 Claude 구독 연결 어댑터가 없습니다",
+    ADAPTER_MISSING: "이 빌드에는 이 경로의 연결 어댑터가 없습니다.",
 }
 
 # /api/providers* 가 낼 수 있는 오류 코드(한 곳). HTTP 상태는 처리 쪽이 정한다

@@ -33,14 +33,14 @@ _ADAPTER = routes.ADAPTERS.get("claude.oauth")
 
 def setUpModule():
     """벤더 CLI 실행 가드(test_connect 와 같은 것)와, 어댑터가 붙은 빌드 흉내(이 파일의 흐름 시험은 claude.oauth 를 쓴다).
-    어댑터가 없는 빌드의 동작은 AdapterMissingApiTest 가 그 값을 되돌려 본다."""
+    어댑터가 없는 빌드의 동작은 AdapterMissingApiTest 가 그 값을 되돌려 본다. 전역 값은 모듈 정리로 늘 되돌린다(setUpModule 이 중간에 실패해도)."""
+    unittest.addModuleCleanup(routes.ADAPTERS.__setitem__, "claude.oauth", _ADAPTER)
+    unittest.addModuleCleanup(tc.remove_spawn_guard)
     tc.install_spawn_guard()
     routes.ADAPTERS["claude.oauth"] = True
 
 
 def tearDownModule():
-    routes.ADAPTERS["claude.oauth"] = _ADAPTER
-    tc.remove_spawn_guard()
     assert not tc.SPAWNED, f"벤더 CLI 실행 시도: {tc.SPAWNED}"
 
 RISK_V = notices.current("notice", "claude.oauth")["version"]
@@ -380,7 +380,7 @@ class AdapterMissingApiTest(unittest.TestCase):
                            ("/api/providers/claude.oauth/logout", {})):
             with self.subTest(path=path):
                 code, out = e.post(path, body)
-                self.assertEqual((code, out["error"], out["message"]), (409, "adapter_missing", "이 빌드에는 Claude 구독 연결 어댑터가 없습니다"))
+                self.assertEqual((code, out["error"], out["message"]), (409, "adapter_missing", "이 빌드에는 이 경로의 연결 어댑터가 없습니다."))
         self.assertEqual(FakeAuth.calls, [])
         self.assertIsNone(e.store.snapshot()["selection"]["route"])
         card = next(x for x in e.get("/api/providers")[1]["routes"] if x["id"] == "claude.oauth")

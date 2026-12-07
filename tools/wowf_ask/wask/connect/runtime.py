@@ -76,6 +76,12 @@ def _load(spec: str):
         return None
 
 
+def adapter_missing_message(route_id: str) -> str:
+    """경로 이름을 넣은 adapter_missing 문구(예: "이 빌드에는 Claude · 구독 로그인(OAuth) 연결 어댑터가 없습니다.")."""
+    r = routes.get(route_id)
+    return f"이 빌드에는 {r.label} 연결 어댑터가 없습니다." if r is not None else errors.MESSAGES[errors.ADAPTER_MISSING]
+
+
 def tag_error(res):
     """실패 결과에 error_kind 를 붙인다(성공 결과는 그대로). 같은 dict 를 돌려준다."""
     if isinstance(res, dict) and not res.get("ok") and not res.get("error_kind"):
@@ -144,7 +150,7 @@ class ConnectRuntime:
     def route_status(self, route_id: str) -> RouteStatus:
         """보기와 Gate 에 쓰는 상태. 어댑터가 없으면 unavailable(adapter_missing), 아니면 캐시 값."""
         if routes.adapter_missing(route_id):
-            return RouteStatus("unavailable", reason=errors.ADAPTER_MISSING, message=errors.MESSAGES[errors.ADAPTER_MISSING])
+            return RouteStatus("unavailable", reason=errors.ADAPTER_MISSING, message=adapter_missing_message(route_id))
         return self.status.get(route_id)
 
     def _refuse_unavailable(self, route_id: str) -> None:
@@ -261,8 +267,23 @@ class ConnectRuntime:
                          on_event=on_event, state_mcp=state_mcp, game_mcp=game_mcp, tier=tier,
                          proc_holder=proc_holder, local_mcp=local_mcp, wowdb=wowdb, wiki_mcp=wiki_mcp,
                          **extra)
+            refusal = self._take_refusal(res)
+            if refusal:          # 프로세스를 만들지 않고 거부한 구체 사유(B2 spawn). 재확인은 하지 않는다
+                res["error_kind"] = refusal
+                return self._note_result(CLAUDE_CLI, res)
             return self._note_result(CLAUDE_CLI, tag_error(self._recheck_after_failure(CLAUDE_CLI, res)))
         return ask_fn
+
+    def _take_refusal(self, res) -> str | None:
+        """실패 결과이고 spawn 이 실행을 거부했다면 그 사유(cli_missing | cli_unsupported_install | cmdline_too_long). 한 번 읽으면 지워진다."""
+        if not isinstance(res, dict) or res.get("ok"):
+            return None
+        take = getattr(self.ctx.spawn, "take_refusal", None)
+        try:
+            kind = take() if take is not None else None
+        except Exception:
+            return None
+        return kind if kind in errors.QUERY_KINDS else None
 
     def _recheck_after_failure(self, route_id: str, res):
         """실패 뒤 상태 재확인(36e 2.3). 인증 공급자가 should_recheck·classify_failure 를 가질 때만(B2). 상태 확인은 Route 당 10초 1회."""
