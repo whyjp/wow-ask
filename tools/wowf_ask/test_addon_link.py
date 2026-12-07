@@ -362,6 +362,7 @@ class UninstallTest(Base):
         (self.addons / "WowAskSlot004" / "mine.txt").write_text("x", encoding="utf-8")
         rc, out = self.uninstall()
         self.assertEqual(rc, 0, out)
+        self.assertIn("지움 255, 이미 없음 0, 건드리지 않음 2", out)            # 계획이 연결이 아닌 것을 지울 것으로 세지 않는다
         self.assertEqual(self.names(), ["WowAskSlot003", "WowAskSlot004"])
         self.assertTrue(al.same_path(self.target("WowAskSlot003"), foreign))
         self.assertTrue((foreign / "keep.txt").is_file())
@@ -399,18 +400,23 @@ class UninstallTest(Base):
         foreign = self.root / "foreign"
         al.remove_link(self.addons / "WowAskSlot001")
         mkjunction(self.addons / "WowAskSlot001", foreign)
-        (self.root / "victim").mkdir()
+        victim = self.root / "victim"
+        victim.mkdir()
+        hostile = {"WowAskSlot999": self.addons / "WowAskSlot999",          # 범위 밖 번호
+                   "../evil": self.addons.parent / "evil",                  # 경로를 벗어나는 이름(AddOns 의 형제)
+                   "WowAskSlot0020": self.addons / "WowAskSlot0020",        # 형제 접두 이름
+                   "WowAsk-dev": self.addons / "WowAsk-dev"}                # 다른 변형의 이름
+        for link in hostile.values():
+            al.make_link(link, victim)                                      # 실제로 있는 링크이고 기록의 대상과 같다
         links = al.marker_links(self.marker())
         links["WowAskSlot001"] = str(foreign)                               # 기록도, 지금 연결도 남의 폴더
-        links["WowAskSlot999"] = str(self.root / "victim")                  # 범위 밖 번호
-        links["../victim"] = str(self.root / "victim")                      # 경로를 벗어나는 이름
-        links["WowAskSlot0020"] = str(self.root / "victim")                 # 형제 접두 이름
+        links.update({n: str(victim) for n in hostile})
         al.save_marker(al.marker_path(self.paths), self.addons, links, "prod", "0")
         rc, out = self.uninstall()
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.names(), ["WowAskSlot001"])
-        self.assertTrue(al.is_link(self.addons / "WowAskSlot001"))
-        self.assertTrue((self.root / "victim").is_dir())
+        self.assertEqual(self.names(), sorted(["WowAskSlot001", "WowAskSlot999", "WowAskSlot0020", "WowAsk-dev"]))
+        self.assertTrue(al.is_link(self.addons.parent / "evil"))
+        self.assertTrue(victim.is_dir())
         self.assertIn("건드리지 않습니다", out)
 
     def test_target_must_be_exactly_this_installs_folder(self):
@@ -450,7 +456,9 @@ class UninstallTest(Base):
         self.assertEqual((rc, self.names()), (0, []), out)
         self.assertEqual(self.install()[0], 0)
         m = self.marker()
-        al.save_marker(al.marker_path(self.paths), self.root / "game" / "Interface" / "Other", al.marker_links(m), "prod", "0")
+        other = self.root / "game" / "Interface" / "Other"
+        other.mkdir()                                                       # 폴더는 있으나 이름이 AddOns 가 아니다
+        al.save_marker(al.marker_path(self.paths), other, al.marker_links(m), "prod", "0")
         rc, out = self.run_cli("uninstall", "--yes")
         self.assertEqual(rc, 2, out)
         self.assertIn("Interface", out)
