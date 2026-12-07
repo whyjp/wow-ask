@@ -414,5 +414,75 @@ class SalvageSkipTest(unittest.TestCase):
         self.assertEqual(called, ["salvage"])
 
 
+# ---------------------------------------------------------------- 실행기 주입과 능력 적용(수용 기준 (5))
+from wask.executors.base import Capabilities, RunResult  # noqa: E402
+
+
+class FakeExecutor:
+    """웹 도구가 없고 답 조각이 오지 않는 가짜 실행기. 받은 요청을 기록하고 최종 답 하나를 낸다."""
+    route_id = "fake_exec"
+    caps = Capabilities(owns_tool_loop=False, structured="schema", partial=False, tool_events=True, web="none",
+                        hard_isolation=True, cost="tokens")
+
+    def __init__(self):
+        self.reqs = []
+
+    def run(self, req, emit, cancel):
+        self.reqs.append(req)
+        emit({"type": "final", "is_error": False, "subtype": "success", "text": None, "cost_usd": None, "ms": 1, "turns": 1,
+              "data": {"lines": ["가짜 실행기 답"], "conf": "mid", "src": "가짜"}})
+        return RunResult(end="completed", extras={"timing": {}, "estimate": {"cost_usd": None, "turns": 1, "usage": {}}})
+
+
+def _no_popen(*a, **k):
+    raise AssertionError("주입한 실행기가 있으면 Claude CLI 를 띄우지 않는다")
+
+
+class ExecutorInjectionTest(unittest.TestCase):
+    def test_web_off_and_suffix(self):
+        ex = FakeExecutor()
+        q = sv.query_input(BASE_Q)
+        res = cr.ask(q, executor=ex, popen=_no_popen, runner=_no_popen)          # on_event 없이도 스트리밍 경로
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["lines"], ["가짜 실행기 답"])
+        req = ex.reqs[0]
+        self.assertFalse(set(req.tools) & {"WebSearch", "WebFetch"})
+        self.assertTrue(req.system.endswith(cr.WEB_OFF_PROMPT))
+        base = cr.build_request("p", tier="deep")
+        self.assertTrue(req.system.startswith(cr.SYSTEM_PROMPT))                 # 앞부분 바이트는 그대로(접두 캐시)
+        self.assertEqual(req.system.count(cr.WEB_OFF_PROMPT), 1)
+        self.assertIn("WebSearch", base.tools)
+
+    def test_apply_caps(self):
+        req = cr.build_request("p", tier="deep")
+        same, lim = cr.apply_caps(req, ClaudeCaps, None)
+        self.assertEqual((same, lim), (req, None))
+        off, lim = cr.apply_caps(req, FakeExecutor.caps, {"model": cr.SALVAGE_MODEL_STALL_S})
+        self.assertEqual(lim, {"model": cr.NO_PARTIAL_MODEL_STALL_S})
+        self.assertEqual(off.system, req.system + cr.WEB_OFF_PROMPT)
+
+    def test_runtime_injects_executor_for_non_claude_route(self):
+        tmp = tempfile.mkdtemp(prefix="wowf_connect_inj_")
+        st = store(tmp)
+        st.set_ack("transfer", "openai", notices.current("transfer", "openai")["version"])
+        rt = runtime(st)
+        ex = FakeExecutor()
+        seen = []
+        rt.build_executor = lambda route, model, proc_holder=None: seen.append((route.id, model)) or ex
+        res = rt.resolve("codex.cli").ask_fn(sv.query_input(BASE_Q), tier="deep")
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(seen, [("codex.cli", None)])
+        self.assertIsNone(ex.reqs[0].model)                                       # CLI 기본 모델: 모델을 지정하지 않는다
+
+    def test_default_path_is_the_claude_cli_executor(self):
+        """executor 를 주지 않으면 지금처럼 Claude CLI 실행기를 만든다(argv·원시 루프 골든이 같은 경로를 본다)."""
+        src = (HERE / "wask" / "claude_runner.py").read_text(encoding="utf-8")
+        self.assertIn("if executor is None:\n        executor = _claude_cli.ClaudeCliExecutor(", src)
+
+
+from wask.executors.claude_cli import ClaudeCliExecutor as _CCE  # noqa: E402
+ClaudeCaps = _CCE.caps
+
+
 if __name__ == "__main__":
     unittest.main()

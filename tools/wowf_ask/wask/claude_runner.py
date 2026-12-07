@@ -136,6 +136,7 @@ WOWDB_PROXY = os.environ.get("WOWF_WOWDB_PROXY", "1") != "0"
 WOWDB_PROXY_SCRIPT = wask_paths.HERE / "wowdb_proxy_mcp.py"      # 프록시 모듈 파일(참고용. 자식은 `python -m wask.wowdb_proxy_mcp` 로 뜬다)
 # 프롬프트 상수와 조립 함수는 prompts.py 에 있고 여기서 다시 내보낸다
 from wask.prompts import (  # noqa: F401
+    WEB_OFF_PROMPT,
     MCP_NAME,
     MCP_TOOLS,
     STATE_NAME,
@@ -797,7 +798,8 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
                tier: str = "deep", proc_holder: list | None = None, local_mcp: dict | None = None,
                wowdb: bool = True, clock=None, max_turns: int | None = -1, wiki_mcp: dict | None = None,
                prefetch: bool = True, on_lines=None, stall_limits: dict | None = None, evidence: list | None = None,
-               watch_poll: float = 0.5, early_return: bool | None = None, reap_grace: float | None = None) -> dict:
+               watch_poll: float = 0.5, early_return: bool | None = None, reap_grace: float | None = None,
+               executor=None) -> dict:
     """스트리밍 호출. 이벤트는 on_event(dict)로 즉시 전달하고, 최종 결과는 ask()와 같은 형식으로 돌려준다.
     결과의 "wowdb" 에는 wowdb 도구 호출마다 {"ok", "ms"}(+답이 오기 전에 끝났으면 "pending")를 남긴다(서킷 브레이커 근거,
     내용 없음). 시간 초과나 실패로 끝나도 남긴다.
@@ -808,7 +810,10 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     early_return=None 이면 환경변수 WOWF_RESULT_RETURN(기본 켜짐, 0 이면 끔)을 따른다. 반환 뒤 프로세스 정리는 뒤 스레드가 하고
     (reap_grace 초 안에 안 끝나면 자식 트리까지 강제 종료) 그 기록은 timing["exit"] 에 채워진다.
     result 뒤에 오는 줄은 처리하지 않고 개수와 종류만 센다(단일 -p 실행에서 result 가 마지막 이벤트다).
-    timing 의 계측 키(init_ms, result_ms, msg_start_ms, mcp, usage, boot_stalled, exit 등)는 RunInstr.timing 이 만든다."""
+    timing 의 계측 키(init_ms, result_ms, msg_start_ms, mcp, usage, boot_stalled, exit 등)는 RunInstr.timing 이 만든다.
+    executor: 실행기 주입(docs/36e 2.7). None 이면 Claude CLI 실행기를 만든다(현행). 주입한 실행기의 능력(caps)에 따라
+    web == "none" 이면 요청에서 웹 도구를 빼고 시스템 프롬프트 끝에 WEB_OFF_PROMPT 를 붙이고, partial 이 False 면(답 조각이 오지 않는다)
+    모델 무이벤트 한도를 NO_PARTIAL_MODEL_STALL_S 로 늘린다."""
     import time as _time
     clock = clock or _time.monotonic
     import wask.watchdog as _wdg
@@ -826,8 +831,11 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     key = cache_key(q)
     t_run0 = clock()
     trace = bool(os.environ.get("WOWF_WATCHDOG_TRACE"))
-    executor = _claude_cli.ClaudeCliExecutor(popen=popen, clock=clock, early_return=early_return, reap_grace=reap_grace,
-                                             proc_holder=proc_holder, trace=trace)
+    if executor is None:
+        executor = _claude_cli.ClaudeCliExecutor(popen=popen, clock=clock, early_return=early_return, reap_grace=reap_grace,
+                                                 proc_holder=proc_holder, trace=trace)
+    else:
+        req, stall_limits = apply_caps(req, executor.caps, stall_limits)
     entities: dict = {}
     tool_events: list = []  # 수집된 도구 결과(salvage 증거)
     if pf is not None:      # 계약 23: 사전 조회 결과를 도구 이벤트로 흘려보낸다(진행 단계, 확인된 사실, 근거 검증 증거, 참조)
@@ -942,20 +950,35 @@ def prompt_with_prefetch(q: dict, tier: str, local_mcp: dict | None, wiki_mcp: d
     return (prompt + "\n" + block if block else prompt), (res if res.calls else None)
 
 
+WEB_TOOLS = ("WebSearch", "WebFetch")
+NO_PARTIAL_MODEL_STALL_S = 60.0     # 답 조각이 오지 않는 실행기(caps.partial False)의 모델 무이벤트 한도. salvage 의 10초보다 우선한다
+
+
+def apply_caps(req: RunRequest, caps, stall_limits: dict | None) -> tuple:
+    """주입한 실행기의 능력을 요청과 멈춤 한도에 반영한다(docs/36a 6절). Claude CLI 실행기 경로는 부르지 않는다."""
+    if getattr(caps, "web", "client") == "none":
+        req = dataclasses.replace(req, tools=tuple(t for t in req.tools if t not in WEB_TOOLS), system=req.system + WEB_OFF_PROMPT)
+    if not getattr(caps, "partial", True):
+        stall_limits = {**(stall_limits or {}), "model": NO_PARTIAL_MODEL_STALL_S}
+    return req, stall_limits
+
+
 def ask(query: dict, *, model: str = MODEL, budget: float | None = None,
         timeout: float = 180, runner=subprocess.run, on_event=None, popen=subprocess.Popen,
         state_mcp: dict | None = None, game_mcp: dict | None = None, tier: str = "deep",
         proc_holder: list | None = None, local_mcp: dict | None = None, wowdb: bool = True,
         max_turns: int | None = -1, wiki_mcp: dict | None = None, prefetch: bool = True, on_lines=None,
-        stall_limits: dict | None = None, evidence: list | None = None) -> dict:
+        stall_limits: dict | None = None, evidence: list | None = None, executor=None) -> dict:
     if tier not in TIERS:
         raise ValueError(f"unknown tier: {tier}")
     q = validate_query(query)
+    if executor is not None and on_event is None:   # 주입한 실행기는 늘 스트리밍 경로(비스트리밍 runner 분기는 Claude CLI 전용)
+        on_event = lambda _e: None  # noqa: E731
     if on_event is not None:
         return ask_stream(q, on_event, model=model, budget=budget, timeout=timeout, popen=popen, state_mcp=state_mcp,
                            game_mcp=game_mcp, tier=tier, proc_holder=proc_holder, local_mcp=local_mcp, wowdb=wowdb,
                            max_turns=max_turns, wiki_mcp=wiki_mcp, prefetch=prefetch, on_lines=on_lines,
-                           stall_limits=stall_limits, evidence=evidence)
+                           stall_limits=stall_limits, evidence=evidence, executor=executor)
     if tier == "salvage":   # salvage 는 항상 스트리밍(watchdog) 경로
         return ask_stream(q, lambda _e: None, model=model, timeout=timeout, popen=popen, tier=tier, evidence=evidence,
                           stall_limits=stall_limits)

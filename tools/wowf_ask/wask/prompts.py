@@ -338,6 +338,12 @@ LOCAL_ONLY_PROMPT = (
     "앞의 웹 탐색 정책과 wowdb 안내는 적용하지 않는다. 로컬 자료로 확인하지 못한 부분은 지어내지 말고 확인하지 못했다고 밝히며 conf 를 낮춘다."
 )
 
+# 웹 도구가 없는 실행기(caps.web == "none", docs/36a 6절, 36e 2.7)용 접미. 시스템 프롬프트 **끝**에 붙는다(앞부분 바이트는 그대로라 접두 캐시가 유지된다)
+WEB_OFF_PROMPT = (
+    " 이번 실행 환경에는 웹 검색과 웹 문서 읽기 도구가 없다. 앞의 웹 탐색 정책은 적용하지 않고, 주어진 도구(로컬 DB, 위키, wowdb 등)와 "
+    "사전 조회 결과로 확인된 사실만으로 답한다. 웹에서만 확인할 수 있는 내용은 지어내지 말고 확인하지 못했다고 밝히며 conf 를 낮춘다."
+)
+
 
 def deep_system_prompt(*, state_mcp: bool = False, game_mcp: bool = False, local_mcp: bool = False,
                        wowdb: bool = True, wiki_mcp: bool = False, local_only: bool = False, harness: str = "",

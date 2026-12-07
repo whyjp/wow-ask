@@ -1874,3 +1874,5 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 - 프롬프트 접두 캐시(시스템 프롬프트, 도구 정의, 스키마)는 답 캐시 지문과 별개이고 바이트가 같다(`test_prompt_hashes`, 인자 골든).
 - 경로 계층(`wask/wask_paths.py`)은 `EPOCH_EXCLUDED` 에 있다(경로 계산뿐, 답 내용을 만들지 않는다).
 - 설치 환경의 로컬 DB 는 `%LOCALAPPDATA%\wask\db\<데이터 버전>\` 에 풀린 것이고 그 크기·수정 시각이 `epoch` 재료라, 같은 데이터를 다시 풀면 답 캐시가 한 번 비워진다.
+- 경로·모델은 연결 계층(`docs/36e` 2.7)이 질의 접수 때 잡은 스냅샷에서 온다. 선택(`settings.json` 의 `selection`)이 없으면 `claude_cli` 와 `--model` 값이라 서명이 이 절의 앞 설명과 같다. `claude.cli` 에 모델을 고르면 그 모델이 `--model` 보다 우선한다. 새 경로(`claude.oauth`, `codex.cli`, `gemini.agy`)의 경로 자리는 `<경로 id>.<어댑터 파일 해시 8자>` 이고, 그 어댑터 파일은 전역 지문 재료가 아니다(바뀌면 그 경로의 답만 적중하지 않는다).
+- 릴리스 메모(36e B1): 실행기 주입(`claude_runner.ask`·`ask_stream` 의 `executor` 인자, `prompts.WEB_OFF_PROMPT`)이 지문 재료 파일을 고치므로 이 판을 처음 실행하면 답 캐시가 한 번 비워진다. DB·위키를 뺀 재료의 지문은 `8260843b4b69` 다. `SYSTEM_PROMPT`(sha12 `62daab772287`), `EPOCH_SERVICE_NAMES` 본문 해시(`5cda3634d7f72b34`), `CACHE_SCHEMA`(2)는 그대로다.
