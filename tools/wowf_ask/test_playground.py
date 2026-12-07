@@ -339,6 +339,14 @@ class GuardTest(Base):
         self.assert_rejected(ask_req(ctx={"x": 1}), "bad_query", "ctx.x")
         self.assert_rejected(ask_req(options={"route": "claude.cli"}), "bad_query", "options.route")
         self.assert_rejected(ask_req(options={"cache_read": "yes"}), "bad_query", "options.cache_read")
+        self.assert_rejected(ask_req(options={"zzz": True}), "bad_query", "options.zzz")
+        long_key = "k" * 300
+        e = self.assert_rejected({**ask_req(), long_key: 1}, "bad_query", long_key[:pg.FIELD_MAX])
+        self.assertLessEqual(len(e.field), pg.FIELD_MAX)
+        self.assertLessEqual(len(self.assert_rejected(ask_req(ctx={long_key: 1}), "bad_query",
+                                                      ("ctx." + long_key)[:pg.FIELD_MAX]).field), pg.FIELD_MAX)
+        self.assertLessEqual(len(self.assert_rejected(ask_req(options={long_key: 1}), "bad_query",
+                                                      ("options." + long_key)[:pg.FIELD_MAX]).field), pg.FIELD_MAX)
         self.assert_rejected(ask_req(session="PL0LLL"), "bad_query", "session")
         self.assert_rejected(ask_req(session="K7QWXY"), "bad_query", "session")
         self.assert_rejected({"intent": "chat", "text": "x"}, "bad_query", "intent")
@@ -375,6 +383,131 @@ class GuardTest(Base):
         self.assertEqual(r2["qid"], code + "-002")
         r3, _ = self.run_one(ask_req(session="PL0K7Q"))
         self.assertEqual(r3["qid"], "PL0K7Q-001")
+
+
+class FailureTest(Base):
+    """접수 도중 예외가 나도 세션·대기 수가 풀린다."""
+
+    def assert_recovers(self, r_session=None):
+        self.assertEqual(self.entrance.pending(), 0)
+        _, rec = self.run_one(ask_req("다시", session=r_session))
+        self.assertEqual(rec["status"], "done")
+
+    def test_cache_read_error_ends_record_and_frees_session(self):
+        svc = self.make()
+        orig = svc.cache.get
+
+        def boom(*a, **k):
+            raise OSError("disk")
+        svc.cache.get = boom
+        with self.assertRaises(pg.PlaygroundError) as cm:
+            self.entrance.submit(ask_req("한 번", options={"cache_read": True}))
+        svc.cache.get = orig
+        self.assertEqual((cm.exception.code, cm.exception.status), ("internal", 500))
+        qid, ent = next(iter(self.entrance._qids.items()))
+        self.assertEqual((svc._recs[qid]["status"], svc._recs[qid]["err"]), ("error", "internal"))
+        self.assertEqual(self.entrance.cancel(qid)["result"], "finished")
+        self.assertNotIn(qid, svc._nocache)
+        self.assertEqual(self.store.calls, [])
+        self.assert_recovers(ent["session"])
+
+    def test_finish_also_failing_marks_record_directly(self):
+        svc = self.make()
+
+        def boom(*a, **k):
+            raise OSError("disk")
+        orig_get, orig_finish = svc.cache.get, svc._finish
+        svc.cache.get, svc._finish = boom, boom
+        with self.assertRaises(pg.PlaygroundError):
+            self.entrance.submit(ask_req(options={"cache_read": True}))
+        svc.cache.get, svc._finish = orig_get, orig_finish
+        qid, ent = next(iter(self.entrance._qids.items()))
+        self.assertEqual((svc._recs[qid]["status"], svc._recs[qid]["err"]), ("error", "internal"))
+        self.assertNotIn(qid, svc._nocache)
+        self.assert_recovers(ent["session"])
+
+    def test_finish_failure_on_budget_path_still_frees(self):
+        svc = self.make(daily_usd=0.0)
+        orig = svc.costs.add
+
+        def boom(*a, **k):
+            raise OSError("disk")
+        svc.costs.add = boom
+        with self.assertRaises(pg.PlaygroundError):
+            self.entrance.submit(ask_req())
+        svc.costs.add = orig
+        qid, ent = next(iter(self.entrance._qids.items()))
+        self.assertIn(svc._recs[qid]["status"], ("done", "error"))
+        self.assertEqual(svc._recs[qid]["err"], "daily_budget", "끝난 기록은 internal 로 덮지 않는다")
+        svc.daily_usd = None
+        self.assert_recovers(ent["session"])
+
+    def test_record_creation_failure(self):
+        svc = self.make()
+        orig = svc._new_record
+
+        def boom(*a, **k):
+            raise RuntimeError("x")
+        svc._new_record = boom
+        for _ in range(pg.PENDING_TOTAL + 1):   # 쌓여도 queue_full 이 되지 않는다
+            with self.assertRaises(pg.PlaygroundError):
+                self.entrance.submit(ask_req())
+        svc._new_record = orig
+        self.assert_recovers()
+
+
+class ServiceStateTest(Base):
+    def test_install_and_submit_keep_cache_signature(self):
+        svc = self.make()
+        before = (svc.cache_epoch, svc.cache_route)
+        self.run_one(ask_req(options={"cache_read": True, "cache_write": True}))
+        self.assertEqual((svc.cache_epoch, svc.cache_route), before)
+        self.assertEqual(svc.cache_route, "fake|haiku")
+
+    def test_record_key_is_the_harness_cache_key(self):
+        self.make()
+        _, rec = self.run_one(ask_req("키 확인", ctx={"zone": "듀로타", "level": 12}))
+        qi = {"intent": "ask", "race": "Human", "faction": "Alliance", "class": "WARRIOR", "level": 12,
+              "locale": "koKR", "text": "키 확인", "meta": {"zone": "듀로타"}}
+        self.assertEqual(rec["key_hash"], sv.key_hash(cr.cache_key(cr.validate_query(qi))))
+
+    def test_cache_misses_count_only_real_reads(self):
+        svc = self.make()
+        self.run_one()
+        self.assertEqual(svc.cache_misses, 0)
+        self.run_one(ask_req(options={"cache_read": True}))
+        self.assertEqual(svc.cache_misses, 1)
+
+    def test_sessions_max_evicts_oldest_idle(self):
+        self.make()
+        orig = pg.SESSIONS_MAX
+        pg.SESSIONS_MAX = 3
+        self.addCleanup(setattr, pg, "SESSIONS_MAX", orig)
+        codes = [self.run_one()[0]["session"] for _ in range(4)]
+        listed = [x["session"] for x in self.entrance.sessions()]
+        self.assertEqual(len(listed), 3)
+        self.assertNotIn(codes[0], listed)
+        self.assertEqual(set(listed), set(codes[1:]))
+
+    def test_sessions_max_keeps_active_session_even_if_oldest(self):
+        self.make()
+        orig = pg.SESSIONS_MAX
+        pg.SESSIONS_MAX = 3
+        self.addCleanup(setattr, pg, "SESSIONS_MAX", orig)
+        self.ask.gate = threading.Event()
+        self.addCleanup(self.ask.gate.set)
+        busy = self.entrance.submit(ask_req("붙잡는 질문"))["session"]     # 가장 오래된 세션, 실행 중
+        self.assertTrue(self.ask.started.wait(WAIT))
+        idle = []
+        for _ in range(2):                                              # 시작 전 취소로 바로 풀린 세션 둘
+            r = self.entrance.submit(ask_req())
+            self.assertEqual(self.entrance.cancel(r["qid"])["result"], "skipped")
+            idle.append(r["session"])
+        self.entrance.submit(ask_req())
+        listed = [x["session"] for x in self.entrance.sessions()]
+        self.assertEqual(len(listed), 3)
+        self.assertIn(busy, listed, "실행 중 세션을 내보냈다")
+        self.assertNotIn(idle[0], listed)
 
 
 class CancelTest(Base):

@@ -58,14 +58,17 @@ MESSAGES = {
     "paused": "질문 처리가 멈춰 있습니다. 트레이에서 다시 시작한 뒤 보내세요.",
     "busy": "이 대화의 앞 질문이 아직 끝나지 않았습니다.",
     "queue_full": "playground 대기 질문이 많습니다. 잠시 뒤 다시 보내세요.",
+    "internal": "질문을 접수하지 못했습니다. 서비스 로그를 확인하세요.",
 }
-STATUS = {"bad_query": 400, "paused": 409, "busy": 409, "queue_full": 409}
+STATUS = {"bad_query": 400, "paused": 409, "busy": 409, "queue_full": 409, "internal": 500}
+FIELD_MAX = 40                                   # 오류 field 에 넣는 이름의 최대 길이(요청의 키 이름이 들어갈 수 있다)
 
 
 class PlaygroundError(Exception):
     """입구의 거부. code 는 docs/36f 2.2 의 오류 코드, status 는 HTTP 상태(G2 가 쓴다). 본문에 질문 원문을 넣지 않는다."""
 
     def __init__(self, code: str, field: str | None = None):
+        field = None if field is None else str(field)[:FIELD_MAX]
         self.code, self.field, self.status = code, field, STATUS[code]
         self.message = MESSAGES[code].format(field=field or "")
         super().__init__(self.message)
@@ -355,16 +358,40 @@ class Entrance:
             sid = SID_PREFIX + s.code
             t_recv = time.time()
             key = claude_runner.cache_key(q)
-            rec = svc._new_record(qid, sid, {"intent": q["intent"]}, q, key, SLOT, t_recv)
-            txt = f" 질문 {len(q['text'])}자" if q.get("text") else ""
-            if q.get("history"):
-                txt += f" 이력 {len(q['history'])}턴"
-            svc._say(f"playground 질의 수신 {qid} {q['intent']}{txt}", pub=f"playground 질의 수신 {qid} {q['intent']}{txt}")
-            self._admit(qid, sid, q, key, t_recv, opts)
+            try:
+                rec = svc._new_record(qid, sid, {"intent": q["intent"]}, q, key, SLOT, t_recv)
+                txt = f" 질문 {len(q['text'])}자" if q.get("text") else ""
+                if q.get("history"):
+                    txt += f" 이력 {len(q['history'])}턴"
+                svc._say(f"playground 질의 수신 {qid} {q['intent']}{txt}", pub=f"playground 질의 수신 {qid} {q['intent']}{txt}")
+                self._admit(qid, sid, q, key, t_recv, opts)
+            except Exception as e:
+                self._abort(qid, sid, q, key, t_recv, e)
+                raise PlaygroundError("internal") from e
             self._reconcile()
             return {"qid": qid, "session": s.code, "status": rec["status"],
                     "queue": {"pending": svc.jobs.qsize(), "running": 1 if svc.current else 0},
                     "ctx_label": ctx_label(q, sv), "tools": capabilities(svc)["tools"]}
+
+    def _abort(self, qid, sid, q, key, t_recv, exc) -> None:
+        """접수 도중 예외: 기록을 오류(internal)로 끝내 세션·대기 수가 풀리게 한다. 큐에는 넣지 않은 상태다.
+        `_finish` 마저 실패하면 기록만 직접 오류로 바꾼다(기록이 없으면 `_reconcile` 이 끝난 것으로 본다)."""
+        svc = self.svc
+        try:
+            svc._say(f"오류: playground 접수 실패 {qid} ({type(exc).__name__})", level="error")
+        except Exception:
+            pass
+        rec = svc._recs.get(qid)
+        if rec is not None and rec.get("status") not in FINAL:    # 끝난 기록(마무리의 뒷부분에서 실패)은 덮지 않는다
+            try:
+                svc._finish(qid, sid, q["intent"], key, SLOT, t_recv, {"ok": False, "error": "internal"}, False,
+                            has_text="text" in q)
+            except Exception:
+                pass
+        if rec is not None and rec.get("status") not in FINAL:
+            rec.update(status="error", err="internal", t_done=time.time())
+        svc._nocache.discard(qid)
+        self._reconcile()
 
     def _admit(self, qid, sid, q, key, t_recv, opts) -> None:
         """`on_q` 의 캐시 판정·예산·큐 넣기와 같은 순서. 맥락 의존 질의는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다(36f 2.1 의 7)."""
@@ -374,7 +401,8 @@ class Entrance:
         if ctx_dep or not opts["cache_write"]:
             svc._nocache.add(qid)       # _work 의 cache.put 이 이 집합을 본다
         hit = None
-        if not ctx_dep and opts["cache_read"]:
+        read = not ctx_dep and opts["cache_read"]
+        if read:
             hit = svc.cache.get(key, sig=sv.answer_sig(svc.cache_route, q), epoch=svc.cache_epoch)
         has_text = "text" in q
         if hit:
@@ -390,7 +418,8 @@ class Entrance:
                 res = svc._drop_ko_missing(res)
             svc._finish(qid, sid, q["intent"], key, SLOT, t_recv, res, True, has_text=has_text)
             return
-        svc.cache_misses += 1
+        if read:                        # 읽지 않은 질의는 대시보드 적중률에 넣지 않는다
+            svc.cache_misses += 1
         if svc.daily_usd is not None and svc.costs.spent_today() >= svc.daily_usd:   # playground 도 같은 예산에 센다(P-16)
             svc._finish(qid, sid, q["intent"], key, SLOT, t_recv, {"ok": False, "error": "daily_budget"}, False,
                         has_text=has_text)
@@ -532,6 +561,7 @@ def result_row(rec: dict) -> dict:
 
 def runner_ask_fn(model: str, hard_cap: int, budget: float | None = None):
     """실제 실행기(`claude_runner.ask`)를 서비스가 넘기는 인자 이름으로 받는 함수. `service._serve` 의 래퍼와 같은 규칙."""
+    # `service._serve` 안의 ask_fn 래퍼와 같은 코드를 따로 둔다(중복). 묶음 G6 에서 연결 계층의 실행기 하나로 합친다
     import inspect
     runner_kw = set(inspect.signature(claude_runner.ask).parameters)
 
