@@ -110,6 +110,12 @@ class LocatorTest(unittest.TestCase):
         self.assertIsNone(cli_locate.parse_version(None))
         self.assertEqual(cli_locate.version_str((2, 1, 337)), "2.1.337")
 
+    def test_environment_without_path_never_falls_back_to_the_process_path(self):
+        # 실제 shutil.which 로: 주입한 환경에 PATH 가 없으면 이 PC 에 설치된 CLI 를 찾아서는 안 된다(연결 계층 시험이 실제 CLI 를 부르지 않게)
+        for env in ({}, {"PATH": ""}, {"UNRELATED": "x"}):
+            self.assertIsNone(cli_locate.CliLocator(environ=env).find(), env)
+            self.assertIsNone(spawn.build_auth_context(environ=env).locate.find(), env)
+
     def test_custom_path_wins_over_path_and_known_dirs(self):
         loc = cli_locate.CliLocator(environ={"PATH": "x", "USERPROFILE": "C:/u"}, custom=[sys.executable, "--scenario", "a"],
                                     which=lambda *a, **k: "C:/real/claude.exe", is_file=lambda p: True)
@@ -243,6 +249,18 @@ class FakeCliStatusTest(unittest.TestCase):
         a, ctx = make("env_key", env=keyed_env())
         with mock.patch.object(child_env, "is_auth_var", lambda name: False):
             self.assertEqual(a.status().state, "policy_blocked")
+
+    def test_status_commands_succeed_in_the_allowlist_environment(self):
+        # 36b 7: 허용 목록은 "그 환경에서 --version 과 상태 명령이 성공한다"를 확인한 뒤에 켠다. 가짜 CLI 로 그 확인을 한다(코드의 켬 표시는 False 그대로)
+        self.assertFalse(child_env.ALLOWLIST_VERIFIED["claude"])
+        a, ctx = make("env_key", env=keyed_env(UNRELATED_SETTING="x"))
+        with mock.patch.dict(child_env.ALLOWLIST_VERIFIED, {"claude": True}):
+            s = a.status()
+            seen = child_env.build(ctx.environ, cli="claude").env
+        self.assertEqual((s.state, s.version), ("logged_in", "2.1.337"))
+        self.assertNotIn("UNRELATED_SETTING", seen)          # 허용 목록이 실제로 적용됐다
+        self.assertNotIn("ANTHROPIC_API_KEY", seen)
+        self.assertFalse(child_env.ALLOWLIST_VERIFIED["claude"])
 
     def test_version_low_blocks_and_version_high_only_warns(self):
         s = self.st("version_low")

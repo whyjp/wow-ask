@@ -89,7 +89,9 @@ class CliLocator:
             return Located(custom, "custom") if self._is_file(custom[0]) else None
         path = self.environ.get("PATH")
         if path is None:
-            path = self.environ.get("Path")      # 빈 문자열은 "PATH 없음"이다(이 프로세스의 PATH 로 되돌아가지 않는다)
+            path = self.environ.get("Path")
+        if path is None:
+            path = ""       # 주입한 환경에 PATH 가 없으면 찾지 않는다(shutil.which 의 None 은 이 프로세스의 PATH 를 뒤져 실제 CLI 를 찾는다)
         for name in self.spec.exe_names:
             hit = self._which(name, path=path)
             if hit:
