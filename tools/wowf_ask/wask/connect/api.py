@@ -1,5 +1,6 @@
 """`/api/providers*` 처리(docs/36e 6.1). 대시보드 서버가 W1~W7 판정을 마친 요청만 넘긴다.
 
+- 대시보드 확장 모듈 계약(`dashboard_server.API_EXTENSIONS`): `write_route`, `methods_for`, `available`, `handle`.
 - `write_route(path, method)`: 쓰기 경로 판정 한 곳. `WriteRoute(action, kind, max_body, rate_rule, rate_key)` 또는 None.
   대시보드 서버는 P5a 의 `WRITE_ROUTES`(정확한 경로 표)와 함께 이 함수를 본다. 경로 모양(Route id·로그인 id 패턴)만 보고
   Route 가 실제로 있는지는 보지 않는다(모르는 Route 도 W2~W7 을 다 지난 뒤 404 `unknown_route`).
@@ -64,6 +65,32 @@ def methods_for(path: str) -> list:
 
 def owns(path: str) -> bool:
     return path == PREFIX or path.startswith(PREFIX + "/")
+
+
+# ---------- 대시보드 확장 모듈 계약(dashboard_server.API_EXTENSIONS) ----------
+def available(server) -> bool:
+    """쓰기를 받을 수 있는가(연결 계층이 붙은 서버). 아니면 서버가 404."""
+    return getattr(server, "connect", None) is not None
+
+
+def handle(handler, method: str, path: str, body, req_id) -> bool:
+    """W1~W7 판정을 지난 쓰기, 또는 GET. 이 접두가 아니면 False(다음 확장 모듈로). 서버 객체의 `connect`(ConnectApi)가 처리한다."""
+    if not owns(path):
+        return False
+    api = getattr(handler.server, "connect", None)
+    if method == "GET":
+        from urllib.parse import urlsplit
+        if api is None or urlsplit(handler.path).query:
+            handler.send_json(404, {"error": "not found"})
+        else:
+            handler.send_json(*api.handle_get(path))
+        return True
+    w = write_route(path, method)
+    if w is None or api is None:
+        return False
+    code, out, extra = api.handle_write(w.action, path, body)
+    handler.finish_write(w.action, req_id, code, out, extra)
+    return True
 
 
 def _empty(body) -> None:

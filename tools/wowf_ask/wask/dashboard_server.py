@@ -44,7 +44,12 @@ PERSONA_BODY_MAX = 1024   # PUT 본문 상한(바이트). 호칭 12자 + 말투 
 SETTINGS_BODY_MAX = write_guard.BODY_MAX
 # 쓰기 경로 표(W1): 경로 → 메서드 → (감사 action, 본문 종류, 본문 상한). 여기에 없는 경로·메서드는 405. 상태를 바꾸는 요청은 이 표로만 들어온다.
 # DELETE 는 이미 있던 `/api/persona` 초기화 하나뿐이다(같은 W2~W7 을 통과한다). 새 쓰기 경로는 POST 나 PUT 으로 만든다.
-# `/api/providers*`(연결 계층, docs/36e 6.1)는 경로에 Route id 가 들어가 정확한 표 대신 `connect_api.write_route` 한 곳이 판정한다.
+# 확장 모듈(docs/36e 6.1 위임 지점): 경로 변수가 든 API(`/api/providers/{id}/…` 등)는 정확한 표 대신 모듈이 판정한다.
+# 각 모듈은 `write_route(path, method) -> (action, kind, max_body, rate_rule[, rate_key]) | None`, `methods_for(path)`,
+# `available(server) -> bool`, `handle(handler, method, path, body, req_id) -> bool` 을 낸다. 쓰기는 W1~W7 판정을 모두 지난 뒤에만
+# `handle` 이 불리고(본문은 이미 읽어 넘긴다), 모듈은 `handler.finish_write(...)` 로 감사와 응답을 함께 끝낸다. 읽기(GET)는 기존 분기 뒤에 부른다.
+# 새 확장은 이 목록에 한 줄을 더한다.
+API_EXTENSIONS = [connect_api]
 WRITE_ROUTES = {
     "/api/persona": {"PUT": ("persona_put", "json", PERSONA_BODY_MAX), "DELETE": ("persona_delete", "none", 0)},
     "/api/settings": {"PUT": ("settings_put", "json", SETTINGS_BODY_MAX)},
@@ -173,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- 메서드 ----------
     def _allow(self, path: str) -> str:
-        return ", ".join(["GET", *WRITE_ROUTES.get(path, {}), *connect_api.methods_for(path)])
+        return ", ".join(["GET", *WRITE_ROUTES.get(path, {}), *(m for ext in API_EXTENSIONS for m in ext.methods_for(path))])
 
     def _not_allowed(self):
         if not self._host_ok():
@@ -198,12 +203,22 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.audit is not None:
             self.server.audit.record(action, result, req_id=req_id, **kw)
 
-    def _available(self, action: str) -> bool:
+    def _available(self, action: str, ext=None) -> bool:
+        if ext is not None:
+            return bool(ext.available(self.server))
         if action.startswith("persona_"):
             return hasattr(self.server.svc, action)
-        if action.startswith("provider_"):
-            return self.server.connect is not None
         return self.server.settings is not None
+
+    def finish_write(self, action: str, req_id: str, code: int, out: dict, extra: dict | None = None):
+        """쓰기 실행 결과를 감사에 남기고(`result` 는 ok 또는 오류 코드) 응답한다. 확장 모듈의 handle 도 이것으로 끝낸다."""
+        result = "ok" if 200 <= code < 300 else code_of(out.get("error", f"http_{code}"))
+        self._audit(action, result, req_id, **(extra or {}))
+        return self._json(code, out)
+
+    def send_json(self, code: int, obj):
+        """확장 모듈의 읽기 응답(보안 헤더·no-store 포함)."""
+        return self._json(code, obj)
 
     def _write(self):
         """POST/PUT/DELETE 한 요청. 순서: Host(W2) → 경로·메서드(W1) → Origin(W3) → Sec-Fetch-Site(W4) → 토큰(W5) →
@@ -213,15 +228,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._reject_unread(421, "misdirected request")
         u = urlsplit(self.path)
         route = WRITE_ROUTES.get(u.path, {}).get(method)
-        rate_key, rate_rule = None, None
-        if route is None and connect_api.owns(u.path):
-            w = connect_api.write_route(u.path, method)
-            if w is not None:
-                route, rate_key, rate_rule = (w.action, w.kind, w.max_body), w.rate_key, w.rate_rule
+        rate_key, rate_rule, ext = None, None, None
+        if route is None:
+            for mod in API_EXTENSIONS:
+                w = mod.write_route(u.path, method)
+                if w is not None:
+                    route, rate_rule, ext = tuple(w[:3]), w[3], mod
+                    rate_key = w[4] if len(w) > 4 else w[0]
+                    break
         if route is None or u.query:
             return self._reject_unread(405, "method not allowed", {"Allow": self._allow(u.path)})
         action, kind, max_body = route
-        if not self._available(action):
+        if not self._available(action, ext):
             return self._reject_unread(404, "not found")
         req_id = new_req_id()
         g = self.server.guard
@@ -256,13 +274,12 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, UnicodeDecodeError, RecursionError):      # 깊게 중첩된 본문은 RecursionError
                 self._audit(action, "bad_json", req_id)
                 return self._error(400, "bad json")
-        if action.startswith("provider_"):
-            code, out, extra = self.server.connect.handle_write(action, u.path, body)
-        else:
-            code, out, extra = getattr(self, f"_w_{action}")(body)
-        result = "ok" if 200 <= code < 300 else code_of(out.get("error", f"http_{code}"))
-        self._audit(action, result, req_id, **extra)
-        return self._json(code, out)
+        if ext is not None:
+            if not ext.handle(self, method, u.path, body, req_id):
+                return self.finish_write(action, req_id, 404, {"error": "not found"})
+            return None
+        code, out, extra = getattr(self, f"_w_{action}")(body)
+        return self.finish_write(action, req_id, code, out, extra)
 
     do_POST = do_PUT = do_DELETE = _write
 
@@ -387,12 +404,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._names(parse_qs(u.query, keep_blank_values=True))
             if path == "/api/stream":
                 return self._stream()
-            if connect_api.owns(path):       # 모델 선택·로그인 상태(docs/36e 6.1). 캐시만 읽는다
-                c = self.server.connect
-                if c is None or u.query:
-                    return self._error(404, "not found")
-                code, out = c.handle_get(path)
-                return self._json(code, out)
+            for ext in API_EXTENSIONS:       # 확장 모듈의 읽기(모델 선택·로그인 상태 등, docs/36e 6.1)
+                if ext.handle(self, "GET", path, None, None):
+                    return None
             return self._error(404, "not found")
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return

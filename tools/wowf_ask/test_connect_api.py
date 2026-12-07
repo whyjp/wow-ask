@@ -302,5 +302,40 @@ class ProviderApiTest(unittest.TestCase):
         self.assertEqual(e.post("/api/providers/select", {"route": "claude.cli", "model": None, "rev": 0})[0], 404)
 
 
+class ExtensionPointTest(unittest.TestCase):
+    """dashboard_server.API_EXTENSIONS(docs/36e 6.1 위임 지점): 새 확장 모듈 한 줄로 쓰기·읽기가 W1~W7 판정 뒤에 넘어온다(36f 가 쓴다)."""
+
+    def test_dummy_extension_gets_requests_only_after_security(self):
+        import types
+        seen = []
+
+        def handle(handler, method, path, body, req_id):
+            if not path.startswith("/api/dummy"):
+                return False
+            seen.append((method, path, body))
+            if method == "GET":
+                handler.send_json(200, {"ok": 1})
+            else:
+                handler.finish_write("dummy_go", req_id, 202, {"queued": 1}, {})
+            return True
+        mod = types.SimpleNamespace(
+            write_route=lambda path, method: ("dummy_go", "json", 256, (2, 60.0)) if (path, method) == ("/api/dummy/go", "POST") else None,
+            methods_for=lambda path: ["POST"] if path == "/api/dummy/go" else [],
+            available=lambda server: True, handle=handle)
+        ds.API_EXTENSIONS.append(mod)
+        self.addCleanup(ds.API_EXTENSIONS.remove, mod)
+        e = Env()
+        self.addCleanup(e.close)
+        self.assertEqual(e.post("/api/dummy/go", {"a": 1}, **{"X-Wowf-Token": None})[0], 403)
+        self.assertEqual(e.post("/api/dummy/go", {"a": 1}, Origin="http://evil")[0], 403)
+        self.assertEqual(seen, [])
+        self.assertEqual(e.post("/api/dummy/go", {"a": 1}), (202, {"queued": 1}))
+        self.assertEqual(seen, [("POST", "/api/dummy/go", {"a": 1})])
+        e.post("/api/dummy/go", {"a": 1})
+        self.assertEqual(e.post("/api/dummy/go", {"a": 1})[0], 429)                  # 모듈의 속도 규칙(키는 action)
+        self.assertEqual(e.get("/api/dummy/x"), (200, {"ok": 1}))
+        self.assertEqual([(r["action"], r["result"]) for r in e.audit_rows()][-2:], [("dummy_go", "ok"), ("dummy_go", "rate_limited")])
+
+
 if __name__ == "__main__":
     unittest.main()
