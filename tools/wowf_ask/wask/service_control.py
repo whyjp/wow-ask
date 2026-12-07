@@ -41,7 +41,8 @@ def send(paths, cmd: str, started: float, *, now=time.time, sleep=time.sleep) ->
     path = control_path(paths)
     prev = _read(path)
     t = now()
-    seq = min(max(time.time_ns() // 1000, (prev["seq"] + 1) if prev else 0), SEQ_MAX)
+    prev_seq = prev["seq"] if prev and prev["seq"] < SEQ_MAX else -1      # 상한에 닿은 앞 값은 이어 가지 않는다(올리면 수신자가 거절하는 값이 된다)
+    seq = max(time.time_ns() // 1000, prev_seq + 1)
     body = {"schema": SCHEMA, "started": started, "seq": seq, "cmd": cmd, "t": t}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{FILE_NAME}.{os.getpid()}.tmp")

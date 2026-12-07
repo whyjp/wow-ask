@@ -234,6 +234,27 @@ class ServiceControlTest(TmpCase):
             self.path.write_text('{"schema": 1, "started": 3.0, "seq": %d, "cmd": "pause"}' % seq, encoding="utf-8")
             self.assertEqual(rx.poll(), "pause" if ok else None)
 
+    def test_writer_continues_a_previous_seq_but_not_one_at_the_limit(self):
+        """직전 파일의 seq 가 지금(마이크로초)보다 크면 그보다 하나 큰 값을 쓰고, 상한(2^53)에 닿은 값은 이어 가지 않는다(올리면 수신자가 거절하는 값이 된다)."""
+        future = time.time_ns() // 1000 + 10 ** 9
+        self.path.write_text('{"schema": 1, "started": 3.0, "seq": %d, "cmd": "pause"}' % future, encoding="utf-8")
+        got = json.loads(service_control.send(self.p, "resume", 3.0).read_text(encoding="utf-8"))["seq"]
+        self.assertEqual(got, future + 1)
+        for edge in (service_control.SEQ_MAX - 1, service_control.SEQ_MAX):
+            self.path.write_text('{"schema": 1, "started": 3.0, "seq": %d, "cmd": "pause"}' % edge, encoding="utf-8")
+            got = json.loads(service_control.send(self.p, "resume", 3.0).read_text(encoding="utf-8"))["seq"]
+            self.assertTrue(0 < got <= service_control.SEQ_MAX, (edge, got))
+            if edge == service_control.SEQ_MAX:
+                self.assertLess(got, service_control.SEQ_MAX)
+        rx = service_control.Receiver(self.path, 3.0, clock=lambda: 99.0)
+        self.assertEqual(rx.poll(), "resume")                           # 상한에 닿은 파일 뒤에 쓴 명령도 수신자가 받는다
+
+    def test_seq_boundaries_are_inclusive_below_the_limit_and_exclusive_above(self):
+        for seq, ok in ((service_control.SEQ_MAX - 1, True), (service_control.SEQ_MAX, True), (service_control.SEQ_MAX + 1, False)):
+            self.path.write_text('{"schema": 1, "started": 3.0, "seq": %d, "cmd": "pause"}' % seq, encoding="utf-8")
+            rx = service_control.Receiver(self.path, 3.0, clock=lambda: 9.0)
+            self.assertEqual(rx.poll(), "pause" if ok else None, seq)
+
     def test_written_seq_stays_in_range_and_grows(self):
         a = json.loads(service_control.send(self.p, "pause", 3.0).read_text(encoding="utf-8"))["seq"]
         b = json.loads(service_control.send(self.p, "resume", 3.0).read_text(encoding="utf-8"))["seq"]
