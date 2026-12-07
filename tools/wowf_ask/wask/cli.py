@@ -276,13 +276,18 @@ def cmd_install(a) -> int:
         failure = ex
     except KeyboardInterrupt as ex:            # Ctrl+C 에서도 그때까지 만든 연결은 기록한다
         interrupted = ex
+    recorded = True
     try:                                       # 만든 만큼은 실패해도 기록한다(`wask uninstall` 이 지울 수 있게)
         addon_link.save_marker(addon_link.marker_path(paths), addons, addon_link.merged_links(items, marker, made), paths.variant, __version__)
     except OSError as ex:
+        recorded = False
         print(f"[wask] 오류: 연결 기록을 쓰지 못했습니다({ex}). 만든 연결 {len(made)}개는 `wask uninstall` 이 지우지 못합니다")
         failure = failure or ex
     if interrupted is not None:
-        print(f"[wask] 중단했습니다(만든 연결 {len(made)}개는 기록했습니다). 다시 `wask install` 을 실행하면 이어서 만들고, `wask uninstall` 로 지울 수 있습니다")
+        if recorded:
+            print(f"[wask] 중단했습니다(만든 연결 {len(made)}개는 기록했습니다). 다시 `wask install` 을 실행하면 이어서 만들고, `wask uninstall` 로 지울 수 있습니다")
+        else:
+            print(f"[wask] 중단했습니다(만든 연결 {len(made)}개는 기록하지 못했습니다). 다시 `wask install` 을 실행하면 이어서 만들고 만든 것도 기록합니다")
         return 130
     if failure is not None:
         print(f"[wask] 연결을 만들다 멈췄습니다(만든 것 {len(made)}개): {failure}")

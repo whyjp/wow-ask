@@ -124,6 +124,25 @@ class InstallTest(Base):
         self.assertEqual(self.names(), [])
         self.assertIsNone(self.marker())
 
+    def test_ctrl_c_with_a_failed_record_write_does_not_claim_it_recorded(self):
+        real, count = al.make_link, []
+
+        def flaky(link, target):
+            count.append(link)
+            if len(count) == 5:
+                raise KeyboardInterrupt
+            real(link, target)
+        with mock.patch.object(al, "make_link", flaky), mock.patch.object(al, "save_marker", side_effect=OSError("디스크 오류")):
+            rc, out = self.install()
+        self.assertEqual(rc, 130, out)
+        self.assertIn("연결 기록을 쓰지 못했습니다", out)
+        self.assertIn("만든 연결 4개는 기록하지 못했습니다", out)
+        self.assertNotIn("기록했습니다", out)                                # 모순되는 문구를 내지 않는다
+        rc, out = self.install()                                            # 다시 실행하면 이어서 만들고 기록한다
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(len(self.names()), N)
+        self.assertEqual(len(self.marker()["links"]), N)
+
     def test_ctrl_c_then_install_again_finishes(self):
         real, count = al.make_link, []
 
