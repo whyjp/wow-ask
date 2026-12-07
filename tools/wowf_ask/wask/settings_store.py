@@ -8,6 +8,13 @@
 - 쓰기는 같은 폴더의 임시 파일에 쓰고 fsync 한 뒤 `os.replace` 로 놓는다(Windows 공유 위반은 짧게 다시 시도). 실패하면 메모리와 파일 모두 이전 값이다.
 - 파일이 깨졌거나 이 코드가 모르는 스키마이면 `settings.json.bad`(있으면 `.bad.1`…)로 옮기고 기본값으로 시작한다. 덮어쓰지 않는다.
 
+공개 인터페이스(5b 이후가 이 위에 올라간다):
+- `SettingsStore(path)`: `snapshot()`(깊은 복사한 현재 문서), `rev`(현재 rev), `put(body)`(클라이언트 갱신, rev 필수), `patch(changes)`(서버 안의 갱신, rev 를
+  받지 않고 현재 문서에 더한다), 둘 다 `(새 문서, 바뀐 키 이름 목록)` 을 돌려주고 `RevConflict`, `Invalid(field, reason)`, `SaveFailed` 로 거부한다.
+- 키를 더하는 법: `SECTIONS` 에 `Section(기본값 만드는 함수, 검사 함수)` 한 줄을 더한다. 옛 파일에 그 키가 없으면 기본값으로 읽고, 새 파일을 읽는 옛 코드는
+  모르는 키로 보존한다. 키 추가는 `schema` 를 올리지 않는다. 옛 코드가 읽을 수 없는 변경(키 의미 변경, 삭제)만 올린다.
+- `ack` 와 `schema`, `rev`, `updated_at` 은 서버가 정한다(`put`·`patch` 가 바꾸지 못한다).
+
 제공자·모델이 실제로 쓸 수 있는지, 고지 동의, 기본 제공자 자격(평가), CLI 옵션 고정은 이 모듈이 판단하지 않는다(제공자 계층의 일).
 """
 from __future__ import annotations
@@ -19,6 +26,7 @@ import re
 import threading
 import time
 from pathlib import Path
+from typing import Callable, NamedTuple
 
 SCHEMA = 1
 KNOWN_PROVIDERS = ("claude", "codex", "gemini")     # 제공자 레지스트리가 생기면 거기서 받는다
@@ -29,7 +37,6 @@ TOKENS_MAX = 10 ** 12
 REPLACE_TRIES = 5
 REPLACE_WAIT_S = 0.05
 BAD_TRIES = 100
-KNOWN_KEYS = ("schema", "rev", "updated_at", "default_provider", "tiers", "fallback", "limits", "ack")
 
 
 class SettingsError(Exception):
@@ -51,11 +58,6 @@ class Invalid(SettingsError):
 
 class SaveFailed(SettingsError):
     pass
-
-
-def defaults() -> dict:
-    return {"schema": SCHEMA, "rev": 0, "updated_at": 0, "default_provider": "claude", "tiers": {},
-            "fallback": {"enabled": False, "provider": None}, "limits": {"daily_usd": None, "daily_tokens": None}, "ack": {}}
 
 
 def _is_int(v) -> bool:
@@ -120,16 +122,33 @@ def _limits(v) -> dict:
     return {"daily_usd": usd, "daily_tokens": tok}
 
 
+class Section(NamedTuple):
+    """클라이언트(또는 서버 코드)가 바꿀 수 있는 최상위 키 하나: 기본값을 만드는 함수와 검사·정규화 함수(틀리면 Invalid)."""
+    default: Callable[[], object]
+    validate: Callable[[object], object]
+
+
+SECTIONS: dict = {
+    "default_provider": Section(lambda: "claude", lambda v: _provider(v, "default_provider")),
+    "tiers": Section(dict, _tiers),
+    "fallback": Section(lambda: {"enabled": False, "provider": None}, _fallback),
+    "limits": Section(lambda: {"daily_usd": None, "daily_tokens": None}, _limits),
+}
+SERVER_KEYS = ("schema", "rev", "updated_at", "ack")      # 서버가 정하는 키
+KNOWN_KEYS = SERVER_KEYS + tuple(SECTIONS)
+
+
+def defaults() -> dict:
+    return {"schema": SCHEMA, "rev": 0, "updated_at": 0, "ack": {}, **{k: sec.default() for k, sec in SECTIONS.items()}}
+
+
 def _validate_known(doc: dict, current: dict) -> dict:
     """알려진 키를 검사해 정규화한 새 문서(rev·updated_at 은 호출하는 쪽이 정한다). 빠진 알려진 키는 current 의 값."""
     new = {}
     if "schema" in doc and doc["schema"] != SCHEMA:
         raise Invalid("schema", "unsupported")
-    dp = doc.get("default_provider", current["default_provider"])
-    new["default_provider"] = _provider(dp, "default_provider")
-    new["tiers"] = _tiers(doc["tiers"]) if "tiers" in doc else copy.deepcopy(current["tiers"])
-    new["fallback"] = _fallback(doc["fallback"]) if "fallback" in doc else copy.deepcopy(current["fallback"])
-    new["limits"] = _limits(doc["limits"]) if "limits" in doc else copy.deepcopy(current["limits"])
+    for k, sec in SECTIONS.items():
+        new[k] = sec.validate(doc[k]) if k in doc else copy.deepcopy(current[k])
     if "ack" in doc and doc["ack"] != current["ack"]:
         raise Invalid("ack", "read_only")
     new["ack"] = copy.deepcopy(current["ack"])
@@ -139,7 +158,7 @@ def _validate_known(doc: dict, current: dict) -> dict:
 def _changed_keys(old: dict, new: dict) -> list:
     """바뀐 키의 이름(최상위, 한 단계 아래는 `tiers.deep` 꼴). 값은 담지 않는다."""
     out = []
-    for k in ("default_provider", "tiers", "fallback", "limits"):
+    for k in SECTIONS:
         a, b = old.get(k), new.get(k)
         if a == b:
             continue
@@ -160,14 +179,15 @@ class SettingsStore:
 
     # ---------- 읽기 ----------
     def _load(self) -> dict:
-        if self.path is None or not self.path.is_file():
+        path = self.path
+        if path is None or not path.is_file():
             return defaults()
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(raw, dict) or raw.get("schema") != SCHEMA or not _is_int(raw.get("rev")) or raw["rev"] < 0:
                 raise ValueError("shape")
             base = defaults()
-            known = _validate_known({k: raw[k] for k in KNOWN_KEYS if k in raw and k != "ack"}, base)
+            known = _validate_known({k: raw[k] for k in SECTIONS if k in raw}, base)
             ack = raw.get("ack", {})
             if not isinstance(ack, dict):
                 raise ValueError("ack")
@@ -176,15 +196,15 @@ class SettingsStore:
                        updated_at=raw["updated_at"] if _is_int(raw.get("updated_at")) else 0)
             return doc
         except (OSError, ValueError, UnicodeDecodeError, SettingsError):
-            self._move_bad()
+            self._move_bad(path)
             return defaults()
 
-    def _move_bad(self) -> None:
+    def _move_bad(self, path: Path) -> None:
         for i in range(BAD_TRIES):
-            dst = self.path.with_name(self.path.name + (".bad" if i == 0 else f".bad.{i}"))
+            dst = path.with_name(path.name + (".bad" if i == 0 else f".bad.{i}"))
             if not dst.exists():
                 try:
-                    os.replace(self.path, dst)
+                    os.replace(path, dst)
                     self.bad_moved = dst
                 except OSError:
                     pass
@@ -214,20 +234,35 @@ class SettingsStore:
             for k, v in unknown.items():
                 if cur.get(k) != v:
                     raise Invalid("body", "unknown_key")
-            new = _validate_known(body, cur)
-            doc = {k: copy.deepcopy(v) for k, v in cur.items() if k not in KNOWN_KEYS}
-            doc.update(new, schema=SCHEMA, rev=cur["rev"] + 1, updated_at=int(self.clock()))
-            changed = _changed_keys(cur, doc)
-            self._write(doc)
-            self._doc = doc
-            return copy.deepcopy(doc), changed
+            return self._commit(cur, _validate_known(body, cur))
+
+    def patch(self, changes: dict) -> tuple:
+        """서버 안의 갱신(첫 실행 표시 같은 것): `SECTIONS` 의 키만, 현재 문서에 더한다. rev 는 받지 않고 항상 현재 rev + 1 이다."""
+        if not isinstance(changes, dict):
+            raise Invalid("body", "type")
+        extra = set(changes) - set(SECTIONS)
+        if extra:
+            raise Invalid("body", "unknown_key")
+        with self.lock:
+            cur = self._doc
+            return self._commit(cur, _validate_known(changes, cur))
+
+    def _commit(self, cur: dict, new: dict) -> tuple:
+        """(잠금을 쥔 채) 새 알려진 키들로 다음 문서를 만들어 쓰고 바꾼다. 알 수 없는 키는 현재 값을 보존한다."""
+        doc = {k: copy.deepcopy(v) for k, v in cur.items() if k not in KNOWN_KEYS}
+        doc.update(new, schema=SCHEMA, rev=cur["rev"] + 1, updated_at=int(self.clock()))
+        changed = _changed_keys(cur, doc)
+        self._write(doc)
+        self._doc = doc
+        return copy.deepcopy(doc), changed
 
     def _write(self, doc: dict) -> None:
-        if self.path is None:
+        path = self.path
+        if path is None:
             return
-        tmp = self.path.with_name(self.path.name + ".tmp")        # 쓰기 주체가 하나라 이름이 같다: 쓰다 죽어 남은 임시 파일은 다음 쓰기가 덮어쓴다
+        tmp = path.with_name(path.name + ".tmp")        # 쓰기 주체가 하나라 이름이 같다: 쓰다 죽어 남은 임시 파일은 다음 쓰기가 덮어쓴다
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             with open(tmp, "w", encoding="utf-8", newline="\n") as f:
                 json.dump(doc, f, ensure_ascii=False, indent=1)
                 f.write("\n")
@@ -235,7 +270,7 @@ class SettingsStore:
                 os.fsync(f.fileno())
             for attempt in range(REPLACE_TRIES):
                 try:
-                    self.replace(tmp, self.path)
+                    self.replace(tmp, path)
                     return
                 except PermissionError:
                     if attempt == REPLACE_TRIES - 1:

@@ -265,6 +265,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _w_settings_put(self, body):
         store = self.server.settings
+        if store is None:       # _available() 가 먼저 막는다. 타입을 좁히는 용도
+            return 404, {"error": "not found"}, {}
         try:
             doc, changed = store.put(body)
         except RevConflict as e:
