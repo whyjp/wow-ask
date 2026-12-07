@@ -404,23 +404,19 @@ def _shortcut_removal_plan(marker, paths):
 
 
 def _remove_shortcuts(marker, paths, items, icon):
-    """바로가기와 아이콘을 지운다. (남길 바로가기 기록, 지운 바로가기 수 또는 None, 실패 문구 또는 None). 기록에 바로가기가 없으면 (None, None, None)."""
+    """바로가기와 아이콘을 지운다. (남길 바로가기 기록, 지운 바로가기 수 또는 None, 실패 목록 [(경로, 오류)]). 기록에 바로가기가 없으면 (None, None, None)."""
     import wask.addon_link as addon_link
     sc = addon_link.marker_shortcuts(marker)
     if not sc:
-        return None, None, None
+        return None, None, []
     import wask.shortcuts as shortcuts
-    fail = None
-    try:
-        removed = shortcuts.apply_uninstall(items)
-    except OSError as ex:
-        removed, fail = 0, ex
+    removed, fail = shortcuts.apply_uninstall(items)                  # (지운 수, [(경로, 오류)]): 하나가 실패해도 나머지를 계속 지운다
     left = shortcuts.remaining(sc, shortcuts.done_paths(items))
-    if left is None and icon[0] == "remove" and fail is None:           # 남은 바로가기가 없을 때만 아이콘을 지운다
+    if left is None and icon[0] == "remove":                            # 남은 바로가기가 없을 때만 아이콘을 지운다
         try:
             shortcuts.remove_icon(sc, paths)
         except OSError as ex:
-            fail = ex
+            fail.append((sc["icon"], ex))
     return left, removed, fail
 
 
@@ -453,18 +449,23 @@ def cmd_uninstall(a) -> int:
     if not addon_link.is_addons_path(addons):
         print(f"[wask] 오류: 경로 끝이 Interface\\AddOns 가 아닙니다: {addons}")
         return 2
-    if not addons.is_dir():
+    links_missing = not addons.is_dir()
+    if links_missing and (explicit or not addon_link.marker_shortcuts(marker)):      # 잘못 준 --game-root 로 연결 기록이 빠지지 않게, 지울 바로가기도 없으면 기존대로 멈춘다
         print(f"[wask] 오류: AddOns 폴더가 없습니다: {addons}. `--game-root <게임 폴더>` 로 알려 주세요")
         return 2
-    items = addon_link.plan_uninstall(marker, addons, paths)
+    items = [] if links_missing else addon_link.plan_uninstall(marker, addons, paths)
     rm = [it for it in items if it.state == "remove"]
     skipped = [it for it in items if it.state == "skip"]
     absent = [it for it in items if it.state == "absent"]
     forget = [it for it in items if it.state == "forget"]
     print(f"[wask] 서비스: {paths.service_name}(변형 {paths.variant}), AddOns 폴더: {addons}")
-    print(f"[wask] 할 일: 기록한 연결 {len(items)}개 중 지움 {len(rm)}, 이미 없음 {len(absent)}, 건드리지 않음 {len(skipped)}"
-          + (f", 기록에서만 뺌 {len(forget)}(링크가 아닌 WowAsk 폴더)" if forget else "") +
-          f"(데이터 폴더 {paths.write_root} 의 데이터·슬롯은 지우지 않습니다)")
+    if links_missing:
+        print(f"[wask] AddOns 폴더가 없어 연결 {len(marker['links'])}개는 지울 것이 없습니다(기록에 그대로 둡니다. 게임 폴더를 옮겼다면 `--game-root <게임 폴더>` 로 다시 실행하세요). "
+              "바로가기와 아이콘은 계속 처리합니다")
+    else:
+        print(f"[wask] 할 일: 기록한 연결 {len(items)}개 중 지움 {len(rm)}, 이미 없음 {len(absent)}, 건드리지 않음 {len(skipped)}"
+              + (f", 기록에서만 뺌 {len(forget)}(링크가 아닌 WowAsk 폴더)" if forget else "") +
+              f"(데이터 폴더 {paths.write_root} 의 데이터·슬롯은 지우지 않습니다)")
     for it in skipped[:5]:
         print(f"[wask]   {it.name}: {it.detail}")
     if len(skipped) > 5:
@@ -475,7 +476,8 @@ def cmd_uninstall(a) -> int:
         print("[wask] --dry-run: 아무것도 지우지 않았습니다")
         return 0
     if rm or sc_rm or sc_icon[0] == "remove":
-        q = (f"`{addons}` 의 연결 {len(rm)}개를 지웁니다(원본 폴더는 그대로)" if not sc_rm else
+        q = (f"`{addons}` 의 연결 {len(rm)}개를 지웁니다(원본 폴더는 그대로)" if not sc_rm and not links_missing else
+             f"바로가기 {len(sc_rm)}개를 지웁니다(연결은 지우지 않습니다)" if links_missing else
              f"`{addons}` 의 연결 {len(rm)}개와 바로가기 {len(sc_rm)}개를 지웁니다(원본 폴더와 데이터는 그대로)")
         if not _confirm(q + ". 계속할까요?", yes):
             print("[wask] 취소했습니다")
@@ -494,11 +496,16 @@ def cmd_uninstall(a) -> int:
     if failure is not None:
         print(f"[wask] 연결을 지우다 멈췄습니다: {failure}")
         return 1
-    print(f"[wask] 연결 {removed}개를 지웠습니다" + (f"(건드리지 않은 것 {len(skipped)}개는 기록에 남겼습니다)" if skipped else ""))
+    if not links_missing:
+        print(f"[wask] 연결 {removed}개를 지웠습니다" + (f"(건드리지 않은 것 {len(skipped)}개는 기록에 남겼습니다)" if skipped else ""))
     if sc_removed is not None:
-        print(f"[wask] 바로가기 {sc_removed}개를 지웠습니다" + (f"(건드리지 않은 것 {len(left_sc['files'])}개는 기록에 남겼습니다)" if left_sc else ""))
+        kept = len(left_sc["files"]) if left_sc else 0
+        failed = len(sc_fail)
+        print(f"[wask] 바로가기 {sc_removed}개를 지웠습니다" + (f"(기록에 남긴 것 {kept}개: 지우지 못한 것 {failed}개, 건드리지 않은 것 {kept - failed}개)" if kept else ""))
     if sc_fail:
-        print(f"[wask] 바로가기를 지우다 멈췄습니다: {sc_fail}")
+        for p, ex in sc_fail[:5]:
+            print(f"[wask]   지우지 못함: {p}: {ex}")
+        print("[wask] 바로가기를 지우지 못한 것이 있습니다(읽기 전용 속성은 풀지 않습니다. 직접 지우거나 속성을 푼 뒤 다시 실행하세요)")
         return 1
     print("[wask] 프로그램까지 지우려면 `uv tool uninstall wow-ask` 를 실행하세요(이 명령을 먼저 실행해야 끊긴 연결이 남지 않습니다)")
     return 0

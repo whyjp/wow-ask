@@ -72,13 +72,12 @@ _SCRIPT = (
 
 
 def powershell_exe() -> str:
-    """Windows PowerShell 5.1(모든 Windows 에 있다). PATH 에서 찾지 않고 시스템 폴더의 것을 쓴다."""
+    """Windows PowerShell 5.1(모든 Windows 에 있다). PATH 에서 찾지 않고 시스템 폴더(`SystemRoot`)의 것만 쓴다. 없으면 ShortcutError(바로가기 단계가 사실 문장과 함께 건너뛴다)."""
     root = os.environ.get("SystemRoot") or os.environ.get("windir")
-    if root:
-        p = Path(root) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
-        if p.is_file():
-            return str(p)
-    return "powershell.exe"
+    p = Path(root) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe" if root else None
+    if p is None or not p.is_file():
+        raise ShortcutError("시스템 폴더에서 Windows PowerShell 을 찾지 못했습니다(SystemRoot 환경 변수와 System32\\WindowsPowerShell 확인)")
+    return str(p)
 
 
 def _ps(mode: str, extra: dict | None = None, run=None) -> list:
@@ -90,8 +89,9 @@ def _ps(mode: str, extra: dict | None = None, run=None) -> list:
     env = dict(os.environ)
     env.update(extra or {})
     env["WASK_PS_MODE"] = mode
+    exe = powershell_exe()
     try:
-        r = run([powershell_exe(), "-NoProfile", "-NonInteractive", "-NoLogo", "-Command", _SCRIPT],
+        r = run([exe, "-NoProfile", "-NonInteractive", "-NoLogo", "-Command", _SCRIPT],
                 capture_output=True, timeout=PS_TIMEOUT, env=env, stdin=subprocess.DEVNULL,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", _CREATE_NO_WINDOW))
     except subprocess.TimeoutExpired as ex:
@@ -252,6 +252,8 @@ def apply_install(items, exe, src_icon, dst_icon, cwd, prior: dict | None, save)
             final.append(_entry(it.kind, it.path, it.folder, exe))
         elif it.state == "stale" and r is not None:
             final.append(r)
+        elif it.state == "new" and os.path.isfile(it.path) and not is_link(it.path):
+            final.append(_entry(it.kind, it.path, it.folder, exe))     # 방금 만들어 파일은 있는데 대상을 읽어 확인하지 못했다: 기록에 둔다(제거 때 대상을 다시 확인한다)
     rec = make_record(dst_icon, final)
     save(rec)
     if err is not None:
@@ -303,14 +305,18 @@ def plan_uninstall(sc: dict | None) -> list:
     return items
 
 
-def apply_uninstall(items) -> int:
-    """remove 항목의 파일 하나씩만 지운다(`os.remove`). 지우기 직전에 연결이 아닌 보통 파일인지 다시 확인한다. 지운 개수."""
-    n = 0
+def apply_uninstall(items) -> tuple:
+    """remove 항목의 파일 하나씩만 지운다(`os.remove`). 지우기 직전에 연결이 아닌 보통 파일인지 다시 확인한다. 하나가 실패해도(읽기 전용 속성 등.
+    속성을 풀어서 지우지 않는다) 나머지를 계속 지운다. (지운 개수, [(경로, OSError)])."""
+    n, failed = 0, []
     for it in items:
         if it.state == "remove" and os.path.isfile(it.path) and not is_link(it.path):
-            os.remove(it.path)
-            n += 1
-    return n
+            try:
+                os.remove(it.path)
+                n += 1
+            except OSError as ex:
+                failed.append((str(it.path), ex))
+    return n, failed
 
 
 def done_paths(items) -> set:

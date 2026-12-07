@@ -322,6 +322,16 @@ class InstallShortcutTest(SBase):
         self.assertEqual(rc, 0, out)
         self.assertTrue(self.desk_lnk.is_file())
 
+    def test_a_failed_verification_read_keeps_the_new_files_in_the_record(self):
+        self.shell.fail_read = "PowerShell 종료 코드 1"            # 만든 뒤 대상을 읽는 확인만 실패한다(계획 때는 읽을 파일이 없다)
+        rc, out = self.install()
+        self.assertEqual(rc, 1, out)
+        self.assertTrue(self.desk_lnk.is_file() and self.prog_lnk.is_file())
+        self.assertEqual(sorted(x["kind"] for x in self.sc_record()["files"]), ["desktop", "programs"])
+        self.shell.fail_read = None
+        self.assertEqual(self.uninstall()[0], 0)                 # 기록이 있어 지울 수 있다
+        self.assertFalse(self.desk_lnk.exists() or self.prog_lnk.exists())
+
     def test_ctrl_c_during_creation_keeps_what_was_made_in_the_record(self):
         self.shell.interrupt_after = 1
         rc, out = self.install()
@@ -604,6 +614,100 @@ class UninstallShortcutTest(SBase):
         rc, out = self.uninstall()
         self.assertEqual(rc, 0, out)
         self.assertFalse(self.desk_lnk.exists() or self.prog_lnk.exists())
+
+
+class UninstallWithoutAddonsFolderTest(SBase):
+    """게임을 지우거나 옮겨 AddOns 폴더가 없어도 바로가기와 아이콘은 지운다(연결은 지울 것이 없다)."""
+
+    def setUp(self):
+        super().setUp()
+        self.assertEqual(self.install()[0], 0)
+
+    def remove_game(self):
+        for p in list(self.addons.iterdir()):
+            al.remove_link(p)
+        shutil.rmtree(self.game)
+
+    def test_shortcuts_and_icon_are_removed_and_the_link_record_is_kept(self):
+        self.remove_game()
+        rc, out = self.run_cli("uninstall", "--yes")
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(self.desk_lnk.exists() or self.prog_lnk.exists() or self.ico.exists())
+        self.assertIn("AddOns 폴더가 없어 연결 257개는 지울 것이 없습니다", out)
+        m = self.marker()
+        self.assertEqual((len(m["links"]), al.marker_shortcuts(m)), (257, None))           # 연결 기록은 그대로(게임 폴더를 옮겼을 수 있다)
+        rc, out = self.run_cli("uninstall", "--yes")                                        # 바로가기가 없으면 기존대로 멈춘다
+        self.assertEqual(rc, 2, out)
+
+    def test_an_explicit_missing_game_root_still_stops_before_anything(self):
+        self.remove_game()
+        rc, out = self.run_cli("uninstall", "--yes", "--game-root", str(self.root / "typo"))
+        self.assertEqual(rc, 2, out)
+        self.assertTrue(self.desk_lnk.is_file() and self.prog_lnk.is_file() and self.ico.is_file())
+        self.assertEqual(len(self.marker()["links"]), 257)
+
+    def test_without_recorded_shortcuts_it_stops_as_before(self):
+        self.assertEqual(self.uninstall()[0], 0)
+        self.assertEqual(self.install("--no-shortcuts")[0], 0)
+        self.remove_game()
+        rc, out = self.run_cli("uninstall", "--yes")
+        self.assertEqual(rc, 2, out)
+        self.assertIn("AddOns 폴더가 없습니다", out)
+
+    def test_dry_run_and_a_running_game_remove_nothing(self):
+        self.remove_game()
+        rc, out = self.run_cli("uninstall", "--dry-run")
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(self.desk_lnk.is_file() and self.ico.is_file())
+        self.running = True
+        rc, out = self.run_cli("uninstall", "--yes")
+        self.assertEqual(rc, 2, out)
+        self.assertTrue(self.desk_lnk.is_file() and self.prog_lnk.is_file())
+
+
+class UninstallFailureTest(SBase):
+    def setUp(self):
+        super().setUp()
+        self.assertEqual(self.install()[0], 0)
+
+    def test_a_read_only_shortcut_does_not_stop_the_others(self):
+        import stat
+        os.chmod(self.desk_lnk, stat.S_IREAD)
+        self.addCleanup(lambda: self.desk_lnk.exists() and os.chmod(self.desk_lnk, stat.S_IWRITE | stat.S_IREAD))
+        rc, out = self.uninstall()
+        self.assertEqual(rc, 1, out)
+        self.assertTrue(self.desk_lnk.is_file())                                         # 읽기 전용 속성은 풀지 않는다
+        self.assertFalse(self.prog_lnk.exists())                                         # 나머지는 계속 지웠다
+        self.assertTrue(self.ico.is_file())                                              # 남은 바로가기가 쓰는 아이콘은 둔다
+        self.assertEqual([x["kind"] for x in self.sc_record()["files"]], ["desktop"])    # 지우지 못한 것만 기록에 남는다
+        self.assertIn("기록에 남긴 것 1개: 지우지 못한 것 1개, 건드리지 않은 것 0개", out)
+        self.assertEqual(self.names(), [])
+        os.chmod(self.desk_lnk, stat.S_IWRITE | stat.S_IREAD)                            # 사용자가 속성을 풀면 다시 실행해 끝낼 수 있다
+        rc, out = self.uninstall()
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(self.desk_lnk.exists() or self.ico.exists())
+        self.assertFalse(al.marker_path(self.paths).exists())
+
+
+class PowerShellMissingTest(SBase):
+    def setUp(self):
+        super().setUp()
+        self.ps_guard.stop()                       # 진짜 `_ps` 의 첫 단계(PowerShell 찾기)까지 간다. 아무것도 실행하지 못하고 끝난다
+        self.addCleanup(self.ps_guard.start)
+
+    def test_without_system_root_the_shortcut_step_is_skipped_with_a_sentence(self):
+        env = {k: v for k, v in os.environ.items() if k.lower() not in ("systemroot", "windir")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            with self.assertRaises(sc.ShortcutError):
+                sc.powershell_exe()
+            # 진짜 위치 조회를 쓰므로(PowerShell 이 없어 실패해야 한다) 만들기는 절대 일어나지 못하게 막는다: 회귀해도 이 PC 의 실제 바탕화면에 쓰지 않는다
+            with mock.patch.object(sc, "known_folders", REAL["known_folders"]),                     mock.patch.object(sc, "create_lnks", side_effect=AssertionError("PowerShell 이 없는데 바로가기를 만들려 했습니다")):
+                rc, out = self.install()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("Windows PowerShell 을 찾지 못했습니다", out)
+        self.assertIn("만들지 않습니다", out)
+        self.assertEqual(len(self.names()), 257)
+        self.assertEqual(self.shell.created, [])
 
 
 class DoctorShortcutTest(SBase):
