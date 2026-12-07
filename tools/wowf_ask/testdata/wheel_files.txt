@@ -123,6 +123,7 @@ wask/routing_geo.py
 wask/rpc_bridge.py
 wask/service.py
 wask/service_info.py
+wask/shortcuts.py
 wask/single_instance.py
 wask/slots.py
 wask/stat_effects.py
