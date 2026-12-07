@@ -675,6 +675,221 @@ class NoPathAndExtension(unittest.TestCase):
             tmp.rmdir()
 
 
+class AuditRetentionAndDenyCollapse(unittest.TestCase):
+    """감사 로그: 회전·하루 경과 때의 보관 정리(M3)와 인증 전 거부의 묶음 기록(m1)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="wowf_audit2_"))
+        self.path = self.tmp / "audit.jsonl"
+        self.clock = FakeClock()
+        self.clock.t = 1_800_000_000.0
+
+    def tearDown(self):
+        for p in self.tmp.glob("*"):
+            p.unlink()
+        self.tmp.rmdir()
+
+    def ids(self, p):
+        return [json.loads(x)["req_id"] for x in p.read_text(encoding="utf-8").splitlines()] if p.is_file() else []
+
+    def test_rotation_prunes_old_lines_moved_to_dot_one(self):
+        a = AuditLog(self.path, clock=self.clock, max_bytes=300, days=0.1)       # 보관 2.4 시간
+        n = 0
+        while not self.path.is_file() or self.path.stat().st_size < 300:
+            a.record("persona_put", "ok", req_id=f"{n:08x}")
+            n += 1
+        self.assertFalse(self.path.with_name("audit.jsonl.1").exists())
+        self.clock.t += 3 * 3600                                                    # 하루가 안 지났으니 정리 주기는 아니다
+        a.record("persona_put", "ok", req_id="ffffffff")                            # 이 쓰기가 회전을 일으킨다
+        self.assertEqual(self.ids(self.path), ["ffffffff"])
+        self.assertEqual(self.ids(self.path.with_name("audit.jsonl.1")), [])        # 옮겨진 옛 줄도 지워진다
+
+    def test_old_lines_are_pruned_a_day_after_the_last_prune_without_restart(self):
+        a = AuditLog(self.path, clock=self.clock, days=1)
+        a.record("persona_put", "ok", req_id="00000001")
+        self.clock.t += 3600
+        a.record("persona_put", "ok", req_id="00000002")
+        self.clock.t += 23 * 3600 - 1
+        a.record("persona_put", "ok", req_id="00000003")                            # 마지막 정리(시작)로부터 24시간 미만
+        self.assertEqual(self.ids(self.path), ["00000001", "00000002", "00000003"])
+        self.clock.t += 2 * 86400
+        a.record("persona_put", "ok", req_id="00000004")                            # 하루 넘음: 쓰기 전에 정리
+        self.assertEqual(self.ids(self.path), ["00000004"])
+
+    def test_denied_lines_collapse_per_action_and_code_with_a_summary(self):
+        a = AuditLog(self.path, clock=self.clock)
+        for _ in range(500):
+            a.record_denied("settings_put", "bad_token")
+        a.record_denied("settings_put", "forbidden_origin")                          # 코드가 다르면 따로
+        a.record_denied("persona_put", "bad_token")                                  # 액션이 다르면 따로
+        a.record("settings_put", "ok", rev=1, req_id="0000000a")                      # 인증 뒤 쓰기는 줄이지 않는다
+        a.record("settings_put", "ok", rev=2, req_id="0000000b")
+        rows = a.tail(50)
+        self.assertEqual([(r["action"], r["result"]) for r in rows],
+                         [("settings_put", "bad_token"), ("settings_put", "forbidden_origin"), ("persona_put", "bad_token"),
+                          ("settings_put", "ok"), ("settings_put", "ok")])
+        self.assertTrue(all("count" not in r for r in rows))
+        self.clock.t += 59
+        a.record_denied("settings_put", "bad_token")                                 # 창 안: 아직 센다
+        self.assertEqual(len(a.tail(50)), 5)
+        self.clock.t += 2                                                            # 창이 끝남: 요약 한 줄 + 새 첫 건
+        a.record_denied("settings_put", "bad_token")
+        rows = a.tail(50)
+        summary = [r for r in rows if "count" in r]
+        self.assertEqual([(r["action"], r["result"], r["count"]) for r in summary], [("settings_put", "bad_token", 500)])
+        self.assertEqual(len(rows), 7)                                                # 5 + 요약 + 새 첫 건
+        self.assertLess(self.path.stat().st_size, 2000)                               # 500건이 파일을 키우지 않는다
+
+    def test_summary_is_written_by_tail_after_the_window_even_without_new_events(self):
+        a = AuditLog(self.path, clock=self.clock)
+        for _ in range(7):
+            a.record_denied("persona_put", "bad_token")
+        self.assertEqual([r.get("count") for r in a.tail(10)], [None])
+        self.clock.t += 61
+        self.assertEqual([r.get("count") for r in a.tail(10)], [None, 6])
+        self.assertEqual([r.get("count") for r in a.tail(10)], [None, 6])            # 두 번 쓰이지 않는다
+
+    def test_count_field_is_validated(self):
+        a = AuditLog(self.path, clock=self.clock)
+        a._append(a._row("persona_put", "bad_token", count="9"))
+        a._append(a._row("persona_put", "bad_token", count=True))
+        a._append(a._row("persona_put", "bad_token", count=0))
+        self.assertTrue(all("count" not in r for r in a.tail(10)))
+
+    def test_http_flood_before_auth_cannot_push_out_authenticated_records(self):
+        e = Env()
+        try:
+            e.write("PUT", "/api/persona", {"name": "형"})
+            for _ in range(300):
+                e.write("PUT", "/api/persona", {"name": "형"}, **{"X-Wowf-Token": "x"})
+                e.write("PUT", "/api/settings", {"rev": 0}, Origin="http://evil.example")
+            e.write("PUT", "/api/settings", {"rev": 0})
+            rows = e.audit_rows()
+            self.assertEqual([(r["action"], r["result"]) for r in rows],
+                             [("persona_put", "ok"), ("persona_put", "bad_token"), ("settings_put", "forbidden_origin"),
+                              ("settings_put", "ok")])
+            self.assertLess((e.tmp / "audit.jsonl").stat().st_size, 1000)
+            for _ in range(5):                                                       # 인증 뒤 거부(형식 오류)는 줄이지 않는다
+                e.write("PUT", "/api/settings", b"{", )
+            self.assertEqual([r["result"] for r in e.audit_rows()].count("bad_json"), 5)
+        finally:
+            e.close()
+
+
+class RevAndRateBoundaries(unittest.TestCase):
+    """검수에서 살아남은 변이를 잡는 경계 시험: 미래 rev 거부, 속도 제한 창 길이."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="wowf_bound_"))
+
+    def tearDown(self):
+        for p in self.tmp.glob("*"):
+            p.unlink()
+        self.tmp.rmdir()
+
+    def test_future_rev_is_a_conflict_and_changes_nothing(self):
+        path = self.tmp / "settings.json"
+        s = SettingsStore(path)
+        s.put({"rev": 0, "default_provider": "codex"})
+        before = path.read_bytes()
+        for rev in (2, 6, 10**6):
+            with self.assertRaises(RevConflict) as cm:
+                s.put({"rev": rev, "default_provider": "gemini"})
+            self.assertEqual(cm.exception.current, 1)
+        self.assertEqual((s.rev, s.snapshot()["default_provider"], path.read_bytes()), (1, "codex", before))
+
+    def test_future_rev_over_http_is_409(self):
+        e = Env()
+        try:
+            r, out = e.write("PUT", "/api/settings", {"rev": 5, "default_provider": "codex"})
+            d = json.loads(out)
+            self.assertEqual((r.status, d["error"], d["rev"]), (409, "rev_conflict", 0))
+            self.assertEqual(e.settings_rev, 0)
+            self.assertFalse((e.tmp / "settings.json").exists())
+            self.assertEqual([x["result"] for x in e.audit_rows()], ["rev_conflict"])
+        finally:
+            e.close()
+
+    def test_rate_window_has_the_full_length(self):
+        clock = FakeClock()
+        lim = wg.RateLimiter(clock)
+        for _ in range(3):
+            self.assertIsNone(lim.allow("k", 3, 60.0))
+        t0 = clock.t
+        for dt in (0.5, 29.9, 30.0, 59.0, 59.99):                                    # 창의 절반이 지나도 막혀 있다
+            clock.t = t0 + dt
+            wait = lim.allow("k", 3, 60.0)
+            self.assertIsNotNone(wait, dt)
+            self.assertGreaterEqual(wait, 1)
+            self.assertLessEqual(wait, 60)
+        clock.t = t0 + 59.99
+        self.assertEqual(lim.allow("k", 3, 60.0), 1)                                  # 올림: 0.01초 남아도 1초
+        clock.t = t0 + 60.0
+        self.assertIsNone(lim.allow("k", 3, 60.0))                                    # 창이 끝나면 풀린다
+
+    def test_rate_window_over_http(self):
+        clock = FakeClock()
+        e = Env(rate=(2, 60.0), rate_clock=clock)
+        try:
+            t0 = clock.t
+            for _ in range(2):
+                self.assertEqual(e.write("PUT", "/api/persona", {"name": "형"})[0].status, 200)
+            clock.t = t0 + 30
+            r, _ = e.write("PUT", "/api/persona", {"name": "형"})
+            self.assertEqual(r.status, 429)
+            self.assertEqual(int(r.getheader("Retry-After") or 0), 30)
+            clock.t = t0 + 59.99
+            self.assertEqual(e.write("PUT", "/api/persona", {"name": "형"})[0].status, 429)
+            clock.t = t0 + 60
+            self.assertEqual(e.write("PUT", "/api/persona", {"name": "형"})[0].status, 200)
+        finally:
+            e.close()
+
+    def test_check_token_has_no_plain_comparison(self):
+        src = (HERE / "wask" / "write_guard.py").read_text(encoding="utf-8")
+        body = src[src.index("def check_token"):]
+        body = body[:body.index("\n    def ", 10)] if "\n    def " in body[10:] else body
+        self.assertIn("compare_digest", body)
+        self.assertNotRegex(body.replace("len(values) != 1", ""), r"==|!=")          # 토큰을 일반 비교(==, !=)로 견주지 않는다
+
+
+class RequestTimeout(unittest.TestCase):
+    """요청을 읽다 멈춘 연결은 스레드를 붙잡지 않는다(소켓 제한 시간)."""
+
+    def test_handler_has_a_socket_timeout(self):
+        self.assertEqual(ds.Handler.timeout, ds.REQUEST_TIMEOUT_S)
+        self.assertTrue(0 < ds.REQUEST_TIMEOUT_S <= 60)
+
+    def test_stalled_body_is_audited_and_the_connection_is_closed(self):
+        import socket
+        with mock.patch.object(ds.Handler, "timeout", 0.5):
+            e = Env()
+            try:
+                s = socket.create_connection(("127.0.0.1", e.port), timeout=5)
+                head = "".join(f"{k}: {v}\r\n" for k, v in e.good_headers())
+                s.sendall(f"PUT /api/settings HTTP/1.1\r\n{head}Content-Length: 50\r\n\r\n{{\"rev\"".encode())
+                s.settimeout(5)
+                self.assertEqual(s.recv(4096), b"")                                     # 서버가 먼저 닫는다(응답 없음)
+                s.close()
+                self.assertEqual([(x["action"], x["result"]) for x in e.audit_rows()], [("settings_put", "read_timeout")])
+                self.assertEqual(e.settings_rev, 0)
+            finally:
+                e.close()
+
+    def test_stalled_headers_close_the_connection(self):
+        import socket
+        with mock.patch.object(ds.Handler, "timeout", 0.5):
+            e = Env()
+            try:
+                s = socket.create_connection(("127.0.0.1", e.port), timeout=5)
+                s.sendall(b"PUT /api/settings HTTP/1.1\r\nHost: 127.0.0.1\r\n")
+                s.settimeout(5)
+                self.assertEqual(s.recv(4096), b"")
+                s.close()
+            finally:
+                e.close()
+
+
 class DeepJsonAndUnreadableFile(unittest.TestCase):
     """깊게 중첩된 JSON(RecursionError)과 읽기 오류(정상 파일을 .bad 로 옮기지 않는다)."""
 
@@ -916,6 +1131,85 @@ class Frontend(unittest.TestCase):
         mock = (HERE / "dashboard" / "dev_mock.py").read_text(encoding="utf-8")
         self.assertIn('"/api/csrf"', mock)
         self.assertIn("X-Wowf-Token", mock)
+
+
+class WriteFetchRetry(unittest.TestCase):
+    """app.js 의 writeFetch 를 node 로 돌린다(node 가 없으면 건너뜀): 토큰 거부(403 bad_token) 뒤에는 토큰을 새로 받아 한 번만 다시 보낸다."""
+
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        cls.node = shutil.which("node")
+        js = (HERE / "dashboard" / "app.js").read_text(encoding="utf-8")
+        cls.src = js[js.index("// <write-fetch>"):js.index("// </write-fetch>")]
+
+    def run_js(self, script: str):
+        if not self.node:
+            self.skipTest("node 없음")
+        prelude = r"""
+const log = { csrf: 0, writes: [] };
+let current = 'T1';
+let plan = [];
+globalThis.fetch = async (url, init = {}) => {
+  if (url === '/api/csrf') { log.csrf += 1; return new Response(JSON.stringify({ token: current }), { status: 200 }); }
+  const tok = (init.headers || {})['X-Wowf-Token'];
+  log.writes.push(tok);
+  const step = plan.shift() || { status: 200, body: {} };
+  return new Response(JSON.stringify(step.body === 'token' ? { error: 'bad_token' } : step.body || {}), { status: step.status });
+};
+"""
+        out = subprocess.run([self.node, "-e", prelude + self.src + script], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_source_has_the_bad_token_branch(self):
+        self.assertIn("d.error !== 'bad_token'", self.src)
+        self.assertIn("i < 2", self.src)
+
+    def test_stale_token_is_refreshed_once_and_resent(self):
+        r = self.run_js("""
+(async () => {
+  await writeFetch('/w', {});                                   // T1 을 받아 둔다
+  current = 'T2'; plan = [{ status: 403, body: 'token' }, { status: 200 }];
+  const res = await writeFetch('/w', {});
+  console.log(JSON.stringify({ status: res.status, csrf: log.csrf, writes: log.writes }));
+})();""")
+        self.assertEqual(r, {"status": 200, "csrf": 2, "writes": ["T1", "T1", "T2"]})
+
+    def test_second_bad_token_is_not_retried_again(self):
+        r = self.run_js("""
+(async () => {
+  plan = [{ status: 403, body: 'token' }, { status: 403, body: 'token' }, { status: 200 }];
+  const res = await writeFetch('/w', {});
+  console.log(JSON.stringify({ status: res.status, csrf: log.csrf, writes: log.writes }));
+})();""")
+        self.assertEqual(r, {"status": 403, "csrf": 2, "writes": ["T1", "T1"]})
+
+    def test_other_403_is_not_retried(self):
+        r = self.run_js("""
+(async () => {
+  plan = [{ status: 403, body: { error: 'forbidden_origin' } }, { status: 200 }];
+  const res = await writeFetch('/w', {});
+  console.log(JSON.stringify({ status: res.status, csrf: log.csrf, writes: log.writes }));
+})();""")
+        self.assertEqual(r, {"status": 403, "csrf": 1, "writes": ["T1"]})
+
+    def test_non_json_403_is_not_retried(self):
+        r = self.run_js("""
+(async () => {
+  plan = [{ status: 403, body: null }, { status: 200 }];
+  const res = await writeFetch('/w', {});
+  console.log(JSON.stringify({ status: res.status, csrf: log.csrf, writes: log.writes }));
+})();""")
+        self.assertEqual((r["status"], r["csrf"], len(r["writes"])), (403, 1, 1))
+
+    def test_success_sends_once(self):
+        r = self.run_js("""
+(async () => {
+  const res = await writeFetch('/w', { headers: { 'Content-Type': 'application/json' } });
+  console.log(JSON.stringify({ status: res.status, csrf: log.csrf, writes: log.writes }));
+})();""")
+        self.assertEqual(r, {"status": 200, "csrf": 1, "writes": ["T1"]})
 
 
 if __name__ == "__main__":

@@ -2902,6 +2902,7 @@
   function psSetNote(text, kind) { PS.note = text || ''; PS.noteKind = kind || ''; mark('persona'); }
   // 쓰기 요청(docs/22 5.2 W5): 서비스가 기동마다 만드는 토큰을 GET /api/csrf 로 받아 X-Wowf-Token 헤더에 싣는다. 토큰은 메모리에만 둔다.
   // 서비스를 다시 띄우면 토큰이 바뀌므로, 토큰 거부(403 bad_token)를 받으면 한 번만 새로 받아 다시 보낸다.
+  // <write-fetch>
   let csrfToken = '';
   async function csrf(refresh) {
     if (refresh || !csrfToken) {
@@ -2921,6 +2922,7 @@
     }
     return r;
   }
+  // </write-fetch>
   async function psSend(method, payload) {
     PS.busy = true; mark('persona');
     try {
