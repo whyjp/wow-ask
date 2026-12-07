@@ -85,13 +85,14 @@ class Rig:
         rows = [json.loads(x) for x in self.rec.read_text(encoding="utf-8").splitlines() if x.strip()]
         return [r for r in rows if kind is None or r["kind"] == kind]
 
-    def req(self, tools=(), tier="deep", mcp=(), model=None):
-        return RunRequest(system="SYS", prompt="질문", tools=tuple(tools), mcp_servers=tuple(mcp), schema=SCHEMA, model=model, tier=tier)
+    def req(self, tools=(), tier="deep", mcp=(), model=None, workdir=None):
+        return RunRequest(system="SYS", prompt="질문", tools=tuple(tools), mcp_servers=tuple(mcp), schema=SCHEMA, model=model, tier=tier,
+                          workdir=workdir)
 
-    def run(self, tools=(), tier="deep", mcp=(), model=None, cancel=None, blocked=None, outcomes=None):
+    def run(self, tools=(), tier="deep", mcp=(), model=None, cancel=None, blocked=None, outcomes=None, workdir=None):
         ex = AgyCliExecutor(self.auth.popen, on_outcome=outcomes.append if outcomes is not None else None, is_blocked=blocked)
         events = []
-        res = ex.run(self.req(tools, tier, mcp, model), events.append, cancel or CancelToken())
+        res = ex.run(self.req(tools, tier, mcp, model, workdir), events.append, cancel or CancelToken())
         return res, events
 
     def runtime(self, settings=None, clock=time.time):
@@ -209,9 +210,13 @@ class ExecutorRunTest(unittest.TestCase):
     def test_run_uses_a_fresh_empty_folder_and_the_safety_flags(self):
         rig = Rig(self, "ok", env={**os.environ, "ANTHROPIC_API_KEY": SENTINEL, "GEMINI_API_KEY": SENTINEL, "OPENAI_API_KEY": SENTINEL})
         servers = (McpServer("wowlocal", command="py", args=("a",)),)
-        res, _ = rig.run(tools=(LOOKUP,), mcp=servers, model="gem-x")
+        shared = rig.tmp / "shared-sandbox"                                   # 하네스가 주는 작업 폴더(claude 가 쓰는 곳): 쓰지 않는다
+        shared.mkdir()
+        res, _ = rig.run(tools=(LOOKUP,), mcp=servers, model="gem-x", workdir=shared)
         self.assertEqual(res.end, "completed")
         (row,) = rig.rows("p")
+        self.assertNotEqual(Path(row["cwd"]).resolve(), shared.resolve())
+        self.assertEqual(list(shared.iterdir()), [])
         self.assertEqual(sorted(row["cwd_files"]), ["mcp.json", "settings.json"])
         self.assertEqual(row["settings"], {"permissions": {"deny": ["command(*)"]}})
         self.assertEqual(row["mcp_servers"], ["wowlocal"])
