@@ -3,7 +3,7 @@
 CurseForge 의 제목·요약·설명은 영어로 쓴다. 이 파일이 원본이고 Aside 가 프로젝트 화면에 옮긴다([37-curseforge-release](37-curseforge-release.md) 6절). 워크플로는 파일만 올리고 이 문안을 바꾸지 않는다.
 
 - 화면에 보이는 제품 이름은 브랜딩대로 "와스크"/"Wask" 이고, `WowAsk` 는 폴더·식별자·패키지 이름이다. 검색에 걸리도록 이름, 요약, 설명에 `WowAsk`, `Wask`, `Wow Ask`, `와스크` 를 모두 넣는다.
-- 설명의 설치 문장은 서비스 설치 가이드 현재 상태(PyPI `wow-ask` 게시, AddOns 연결 자동화는 준비 중)를 그대로 적는다. 자동화가 되면 이 문장을 바꾼다.
+- 설명의 설치 문장은 README와 랜딩의 4단계(준비물, 애드온, 서비스, 제거) 요지다. `wask install`과 `wask uninstall`이 들어 있는 `wow-ask` 버전이 PyPI에 게시된 뒤에 화면에 옮긴다(그 전에는 이 명령이 AddOns 연결을 만들지 않는다).
 
 ## 확정 값 (2026-12-06, Aside 가 프로젝트에 저장)
 
@@ -30,7 +30,13 @@ WowAsk (Wask, 와스크): in-game AI chat for the WoW Forever Korean client. Ask
 
 WowAsk (Wask, 와스크) is an in-game chat window for players of the WoW Forever Korean client (koKR). It reads your class, level, location and active quests, and answers questions such as "what should I do next?" or "where is this NPC?" for your character as it is right now.
 
-**Important: this addon needs the Wask local service.** The addon only provides the chat window. Answers come from a small service that runs on your own PC. Without the service the addon cannot answer. The service is the Python package `wow-ask` on PyPI (`uv tool install wow-ask`, command `wask`). In this public beta the setup is still developer-oriented: linking the slot folders into your AddOns folder is not automated yet, so follow the install guide: https://whyjp.github.io/wow-ask/ (source and details: https://github.com/whyjp/wow-ask). One-step setup is in preparation.
+**Important: this addon needs the Wask local service.** The addon only provides the chat window. Answers come from a small service that runs on your own PC, and without it the addon cannot answer. Setup takes four steps:
+1. Have Windows, the WoW Forever client, a Claude Code (`claude`) subscription login and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+2. Install this addon.
+3. With the game closed, run `uv tool install wow-ask`, then `wask install` (it asks before it creates links in your AddOns folder; answer `y`), then `wask serve`.
+4. To remove it, run `wask uninstall`, then `uv tool uninstall wow-ask`, and remove this addon here.
+
+Full guide: https://whyjp.github.io/wow-ask/ (source and details: https://github.com/whyjp/wow-ask).
 
 **Features**
 - Answers that know your character: class, level, location, active quests and talent points.
@@ -43,7 +49,7 @@ WowAsk (Wask, 와스크) is an in-game chat window for players of the WoW Foreve
 **Requirements**
 - WoW Forever (Interface 16001). The Korean client (koKR) is the main target: answers are written in Korean.
 - Windows PC.
-- The Wask local service on your PC (PyPI package `wow-ask`) and a Claude subscription login. The service talks to the addon only through files on your PC and serves its dashboard on localhost. There is no developer server.
+- The Wask local service on your PC (PyPI package `wow-ask`, installed with uv) and a Claude subscription login. The service talks to the addon only through files on your PC and serves its dashboard on localhost. There is no developer server.
 
 **Status:** public beta (alpha builds). Expect rough edges.
 

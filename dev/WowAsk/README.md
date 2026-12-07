@@ -161,7 +161,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - **경로는 보이지 않는다**: 설치 폴더와 DB 파일 경로에는 Windows 사용자 이름이 들어갈 수 있다.
   서비스는 슬롯 레코드에 `ipath`, `dbpath` 를 싣지 않는다.
   애드온도 읽지 않고 `A.state.svc` 에 두지 않으며, 슬롯을 읽을 때(`A.LoadSlot`) 전역 `WowAskSlotData` 의 모든 레코드에서 두 필드를 지워 `A.state.result` 에도 남지 않는다.
-- 설치와 제거 방법(uv, claude, Python, gh, 저장소 받기, 슬롯, DB, 애드온 연결, 실행, 준비 중 항목, `uninstall.ps1` 과 연결 257개 안내)은 랜딩 페이지 2절에 있다.
+- 설치와 제거 방법(준비물 uv·claude, CurseForge 애드온, `uv tool install wow-ask`·`wask install`·`wask serve`, 제거 `wask uninstall`·`uv tool uninstall wow-ask`)은 랜딩 페이지 2절에 있다. 개발 체크아웃 설치는 저장소의 `CONTRIBUTING.md` 에 있다.
   원천은 `tools/site/install_steps.json` 이다.
 - TOC 에서 `UI\GuideTab.lua` 를 뺐다.
   TOC 가 바뀌었으므로 `/reload` 가 아니라 클라이언트를 완전히 다시 시작한다(다시 시작하지 않으면 게임이 예전 TOC 로 없는 파일을 찾는다) `[미검증: 게임 내 확인 전]`.

@@ -23,22 +23,15 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 
 명령은 `tools/wowf_ask` 폴더에서 `python -X utf8 -m wask …`(설치한 환경에서는 `wask …`)로 실행한다. 코드 폴더가 모듈 경로에 있어야 `wask` 를 찾으므로 다른 폴더에서는 `PYTHONPATH` 에 이 폴더를 둔다. 버전 확인은 `python -m wask --version`. 패키지 안 모듈은 최상위 모듈을 import 하지 않는다(`test_wask_package`).
 
-## 설치와 제거(wheel 로 설치한 정식 변형)
-```
-uv tool install wow-ask   # PyPI 의 wow-ask(코드, 애드온, 데이터 한 패키지)
-wask install              # 게임을 끈 상태에서: 데이터 풀기, 슬롯 256개 만들기, 게임 AddOns 에 연결(junction) 257개(WowAsk 1, WowAskSlot001~256) 만들기
-wask doctor               # 읽기 전용 점검(연결: 끊긴 것, 다른 곳을 가리키는 것, 일부만 있음, 연결 기록과 맞는지)
-wask serve                # WowAskService 실행
-wask uninstall            # 게임을 끈 상태에서: wask install 이 만든 AddOns 의 연결만 제거(데이터와 슬롯은 남는다)
-uv tool uninstall wow-ask
-```
+## `wask install`·`uninstall` 동작(wheel 로 설치한 정식 변형)
+사용자 안내(설치 순서, 제거 순서, 문제 해결)는 저장소 README 의 설치와 [`docs/install-troubleshooting.md`](../../docs/install-troubleshooting.md) 에 있고, 개발 체크아웃 설치는 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 에 있다. 아래는 명령의 구현 기준이다.
 - `wask install`: `Wow.exe` 가 실행 중이면 멈춘다. AddOns 폴더는 `--game-root` → 연결 기록에 적힌 값 → 환경 변수 `WOWF_GAME_ROOT` → 기본 경로 순으로 찾고(드라이브 검색·레지스트리 읽기 없음) 끝이 `Interface\AddOns` 여야 한다. 만들 것을 보여 주고 `[y/N]` 로 묻는다(`--yes` 는 건너뜀, `--dry-run` 은 아무것도 쓰지 않고 할 일만 보임). 같은 대상이면 건너뛰고, 다른 링크나 폴더·파일이 있으면 아무것도 만들지 않고 이름과 대상을 보이며 멈춘다. 링크가 아닌 `WowAsk` 폴더(`WowAsk.toc` 있음, CurseForge 설치)는 그대로 두고 슬롯만 연결한다. 개발 체크아웃에서는 안내만 하고 종료 코드 2 다.
 - 연결 기록: `<데이터 폴더>\addon-links.json`(만든 이름과 대상, AddOns 폴더, 설치 버전). `wask uninstall` 은 이 기록에 있는 이름만, 지금 연결이 기록한 대상을 가리키고 그 대상이 이 설치의 패키지 애드온 폴더(`WowAsk`)나 `<데이터 폴더>\slots\<이름>`(슬롯)과 정확히 같을 때만 연결 자체를 지운다. 남의 연결, 연결이 아닌 폴더, 기록에 없는 이름은 건드리지 않는다. 구현은 `wask/addon_link.py`.
-- 종료 코드: 0 정상, 1 겹치는 것이 있어 멈춤·취소·실패, 2 게임 실행 중이거나 AddOns 폴더를 못 찾음·개발 체크아웃.
+- 종료 코드: 0 정상(`--dry-run` 포함), 1 겹치는 것이 있어 멈춤·기록과 다른 AddOns 폴더·취소·실패, 130 Ctrl+C(그때까지 만든 연결은 기록한다), 2 게임 실행 중이거나 AddOns 폴더를 못 찾음·개발 체크아웃.
 
 ## 사용법(`tools/wowf_ask` 폴더에서, 개발 체크아웃)
 ```
-powershell -File tools\wowf_ask\install.ps1   # 저장소 폴더에서: WowAsk-dev 와 dev/WowAskDevSlots 의 슬롯 256개를 AddOns 에 연결(멱등, 게임 종료 상태에서). 정식 이름은 -Variant prod
+# 설치: 정식(wheel)은 저장소 README 의 설치, 개발 체크아웃(install.ps1 로 AddOns 연결)은 CONTRIBUTING.md 의 "개발 체크아웃 설치"
 python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
 python -X utf8 -m wask serve --no-claude --fake-delay 3          # 가짜 runner (claude 실행 안 함)
 # 체크아웃의 기본은 dev 변형(WowAskService-dev, 프레임 WFD). 정식 이름으로 돌리면 --variant prod (WowAskService, WFA). 대시보드 포트는 변형과 무관하게 18000 부터 비어 있는 첫 포트(--dashboard-port auto, 기본)
