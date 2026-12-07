@@ -216,6 +216,9 @@ def install_html(lang, tab, steps):
             if s.get("cmd"):
                 block += (f'<div class="cmd"><pre tabindex="0"><code id="cmd-{i}">{html.escape(s["cmd"], quote=False)}</code></pre>'
                           f'<button type="button" class="cmd-copy" data-for="cmd-{i}" aria-label="{tr(tab, "inst.copy")}: {html.escape(title)}"></button></div>')
+            if s.get("link"):   # 단계 아래 새 탭 버튼(주소 형식은 publish_pages 가 검증한다. 속성에 들어가므로 이스케이프한다)
+                lk = s["link"]
+                block += f'<p class="btnrow"><a class="btn" href="{html.escape(lk["url"])}" target="_blank" rel="noopener noreferrer">{html.escape(lk[lang], quote=False)}</a></p>'
             if s.get("cfPending"):   # CurseForge 승인 심사 안내(승인되면 install_steps.json 에서 cfPending 만 지운다)
                 block += f'<p class="note" id="cf-pending">{html.escape(s["cfPending"][lang], quote=False)}</p>'
             items.append("    " + block + "</div>")

@@ -47,7 +47,7 @@
 3. 에이전트는 로컬 DB(`wowlocal`), LLM 위키(`wowwiki`), 내 캐릭터 상태(`wowfstate`), 게임 API 조회(`wowgame`), 웹 검색 도구를 씁니다.
 4. 서비스가 답의 참조를 검증하고 링크로 바꿔, 미리 만들어 둔 슬롯 애드온 256개의 `Data.lua`에 씁니다.
 5. 애드온이 `LoadAddOn`으로 읽어 말풍선과 링크로 보여 줍니다.
-6. 긴 정리와 근거, 이력, 통계는 로컬 대시보드에서 봅니다. 주소는 서비스를 시작할 때 출력되는 `대시보드: http://127.0.0.1:<포트>/` 줄이나 `wask doctor` 에 나옵니다(포트는 18000 부터 비어 있는 첫 포트라 실행마다 바뀌는 것이 정상입니다).
+6. 긴 정리와 근거, 이력, 통계는 로컬 대시보드에서 봅니다. 트레이 메뉴의 `열기`로 엽니다(주소는 `wask doctor`에도 나옵니다. 포트는 18000 부터 비어 있는 첫 포트라 실행마다 바뀌는 것이 정상입니다).
 
 통신 방식의 근거와 측정은 [`docs/08`](docs/08-beyond-wow-ai-architecture.md)과 [`docs/html/wow-ipc-research.html`](docs/html/wow-ipc-research.html)에 있습니다.
 
@@ -83,25 +83,27 @@
 
 ## 설치
 
-애드온은 CurseForge에서, 서비스는 uv로 설치합니다.  
-요구 사항, 옵션, 문제 해결은 [`docs/install-troubleshooting.md`](docs/install-troubleshooting.md), 같은 안내는 [랜딩 페이지](https://whyjp.github.io/wow-ask/)에 있고, 게임 안 설정 > `기본` 탭의 `설치 방법` 버튼도 그 주소를 보여 줍니다.  
+CurseForge에서 `WowAsk`를 검색해 설치하고, 서비스는 uv로 설치합니다.  
+옵션, 문제 해결은 [`docs/install-troubleshooting.md`](docs/install-troubleshooting.md), 같은 안내는 [랜딩 페이지](https://whyjp.github.io/wow-ask/)에 있고, 게임 안 설정 > `기본` 탭의 `설치 방법` 버튼도 그 주소를 보여 줍니다.  
 저장소를 받아 쓰는 개발자는 [`CONTRIBUTING.md`](CONTRIBUTING.md)를 보시기 바랍니다.
 
 1. **준비물.** Windows, WoW Forever 클라이언트, Claude Code 구독 로그인, [uv](https://docs.astral.sh/uv/getting-started/installation/).  
    `claude`는 PowerShell에서 `irm https://claude.ai/install.ps1 | iex`로 설치하고 새 PowerShell에서 `claude`를 실행해 로그인합니다.  
    uv는 `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`로 설치합니다.
-2. **애드온.** CurseForge에서 `WowAsk`를 설치합니다(CurseForge 앱 또는 사이트).
+2. **애드온.** [CurseForge의 `WowAsk` 페이지](https://www.curseforge.com/wow/addons/wowask)에서 설치합니다(CurseForge 앱에서는 `WowAsk`를 검색합니다).
 3. **서비스.** 게임을 끈 상태에서 실행합니다.
    ```
    uv tool install wow-ask
    wask install
-   wask serve
    ```
-   `wask install`은 AddOns에 연결을 만들기 전에 확인 질문을 하니 `y`로 답합니다.  
-   게임 폴더가 기본 경로가 아니면 `wask install`과 `wask serve` 모두에 `--game-root "<경로>"`를 붙입니다.  
-   설치 뒤에 게임을 시작하고(이미 켜 둔 게임은 `/reload`로 새 애드온을 읽지 못하니 완전히 다시 시작합니다), 월드에서 `/wask`로 창을 엽니다. 서비스는 게임을 하는 동안 켜 두어야 합니다.  
-   대시보드 주소는 서비스를 시작할 때 출력되고, 서비스가 떠 있는 동안 `wask doctor`로도 봅니다(포트는 18000부터 비어 있는 첫 포트라 실행마다 바뀌는 것이 정상입니다).
-4. **제거.** 게임을 끈 상태에서 `wask uninstall`을 먼저 실행하고, 이어서 `uv tool uninstall wow-ask`를 실행합니다. 애드온은 CurseForge에서 제거합니다.
+   확인 질문(AddOns 연결, 바로가기)에는 `y`로 답합니다. 설치가 끝나면 서비스가 한 번 시작됩니다.
+4. **실행.** 바탕화면의 `와스크` 아이콘을 실행합니다. 트레이 아이콘이 생기고 서비스가 켜져 있습니다.  
+   게임을 시작하고(이미 켜 둔 게임은 완전히 다시 시작합니다) 월드에서 `/wask`로 창을 엽니다.
+
+**평소 사용.** 게임을 하기 전에 `와스크` 아이콘을 실행합니다. 컴퓨터를 다시 켠 뒤에도 같습니다.  
+트레이 메뉴의 `열기`가 대시보드 창을, `로그인…`이 로그인 화면을 엽니다. 창을 닫아도 서비스는 계속 켜져 있고, `종료`가 창, 서비스, 트레이를 모두 끕니다.
+
+**제거.** 게임을 끈 상태에서 `wask uninstall`, 이어서 `uv tool uninstall wow-ask`를 실행하고, 애드온은 CurseForge에서 제거합니다.
 
 ## 사용법
 
@@ -177,8 +179,6 @@
 - **영문 지원.**  
   영문 클라이언트, 영문 화면, 영문 답변.  
   지금은 한국어 클라이언트만 지원합니다.
-- **바탕화면 바로가기.**
-- **네이티브 창과 트레이.** pywebview 창과 트레이 아이콘(결정됨, 미구현).
 - **다른 에이전트 지원.** Codex, Cursor, Grok([`docs/21`](docs/21-providers.md)).
 - **전체 메모리 노트.** 위 [메모리 구조](#메모리-구조)의 설계됨 항목.
 - **행동 이력(시간순 이벤트 기록).**  

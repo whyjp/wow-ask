@@ -137,7 +137,7 @@ class PagesCase(unittest.TestCase):
         self.assertEqual([self.norm_path(p) for p in self.attrs(self.ko, "src")], [self.norm_path(p) for p in self.attrs(self.en, "src")], "이미지와 스크립트 경로")
         cmds = lambda page: re.findall(r'<code id="cmd-[^"]+">(.*?)</code>', page, flags=re.S)
         self.assertEqual(cmds(self.ko), cmds(self.en), "설치 명령")
-        self.assertEqual(len(cmds(self.ko)), 8)
+        self.assertEqual(len(cmds(self.ko)), 7)   # uv, claude, claude 로그인, uv tool install, wask install, wask uninstall, uv tool uninstall
         skip = {"./", "../", "en/"}
         links = lambda page: [self.norm_path(h) for h in re.findall(r"<a [^>]*?href=\"([^\"]*)\"", page) if h not in skip]
         self.assertEqual(links(self.ko), links(self.en), "링크 목록")

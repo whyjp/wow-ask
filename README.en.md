@@ -47,7 +47,7 @@ Quests are yellow links, and the NPCs who give them are orange links.*
 3. The agent uses the local DB (`wowlocal`), the LLM wiki (`wowwiki`), your character state (`wowfstate`), game API lookups (`wowgame`) and web search tools.
 4. The service checks the references in the answer, turns them into links and writes them to `Data.lua` of 256 pre-made slot addons.
 5. The addon reads it with `LoadAddOn` and shows it as a bubble with links.
-6. Long summaries, evidence, history and statistics are in the local dashboard. Its address is printed when the service starts (the `대시보드: http://127.0.0.1:<port>/` line) and shown by `wask doctor`; the port is the first free one from 18000, so it changes between runs by design.
+6. Long summaries, evidence, history and statistics are in the local dashboard. Open it with `열기` (Open) in the tray menu (the address is also shown by `wask doctor`; the port is the first free one from 18000, so it changes between runs by design).
 
 The basis and measurements of the channel are in [`docs/08`](docs/08-beyond-wow-ai-architecture.md) and [`docs/html/wow-ipc-research.html`](docs/html/wow-ipc-research.html) (Korean).
 
@@ -78,25 +78,27 @@ The basis and measurements of the channel are in [`docs/08`](docs/08-beyond-wow-
 
 ## Install
 
-Install the addon from CurseForge and the service with uv.  
-Requirements, options and troubleshooting are in [`docs/install-troubleshooting.md`](docs/install-troubleshooting.md) (Korean); the same guide is on the [landing page](https://whyjp.github.io/wow-ask/), and the `설치 방법` (install guide) button on the in-game Settings > `기본` (Basic) tab shows that address.  
+Search for `WowAsk` on CurseForge to install the addon, and install the service with uv.  
+Options and troubleshooting are in [`docs/install-troubleshooting.md`](docs/install-troubleshooting.md) (Korean); the same guide is on the [landing page](https://whyjp.github.io/wow-ask/), and the `설치 방법` (install guide) button on the in-game Settings > `기본` (Basic) tab shows that address.  
 If you work from a repository checkout, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 1. **Requirements.** Windows, the WoW Forever client, a Claude Code subscription login, and [uv](https://docs.astral.sh/uv/getting-started/installation/).  
    Install `claude` in PowerShell with `irm https://claude.ai/install.ps1 | iex`, then run `claude` in a new PowerShell and log in.  
    Install uv with `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`.
-2. **Addon.** Install `WowAsk` from CurseForge (the CurseForge app or the website).
+2. **Addon.** Install it from the [`WowAsk` page on CurseForge](https://www.curseforge.com/wow/addons/wowask) (in the CurseForge app, search for `WowAsk`).
 3. **Service.** Run these with the game closed.
    ```
    uv tool install wow-ask
    wask install
-   wask serve
    ```
-   `wask install` asks for confirmation before it creates links in AddOns; answer `y`.  
-   If the game folder is not at the default path, add `--game-root "<path>"` to both `wask install` and `wask serve`.  
-   Start the game after installing (a game that is already running does not pick up the new addon with `/reload`, so restart it fully) and open the window with `/wask` in the world. Keep the service running while you play.  
-   The dashboard address is printed when the service starts and, while the service is running, is also shown by `wask doctor` (the port is the first free port from 18000, so it changing between runs is normal).
-4. **Uninstall.** With the game closed, run `wask uninstall` first, then `uv tool uninstall wow-ask`. Remove the addon in CurseForge.
+   Answer `y` to the confirmation questions (AddOns links, shortcuts). The service is started once when the install finishes.
+4. **Run.** Run the `와스크` (Wask) icon on your desktop. A tray icon appears and the service is running.  
+   Start the game (restart it fully if it is already running) and open the window with `/wask` in the world.
+
+**Everyday use.** Run the `와스크` icon before you play. Do the same after you restart your computer.  
+In the tray menu, `열기` (Open) opens the dashboard window and `로그인…` (Log in) opens the login screen. Closing the window leaves the service running, and `종료` (Exit) closes the window, the service and the tray.
+
+**Uninstall.** With the game closed, run `wask uninstall`, then `uv tool uninstall wow-ask`, and remove the addon in CurseForge.
 
 ## Usage
 
@@ -173,8 +175,6 @@ The references are collected [below](#references).
 - **English support.**  
   English client, English UI, English answers.  
   For now only the Korean client is supported.
-- **Desktop shortcut.**
-- **Native window and tray.** A pywebview window and tray icon (decided, not implemented).
 - **Other agents.** Codex, Cursor, Grok ([`docs/21`](docs/21-providers.md)).
 - **Long-term memory notes.** The "Designed" items in [Memory structure](#memory-structure) above.
 - **Action history (time-ordered event log).**  

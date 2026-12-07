@@ -8323,9 +8323,9 @@ def sc_info_guide():
     check("info_guide: 이름 = A.INFO.name, 버전 줄 = 'A.VERSION(= TOC ## Version) · 빌드 A.BUILD', 개발자 = A.INFO.developer('@' 포함)",
           iv["name"][3] == U(I.name) and iv["name"][2] and iv["version"][3] == U(a.VERSION) + " · 빌드 " + U(a.BUILD)
           and U(a.VERSION) == toc_version() and "@" in U(I.developer) and iv["developer"][:2] == (True, U(I.developer)), str(iv))
-    check("info_guide: 기본값 = 저장소 주소(https://github.com/whyjp/wow-ask)는 복사용 입력칸(글자 숨김), CurseForge 는 아직 없어 입력칸 없이 '아직 없음' 글자",
-          U(I.repoUrl) == "https://github.com/whyjp/wow-ask" and U(I.curseUrl) == ""
-          and iv["repo"][:3] == (True, "https://github.com/whyjp/wow-ask", False) and iv["curse"][0] is False and iv["curse"][2:] == (True, "아직 없음"), str(iv))
+    check("info_guide: 기본값 = 저장소 주소(https://github.com/whyjp/wow-ask)와 CurseForge 주소(https://www.curseforge.com/wow/addons/wowask)는 복사용 입력칸(글자 숨김)",
+          U(I.repoUrl) == "https://github.com/whyjp/wow-ask" and U(I.curseUrl) == "https://www.curseforge.com/wow/addons/wowask"
+          and iv["repo"][:3] == (True, "https://github.com/whyjp/wow-ask", False) and iv["curse"][:3] == (True, "https://www.curseforge.com/wow/addons/wowask", False), str(iv))
     pn = U(a.PRIVACY_NOTE)
     pcard = u.infoPrivacyCard
     check("info_guide: 데이터 안내 카드(보안 고지): 개발자 서버 없음, Anthropic 전달, 웹 조회와 검색어, 내 PC 저장, docs/privacy.md 를 담고 위 줄들 아래에 놓인다",

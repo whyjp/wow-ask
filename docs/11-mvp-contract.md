@@ -1808,7 +1808,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 ### 42.4 설치 단계의 원천
 
-- 설치·제거 단계(4묶음 10장: 준비물 uv·claude 설치·claude 로그인, 애드온 CurseForge, 서비스 `uv tool install wow-ask`·`wask install`·`wask serve`, 제거 `wask uninstall`·`uv tool uninstall wow-ask`·애드온 제거)의 원천은 `tools/site/install_steps.json` 이다. 개발 체크아웃 설치는 `CONTRIBUTING.md`, 요구 사항과 문제 해결은 `docs/install-troubleshooting.md` 에 있다.
+- 설치·제거 단계(5묶음 10장: 준비물 uv·claude 설치·claude 로그인, 애드온 CurseForge, 서비스 `uv tool install wow-ask`·`wask install`, 실행 `와스크` 아이콘, 제거 `wask uninstall`·`uv tool uninstall wow-ask`·애드온 제거)의 원천은 `tools/site/install_steps.json` 이다. 개발 체크아웃 설치는 `CONTRIBUTING.md`, 요구 사항과 문제 해결은 `docs/install-troubleshooting.md` 에 있다.
   단계마다 `id`, 묶음(`group`), 상태(`now`/`soon`), 명령(`cmd`, 선택), CurseForge 승인 심사 안내(`cfPending`, 선택, `ko`·`en` 쌍), 언어별 제목과 설명(`ko`, `en`)이 있다.
   `tools/build_site.py` 가 이 파일로 랜딩 2절을 만들고, `tools/publish_pages.py` 가 두 페이지의 명령과 제목, 단계 칸(`id="step-<id>"`)이 원천과 같은지 검사한다.
 - 제거 흐름은 `wask uninstall`(게임을 끈 상태, `wask install` 이 만든 연결만 지움) → `uv tool uninstall wow-ask` → CurseForge 에서 애드온 제거 순서다.
