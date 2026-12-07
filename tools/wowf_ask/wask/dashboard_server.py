@@ -129,7 +129,7 @@ class DashboardServer(ThreadingHTTPServer):
 
 
 DRAIN_MAX = 64 * 1024            # 거부한 요청의 본문을 응답 뒤에 이만큼까지 읽어 버린다(안 읽은 채 닫으면 TCP 가 응답을 끊을 수 있다)
-DRAIN_TIMEOUT_S = 1.0
+DRAIN_TIMEOUT_S = 1.0           # 연결 전체에 대한 마감(받을 때마다가 아니다)
 REQUEST_TIMEOUT_S = 30.0         # 요청을 읽는 소켓 연산(헤더·본문·유휴 연결)의 제한 시간. 느리게 보내는 연결이 스레드를 붙잡지 못하게 한다
 
 
@@ -187,14 +187,24 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- 쓰기 (docs/22 5.2 W1~W7) ----------
     def _drain_unread(self):
-        """응답을 보낸 뒤, 선언된 본문(DRAIN_MAX 이하)을 짧은 제한 시간 안에 읽어 버린다. 읽지 않은 채 연결을 닫으면 클라이언트가 응답 대신 연결 끊김을 본다."""
+        """응답을 보낸 뒤, 선언된 본문(DRAIN_MAX 이하)을 연결 전체 마감(DRAIN_TIMEOUT_S) 안에서 읽어 버린다.
+        읽지 않은 채 연결을 닫으면 클라이언트가 응답 대신 연결 끊김을 본다. 한 바이트씩 천천히 보내도 마감을 넘기지 못한다."""
         if self.headers.get("Transfer-Encoding"):
             return
         try:
-            n = int(self.headers.get("Content-Length") or 0)
-            if 0 < n <= DRAIN_MAX:
-                self.connection.settimeout(DRAIN_TIMEOUT_S)
-                self.rfile.read(n)
+            left = int(self.headers.get("Content-Length") or 0)
+            if not 0 < left <= DRAIN_MAX:
+                return
+            deadline = time.monotonic() + DRAIN_TIMEOUT_S
+            while left > 0:
+                remain = deadline - time.monotonic()
+                if remain <= 0:
+                    break
+                self.connection.settimeout(remain)
+                chunk = self.rfile.read1(min(left, 8192))
+                if not chunk:
+                    break
+                left -= len(chunk)
         except (ValueError, OSError):
             pass
 
