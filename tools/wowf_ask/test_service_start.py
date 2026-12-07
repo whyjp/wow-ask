@@ -101,10 +101,16 @@ class KeepSwitchTest(tas.TmpCase):
         self.assertTrue(wp.keep_unsafe_env({KEEP: "1"}))
         self.assertTrue(wp.keep_unsafe_env({KEEP: "yes"}))
         self.assertTrue(wp.keep_unsafe_env({KEEP.lower(): "1"}))                 # 윈도우 환경 변수 이름은 대소문자를 가리지 않는다
-        self.assertTrue(wp.keep_unsafe_env({KEEP: "0"}))                         # 비어 있지 않으면 켜짐이다(값의 뜻을 해석하지 않는다)
+        for off in ("0", "false", "False", "FALSE", "no", "No", "off", "OFF", " off ", " 0 "):          # 끄는 값(대소문자·앞뒤 공백 무시): 제거를 유지한다
+            with self.subTest(off=off):
+                self.assertFalse(wp.keep_unsafe_env({KEEP: off}))
+        for on in ("1", "true", "yes", "on", "2", "enabled", "00"):                        # 그 밖의 비어 있지 않은 값은 켠다
+            with self.subTest(on=on):
+                self.assertTrue(wp.keep_unsafe_env({KEEP: on}))
 
     def test_scrub_respects_the_switch_for_set_unset_and_empty(self):
-        for label, extra, removed in (("없음", {}, True), ("빈 값", {KEEP: ""}, True), ("공백", {KEEP: " "}, True), ("켬", {KEEP: "1"}, False)):
+        for label, extra, removed in (("없음", {}, True), ("빈 값", {KEEP: ""}, True), ("공백", {KEEP: " "}, True), ("0", {KEEP: "0"}, True), ("False", {KEEP: "False"}, True),
+                                    ("off", {KEEP: "off"}, True), ("켬", {KEEP: "1"}, False)):
             with self.subTest(keep=label):
                 env = {KEY: "k.log", "PATH": "p", **extra}
                 gone = wp.scrub_process_env(env)
@@ -117,6 +123,7 @@ class KeepSwitchTest(tas.TmpCase):
     def test_child_env_respects_the_switch(self):
         self.assertEqual(wp.child_env({KEY: "k", KEEP: "1", "P": "p"}), {KEY: "k", KEEP: "1", "P": "p"})
         self.assertEqual(wp.child_env({KEY: "k", KEEP: "", "P": "p"}), {KEEP: "", "P": "p"})
+        self.assertEqual(wp.child_env({KEY: "k", KEEP: "0", "P": "p"}), {KEEP: "0", "P": "p"})
         self.assertEqual(wp.child_env({KEY: "k", "P": "p"}), {"P": "p"})
         with mock.patch.dict(os.environ, {KEY: "k", KEEP: "1"}):
             self.assertEqual(wp.child_env()[KEY], "k")
@@ -124,14 +131,14 @@ class KeepSwitchTest(tas.TmpCase):
             self.assertNotIn(KEY, wp.child_env())
 
     def test_spawn_service_environment_keeps_it_only_when_asked(self):
-        for extra, kept in (({}, False), ({KEEP: ""}, False), ({KEEP: "1"}, True)):
+        for extra, kept in (({}, False), ({KEEP: ""}, False), ({KEEP: "0"}, False), ({KEEP: "no"}, False), ({KEEP: "1"}, True)):
             with self.subTest(extra=extra):
                 calls = []
                 app.spawn_service(self.paths(), popen=lambda cmd, **kw: calls.append(kw) or mock.Mock(pid=1), environ={KEY: "C:\\k\\ssl.log", "PATH": "p", **extra})
                 self.assertEqual(KEY in calls[0]["env"], kept)
 
     def test_tray_window_process_environment_keeps_it_only_when_asked(self):
-        for extra, kept in (({}, False), ({KEEP: ""}, False), ({KEEP: "1"}, True)):
+        for extra, kept in (({}, False), ({KEEP: ""}, False), ({KEEP: "0"}, False), ({KEEP: "no"}, False), ({KEEP: "1"}, True)):
             with self.subTest(extra=extra):
                 rig = tt.Rig("setUp")
                 rig.setUp()
@@ -153,7 +160,7 @@ class KeepSwitchTest(tas.TmpCase):
     def test_entry_points_keep_or_remove_by_the_switch_for_the_process_and_its_children(self):
         keylog = str(self.td / "ssl.log")
         for entry in ("main(['--version'])", "main_gui(['--data-dir', sys.argv[1], '--help'])"):
-            for keep, kept in ((None, False), ("", False), ("1", True)):
+            for keep, kept in ((None, False), ("", False), ("0", False), ("OFF", False), ("1", True)):
                 with self.subTest(entry=entry.split("(")[0], keep=keep):
                     res = self.run_entry(entry, keep)
                     self.assertEqual(res, {"env": keylog, "grandchild": keylog} if kept else {"env": None, "grandchild": "None"})
@@ -279,7 +286,7 @@ class MeaningfulTailTest(tas.TmpCase):
         self.assertEqual(file_log.meaningful_tail(p, 2, after=app.SERVICE_LOG_MARK), ["이번 오류"])
 
     def test_long_lines_are_cut_and_control_characters_become_spaces(self):
-        got = file_log.meaningful_tail(self.write("가" * 500 + "\n" + "a\x07b\x1bc\n"), 2, line_max=40)
+        got = file_log.meaningful_tail(self.write("가" * 500 + "\n" + "a\x07b\x01c\n"), 2, line_max=40)
         self.assertEqual(len(got[0]), 40)
         self.assertTrue(got[0].endswith("…"))
         self.assertEqual(got[1], "a b c")
@@ -355,6 +362,130 @@ class MeaningfulTailTest(tas.TmpCase):
         self.assertNotIn("AbCdEf", text)
         self.assertIn("Authorization: ***", text)
         self.assertIn("anthropic 오류 ***", text)
+
+    def masked(self, line):
+        return file_log.meaningful_tail(self.write(line + "\n"), 1)
+
+    def test_environment_style_names_with_a_prefix_are_masked_and_the_name_stays(self):
+        cases = {
+            "ANTHROPIC_API_KEY=abcd1234efgh": ("ANTHROPIC_API_KEY=***", "abcd1234efgh"),
+            "GITHUB_TOKEN: abcd1234": ("GITHUB_TOKEN: ***", "abcd1234"),
+            "MY_SECRET=abcd1234": ("MY_SECRET=***", "abcd1234"),
+            "CLAUDE_CODE_OAUTH_TOKEN=abcdefghijklmnop": ("CLAUDE_CODE_OAUTH_TOKEN=***", "abcdefghijklmnop"),
+            "OPENAI_API_KEY=abcdef123456": ("OPENAI_API_KEY=***", "abcdef123456"),
+            "x-api-key: abcd1234": ("x-api-key: ***", "abcd1234"),
+            "env csrf_token=abcdef12 end": ("env csrf_token=*** end", "abcdef12"),
+        }
+        for line, (want, leaked) in cases.items():
+            with self.subTest(line=line):
+                got = self.masked(line)
+                self.assertEqual(got, [want])
+                self.assertNotIn(leaked, got[0])
+
+    def test_names_that_only_contain_the_word_and_empty_values_are_kept(self):
+        for line in ("ANTHROPIC_API_KEY=", "ANTHROPIC_API_KEY is not set", "max_tokens=4096 reached", "tokens=100000 exceeded", 'password=""',
+                     "api_key=", "secret = None", "token: null", "token=true", "password: undefined"):
+            with self.subTest(line=line):
+                self.assertEqual(self.masked(line), [line])
+
+    def test_quoted_values_are_masked_up_to_the_closing_quote(self):
+        cases = {
+            'password="my pass phrase"': 'password="***"',
+            '{"access_token": "abc def ghi jkl"}': '{"access_token": "***"}',
+            "secret='two words' next": "secret='***' next",
+            'cfg {"token": "expired", "n": 1}': 'cfg {"token": "***", "n": 1}',            # 따옴표 값은 낱말이어도 값으로 본다
+            'password="abcdefgh': 'password=***',                                            # 닫히지 않은 따옴표도 값은 가린다(여는 따옴표는 값에 딸려 간다)
+        }
+        for line, want in cases.items():
+            with self.subTest(line=line):
+                got = self.masked(line)
+                self.assertEqual(got, [want])
+
+    def test_korean_values_are_masked_not_kept_as_words(self):
+        self.assertEqual(self.masked("password: 비밀번호"), ["password: ***"])
+        self.assertEqual(self.masked("token=한글값입니다"), ["token=***"])
+        self.assertEqual(self.masked("secret: 시크릿값"), ["secret: ***"])
+
+    def test_plain_english_words_after_a_colon_or_spaced_equals_are_kept(self):
+        for line in ("token: expired", "token: invalid_grant", "error: not_found token=None", "token = invalid", "secret = missing", "password: incorrect"):
+            with self.subTest(line=line):
+                self.assertEqual(self.masked(line), [line])
+        # 붙여 쓴 `=` 와 따옴표는 낱말이어도 값으로 본다
+        self.assertEqual(self.masked("password=hunter"), ["password=***"])
+        self.assertEqual(self.masked("token = invalid1"), ["token = ***"])                  # 숫자가 있으면 낱말이 아니다
+
+    def test_values_starting_with_a_digit_are_masked_on_purpose(self):
+        """`token=1234 exceeded` 처럼 숫자로 시작하는 값은 비밀 값일 수 있어 가린다. 이름이 정확히 token 일 때만이고 `max_tokens=4096` 은 위에서 보존한다(의도)."""
+        self.assertEqual(self.masked("token=1234 exceeded"), ["token=*** exceeded"])
+        self.assertEqual(self.masked("secret: 12345678"), ["secret: ***"])
+
+    def test_a_path_fragment_that_looks_like_sk_is_not_a_token_but_real_keys_are_masked(self):
+        path = "C:/Users/x/sk-learn-something-long-folder-name/a.py"
+        for line in (path, r"C:\Users\x\sk-learn-something-long-folder-name\a.py", "see ./sk-learn-something-long-folder-name", "pkg.sk-learn-something-long-name"):
+            with self.subTest(line=line):
+                self.assertEqual(self.masked(line), [line])
+        key = "sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx"
+        self.assertEqual(self.masked(key), ["***"])
+        self.assertEqual(self.masked(f"key {key}"), ["key ***"])
+        self.assertEqual(self.masked(f"({key})"), ["(***)"])
+        self.assertEqual(self.masked(f"in {path} key {key}"), [f"in {path} key ***"])
+
+    def test_known_token_shapes_and_bearer_thresholds(self):
+        cases = {
+            "gcp AIzaSyA1234567890abcdefghijklmnopqrstu x": "gcp *** x",                    # AIza + 35자 = 39자
+            "slack xoxb-1234567890-abcdefghijkl x": "slack *** x",
+            "Bearer abcdefghijklmnopqrstuvwxyz": "Bearer ***",                              # 숫자 없는 20자 이상
+            "Bearer ab12cd34ef": "Bearer ***",                                              # 숫자 포함 6자 이상
+        }
+        for line, want in cases.items():
+            with self.subTest(line=line):
+                self.assertEqual(self.masked(line), [want])
+        # 임계값 아래는 일반 낱말이다
+        self.assertEqual(self.masked("Bearer abcdefghij"), ["Bearer abcdefghij"])           # 숫자 없고 20자 미만
+        self.assertEqual(self.masked("Bearer a1b2"), ["Bearer a1b2"])                       # 숫자는 있지만 6자 미만
+
+    def test_a_very_long_line_is_masked_quickly_and_is_cut(self):
+        """접두를 허용하는 이름 정규식은 `-`·`_` 가 이어진 아주 긴 줄에서 시간이 제곱으로 늘어난다(8천 자에 약 1.6초). 그래서 가리기에 넣는 글자 수를 `MASK_INPUT_MAX` 로 자른다."""
+        line = "a-" * 4000 + " token=abcd1234"
+        seen = []
+        real = file_log.mask_secrets
+        with mock.patch.object(file_log, "mask_secrets", lambda text: seen.append(len(text)) or real(text)):
+            t0 = time.time()
+            got = self.masked(line)
+            took = time.time() - t0
+        self.assertEqual(seen, [file_log.MASK_INPUT_MAX])
+        self.assertLess(took, 5)
+        self.assertLessEqual(len(got[0]), file_log.LINE_MAX)
+
+    # ---- ESC 시퀀스 변형
+    def test_escape_sequence_variants_are_all_removed(self):
+        esc = chr(27)
+        variants = {
+            f"{esc}[38:2:1:2:3mX": "X",                                    # 매개 문자 `:`
+            f"{esc}[>4;2mX": "X",                                          # `>` 매개
+            f"{esc}[=1uX": "X",                                            # `=` 매개
+            f"{esc}[<1;2;3MX": "X",                                        # `<` 매개
+            f"{esc}[?25lX{esc}[?25h": "X",
+            f"{esc}[1 qX": "X",                                            # 중간 문자
+            f"{esc}(BX": "X",                                              # 문자 집합 지정
+            f"{esc}7X{esc}8": "X",                                         # 커서 저장·복원
+            f"{esc}cX": "X",                                               # 초기화
+            f"{esc}]0;제목 끝 없음": "",                                    # 종결 없는 OSC 는 줄 끝까지
+            f"{esc}]0;제목{chr(7)}X": "X",                                 # BEL 종결
+            f"{esc}]8;;http://x{esc}\\링크{esc}]8;;{esc}\\": "링크",          # ST(ESC 역슬래시) 종결
+            f"{esc}]0;제목{esc}[31mX": "X",                                # 종결 없는 OSC 뒤에 다른 시퀀스
+            f"{chr(0x9b)}31mX": "X",                                       # 8비트 CSI
+            f"{chr(0x9d)}0;제목{chr(7)}X": "X",                            # 8비트 OSC
+        }
+        for raw, want in variants.items():
+            with self.subTest(raw=raw):
+                got = file_log.meaningful_tail(self.write("앞 " + raw + "\n"), 1)
+                self.assertEqual(got, [("앞 " + want).strip()] if want else ["앞"])
+
+    def test_plain_bracket_text_without_an_escape_is_kept(self):
+        for line in ("값 [31m 은 그대로", "서비스(pid 12) [ok]", "[INFO] 시작 [1;2m", "배열 a[0]=1"):
+            with self.subTest(line=line):
+                self.assertEqual(self.masked(line), [line])
 
     # ---- 160자 상한(오류 상자 경로)
     def test_with_log_tail_cuts_each_line_at_the_default_limit(self):
@@ -663,10 +794,64 @@ class InstallStartTest(tal.Base):
         self.assertIn("서비스가 아직 준비되지 않았습니다", out)
         self.assertNotIn("시작하지 못했습니다", out)
         tail = out[out.index("다음 할 일"):]
-        self.assertIn("잠시 뒤 바탕화면의 와스크 아이콘", tail)
+        self.assertIn("잠시 뒤 `waskw` 를 실행합니다", tail)                    # 바로가기를 만들지 않았으니 아이콘 얘기는 없다
+        self.assertNotIn("바탕화면", tail)
+        self.assertNotIn("시작 메뉴", tail)
         self.assertIn("`wask doctor`", tail)
         self.assertNotIn("`wask serve`", tail)
         self.assertEqual(len(self.names()), tal.N)
+
+    def pending_with_shortcuts(self, kinds, states="new", apply_rc=0, stdin=None):
+        """타임아웃 설치의 "다음 할 일" 줄. 바로가기 계획·적용은 가짜(진짜 PowerShell 에 닿지 않는다)."""
+        from types import SimpleNamespace
+        items = [SimpleNamespace(state=states, kind=k, path=k) for k in kinds]
+
+        def slow(*a, **k):
+            raise app.ServiceTimeout("서비스가 30초 안에 준비되지 않았습니다")
+        self.ensure_fn = slow
+        with mock.patch.object(cli, "_shortcut_plan", lambda a, paths, marker: (items, "waskw.exe")), \
+                mock.patch.object(cli, "_apply_shortcuts", lambda *a, **k: apply_rc):
+            if stdin is None:
+                rc, out = self.install()
+            else:
+                rc, out = self.run_cli("install", "--game-root", str(self.game), stdin=stdin)
+        return rc, out[out.index("다음 할 일"):]
+
+    def test_pending_hint_names_the_desktop_icon_only_when_it_exists(self):
+        rc, tail = self.pending_with_shortcuts(["desktop", "programs"])
+        self.assertEqual(rc, 0, tail)
+        self.assertIn("바탕화면의 와스크 아이콘(또는 `waskw`)을 실행합니다", tail)
+        rc, tail = self.pending_with_shortcuts(["desktop"], states="same")                  # 이미 같은 것으로 있어도 있는 것이다
+        self.assertIn("바탕화면의 와스크 아이콘", tail)
+
+    def test_pending_hint_falls_back_to_the_start_menu_then_to_waskw(self):
+        rc, tail = self.pending_with_shortcuts(["programs"])
+        self.assertIn("시작 메뉴의 와스크(또는 `waskw`)를 실행합니다", tail)
+        self.assertNotIn("바탕화면", tail)
+        rc, tail = self.pending_with_shortcuts(["desktop", "programs"], states="conflict")  # 남의 것이 있어 하나도 만들지 않았다
+        self.assertIn("잠시 뒤 `waskw` 를 실행합니다", tail)
+        self.assertNotIn("바탕화면", tail)
+
+    def test_pending_hint_has_no_icon_when_the_shortcut_step_failed_or_was_declined(self):
+        rc, tail = self.pending_with_shortcuts(["desktop"], apply_rc=1)                     # 바로가기 단계 실패(종료 코드 1)
+        self.assertEqual(rc, 1, tail)
+        self.assertIn("잠시 뒤 `waskw` 를 실행합니다", tail)
+        self.assertNotIn("바탕화면", tail)
+        rc, tail = self.pending_with_shortcuts(["desktop"], stdin=["y", "n"])               # 연결 y, 바로가기 n
+        self.assertEqual(rc, 0, tail)
+        self.assertIn("잠시 뒤 `waskw` 를 실행합니다", tail)
+        self.assertNotIn("바탕화면", tail)
+
+    def test_pending_hint_has_no_icon_without_the_window_exe_or_with_no_shortcuts_option(self):
+        def slow(*a, **k):
+            raise app.ServiceTimeout("서비스가 30초 안에 준비되지 않았습니다")
+        self.ensure_fn = slow
+        with mock.patch.object(cli, "_shortcut_plan", lambda a, paths, marker: ([], None)):          # 창 시작 파일이 없어 바로가기 계획이 비어 있다
+            rc, out = self.install()
+        self.assertNotIn("바탕화면", out[out.index("다음 할 일"):])
+        rc, out = self.install("--no-shortcuts")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("바탕화면", out[out.index("다음 할 일"):])
 
     def test_a_dead_service_still_suggests_wask_serve(self):
         def boom(*a, **k):

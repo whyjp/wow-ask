@@ -493,7 +493,11 @@ def cmd_install(a) -> int:
     if state in ("started", "running"):
         start_hint = "`waskw`(또는 `wask app`)로 창을 엽니다"
     elif state == "pending":                    # 서비스가 아직 뜨는 중이다: `wask serve` 는 이미 뜨는 서비스와 겹쳐 종료 코드 3 이다
-        start_hint = "서비스가 늦게 뜰 수 있으니 잠시 뒤 바탕화면의 와스크 아이콘(또는 `waskw`)을 실행합니다"
+        kinds = _made_shortcut_kinds(sc_items, do_sc, sc_rc)                 # 아이콘은 실제로 있을 때만 안내한다
+        later = "서비스가 늦게 뜰 수 있으니 잠시 뒤 "
+        start_hint = (later + "바탕화면의 와스크 아이콘(또는 `waskw`)을 실행합니다" if "desktop" in kinds
+                      else later + "시작 메뉴의 와스크(또는 `waskw`)를 실행합니다" if "programs" in kinds
+                      else later + "`waskw` 를 실행합니다")
     else:
         start_hint = f"`wask serve` 로 {paths.service_name} 를 시작하거나 `waskw`(또는 `wask app`)로 창을 엽니다"
     print(f"[wask] 다음 할 일: 게임에서 애드온 목록의 와스크(WowAsk)가 켜져 있는지 보고, `wask doctor` 로 상태를 본 뒤 {start_hint}. "
@@ -536,6 +540,14 @@ def start_service_after_install(paths, forward=(), serve_args=(), *, ensure=None
         return "failed"
     print(f"[wask] 서비스: {paths.service_name} 를 시작했습니다(대시보드 {url}). 로그: {paths.log_dir / 'service.log'}")
     return "started"
+
+
+def _made_shortcut_kinds(items, do_sc, sc_rc) -> set:
+    """이번 설치 뒤에 실제로 있는 바로가기의 종류(`desktop`, `programs`). 만들었거나 이미 같은 것으로 있는 항목만, 바로가기 단계가 성공했을 때만 센다
+    (`--no-shortcuts`, 질문에 아니오, 실패, 창 시작 파일 없음이면 비어 있다)."""
+    if not do_sc or sc_rc != 0:
+        return set()
+    return {it.kind for it in (items or []) if it.state in ("new", "stale", "same")}
 
 
 def _apply_shortcuts(paths, items, exe, addons, links, prior) -> int:
