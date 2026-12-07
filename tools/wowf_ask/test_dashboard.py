@@ -756,7 +756,7 @@ class ViewRegistryNodeTests(unittest.TestCase):
         act = self.pjs.split("function actions(r, active)", 1)[1].split("function installBox", 1)[0]
         for frag in ("unavail || noCli || inFlow", "() => check(r), 'btn-ghost', unavail)", "unavail || loggedOut", "'unknown'].includes(st)", "const blocked = unavail ||"):
             self.assertIn(frag, act, frag)
-        self.assertIn("|| isUnavailable(r);", self.pjs.split("function modelRow(r)", 1)[1].split("const name", 1)[0])
+        self.assertIn("|| isUnavailable(r);", self.pjs.split("function modelRow(r)", 1)[1].split("return h('div', { class: 'pv-models', role: 'radiogroup'", 1)[0])
         self.assertIn("'aria-current': active ? 'true' : null", self.pjs)
         self.assertIn("str(st.message) ||", self.pjs.split("function stateText(r)", 1)[1].split("// ----", 1)[0])
 
