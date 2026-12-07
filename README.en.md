@@ -78,12 +78,76 @@ The basis and measurements of the channel are in [`docs/08`](docs/08-beyond-wow-
 
 ## Install
 
-For now, you download the repository and install from it.  
-Installing in one step with `uv tool install` and the `wask` command is in preparation ([`docs/33`](docs/33-distribution-and-fe-shell.md)).  
+The release install is a single PyPI package, `wow-ask` (code, addon and data in one package).  
+The development method that runs from a repository clone is [below](#development-install-from-a-repository-clone).  
 The same guide and the uninstall steps are on the [landing page](https://whyjp.github.io/wow-ask/).  
 In the game, the `설치 방법` (install guide) button on the Settings > `기본` (Basic) tab shows this address.
 
 **Requirements**
+
+- Windows and the WoW Forever client.  
+  The default path is `C:\World of Warcraft\_forever_`.  
+  If yours differs, pass it with `--game-root`.
+- [uv](https://docs.astral.sh/uv/getting-started/installation/).  
+  Install it in PowerShell with `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`.  
+  Python 3.10 or later is required (checked with 3.13).
+- Claude Code (`claude`) installed and logged in with a subscription.  
+  Install it in PowerShell with `irm https://claude.ai/install.ps1 | iex`, then run `claude` in a new PowerShell and log in.
+
+**1. Install (game closed)**
+
+```
+uv tool install wow-ask
+wask install
+```
+
+- `uv tool install wow-ask` downloads the package from PyPI and creates the `wask` command.  
+  If `wask` is not found, run `uv tool update-shell` and open a new PowerShell.
+- `wask install` first checks that `Wow.exe` is not running and finds the AddOns folder (in this order: `--game-root`, the value confirmed by an earlier install, the environment variable `WOWF_GAME_ROOT`, the default path).  
+  It shows what it will create and asks `[y/N]`.  
+  It unpacks the data into `%LOCALAPPDATA%\wask` and creates 256 slots, then creates 257 links (Windows junctions) in the AddOns folder: `WowAsk` and the slots `WowAskSlot001` to `256`.  
+  It copies no files, and if a different folder or link already exists, it stops without overwriting.  
+  `--dry-run` writes nothing and only shows what it would do, and `--yes` answers the question with yes.
+- If a `WowAsk` folder that is not a link (installed from CurseForge) exists, it is left as it is and only the slot links are created.
+- The links it creates are recorded in `%LOCALAPPDATA%\wask\addon-links.json`, and `wask uninstall` removes only the links in this record.
+- Check the state with `wask doctor` (read-only).
+
+**2. Run the service**
+
+```
+wask serve
+```
+
+It starts the service (`WowAskService`). If the game folder is not at the default path, add `--game-root "<path>"`.  
+See the options with `wask serve --help`.  
+The service must be running while you play.  
+If it is off, questions get no answer.
+
+**3. Start the game**
+
+Launch the game from Battle.net and check that Wask is enabled in the addon list.  
+Type `/wask` in the world or click the speech-bubble W icon to open the window.  
+After the addon is newly linked or a TOC file changes, fully restart the client.  
+`/reload` is not enough.
+
+**Uninstall**
+
+```
+wask uninstall
+uv tool uninstall wow-ask
+```
+
+With the game closed, `wask uninstall` removes only the links in AddOns that `wask install` created.  
+Links with the same name that point elsewhere and real folders are left alone, and the data and slots (`%LOCALAPPDATA%\wask`) are not deleted.  
+`--dry-run` only shows what it would do.  
+Then `uv tool uninstall wow-ask` removes the program (if you do not remove the links first, broken links stay in AddOns).
+
+### Development install from a repository clone
+
+This runs from a repository clone. The service `WowAskService-dev` and the addon `WowAsk-dev` are a pair, and they can sit next to the release install.  
+You do not need this section if you use only the release install.
+
+**Development requirements**
 
 - Windows and the WoW Forever client.  
   The default path is `C:\World of Warcraft\_forever_`.  
@@ -98,14 +162,14 @@ In the game, the `설치 방법` (install guide) button on the Settings > `기�
 - git, or the ZIP download from the GitHub repository page.
 - Optional: `Pillow` (speeds up dashboard icon conversion). `python -m pip install Pillow`
 
-**1. Get the repository**
+**Development 1. Get the repository**
 
 ```
 git clone https://github.com/whyjp/wow-ask.git
 cd wow-ask
 ```
 
-**2. Prepare (game closed, PowerShell in the repository folder)**
+**Development 2. Prepare (game closed, PowerShell in the repository folder)**
 
 ```
 pushd tools\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd
@@ -125,7 +189,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
   It copies no files and does not overwrite an existing folder.  
   If the game folder is not at the default path, add `-GameRoot <path>` at the end.
 
-**3. Run the service**
+**Development 3. Run the service**
 
 ```
 pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
@@ -137,13 +201,13 @@ The service must be running while you play.
 If it is off, questions get no answer.  
 Add `--no-claude --fake-delay 3` to check the connection with fake answers and without `claude`.
 
-**4. Start the game**
+**Development 4. Start the game**
 
 Launch the game from Battle.net, then type `/wask` in the world or click the speech-bubble W icon to open the window.  
 After an update that adds a new TOC file, fully restart the client.  
 `/reload` is not enough.
 
-**Uninstall**
+**Development uninstall**
 
 ```
 powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
@@ -228,8 +292,7 @@ The references are collected [below](#references).
 - **English support.**  
   English client, English UI, English answers.  
   For now only the Korean client is supported.
-- **uv distribution.** Install with `uv tool install` and run with the `wask` command ([`docs/33`](docs/33-distribution-and-fe-shell.md)).
-- **Desktop shortcut** setup and downloading a prebuilt data pack.
+- **Desktop shortcut** creation (planned for `wask install`).
 - **Native window and tray.** A pywebview window and tray icon (decided, not implemented).
 - **Other agents.** Codex, Cursor, Grok ([`docs/21`](docs/21-providers.md)).
 - **Long-term memory notes.** The "Designed" items in [Memory structure](#memory-structure) above.
@@ -284,7 +347,7 @@ To delete the question record, stop the service and delete `data/ask/queries.jso
 
 **Other security.**  
 The dashboard is a mostly read-only page that opens on `127.0.0.1` only.  
-The game folder is read-only, and the only writes the code makes there are the `WowAsk-dev` folder that `install.ps1` creates (`WowAsk-dev.toc`, `.wowask-deploy.json`, subfolder links) and the slot links.  
+The game folder is read-only, and the only writes the code makes there are the links that `wask install` creates in AddOns when you run it yourself (`WowAsk` and the slots `WowAskSlot*`), the `WowAsk-dev` folder that the development `install.ps1` creates (`WowAsk-dev.toc`, `.wowask-deploy.json`, subfolder links) and its slot links.  
 It does not read memory, synthesize input or inject code, and uses only documented addon APIs.  
 Report vulnerabilities or personal-data exposure through the path in [`SECURITY.md`](SECURITY.md), not in a public issue.
 

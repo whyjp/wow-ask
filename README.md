@@ -83,12 +83,74 @@
 
 ## 설치
 
-현재는 저장소를 직접 받아 설치하는 방식입니다.  
-`uv tool install`과 `wask` 명령으로 한 번에 설치하는 방식은 준비 중입니다([`docs/33`](docs/33-distribution-and-fe-shell.md)).  
+정식 설치는 PyPI 의 `wow-ask` 패키지 하나로 합니다(코드, 애드온, 데이터가 한 덩어리입니다).  
+저장소를 받아 직접 실행하는 개발용 방법은 [아래](#개발용-저장소를-받아-설치)에 있습니다.  
 같은 안내와 제거 방법이 [랜딩 페이지](https://whyjp.github.io/wow-ask/)에 있습니다.  
 게임 안에서는 설정 > `기본` 탭의 `설치 방법` 버튼을 누르면 이 주소가 나타납니다.
 
 **준비물**
+
+- Windows와 WoW Forever 클라이언트.  
+  기본 경로는 `C:\World of Warcraft\_forever_`이고, 다르면 `--game-root`로 지정합니다.
+- [uv](https://docs.astral.sh/uv/getting-started/installation/).  
+  PowerShell에서 `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`로 설치합니다.  
+  Python 3.10 이상이 필요하고 3.13에서 확인했습니다.
+- Claude Code(`claude`) 설치와 구독 로그인.  
+  PowerShell에서 `irm https://claude.ai/install.ps1 | iex`로 설치하고, 새 PowerShell에서 `claude`를 실행해 로그인합니다.
+
+**1. 설치 (게임을 끈 상태)**
+
+```
+uv tool install wow-ask
+wask install
+```
+
+- `uv tool install wow-ask`는 PyPI에서 패키지를 받아 `wask` 명령을 만듭니다.  
+  `wask`를 찾지 못하면 `uv tool update-shell`을 실행하고 새 PowerShell을 엽니다.
+- `wask install`은 먼저 `Wow.exe`가 꺼져 있는지 확인하고 AddOns 폴더를 찾습니다(`--game-root`, 이전 설치에서 확인한 값, 환경 변수 `WOWF_GAME_ROOT`, 기본 경로 순서).  
+  만들 것을 보여 주고 `[y/N]`로 묻습니다.  
+  데이터를 `%LOCALAPPDATA%\wask`에 풀고 슬롯 256개를 만든 뒤, AddOns 폴더에 연결(Windows junction) 257개(`WowAsk` 1개와 슬롯 `WowAskSlot001`~`256`)를 만듭니다.  
+  파일을 복사하지 않고, 이미 다른 폴더나 연결이 있으면 덮어쓰지 않고 멈춥니다.  
+  `--dry-run`은 아무것도 쓰지 않고 할 일만 보이고, `--yes`는 질문에 예로 답합니다.
+- CurseForge로 설치한 `WowAsk` 폴더(링크가 아닌 폴더)가 있으면 그대로 두고 슬롯 연결만 만듭니다.
+- 만든 연결은 `%LOCALAPPDATA%\wask\addon-links.json`에 기록되고, `wask uninstall`은 이 기록에 있는 연결만 지웁니다.
+- 상태는 `wask doctor`로 점검합니다(읽기만 합니다).
+
+**2. 서비스 실행**
+
+```
+wask serve
+```
+
+서비스(`WowAskService`)를 시작합니다. 게임 폴더가 기본 경로가 아니면 `--game-root "<경로>"`를 붙입니다.  
+옵션은 `wask serve --help`로 봅니다.  
+게임을 하는 동안 서비스가 켜져 있어야 합니다.  
+서비스가 꺼져 있으면 질문을 보내도 답이 오지 않습니다.
+
+**3. 게임 시작**
+
+Battle.net에서 게임을 실행하고, 애드온 목록에서 와스크가 켜져 있는지 봅니다.  
+월드에서 `/wask`를 입력하거나 말풍선 모양 W 아이콘을 눌러 창을 엽니다.  
+애드온이 새로 연결되었거나 TOC 파일이 바뀐 뒤에는 `/reload`가 아니라 클라이언트를 완전히 다시 시작해야 합니다.
+
+**제거**
+
+```
+wask uninstall
+uv tool uninstall wow-ask
+```
+
+게임을 끈 상태에서 `wask uninstall`이 `wask install`이 만든 AddOns의 연결만 지웁니다.  
+같은 이름이어도 다른 곳을 가리키는 연결과 연결이 아닌 폴더는 건드리지 않고, 데이터와 슬롯(`%LOCALAPPDATA%\wask`)도 지우지 않습니다.  
+`--dry-run`은 할 일만 보입니다.  
+그다음 `uv tool uninstall wow-ask`로 프로그램을 지웁니다(연결을 먼저 끊지 않으면 AddOns에 끊긴 연결이 남습니다).
+
+### 개발용: 저장소를 받아 설치
+
+저장소를 받아 직접 실행하는 방법입니다. 서비스 `WowAskService-dev`와 애드온 `WowAsk-dev`가 짝이고 정식 설치와 함께 둘 수 있습니다.  
+정식 설치만 쓴다면 이 절은 필요 없습니다.
+
+**개발용 준비물**
 
 - Windows와 WoW Forever 클라이언트.  
   기본 경로는 `C:\World of Warcraft\_forever_`이고, 다르면 `-GameRoot`로 지정합니다.
@@ -103,14 +165,14 @@
 - git, 또는 GitHub 저장소 페이지의 ZIP 내려받기.
 - 선택: `Pillow`(대시보드 아이콘 변환 가속). `python -m pip install Pillow`
 
-**1. 저장소 받기**
+**개발 1. 저장소 받기**
 
 ```
 git clone https://github.com/whyjp/wow-ask.git
 cd wow-ask
 ```
 
-**2. 준비 (게임을 끈 상태, 저장소 폴더의 PowerShell)**
+**개발 2. 준비 (게임을 끈 상태, 저장소 폴더의 PowerShell)**
 
 ```
 pushd tools\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd
@@ -129,7 +191,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
   파일을 복사하지 않고, 이미 다른 폴더가 있으면 덮어쓰지 않습니다.  
   게임 폴더가 기본 경로가 아니면 끝에 `-GameRoot <경로>`를 붙입니다.
 
-**3. 서비스 실행**
+**개발 3. 서비스 실행**
 
 ```
 pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
@@ -141,12 +203,12 @@ pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warc
 서비스가 꺼져 있으면 질문을 보내도 답이 오지 않습니다.  
 `--no-claude --fake-delay 3`을 붙이면 `claude` 없이 가짜 응답으로 연결만 확인할 수 있습니다.
 
-**4. 게임 시작**
+**개발 4. 게임 시작**
 
 Battle.net에서 게임을 실행하고, 월드에서 `/wask`를 입력하거나 말풍선 모양 W 아이콘을 눌러 창을 엽니다.  
 새 TOC 파일이 있는 업데이트 뒤에는 `/reload`가 아니라 클라이언트를 완전히 다시 시작해야 합니다.
 
-**제거**
+**개발용 제거**
 
 ```
 powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
@@ -230,8 +292,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 - **영문 지원.**  
   영문 클라이언트, 영문 화면, 영문 답변.  
   지금은 한국어 클라이언트만 지원합니다.
-- **uv 배포.** `uv tool install`로 설치하고 `wask` 명령으로 실행하는 방식([`docs/33`](docs/33-distribution-and-fe-shell.md)).
-- **바탕화면 바로가기** 설치, 데이터 팩 내려받기.
+- **바탕화면 바로가기** 만들기(`wask install`이 맡을 예정입니다).
 - **네이티브 창과 트레이.** pywebview 창과 트레이 아이콘(결정됨, 미구현).
 - **다른 에이전트 지원.** Codex, Cursor, Grok([`docs/21`](docs/21-providers.md)).
 - **전체 메모리 노트.** 위 [메모리 구조](#메모리-구조)의 설계됨 항목.
@@ -286,7 +347,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 
 **그 밖의 보안.**  
 대시보드는 `127.0.0.1`에서만 열리는 읽기 중심 화면입니다.  
-게임 폴더는 읽기만 하고, 코드가 게임 폴더에 쓰는 것은 `install.ps1`이 만드는 `WowAsk-dev` 폴더(`WowAsk-dev.toc`, `.wowask-deploy.json`, 하위 연결)와 슬롯 연결뿐입니다.  
+게임 폴더는 읽기만 하고, 코드가 게임 폴더에 쓰는 것은 사용자가 직접 실행한 `wask install`이 AddOns에 만드는 연결(`WowAsk`와 슬롯 `WowAskSlot*`), 개발용 `install.ps1`이 만드는 `WowAsk-dev` 폴더(`WowAsk-dev.toc`, `.wowask-deploy.json`, 하위 연결)와 슬롯 연결뿐입니다.  
 메모리 읽기, 입력 합성, 코드 주입을 하지 않고 문서화된 애드온 API만 씁니다.  
 취약점이나 개인정보 노출은 공개 이슈 대신 [`SECURITY.md`](SECURITY.md)의 경로로 알려 주시기 바랍니다.
 
