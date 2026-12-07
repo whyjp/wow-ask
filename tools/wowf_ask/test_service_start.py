@@ -414,6 +414,72 @@ class MeaningfulTailTest(tas.TmpCase):
         self.assertEqual(self.masked("password=hunter"), ["password=***"])
         self.assertEqual(self.masked("token = invalid1"), ["token = ***"])                  # 숫자가 있으면 낱말이 아니다
 
+    def test_base64_shaped_and_long_all_letter_values_are_masked_not_kept_as_words(self):
+        """영문자만 12~24자인 값(base64 `dXNlcjpwYXNz`, 숫자 없는 키, 긴 구절)을 낱말로 보존하면 비밀이 그대로 보인다: 소문자·`_` 만 낱말이고 길이 한도가 있다."""
+        cases = {
+            "Authorization: Basic dXNlcjpwYXNz": "Authorization: ***",
+            "Proxy-Authorization: Basic dXNlcjpwYXNz": "Proxy-Authorization: ***",
+            "Authorization: Bearer abcdefghijklmnop": "Authorization: ***",             # 접두가 있으면 소문자 낱말이어도 가린다
+            "authorization: basic abcdefghijkl": "authorization: ***",
+            "Authorization: Bearer abcdefghij": "Authorization: ***",                   # 접두가 있으면 한도 안의 짧은 소문자 낱말도 가린다
+            "authorization: basic secretword": "authorization: ***",
+            "api_key: abcdefghijkl": "api_key: ***",                                    # 이름이 token 계열이 아니면 낱말은 11자까지
+            "secret: correct_horse_battery": "secret: ***",
+            "token: abcdefghijklmnopqrstuvwx": "token: ***",                            # token 계열도 23자까지
+            "password: Incorrect": "password: ***",                                     # 대문자가 섞이면 낱말이 아니다
+            "token: AbCdEfGhIjKl": "token: ***",
+        }
+        for line, want in cases.items():
+            with self.subTest(line=line):
+                self.assertEqual(self.masked(line), [want])
+
+    def test_short_lowercase_words_and_oauth_error_words_are_kept(self):
+        for line in ("token: invalid_grant", "token: not_found", "password: incorrect", "secret: not found", "authorization: failed", "token: expired",
+                     "id_token: authorization_pending", "access_token: invalid_token", "api_key: missing", "secret: not_set"):
+            with self.subTest(line=line):
+                self.assertEqual(self.masked(line), [line])
+
+    def test_escaped_quotes_inside_a_quoted_value_stay_inside_the_value(self):
+        b = chr(92)
+        cases = {
+            'password="a' + b + '"b c"': 'password="***"',
+            '{"password": "he said ' + b + '"hi there' + b + '" ok"}': '{"password": "***"}',
+            "password='it" + b + "'s a secret'": "password='***'",
+            'password="a' + b + b + '" tail': 'password="***" tail',                     # 이스케이프된 역슬래시 뒤의 따옴표는 닫는 따옴표다
+            '{' + b + '"password' + b + '": ' + b + '"hunter2xyz' + b + '"}': '{' + b + '"password' + b + '": ' + b + '"***' + b + '"}',      # JSON 안의 JSON
+            'secret: ' + b + '"abc def' + b + '"': 'secret: ' + b + '"***' + b + '"',
+            'cfg {"token": "a' + b + '"b", "n": 1}': 'cfg {"token": "***", "n": 1}',
+        }
+        for line, want in cases.items():
+            with self.subTest(line=line):
+                got = self.masked(line)
+                self.assertEqual(got, [want])
+                for leaked in ("hi there", "b c", "a secret", "hunter2xyz", "abc def"):
+                    self.assertNotIn(leaked, got[0])
+
+    def test_quoted_value_patterns_do_not_backtrack(self):
+        """따옴표 값(이스케이프 포함)은 구분 단위가 하나뿐이라 닫히지 않은 따옴표와 역슬래시 반복에서도 시간이 늘지 않는다(1024자 입력의 최악이 100ms 미만)."""
+        b = chr(92)
+        inputs = ['password="' + ("a" + b + '"') * 300, 'password="' + b * 900, "password=" + b + '"' + "a " * 450, ("password=" + b + '"x ') * 120,
+                  ('token="' + b) * 150, "password='" + ("a" + b + "'") * 300, 'password="' + ('"' + b) * 400]
+        for s in inputs:
+            s = s[:file_log.MASK_INPUT_MAX]
+            t0 = time.time()
+            file_log.mask_secrets(s)
+            self.assertLess(time.time() - t0, 0.1, s[:30])
+
+    def test_a_name_with_letters_or_digits_glued_in_front_still_masks_the_value(self):
+        """접두를 통째로 허용하는 이름 규칙: 영숫자가 이름에 붙어도(`dbpassword`, `ClientSecret`) 값은 가린다."""
+        for line, want in (("dbpassword=abcd1234", "dbpassword=***"), ("ClientSecret=abcd1234", "ClientSecret=***"), ("db2password: abcd1234", "db2password: ***"),
+                           ("myauth_token=abcd1234", "myauth_token=***"), ("X-Client-Secret: abcd1234", "X-Client-Secret: ***")):
+            with self.subTest(line=line):
+                self.assertEqual(self.masked(line), [want])
+
+    def test_values_that_are_not_values_stay_even_with_a_glued_equals(self):
+        for line in ("token=undefined", "password=None", "secret=null", "api_key=false", "token=TRUE"):
+            with self.subTest(line=line):
+                self.assertEqual(self.masked(line), [line])
+
     def test_values_starting_with_a_digit_are_masked_on_purpose(self):
         """`token=1234 exceeded` 처럼 숫자로 시작하는 값은 비밀 값일 수 있어 가린다. 이름이 정확히 token 일 때만이고 `max_tokens=4096` 은 위에서 보존한다(의도)."""
         self.assertEqual(self.masked("token=1234 exceeded"), ["token=*** exceeded"])
@@ -466,6 +532,9 @@ class MeaningfulTailTest(tas.TmpCase):
             f"{esc}[=1uX": "X",                                            # `=` 매개
             f"{esc}[<1;2;3MX": "X",                                        # `<` 매개
             f"{esc}[?25lX{esc}[?25h": "X",
+            f"{esc}[31": "",                                               # 줄이 끝나서 잘린 CSI 도 `31` 꼬리를 남기지 않는다
+            f"X{esc}[38;5;": "X",
+            f"X{esc}[": "X",
             f"{esc}[1 qX": "X",                                            # 중간 문자
             f"{esc}(BX": "X",                                              # 문자 집합 지정
             f"{esc}7X{esc}8": "X",                                         # 커서 저장·복원
