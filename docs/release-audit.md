@@ -244,7 +244,7 @@ python -X utf8 dev/WowAsk/tests/run_tests.py
 
 ### 7.4 의존성
 
-- 런타임: 표준 라이브러리만(Python 3.10 이상 선언, 3.13에서만 확인 `[미검증: 3.10~3.12]`).
+- 런타임: 표준 라이브러리와 `pywebview`(앱 창, Windows 조건, 없으면 폴백. docs/36c 10.1). Python 3.11 이상 선언, 3.13에서만 확인 `[미검증: 3.11~3.12]`.
 - 외부 프로그램: `claude`(답변 생성), `gh`(`tools/wowf_db/build.py`의 원천 내려받기, `tools/wowf_ask/wask/api_catalog.py`의 API 문서 내려받기). 테스트에는 필요 없다.
 - 선택 파이썬 패키지: `lupa>=2.0`(`lupa.lua51` 모듈, 애드온 mock과 슬롯 Lua 왕복 테스트), `Pillow`(아이콘 변환 가속, 없으면 순수 파이썬 경로).
 

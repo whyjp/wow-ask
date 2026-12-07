@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
 import zipfile
@@ -241,6 +242,16 @@ class WheelContentsTest(unittest.TestCase):
             self.assertIn(f"License-File: {f}", meta)
             self.assertIn(f"{DIST}.dist-info/licenses/{f}", self.names)
         self.assertIn("wask = wask.cli:main", ep)
+        self.assertIn("[gui_scripts]", ep)
+        self.assertIn("waskw = wask.cli:main_gui", ep)                       # 콘솔 창 없는 시작 파일(docs/36c 10절)
+
+    def test_dependency_metadata(self):
+        """의존은 pywebview 하나(Windows 조건, 하한 6.2.1)이고 Python 은 3.11 이상이다. pystray 는 P4c 에서 더한다."""
+        with zipfile.ZipFile(self.whl) as z:
+            meta = z.read(f"{DIST}.dist-info/METADATA").decode("utf-8")
+        reqs = [ln for ln in meta.splitlines() if ln.startswith("Requires-Dist:") and "extra ==" not in ln]      # 선택 의존(dev)은 뺀다
+        self.assertEqual(reqs, ["Requires-Dist: pywebview>=6.2.1; sys_platform == 'win32'"])
+        self.assertIn("Requires-Python: >=3.11", meta)
 
     def test_every_package_module_is_in_the_wheel(self):
         pkg = {p.relative_to(HERE).as_posix() for p in (HERE / "wask").rglob("*") if p.is_file() and "__pycache__" not in p.parts}
@@ -315,7 +326,9 @@ class WheelInstallTest(unittest.TestCase):
                            text=True, encoding="utf-8", errors="replace", timeout=300)
         assert r.returncode == 0, r.stderr
         cls.py = cls.venv / "Scripts" / "python.exe"
-        r = subprocess.run([UV, "pip", "install", "--no-progress", "--offline", "--no-index", "--python", str(cls.py), str(whl)], env=env,
+        # 색인 없이 설치하므로 의존(pywebview)은 설치하지 않는다(--no-deps). 의존 선언은 test_dependency_metadata 가 보고, pywebview 없이도 명령이 도는 것이 곧
+        # 지연 import 의 검증이다(창은 폴백으로 간다).
+        r = subprocess.run([UV, "pip", "install", "--no-progress", "--offline", "--no-index", "--no-deps", "--python", str(cls.py), str(whl)], env=env,
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
         assert r.returncode == 0, r.stderr
         cls.wask = cls.venv / "Scripts" / "wask.exe"
@@ -490,6 +503,52 @@ class WheelInstallTest(unittest.TestCase):
                 dev = til.tools_list(wp.mcp_command(name, *args[name]), self.cwd, base)
                 self.assertEqual(installed, (n, h))
                 self.assertEqual(installed, dev)
+
+
+    def test_4_gui_launcher_and_app_command(self):
+        """(P4b) `waskw.exe` 는 콘솔 창이 없는 GUI 시작 파일이고(PE 하위 시스템 2, `wask.exe` 는 3) 설치 환경에서 `--no-window` 로
+        서비스를 창 없는 분리 프로세스로 띄워 주소를 얻고, 다시 실행하면 같은 서비스를 쓴다. pywebview 는 설치하지 않았다(--no-deps)."""
+        scripts = self.venv / "Scripts"
+
+        def subsystem(exe: Path) -> int:
+            b = exe.read_bytes()
+            pe = int.from_bytes(b[0x3C:0x40], "little")
+            return int.from_bytes(b[pe + 24 + 68:pe + 24 + 70], "little")
+        self.assertEqual(subsystem(scripts / "waskw.exe"), 2)                 # IMAGE_SUBSYSTEM_WINDOWS_GUI
+        self.assertEqual(subsystem(self.wask), 3)                             # IMAGE_SUBSYSTEM_WINDOWS_CUI
+        data = self.root / "user_app"
+        game = self.root / "game_app"
+        (game / "Logs").mkdir(parents=True)
+        sys.path.insert(0, str(HERE))
+        import test_installed_layout as til
+        til.write_frames(game / "Logs" / "General.log")
+        args = [str(scripts / "waskw.exe"), "--no-window", "--data-dir", str(data), "--wait", "120", "--",
+                "--fake", "--fake-delay", "0", "--from-start", "--no-local", "--no-wowdb", "--no-collect", "--game-root", str(game),
+                "--dashboard-port", "0", "--max-seconds", "90"]
+        pid = None
+        env = {**self.clean_env(), "WASK_NO_DIALOG": "1"}             # 서비스가 안 떠서 실패해도 사용자 화면에 메시지 상자를 띄우지 않는다
+        try:
+            r = subprocess.run(args, cwd=str(self.cwd), env=env, capture_output=True, timeout=240)
+            out = r.stdout.decode("utf-8", "replace")
+            self.assertEqual(r.returncode, 0, out + r.stderr.decode("utf-8", "replace"))
+            info = json.loads((data / "service.json").read_text(encoding="utf-8"))
+            pid = info["pid"]
+            self.assertIn(info["url"], out)
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with opener.open(info["url"], timeout=15) as resp:
+                self.assertEqual(resp.status, 200)
+            r2 = subprocess.run(args, cwd=str(self.cwd), env=env, capture_output=True, timeout=240)
+            self.assertEqual(r2.returncode, 0, r2.stdout.decode("utf-8", "replace"))
+            self.assertEqual(json.loads((data / "service.json").read_text(encoding="utf-8"))["pid"], pid)      # 둘째 실행은 같은 서비스
+            self.assertTrue((data / "logs" / "service.log").is_file())             # 설치 환경의 앱 폴더는 쓰기 루트 바로 아래
+            costs = data / "ask" / "costs.jsonl"                                   # 창 없는 시작 파일이 띄운 분리 서비스가 질의 3건을 끝까지 처리한다(가짜 실행기)
+            deadline = time.time() + 90
+            while time.time() < deadline and not (costs.is_file() and len(costs.read_text(encoding="utf-8").splitlines()) >= 3):
+                time.sleep(0.5)
+            self.assertEqual(len(costs.read_text(encoding="utf-8").splitlines()), 3)
+        finally:
+            if pid:
+                subprocess.run(["taskkill", "/PID", str(pid), "/F", "/T"], capture_output=True)
 
 
 def update_golden() -> None:

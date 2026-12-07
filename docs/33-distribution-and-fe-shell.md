@@ -31,7 +31,7 @@
 | 서비스 | `python -X utf8 -m wask serve --game-root <경로>` 한 프로세스. 대시보드는 같은 프로세스의 `ThreadingHTTPServer`(`dashboard_server.py`), `127.0.0.1` 바인딩, 포트는 18000 부터 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대, 실행마다 바뀌고 FE 는 상태 파일 `service.json` 로 안다). |
 | 게임 연동 | `Logs/General.log`를 tail해 질문을 읽고, 답은 슬롯 애드온 256개의 `Data.lua`에 쓴다. 서비스는 게임이 꺼져 있어도 떠 있을 수 있다. |
 | 설치 절차 | README: 저장소 clone, `wask.slots init`, `build.py build`(QuestieDB 때문에 `gh` 필요), `install.ps1`(AddOns에 junction 257개). 파일 복사는 없다. |
-| 런타임 의존 | Python 3.10 이상, `claude` CLI. 지금은 외부 패키지 없이 표준 라이브러리만으로 돈다(이 원칙은 D8로 폐기했고, 이미 있는 모듈을 다시 쓰자는 뜻은 아니다). `pyproject.toml`은 "설치형 패키지가 아니라 스크립트 모음"이고 `packages = []`다. |
+| 런타임 의존 | Python 3.11 이상, `claude` CLI. 외부 패키지는 앱 창의 `pywebview`(Windows 조건, 7.1 의 기록) 하나이고 나머지는 표준 라이브러리다("표준 라이브러리만" 원칙은 D8로 폐기했고, 이미 있는 모듈을 다시 쓰자는 뜻은 아니다). 코드와 데이터는 단일 wheel `wow-ask` 로 묶인다(docs/36c 3절). |
 | 데이터 | `data/db/local.sqlite` 85.5MB, git 제외. 사용자가 `build.py`로 만든다. 위키(`wiki/`)와 데이터 고지(`licenses/`)는 별도다. |
 | 이 PC 도구 | Python 3.13, Node 24.13, npm 11.12, uv, winget, cargo. pipx와 scoop은 없다. `claude`는 npm이 아닌 네이티브 설치다(`~/.local/bin/claude.exe`). |
 | 랜딩페이지 | `site/index.html`과 `site/en/index.html`(자급형 정적 페이지, main 에 합쳐질 때 `.github/workflows/pages.yml` 이 검사(`build_site.py --check`, `publish_pages.py`, 시험)를 돌린 뒤 `site/` 를 GitHub Pages 로 올린다. 저장소 Settings > Pages > Source 는 GitHub Actions. 원천은 `tools/site/`: 구조 템플릿 하나와 `i18n/ko.json`, `i18n/en.json`, 구조도 `diagrams/architecture.svg`를 `tools/build_site.py`가 합쳐 두 페이지를 만든다. CSS는 대시보드와 같은 와스크 CSS 원천 `css/`에서 `build_site.py`가 `site/css/`로 옮긴다(손으로 고치지 않는다, docs/35). 가이드의 구조도(게임, 로컬 서비스, AI·자료·이력·인터넷)는 README의 `docs/img/architecture*.svg`(외부 통신 표시 중심)와 내용이 달라 원천을 합치지 않고 따로 둔다. 목적지와 용어는 두 도형이 같은 말을 쓰도록 유지한다). 설치 안내는 README, project-overview 11절, 랜딩페이지에 있고 명령은 같다. 게임 안에는 설치 안내가 없고, 설정 `기본` 탭의 `설치 방법` 버튼이 랜딩페이지 주소를 복사용 입력칸에 보여 준다(사용자 2026-12-05, docs/11 42절). |
@@ -178,6 +178,9 @@ P안의 의존과 쟁점 `[인용 또는 추정, 모두 이 PC에서 미검증]`
 5. **버전**: `pyproject.toml`에 하한을 쓰고, 재현이 필요하면 `uv.lock`을 쓴다.
 6. **크기와 시작 시간**: 서비스 기동과 질의 경로에 import 비용이 얹히지 않는지(docs/20의 측정 기준).
 기존 표준 라이브러리 모듈을 라이브러리로 갈아타는 일은 이 결정의 범위가 아니다. 이득이 측정되는 곳만 건별로 한다.
+
+추가한 의존의 기록(항목별 내용은 한 곳에 둔다):
+- `pywebview>=6.2.1; sys_platform == 'win32'`(앱 창, P4b, 사용자 승인 2026-12-07): 이유, Windows 휠(`proxy_tools` 만 sdist), 라이선스, 폴백(지연 import, `msedge --app`, 기본 브라우저), 하한, 크기는 docs/36c 10.1 에 6항으로 적었다. `requires-python` 은 `>=3.11` 이다(C5).
 
 ### 7.2 PyPI 공개 전 점검 (D9, R8)
 공개는 되돌리기 어렵다. 아래가 모두 끝나기 전에는 올리지 않는다 `[추정, 제안]`.

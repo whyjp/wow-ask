@@ -12,7 +12,7 @@
 | 게임 | WoW Forever 한국어 클라이언트(koKR). 기본 경로 `C:\World of Warcraft\_forever_` |
 | 답변 생성 | Claude Code(`claude`) 설치와 구독 로그인. 설치는 PowerShell에서 `irm https://claude.ai/install.ps1 \| iex`, 로그인은 새 PowerShell에서 `claude` 실행 |
 | 서비스 설치 | [uv](https://docs.astral.sh/uv/getting-started/installation/). 설치는 `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 \| iex"`, winget을 쓰면 `winget install --id=astral-sh.uv  -e` |
-| Python | 패키지는 3.10 이상을 요구한다(`requires-python`). uv가 맞는 Python을 직접 받아 쓰는지는 이 PC에서 확인하지 않았다 `[미검증]` |
+| Python | 패키지는 3.11 이상을 요구한다(`requires-python`). uv가 맞는 Python을 직접 받아 쓰는지는 이 PC에서 확인하지 않았다 `[미검증]` |
 | 애드온 | CurseForge의 `WowAsk`(CurseForge 앱 또는 사이트) |
 
 git, `gh`, Pillow, 로컬 DB 만들기는 필요 없다. 정식 설치 패키지(`wow-ask`)에 코드, 애드온, 데이터 팩, 게임 API 사전이 들어 있다. 이것들이 필요한 경우는 개발 체크아웃뿐이다.
