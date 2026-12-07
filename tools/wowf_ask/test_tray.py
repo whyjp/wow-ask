@@ -943,6 +943,15 @@ class FirstRunNoticeTest(Rig):
         a = self.controller()
         self.assertTrue(a.first_run_notice())
 
+    def test_nested_or_oversized_record_is_ignored_and_the_notice_is_shown_again(self):
+        """64KB 이하의 깊은 중첩(RecursionError 경로)과 64KB 를 넘는 정상 JSON(상한 경로)은 둘 다 기록 없음으로 본다."""
+        self.p.shell_dir.mkdir(parents=True, exist_ok=True)
+        path = self.p.shell_dir / tray_app.NOTICE_FILE
+        big = json.dumps({"first_run_notice": 1.0, "pad": "x" * (tray_app.NOTICE_MAX_BYTES + 10)})
+        for body in ("[" * 30000, '{"a":' * 10000, big):
+            path.write_text(body, encoding="utf-8")
+            self.assertTrue(self.controller().first_run_notice(), body[:20])
+
     def test_a_failed_record_write_repeats_the_notice_next_run_and_is_logged(self):
         self.p.shell_dir.mkdir(parents=True, exist_ok=True)
         (self.p.shell_dir / tray_app.NOTICE_FILE).mkdir()            # 파일 자리에 폴더: 쓰기가 OSError 로 실패한다
@@ -1386,6 +1395,73 @@ class GuardTest(TmpCase):
         TOUCHED.clear()
 
 
+
+class TaskkillArgumentsTest(unittest.TestCase):
+    """`taskkill` 인자를 그대로 단언한다: 창에는 `/T` 가 없고(자식 트리를 건드리지 않음), 서비스 종료만 `/T` 를 쓴다."""
+
+    def test_exact_arguments_and_hidden_window(self):
+        calls = []
+
+        def run(args, **kw):
+            calls.append((args, kw))
+        tray_app.close_politely(7, run=run)
+        tray_app.kill_process(8, run=run)
+        tray_app.kill_tree(9, run=run)
+        self.assertEqual([c[0] for c in calls], [["taskkill", "/PID", "7"], ["taskkill", "/PID", "8", "/F"], ["taskkill", "/PID", "9", "/F", "/T"]])
+        for _, kw in calls:
+            self.assertEqual(kw["creationflags"], tray_app.CREATE_NO_WINDOW)
+            self.assertEqual(kw["stdin"], subprocess.DEVNULL)
+
+    def test_only_the_service_kill_uses_the_tree_flag(self):
+        src = (HERE / "wask" / "tray_app.py").read_text(encoding="utf-8")
+        self.assertEqual(src.count('"/T"'), 1)
+
+
+class HostileStateFilesTest(TmpCase):
+    """서비스 상태 파일과 `/api/state` 응답: 64KB(또는 1MB) 이하의 깊은 중첩은 RecursionError 경로로, 상한을 넘는 응답은 상한 경로로 간다."""
+
+    def test_service_info_read_and_remove_survive_deep_nesting(self):
+        import wask.service_info as service_info
+        import wask.single_instance as single_instance
+        p = self.paths()
+        path = service_info.info_path(p)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for body in ("[" * 30000, '{"a":' * 10000):
+            path.write_text(body, encoding="utf-8")
+            with mock.patch.object(single_instance, "held_by", lambda lock: {"started": 5.0}):
+                self.assertIsNone(service_info.read(p), body[:12])
+            service_info.remove(p, started=5.0)                     # 예외 없이 끝난다(파일은 남는다)
+            self.assertTrue(path.exists())
+
+    def serve(self, body: bytes):
+        import http.server
+        import threading
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self_):
+                self_.send_response(200)
+                self_.send_header("Content-Length", str(len(body)))
+                self_.end_headers()
+                try:
+                    self_.wfile.write(body)
+                except OSError:
+                    pass
+
+            def log_message(self_, *a):
+                pass
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return f"http://127.0.0.1:{srv.server_address[1]}/api/state"
+
+    def test_fetch_state_deep_nesting_and_the_size_cap(self):
+        self.assertEqual(tray_app.fetch_state(self.serve(b'{"paused": true}')), {"paused": True})
+        self.assertIsNone(tray_app.fetch_state(self.serve(b"[" * 30000)))                       # 1MB 이하라 파싱까지 간다(RecursionError)
+        self.assertIsNone(tray_app.fetch_state(self.serve(b"[1]")))                             # dict 아님
+        big = json.dumps({"pad": "x" * (tray_app.STATE_MAX_BYTES + 100)}).encode("utf-8")        # 정상 JSON 이지만 상한을 넘는다
+        self.assertIsNone(tray_app.fetch_state(self.serve(big)))
+
 # ---------------------------------------------------------------- 프로세스 정체(pid 재사용 방지)
 @unittest.skipUnless(WIN, "Windows")
 class ProcIdentityTest(TmpCase):
@@ -1519,7 +1595,7 @@ class LazyImportTest(TmpCase):
     def test_serve_path_does_not_import_the_tray(self):
         """서비스 실행 경로(cli → service)는 트레이 모듈과 그 라이브러리, 창·뮤텍스·분리 실행 모듈을 부르지 않는다(감사 위반 0건의 전제)."""
         r = run_py("import sys; import wask.cli, wask.service; "
-                   "print(sorted(m for m in sys.modules if m in ('wask.tray', 'wask.tray_app', 'pystray', 'PIL', 'wask.app', 'wask.app_lock', 'wask.app_window')))")
+                   "print(sorted(m for m in sys.modules if m in ('wask.tray', 'wask.tray_app', 'pystray', 'PIL', 'wask.app', 'wask.app_lock', 'wask.app_window', 'wask.proc_identity')))")
         self.assertEqual(r.stdout.strip(), "[]", r.stderr)
 
     def test_import_graph_of_the_tray_modules(self):

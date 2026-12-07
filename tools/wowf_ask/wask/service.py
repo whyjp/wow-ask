@@ -34,7 +34,7 @@ import wask.circuit as circuit  # noqa: E402
 import wask.single_instance as single_instance  # noqa: E402  (변형별 단일 실행 락, docs/36c 14.6)
 import wask.ports as ports  # noqa: E402  (대시보드 포트: 18000 부터 비어 있는 첫 포트, docs/36c 14.8)
 import wask.service_info as service_info  # noqa: E402  (FE 가 포트를 아는 상태 파일 service.json)
-import wask.service_control as service_control  # noqa: E402  (트레이가 멈춤·다시 시작·종료를 전하는 제어 파일 control.json, docs/36c 11.3)
+import wask.service_control as service_control  # noqa: E402  (트레이가 멈춤·다시 시작·종료를 전하는 제어 파일 control.json, docs/36c 11.4)
 import wask.rpc_bridge as rpc_bridge  # noqa: E402
 import wask.autolink as autolink  # noqa: E402
 import wask.term_yeonque as term_yeonque  # noqa: E402  (용어 '연퀘' 결정적 후처리, docs/14 40절)
