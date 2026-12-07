@@ -34,7 +34,7 @@
 
 ### 1.2 이미 결정된 것과의 관계
 
-- **(i) Claude OAuth 는 기본 경로의 선택지다.** 36 결정 3·10 과 C11~C21 은 Claude OAuth 의 설계(부품, 약관 위험, 설계 제약)를 정하고, 2026-12-08 지시(U1·U2)가 그 Route 를 **P5 의 선택지**로 둔다(36 결정 12). 이 문서는 그 Route 를 `claude.oauth` 로 부르고, 36b 의 부품 설계(PKCE, vault, 갱신 coordinator, `ToolLoop`/`LoopExecutor`, 두 어댑터)는 그대로 쓴다.
+- **(i) Claude OAuth 는 기본 경로의 선택지다.** 36 결정 3·10 과 C11~C21 은 Claude OAuth 의 설계(부품, 약관 위험, 설계 제약)를 정하고, 2026-12-08 지시(U1·U2)가 그 Route 를 **P5 의 선택지**로 둔다(36 결정 14). 이 문서는 그 Route 를 `claude.oauth` 로 부르고, 36b 의 부품 설계(PKCE, vault, 갱신 coordinator, `ToolLoop`/`LoopExecutor`, 두 어댑터)는 그대로 쓴다.
 - **(ii) C21(API 키 경로를 도입하지 않는다)은 유지한다.** `claude.oauth` 가 쓰는 것은 사용자가 브라우저에서 로그인해 받은 구독 OAuth 토큰이고 API 키가 아니다. API 키 입력 UI 는 만들지 않는다. 36b 13절의 약관 위험과, 사용자가 확정한 설계 제약 둘(결정 10: 다른 앱의 자격 증명 읽기는 동의 뒤에만 하고 원문을 남기지 않는다, 첫 사용 때 위험을 고지한다)은 그대로 지킨다.
 - **(iii) Claude SDK(OAuth) 구독 경로는 2026-12-08 지시가 정한 방향이다(메모리 방침 "Claude SDK 구독 모드 미채택"은 이 지시와 맞지 않는다).** 사용자가 말한 "Claude SDK(OAuth)"는 구독 OAuth 토큰으로 Claude 를 직접 부르는 경로로 읽는다 `[설계 판단]`. 구현은 `anthropic` 패키지나 Agent SDK 가 아니라 표준 라이브러리 HTTP 다(3.5절, A-12).
 - 유지: Route 매니페스트는 코드 상수이고 설정은 고르기와 끄기만 한다(36b 2절). 자동 폴백 없음(36b 8절). 터미널 로그인, 상태 명령 허용 필드만 읽기, 인증 변수 제거, Job Object 정리(36b 5·7절). `openai.siwc` 는 이 문서의 범위가 아니다(P6 그대로).
@@ -45,7 +45,7 @@
 
 | 문서·위치 | 반영한 내용 |
 |---|---|
-| 36 0.1 결정 12, 0.3 단계 지도, 6절 P5·P6 표 | `claude.oauth` 는 P5 에 있고 P6 에는 `openai.siwc` 와 다른 앱 자격 증명 읽기(B7)가 남는다 |
+| 36 0.1 결정 14, 0.3 단계 지도, 6절 P5·P6 표 | `claude.oauth` 는 P5 에 있고 P6 에는 `openai.siwc` 와 다른 앱 자격 증명 읽기(B7)가 남는다 |
 | 36 7.3 Q21 | 2026-12-08 지시로 "OAuth 는 선택지로 동작한다"가 확정이다(A-26) |
 | 36 3절 "실험 경로" 불릿 | `claude.oauth` 는 고를 수 있는 선택지이고 `실험` 배지를 단다. 이 빌드에서는 어댑터가 없어 선택할 수 없다 |
 | 36b 2절 Route 표 | id `claude.oauth`, 정책 `experimental`, `selectable=True`(A-02, A-08) |
