@@ -135,12 +135,12 @@
 {"session": "PL0K7Q", "intent": "ask", "text": "오그리마 경매장 어디야?",
  "ctx": {"preset": "assumed", "race": "Human", "faction": "Alliance", "class": "WARRIOR", "level": 60,
          "zone": "", "subzone": "", "xp": null, "spec": ""},
- "options": {"cache_read": false, "cache_write": false, "persona": true, "followup": true, "provider": null}}
+ "options": {"cache_read": false, "cache_write": false, "persona": true, "followup": true, "route": null, "model": null}}
 ```
 
 - `session` 이 없거나 `null` 이면 새 세션을 만든다. `intent` 는 `ask`·`hunt`·`growth`. `text` 는 `ask` 에서만 필수이고 200자까지(하네스 상한과 같다).
 - `ctx` 의 값은 하네스 검증 규칙을 그대로 따른다(토큰 `^[A-Za-z_]{2,20}$`, 레벨 1~100). 메타는 `zone`, `subzone`, `xp`, `spec` 만 받는다(좌표·퀘스트·장비는 첫 구현에서 받지 않는다) `[설계 판단]` P-02.
-- `options.provider` 는 36e 연동 전에는 `null` 만 받는다(3.4).
+- `options.route`·`options.model` 은 36e B1 병합 전에는 `null` 만 받는다(3.4).
 
 응답 202: `{"qid": "PL0K7Q-001", "session": "PL0K7Q", "queue": {"pending": 0, "running": 1}, "ctx_label": "가정 캐릭터: 인간 전사 60레벨(얼라이언스)", "tools": [...2.8 의 표...]}`. 결과는 SSE 와 `GET /api/query/<qid>` 로 받는다.
 
@@ -153,7 +153,8 @@
 - 기존 `GET /api/stream`(SSE)을 그대로 쓴다. 이미 나오는 `query`(요약), `stage`(단계·도구 수), `progress`(진행 레코드), `answer`(상세)를 playground 질의 ID 로 걸러 보인다 `[관찰]` 1.2.
 - 새 이벤트는 `pg_trace` 하나다: `{qid, seq, t, type, name?, ok?, bytes?, text?}`. `type` 은 화면 이벤트 이름(`init`, `tool_use`, `tool_result`, `text`, `thinking`, `result`, `mark`)이다. `text` 는 마스킹(3.2)한 앞부분 240자다. 본문 전체는 SSE 로 보내지 않고 `GET /api/playground/trace/<qid>` 로 받는다.
 - 부분 답: 자유 질문은 `DeepProgress` 가 `progress` 이벤트로 확인된 사실과 단계를 내보낸다. 줄 먼저 쓰기(`_on_lines`)의 결과는 같은 `progress`·`answer` 이벤트로 온다 `[추정]`. 별도 부분 답 이벤트는 만들지 않는다.
-- 모든 대시보드 창이 `pg_trace` 를 받는다(버스가 하나다). 다른 보기는 이 이벤트 이름을 구독하지 않으므로 무시된다 `[관찰]` `connect()`.
+- `pg_trace` 는 playground 모듈이 서비스 이벤트 버스(`svc.bus.publish`)에 내기만 한다. `dashboard_server._stream` 은 구독한 버스 이벤트를 이름과 상관없이 그대로 흘리므로 서버 쪽 수정이 필요 없다 `[관찰]` `_stream`.
+- 모든 대시보드 창이 `pg_trace` 를 받는다(버스가 하나다). 다른 보기는 이 이벤트 이름을 구독하지 않으므로 무시된다 `[관찰]` `connect()`. playground 보기는 등록부의 `onSse` 로 받는다(4.2).
 
 ### 2.4 질의 컨텍스트
 
@@ -251,13 +252,17 @@
 
 ### 3.3 제공자·모델 상태 표시
 
-- playground 머리에 "실행: <제공자> · <모델> · <로그인 상태>" 한 줄과 가짜 실행기 배지(`--fake`)를 둔다.
-- 값은 36e 의 상태 조회 API 를 읽기만 한다(8절). 36e 가 병합되기 전이나 API 가 없으면 `capabilities.executor`(`route_id`, `model`, `fake`)로 대신한다.
+- playground 머리에 "실행: <경로 이름> · <모델> · <상태>" 한 줄과 가짜 실행기 배지(`--fake`)를 둔다.
+- 값은 36e 의 `GET /api/providers` 를 읽기만 한다 `[인용]` 36e 6.1: `selection{route, model}`, `ready`, `setup{needed, reason}`, `routes[]`(`id`, `label`, `status.state`, `gate{passed, reason}`, `models[]`). 경로 id 는 `claude.oauth`, `claude.cli`, `gemini.agy`, `codex.cli` 다.
+- `ready=false` 면 보내기를 막고 `setup.reason` 에 맞는 한 줄과 "모델 선택으로" 버튼(`/?view=providers`)을 보인다. 36e 의 첫 실행 가드는 `?view=playground` 도 막으므로 보통 이 상태로 들어오지 않는다 `[인용]` 36e.
+- 36e 가 병합되기 전이나 응답이 404 면 `capabilities.executor`(`route_id`, `model`, `fake`)로 대신한다.
 
 ### 3.4 같은 질문을 다른 제공자로 다시 묻기 (선택)
 
-- 기록 상세에 "다른 제공자로 다시 묻기" 버튼. 같은 텍스트·컨텍스트로 새 질의를 만들고 `options.provider` 를 지정한다. 결과 두 개를 나란히 보인다(줄, 신뢰도, 시간, 비용, 도구 수).
-- 서비스에는 지금 질의 단위 실행기 선택이 없다(`ask_fn` 하나) `[관찰]`. 36e 의 연결 계층(Route 선택)이 생기면 tap 래퍼가 그 질의에서만 다른 Route 의 `ask` 를 부르는 방식으로 붙인다. 그 전에는 버튼을 숨긴다 `[설계 판단]` P-17. 캐시는 항상 끈다(2.5).
+- 기록 상세에 "다른 제공자로 다시 묻기" 버튼. 같은 텍스트·컨텍스트로 새 질의를 만들고 `options.route`(경로 id)와 `options.model` 을 지정한다. 결과 두 개를 나란히 보인다(줄, 신뢰도, 시간, 비용, 도구 수).
+- 서비스에는 지금 질의 단위 실행기 선택이 없다(`ask_fn` 하나) `[관찰]`. 36e 가 `wask/connect/runtime.py` 의 `ConnectRuntime.resolve(route=None, model=None) -> Resolved(route, model, cache_route, ask_fn, gate)` 를 둔다 `[인용]` 36e. 입구는 `options.route`·`options.model` 이 있으면 접수 때 `resolve(route, model)` 스냅샷을 잡아(Gate 를 똑같이 지난다. 지나지 못하면 409 `gate` 와 `gate.reason`) 그 질의의 등록 정보에 둔다. tap 래퍼는 그 질의에서만 원래 `ask_fn` 대신 `Resolved.ask_fn(q, **kw)` 를 부른다. `selectable=false`(관문 전) 경로도 이 지정으로는 쓸 수 있다 `[인용]` 36e.
+- 경로를 지정한 질의는 옵션과 무관하게 답 캐시를 읽지도 쓰지도 않는다(서비스의 `cache_route` 는 하나이고, 36e 도 playground 답을 캐시에 쓰지 않기를 권한다) `[설계 판단]` P-17.
+- 36e B1 병합 전에는 버튼을 숨긴다.
 
 ### 3.5 질문 취소
 
@@ -300,7 +305,7 @@
 ### 4.2 기존 대시보드에 등록하는 방법
 
 - 사실: `app.js` 는 3,227줄 IIFE 하나이고 보기는 `?view=` 쿼리로 고르며 탭을 누르면 페이지를 새로 읽는다. `h`, `mark`, `RENDER`, `panels`, `writeFetch`(P5a) 는 IIFE 안에 있어 다른 파일이 쓸 수 없다 `[관찰]`.
-- 권고: **작은 등록부를 노출**한다. `app.js` 가 `window.WaskDash = Object.freeze({ registerView, writeFetch, onSse })` 를 만들고, `playground.js` 가 로드되면 `WaskDash.registerView('playground', mount)` 를 부른다. `registerView` 는 그 패널이 이미 만들어져 있으면 바로 `mount(panel.body)` 를 부르고 아니면 만들 때 부른다.
+- 권고(36e 도 같은 등록부를 쓰기로 했다 `[인용]` 36e 6.4, HEAD `85a3419`): **작은 등록부를 노출**한다. 36e B4 와 36f G3 가운데 먼저 통합되는 쪽이 이 명세대로 넣는다. `app.js` 가 `window.WaskDash = Object.freeze({ registerView, writeFetch, onSse })` 를 만들고, `playground.js` 가 로드되면 `WaskDash.registerView('playground', mount)` 를 부른다. `registerView` 는 그 패널이 이미 만들어져 있으면 바로 `mount(panel.body)` 를 부르고 아니면 만들 때 부른다.
 - 순서 함정: 두 스크립트 모두 `defer` 면 `app.js` 의 `start()` 는 `readyState` 가 `interactive` 라 즉시 실행되고 `playground.js` 는 그 뒤에 실행된다 `[추정]`(브라우저의 defer 규칙). 그래서 `app.js` 가 `playground.js` 를 부르는 방향이 아니라 등록부 방향이어야 한다.
 - SSE: `playground.js` 는 자기 `EventSource` 를 열지 않는다(창마다 서버 스레드가 하나 는다). `app.js` 의 `connect()` 가 `pg_trace` 와 기존 이벤트를 `onSse` 구독자에게 넘긴다.
 - 도움 함수(`h` 등)는 `playground.js` 안에 작게 다시 둔다(30줄 안팎). `app.js` 에서 더 내보내지 않는다(결합을 늘리지 않는다).
@@ -356,11 +361,8 @@
 | `wask/playground.py` | 새 | `Entrance`, `SlotGate`, `Sessions`, `TraceStore`, `tap_ask`, `capabilities`, 마스킹, HTTP 처리 함수, `main`(헤드리스) | 500~700 | 새 모듈이므로 `EPOCH_EXCLUDED` 에 넣는다 |
 | `wask/service.py` | `EPOCH_EXCLUDED` | `"wask/playground.py": "playground 입구·트레이스(답 조립 순서를 바꾸지 않는다)"` | 1 | 이 사전은 epoch 재료가 아니다 `[관찰]` `compute_cache_epoch` |
 | `wask/service.py` | `_serve` | `pg = playground.install(svc)`(슬롯 래퍼, tap 래퍼 설치), `dashboard_server.start(..., playground=pg)` | 3~4 | `_serve` 는 재료가 아니다 |
-| `wask/dashboard_server.py`(P5a 위) | `WRITE_ROUTES` | 두 행(`playground_ask`, `playground_cancel`) | 2 | 재료 아님(`EPOCH_EXCLUDED`) |
-| 같은 파일 | `_available` | `playground_` 접두면 `self.server.playground is not None` | 2 | |
-| 같은 파일 | 쓰기 처리 | `_w_playground_ask`, `_w_playground_cancel`(각각 `playground` 모듈로 위임), 키 한도 전달 | 6~8 | |
-| 같은 파일 | `do_GET` | `/api/playground/` 접두를 `playground.handle_get` 으로 위임 | 2~3 | |
-| 같은 파일 | `DashboardServer.__init__` | `playground=None` 인자와 속성 | 2 | |
+| `wask/dashboard_server.py`(P5a·36e B1 위) | 위임 | 36e 규칙대로 B1 병합 뒤 위임만 더한다 `[인용]` 36e 7.2: playground 두 쓰기 경로를 같은 W1~W7 판정에 태우는 쓰기 표 합치기(예: `WRITE_ROUTES.update(playground.WRITE_ROUTES)` 와 `_available`·`_w_*` 위임), `/api/playground/` 접두 GET 을 `playground.handle_get` 으로 넘기는 줄. 정확한 모양은 B1 의 위임 지점에 맞춘다 | 4~8 | 재료 아님(`EPOCH_EXCLUDED`) |
+| 같은 파일 | `/api/stream` | 고치지 않는다(버스 이벤트를 이름과 상관없이 흘린다 `[관찰]`) | 0 | |
 | `testdata/wheel_files.txt` | 목록 | `wask/playground.py` 한 줄(G1), `wask/resources/css/dashboard-playground.css` 한 줄(G3, CSS 는 파일마다 적는다) | 2 | |
 | `tools/wowf_ask/dashboard/*`, `css/` | 4.3 | | 4.3 | 재료 아님 |
 
@@ -419,27 +421,31 @@
 |---|---|---|---|---|---|---|---|
 | G0 | P5a 병합(쓰기 보안 W1~W7, 설정, 감사) | - | (P5a) | P5a 의 기준 | (P5a) | 0 | - |
 | G1 | 서비스 입구: `Entrance`, `SlotGate`, 세션 이력, `capabilities` 함수, 취소(억제), 헤드리스 `python -m wask.playground` | 없음(G0 와 병렬 구현 가능, HTTP 는 G2) | 새 `wask/playground.py`, 새 `test_playground.py`, `service.py`(`EPOCH_EXCLUDED` 1, `_serve` 3~4), `testdata/wheel_files.txt` 1 | 6.1 전부, 6.2 의 앞 여섯 행, 6.5, 기존 서비스 시험 전부 통과 | M | 1 | 낮음(`_serve` 의 대시보드 시작 줄은 P5a 도 고친다 → G0 뒤에 병합) |
-| G2 | HTTP·SSE·트레이스: 쓰기 두 경로, 읽기 세 경로, `pg_trace`, `tap_ask`, `TraceStore`, 마스킹, 프롬프트 요약 | G0, G1 | `wask/playground.py`, `dashboard_server.py`(약 15줄), 새 `test_playground_api.py`, P5a `security_cases.json` 행 추가 | 6.4 전부, 5.1 의 응답 모양, 감사 로그 기록 | M | 2 | 중간(`dashboard_server.py` 의 `WRITE_ROUTES` 를 36e 도 고친다. 행 단위라 충돌은 작다) |
+| G2 | HTTP·SSE·트레이스: 쓰기 두 경로, 읽기 세 경로, `pg_trace`(버스 publish 만), `tap_ask`, `TraceStore`, 마스킹, 프롬프트 요약 | G0, G1, 36e B1(서버 위임 지점) | `wask/playground.py`, `dashboard_server.py`(위임 4~8줄), 새 `test_playground_api.py`, P5a `security_cases.json` 행 추가 | 6.4 전부, 5.1 의 응답 모양, 감사 로그 기록 | M | 36e 7.2 순서(B4 뒤) | 낮음(B1 뒤 위임 줄만) |
 | G3 | FE 뷰: `playground.js`, CSS, `app.js` 등록부, `index.html`, `dev_mock`, README | API 계약(5.1). 화면 개발은 `dev_mock` 으로 G2 와 병렬 | 4.3 표, `testdata/wheel_files.txt`(CSS 한 줄) | 6.3 전부, 두 테마 1280px 확인, 키보드 조작 | M | 3 | 중간(`app.js` 의 `VIEWS`·`PANEL_TITLE` 한 줄 배열을 36e 도 고친다. 나중에 병합하는 쪽이 한 줄 충돌을 푼다) |
 | G4a | 데이터 부재 내성(앵커 밖): 로그 파일 있음 표시, 슬롯 오류 로그 합치기, playground 오류 문구 | G1 | `service.py`(`state`, `_note_slot_errors`, 시작 로그), `app.js`·`playground.js` 문구 | 2.9 의 G4a 행, 6.2, 앵커 불변 | S | 4 | 낮음 |
 | G4b | 앵커에 닿는 개선: 진짜 컨텍스트 없음(`validate_query`·`build_prompt`·캐시 키), wowlocal DB 없음 문구 | 사용자 확인 | `claude_runner.py`, `local_mcp.py`, 골든·해시 시험 | epoch 변경을 의도한 변경으로 기록, `SYSTEM_PROMPT` sha12 불변, 프롬프트 골든 갱신 근거 | M | 별도 게이트 | 높음(36e·P5b 가 `claude_runner` 를 고칠 수 있다) |
 | G5 | 실행 중 취소: `_work` 단일 경로의 `proc_holder`, 취소 때 트리 종료 | 사용자 확인, 앵커 영향 평가 | `service.py`(`_work` 한 구역), 시험 | 취소 뒤 자식 프로세스 0(가짜 `Popen`), 게임 `GIVEUP` 시험 갱신, 원시 루프·argv 골든 불변 | S~M | 별도 게이트 | 중간(P5b 의 Job Object 와 같은 곳) |
-| G6 | 36e 연동: 제공자·모델 상태 표시, 다른 제공자로 다시 묻기, 실행기 없음 안내 연결 | 36e B1(상태 조회 API), 36e 의 Route 선택 | `playground.py`(tap 의 Route 분기), `playground.js` | 상태 표시가 36e API 값과 같다, 비교 질의가 캐시를 쓰지 않는다 | S~M | 36e 병합 뒤 | 낮음 |
+| G6 | 36e 연동: `GET /api/providers` 상태 표시와 `ready=false` 안내, 경로 지정 다시 묻기(`ConnectRuntime.resolve(...).ask_fn`), 실행기 없음 안내 연결 | 36e B1(연결 계층·상태 API) | `playground.py`(입구의 resolve 스냅샷, tap 의 분기), `playground.js` | 상태 표시가 `/api/providers` 값과 같다, Gate 를 지나지 못한 경로는 409, 경로 지정 질의는 캐시 0회 | S~M | 36e 7.2 순서(G4a 뒤) | 낮음 |
+
+병합 순서는 36e 7.2 와 맞춘 한 줄이다 `[인용]` 36e HEAD `85a3419`: G0(=P5a) → B1 → G1 → B2 → B4 → G2 → G3 → B3a → B3b → G4a → G6 → B5·B6 → B8 → B7. G4b·G5 는 별도 게이트다. 통합 브랜치 운용은 36e 7.3 을 따른다. 위 표의 "병합 순서" 열 숫자는 36f 묶음끼리의 상대 순서다.
 
 ## 8. 36e 와의 접점
 
 | 접점 | 36f 가 쓰는 것 | 36e 가 정하는 것 | 규칙 |
 |---|---|---|---|
-| API 경로 | `/api/playground/*` 만 | 제공자·로그인·첫 실행 경로 | 서로 다른 접두. 36f 는 36e 경로를 읽기만 한다 |
-| 쓰기 등록 | `WRITE_ROUTES` 에 `playground_ask`, `playground_cancel` 두 행 | 로그인 관련 행 | 행 단위로 더한다. action 이름 접두로 `_available` 분기(`playground_` 대 36e 의 접두) |
-| FE 보기 | `?view=playground`, `playground.js`, `css/dashboard-playground.css` | 제공자·모델 선택 보기와 그 파일 | `VIEWS`·`PANEL_TITLE` 에 각자 한 항목. 등록부(`window.WaskDash.registerView`)를 36e 의 새 보기도 쓸 수 있다 |
-| 상태 표시 | 36e 의 상태 조회 API 응답에서 활성 제공자, 모델, 로그인 상태 | 경로와 필드 이름 | 36f 는 36e 가 정한 이름을 따른다. 없으면 `capabilities.executor` 로 대신한다 |
-| 설정 키 | 없음(토글은 요청 본문과 `localStorage` `wowf-pg-*`) | `default_provider`, `tiers`, `fallback`, `limits`, `ack` 등 | 36f 는 `settings.json` 을 쓰지 않는다 |
-| 질의 단위 제공자 지정 | tap 래퍼가 그 질의에서만 다른 Route 로 실행 | Route 선택 함수(연결 계층) | 36e 가 함수 이름을 정하면 G6 에서 붙인다 |
-| 첫 실행 가드 | playground 는 가드를 우회하지 않는다: 가드가 질문 처리를 막는 상태면 409 와 36e 의 안내 문구 | 가드 상태와 문구 | 36e 가 `svc.paused` 와 다른 차단 상태를 두면 입구가 그것도 확인한다 |
+| API 경로 | `/api/playground/*` 만 | `/api/providers`(읽기), `/api/providers/select`(쓰기) 등 | 서로 다른 접두. 36f 는 `/api/providers` 를 읽기만 한다 |
+| 서버 파일·쓰기 등록 | B1 병합 뒤 `dashboard_server.py` 에 위임 줄(쓰기 표 합치기, GET 위임) | B1 만 그 파일을 고친다 | playground 쓰기는 같은 W1~W7 판정을 지난다. action 이름 접두로 `_available` 분기 |
+| SSE | 버스에 `pg_trace` publish 만 | `_stream` 은 그대로 | 서버 수정 없음 `[관찰]` |
+| FE 보기 | `?view=playground`, `playground.js`, `css/dashboard-playground.css`, `index.html` 한 줄, `VIEWS`·`PANEL_TITLE` 한 줄씩 | `?view=providers`, `providers.js`, `css/dashboard-providers.css`, 같은 모양의 한 줄씩 | 등록부 `window.WaskDash = Object.freeze({registerView, writeFetch, onSse})` 하나를 함께 쓴다. B4 와 G3 중 먼저 통합되는 쪽이 4.2 명세대로 넣는다 |
+| 상태 표시 | `GET /api/providers` 의 `selection{route, model}`, `ready`, `setup`, `routes[].status.state`·`gate`·`models` | 경로와 필드 | `ready=false` 면 "모델 선택으로" 버튼. 없으면 `capabilities.executor` |
+| 설정 키 | 없음(토글은 요청 본문과 `localStorage` `wowf-pg-*`) | `selection`(경로·모델) 등 | 36f 는 `settings.json` 을 쓰지 않는다 |
+| 질의 단위 경로 지정 | 입구가 `ConnectRuntime.resolve(route, model)` 스냅샷, tap 이 `Resolved.ask_fn` 실행 | `wask/connect/runtime.py` | Gate 를 똑같이 지난다. 캐시 0회 |
+| 앵커 | 새 파일은 `EPOCH_EXCLUDED`·wheel 목록에 넣는다 | B1 이 `EPOCH_FILES` 바이트를 한 번 바꿔 epoch 1회 이동 | 36f 의 앵커 불변 시험 기준은 착수 때(B1 뒤) 값 |
+| 첫 실행 가드 | 우회하지 않는다. `ready=false` 면 보내기를 막고, 입구도 36e 의 준비 상태가 거짓이면 409 | 가드 상태와 문구(가드는 `?view=playground` 도 막는다) | |
 | 트레이 메뉴 | 없음(트레이에 playground 항목을 더하지 않는다) | 트레이 메뉴 | `[설계 판단]` P-23 |
 
-이 표의 이름은 36e 작성 에이전트에게 메시지로 알렸다(2026-12-08). 36e 가 쓰인 뒤 이름이 다르면 36f 쪽을 고친다.
+이 표는 36e 초안(p5-design-a 의 `docs/36e-default-login-impl.md` 6.1·6.4·7.2절, HEAD `85a3419`)과 36e 작성 에이전트의 메시지(2026-12-08)를 따른다. 36e 가 바뀌면 36f 쪽을 고친다.
 
 ## 9. 조정·결정 후 조정 목록
 
@@ -461,7 +467,7 @@
 | P-14 | CSS 위치 | 새 파일 `css/dashboard-playground.css` | `dashboard.css` 에 넣으면 CSS 원천 충돌 위험, 새 파일이면 원천 목록·라이선스 표기 확인 | G3 착수 전 |
 | P-15 | playground 의 도구 | wowgame 항상 끔, wowfstate 끔, 나머지는 서비스 상태대로 | wowgame 을 켜면 게임 없이 호출당 15초 대기 | G1 착수 전 |
 | P-16 | 일일 예산 | playground 도 같은 일일 예산에 센다 | 따로 세면 비용 상한 우회 | G1 병합 전 |
-| P-17 | 다른 제공자로 다시 묻기 | 36e 의 Route 선택 전에는 버튼 숨김 | G6 범위 | 36e 병합 뒤 |
+| P-17 | 경로 지정 다시 묻기 | 36e B1 전에는 버튼을 숨김, 경로 지정 질의는 캐시 0회 | G6 범위 | B1 병합 뒤 |
 | P-18 | 헤드리스 입구 | `python -m wask.playground ask` 포함, `--json` 필드를 `eval_run` 결과 행과 맞춤 | 빼면 화면 없는 시험 수단이 줄어듦 | G1 착수 전 |
 | P-19 | 원시 이벤트 보기 | 기본 접힘, 서버에서 마스킹(`mask_secrets` + 경로 + 사용자 이름) | 마스킹 규칙 추가 시 6.4 시험 갱신 | G2 착수 전 |
 | P-20 | 질문 이력의 구분 표시 | `PL0` 접두로 `playground` 배지, 기록 필드는 늘리지 않음 | 필드를 늘리면 `SUMMARY_KEYS`·`PERSIST_KEYS` 변경 | G3 착수 전 |
@@ -472,7 +478,7 @@
 ## 10. 확인하지 못한 것
 
 - P5a 의 최종 모양: `WRITE_ROUTES`, `_available`, `check_rate(key, rule)`, `security_cases.json` 형식은 미병합 작업 트리를 읽은 것이다 `[미검증]`.
-- 36e 의 실제 경로·필드·보기 이름: 36e 가 이 문서 작성 때 아직 없었다 `[미검증]`.
+- 36e 의 경로·필드 이름은 초안(HEAD `85a3419`)과 메시지를 따랐다. 병합본과 다를 수 있다 `[미검증]`.
 - 실제 실행기(`claude`)로 도구가 빠진 질의를 돌렸을 때의 답 품질과 시간: 유료 호출이라 하지 않았다 `[미검증]`.
 - `defer` 두 스크립트의 실행 순서와 `readyState`: 브라우저 규칙에서 추정했고 이 대시보드에서 돌려 보지 않았다 `[미검증]`.
 - `pywebview` 창 안의 playground 화면(입력창, 키보드, 팝업): 화면 확인 항목이다 `[미검증]`.
