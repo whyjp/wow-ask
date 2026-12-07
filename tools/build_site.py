@@ -39,7 +39,7 @@ import publish_pages as pp  # noqa: E402
 
 BASE = "https://whyjp.github.io/wow-ask/"
 GUIDE_DATE = "2026-12-04"        # 가이드의 기능 기준일
-INSTALL_DATE = "2026-12-05"      # 설치 단계(install_steps.json)를 마지막으로 확인한 날
+INSTALL_DATE = "2026-12-07"      # 설치 단계(install_steps.json)를 마지막으로 확인한 날
 LANGS = ("ko", "en")
 # 한 줄에 문장 하나: 문장 끝 마침표 뒤에 <br> 를 넣는다(코드, 제목, 버튼, 스크립트 안과 태그 속성은 건드리지 않는다).
 SKIP = {"code", "pre", "script", "style", "h1", "h2", "h3", "button", "title", "desc", "text", "noscript"}

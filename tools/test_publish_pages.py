@@ -659,8 +659,8 @@ class RealSiteCase(unittest.TestCase):
 
     def test_install_steps_shape(self):
         steps = pp.load_install_steps(pp.STEPS_JSON)
-        self.assertEqual(len(steps), 17)
-        self.assertEqual([s["id"] for s in steps if s["state"] == "soon"], ["uv-tool", "wask", "shortcut"])
+        self.assertEqual(len(steps), 21)
+        self.assertEqual([s["id"] for s in steps if s["state"] == "soon"], ["shortcut"])
         self.assertEqual(len({s["id"] for s in steps}), len(steps), "단계 id 가 겹친다")
         for s in steps:
             self.assertIn(s["state"], ("now", "soon"), s["id"])
@@ -685,18 +685,25 @@ class RealSiteCase(unittest.TestCase):
         self.assertIn('requires-python = ">=3.10"', pyproject)
         self.assertIn("3.10", by["python"]["ko"]["title"])
         self.assertIn("3.10", by["python"]["en"]["title"])
-        # 지금 되는 명령은 README 와 같고, 아직 없는 명령(uv tool, 설치 환경의 `wask` 명령)은 명령 칸에 쓰지 않는다.
-        # 저장소 체크아웃의 `wask` 는 tools\wowf_ask 폴더에서 모듈로 실행한다(`python -X utf8 -m wask …`)
+        # 정식 설치(PyPI): uv tool install wow-ask -> wask install -> (게임에서 애드온) -> wask serve, 제거는 wask uninstall -> uv tool uninstall wow-ask.
+        # 저장소 체크아웃(개발용)의 `wask` 는 tools\wowf_ask 폴더에서 모듈로 실행한다(`python -X utf8 -m wask …`). 두 흐름 모두 README 와 같다.
+        self.assertEqual([cmd[k] for k in ("uv-tool", "wask-install", "wask-serve", "wask-uninstall", "uv-uninstall")],
+                         ["uv tool install wow-ask", "wask install", "wask serve", "wask uninstall", "uv tool uninstall wow-ask"])
+        self.assertEqual([by[k]["group"] for k in ("uv-tool", "wask-install", "addon", "wask-serve")], [2, 2, 2, 2])
+        self.assertNotIn("cmd", by["addon"])                                      # 게임 안에서 확인하는 단계(CurseForge 또는 이미 연결됨)
+        self.assertIn("CurseForge", by["addon"]["ko"]["desc"] + by["addon"]["en"]["desc"])
         readme = (pp.REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        readme_en = (pp.REPO_ROOT / "README.en.md").read_text(encoding="utf-8")
+        for r in (readme, readme_en):
+            for k in ("uv-tool", "wask-install", "wask-serve", "wask-uninstall", "uv-uninstall"):
+                self.assertIn(cmd[k], r, k)
         for k in ("slots", "db", "run"):
             self.assertIn(cmd[k], readme, k)
         self.assertIn("tools\\wowf_ask\\install.ps1", cmd["link"])
         self.assertTrue(cmd["run"].startswith("pushd tools\\wowf_ask; python -X utf8 -m wask serve --game-root"))
         self.assertTrue(cmd["slots"].startswith("pushd tools\\wowf_ask; python -X utf8 -m wask.slots init"))
-        self.assertFalse([c for c in cmd.values() if c and ("uv tool" in c or re.search(r"(^|;\s*)wask\b", c))])
-        # 설치 탭에 있던 문구 검사: uv 는 선택, 바로가기는 준비 중이고 바탕화면과 wask install 을 말하며, 저장소 받기는 git 설치처를 안내한다
-        self.assertIn("선택", by["uv"]["ko"]["title"])
-        self.assertIn("optional", by["uv"]["en"]["title"])
+        self.assertFalse([k for k, c in cmd.items() if c and by[k]["group"] in (3, 6) and ("uv tool" in c or re.search(r"(^|;\s*)wask\b", c))])   # 개발용 단계의 명령에는 설치 환경의 `wask` 명령이 섞이지 않는다
+        # 설치 탭에 있던 문구 검사: uv 는 정식 설치에 쓰이고 개발용에서는 건너뛸 수 있으며, 바로가기는 준비 중이고 바탕화면과 wask install 을 말하며, 저장소 받기는 git 설치처를 안내한다
         self.assertIn("건너뛰어도 됩니다", by["uv"]["ko"]["desc"])
         self.assertIn("skip", by["uv"]["en"]["desc"])
         self.assertEqual(by["shortcut"]["state"], "soon")
@@ -780,7 +787,7 @@ class RealSiteCase(unittest.TestCase):
     def test_copy_buttons_are_icon_only(self):
         for rel in ("index.html", "en/index.html"):
             page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
-            self.assertEqual(len(re.findall(r'<button type="button" class="cmd-copy" data-for="cmd-[a-z-]+" aria-label="[^"]+"></button>', page)), 13, rel)
+            self.assertEqual(len(re.findall(r'<button type="button" class="cmd-copy" data-for="cmd-[a-z-]+" aria-label="[^"]+"></button>', page)), 18, rel)
         self.assertTrue((pp.SITE_DIR / "css" / "assets" / "ic-copy.svg").is_file())
 
     def test_notice_and_privacy_links(self):

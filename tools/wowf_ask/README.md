@@ -15,7 +15,7 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 - 데이터 사용: `profiles`, `collect`, `localdb`
 - 하네스 조립: `entities`, `claude_runner`(파사드), `harness_run`, `watchdog`, `prefetch`, `executors/`(실행기 어댑터, `wask.executors`)
 - 서비스와 대시보드: `service`, `dashboard_server`, `memory`, `retention`, `wowdb`, `progress`, `rpc_bridge`
-- 명령줄 도구: `slots`, `report`, `iconstore`, `npc_names`(`python -X utf8 -m wask.<이름>`), 명령 진입 `cli`(`wask`, `python -m wask`), 데이터 팩 해제 `datapack`
+- 명령줄 도구: `slots`, `report`, `iconstore`, `npc_names`(`python -X utf8 -m wask.<이름>`), 명령 진입 `cli`(`wask`, `python -m wask`), 데이터 팩 해제 `datapack`, 게임 AddOns 연결 `addon_link`
 - 게임 API 카탈로그: `api_catalog`(+ `api_deny_ident.json`)
 - MCP 자식 5개(`python -m wask.<이름>` 으로 실행): `local_mcp`, `wiki_mcp`, `state_mcp`, `game_mcp`, `wowdb_proxy_mcp`(+ `wowdb_tools.json`)
 
@@ -23,7 +23,20 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 
 명령은 `tools/wowf_ask` 폴더에서 `python -X utf8 -m wask …`(설치한 환경에서는 `wask …`)로 실행한다. 코드 폴더가 모듈 경로에 있어야 `wask` 를 찾으므로 다른 폴더에서는 `PYTHONPATH` 에 이 폴더를 둔다. 버전 확인은 `python -m wask --version`. 패키지 안 모듈은 최상위 모듈을 import 하지 않는다(`test_wask_package`).
 
-## 사용법(`tools/wowf_ask` 폴더에서)
+## 설치와 제거(wheel 로 설치한 정식 변형)
+```
+uv tool install wow-ask   # PyPI 의 wow-ask(코드, 애드온, 데이터 한 패키지)
+wask install              # 게임을 끈 상태에서: 데이터 풀기, 슬롯 256개 만들기, 게임 AddOns 에 연결(junction) 257개(WowAsk 1, WowAskSlot001~256) 만들기
+wask doctor               # 읽기 전용 점검(연결: 끊긴 것, 다른 곳을 가리키는 것, 일부만 있음, 연결 기록과 맞는지)
+wask serve                # WowAskService 실행
+wask uninstall            # 게임을 끈 상태에서: wask install 이 만든 AddOns 의 연결만 제거(데이터와 슬롯은 남는다)
+uv tool uninstall wow-ask
+```
+- `wask install`: `Wow.exe` 가 실행 중이면 멈춘다. AddOns 폴더는 `--game-root` → 연결 기록에 적힌 값 → 환경 변수 `WOWF_GAME_ROOT` → 기본 경로 순으로 찾고(드라이브 검색·레지스트리 읽기 없음) 끝이 `Interface\AddOns` 여야 한다. 만들 것을 보여 주고 `[y/N]` 로 묻는다(`--yes` 는 건너뜀, `--dry-run` 은 아무것도 쓰지 않고 할 일만 보임). 같은 대상이면 건너뛰고, 다른 링크나 폴더·파일이 있으면 아무것도 만들지 않고 이름과 대상을 보이며 멈춘다. 링크가 아닌 `WowAsk` 폴더(`WowAsk.toc` 있음, CurseForge 설치)는 그대로 두고 슬롯만 연결한다. 개발 체크아웃에서는 안내만 하고 종료 코드 2 다.
+- 연결 기록: `<데이터 폴더>\addon-links.json`(만든 이름과 대상, AddOns 폴더, 설치 버전). `wask uninstall` 은 이 기록에 있는 이름만, 지금 연결이 기록한 대상을 가리키고 그 대상이 이 설치의 패키지 애드온 폴더(`WowAsk`)나 `<데이터 폴더>\slots\<이름>`(슬롯)과 정확히 같을 때만 연결 자체를 지운다. 남의 연결, 연결이 아닌 폴더, 기록에 없는 이름은 건드리지 않는다. 구현은 `wask/addon_link.py`.
+- 종료 코드: 0 정상, 1 겹치는 것이 있어 멈춤·취소·실패, 2 게임 실행 중이거나 AddOns 폴더를 못 찾음·개발 체크아웃.
+
+## 사용법(`tools/wowf_ask` 폴더에서, 개발 체크아웃)
 ```
 powershell -File tools\wowf_ask\install.ps1   # 저장소 폴더에서: WowAsk-dev 와 dev/WowAskDevSlots 의 슬롯 256개를 AddOns 에 연결(멱등, 게임 종료 상태에서). 정식 이름은 -Variant prod
 python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
