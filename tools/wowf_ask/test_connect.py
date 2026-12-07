@@ -742,6 +742,16 @@ class StatusFollowUpTest(unittest.TestCase):
             rt.logout("claude.cli")
         self.assertEqual(rt.status.get("claude.cli").state, "logged_out")
 
+    def test_logout_of_route_without_status_command_clears_the_card(self):
+        rt = runtime(store(tempfile.mkdtemp(prefix="wowf_connect_agy_")))
+        a = self.Seq(rt.ctx, ["logged_in"], logout_out={"kind": "terminal", "command": "x"})
+        a.route_id = "gemini.agy"
+        rt._auth["gemini.agy"] = a
+        rt.status.set("gemini.agy", RouteStatus("logged_in", checked_at=time.time()))
+        rt.logout("gemini.agy")
+        self.assertEqual(rt.status.get("gemini.agy").state, "unknown")       # 상태 명령이 없어도 낡은 logged_in 을 남기지 않는다
+        self.assertEqual(a.n, 0)
+
     def test_terminal_logout_polls_until_logged_out(self):
         rt, a = self.rt(["logged_in", "logged_in", "logged_in", "logged_out"], logout_out={"kind": "terminal", "command": "x"})
         rt.logout("claude.cli")
