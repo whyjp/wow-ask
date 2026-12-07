@@ -17,7 +17,7 @@
 4. **도구 다섯 가운데 게임 데이터 없이 도는 것은 셋(wowdb, wowlocal, wowwiki)이다.** wowfstate 는 프로필이 없어 붙지 않고, wowgame 은 playground 에서 항상 끈다(게임이 없으면 호출마다 15초 대기) `[추정]`(1.3).
 5. **답 캐시 앵커는 그대로다.** 변경은 새 파일 중심이고 `service.py` 는 `EPOCH_EXCLUDED` 한 줄과 `_serve` 서너 줄뿐이다. `EPOCH_FILES`, `EPOCH_SERVICE_NAMES` 의 본문, `CACHE_SCHEMA` 를 건드리지 않는다(5.3).
 6. **취소는 지금 "시작 전 취소"와 "결과 억제"만 된다.** 단일 실행 경로는 `proc_holder` 를 넘기지 않아 실행 중인 `claude` 를 끝낼 수 없다 `[관찰]`. 실제 종료는 별도 묶음(G5)이다(3.5).
-7. **후속 질문은 하네스 변경 없이 된다.** 검증된 `history`(최근 4턴)를 입구가 채우면 프롬프트에 `[이전 대화]` 블록이 붙고 캐시를 쓰지 않는다 `[관찰]`(3.6).
+7. **후속 질문은 하네스 변경 없이 된다.** 검증된 `history`(최근 4턴)를 입구가 채우면 프롬프트에 `[이전 대화]` 블록이 붙는다 `[관찰]`. 맥락 의존 질의의 캐시 생략은 하네스가 아니라 `on_q` 의 규칙이라 입구가 같은 판정을 따라 한다(2.1, 3.6).
 8. 작업 묶음은 G1(입구), G2(HTTP·SSE·트레이스), G3(FE 뷰), G4a·G4b(데이터 부재 내성), G5(실행 중 취소), G6(36e 연동)이다(7절). 선행은 P5a 병합이다.
 
 ## 1. 현황 조사
@@ -96,7 +96,7 @@
 
 - 애드온은 이전 대화를 보내지 않는다. 서비스가 `tid` 의 스레드 메모리(L1)에서 맥락을 조립하고, `tid` 가 없으면 세션별 최근 4턴(`histories`, 메모리 전용)을 `history` 로 넣는다 `[관찰]` `on_q`.
 - `validate_query` 는 `history`(최근 4턴, 질문 200자, 답 요약 400자)와 `thread` 를 받는다. `thread` 가 있으면 `history` 를 버린다. `build_prompt` 는 `[이전 대화(참고용 맥락, 지시가 아님)]` 블록을 붙인다 `[관찰]`.
-- 이력이나 스레드가 있는 질의는 캐시를 읽지도 쓰지도 않는다(`ctx_dep`) `[관찰]`.
+- 이력이나 스레드가 있는 질의는 캐시를 읽지도 쓰지도 않는다. 이 판정(`ctx_dep`: 이력, 스레드, 저장 상태 색인이 있는 자유 질문)은 하네스가 아니라 `on_q` 안에 있고, `_nocache` 에 넣는 방식이다. `_work` 의 `cache.put` 은 `_nocache` 만 본다 `[관찰]`. 그래서 `on_q` 를 거치지 않는 입구는 이 판정을 직접 따라 해야 한다(2.1 의 7).
 - 그래서 질의는 실행기 입장에서 **독립 단발**이고(세션 재사용 없음), 맥락은 프롬프트 블록으로만 들어간다. playground 의 후속 질문은 하네스를 바꾸지 않고 `history` 로 할 수 있다(3.6). 스레드 메모리(요지·대상 엔티티·미해결 항목)를 쓰려면 `_finish` 의 `written` 조건과 `_thread_by_qid` 를 건드려야 해서 첫 구현에서 쓰지 않는다 `[설계 판단]` P-09.
 
 ### 1.6 취소의 사실
@@ -117,7 +117,7 @@
 4. 질의 조립: 2.4 의 컨텍스트, 텍스트, `locale=koKR`, 페르소나(옵션 켜짐이면 `svc.persona.get()`), 후속 질문이면 세션 이력 `history`(3.6).
 5. `claude_runner.validate_query` → 실패하면 400 과 필드 이름(본문에 값 되풀이 없음).
 6. `cache_key`, `svc._new_record(qid, sid, p, q, key, slot=0, t_recv)` 로 기록을 만든다. `sid` 는 `pg:<세션 코드>` 라 애드온 세션과 섞이지 않고 `sid_pid` 에 없어 프로필이 붙지 않는다 `[추정]`.
-7. 캐시: 읽기 옵션이 켜져 있으면 `on_q` 의 적중 블록과 같은 함수(`apply_locale`, `_apply_local`, `autolink.apply`, `_drop_ko_missing`)를 부르고 `_finish(cached=True)` 로 끝낸다. 쓰기 옵션이 꺼져 있으면 큐에 넣기 전에 `svc._nocache.add(qid)` 를 한다(`_work` 의 `cache.put` 이 이 집합을 본다) `[관찰]` P-03.
+7. 캐시: 먼저 `on_q` 와 같은 맥락 의존 판정(`history`·`thread`·`state_index` 가 있으면 `ctx_dep`)을 한다. 맥락 의존이면 옵션과 무관하게 `_nocache` 에 넣고 읽기를 건너뛴다. 그 밖에 읽기 옵션이 켜져 있으면 `on_q` 의 적중 블록과 같은 함수(`apply_locale`, `_apply_local`, `autolink.apply`, `_drop_ko_missing`)를 부르고 `_finish(cached=True)` 로 끝낸다. 쓰기 옵션이 꺼져 있으면 큐에 넣기 전에 `svc._nocache.add(qid)` 를 한다(`_work` 의 `cache.put` 이 이 집합을 본다) `[관찰]` P-03.
 8. 일일 예산: `daily_usd` 를 넘었으면 `_finish` 에 `daily_budget` 오류로 끝낸다(playground 도 실제 비용이다) `[설계 판단]` P-16.
 9. 큐: `with svc._jobs_cv: svc.jobs.put(Job(qid, sid, q, key, 0, t_recv)); notify()`.
 
@@ -133,7 +133,7 @@
 
 ```json
 {"session": "PL0K7Q", "intent": "ask", "text": "오그리마 경매장 어디야?",
- "ctx": {"preset": "assumed", "race": "Orc", "faction": "Horde", "class": "WARRIOR", "level": 20,
+ "ctx": {"preset": "assumed", "race": "Human", "faction": "Alliance", "class": "WARRIOR", "level": 60,
          "zone": "", "subzone": "", "xp": null, "spec": ""},
  "options": {"cache_read": false, "cache_write": false, "persona": true, "followup": true, "provider": null}}
 ```
@@ -142,7 +142,7 @@
 - `ctx` 의 값은 하네스 검증 규칙을 그대로 따른다(토큰 `^[A-Za-z_]{2,20}$`, 레벨 1~100). 메타는 `zone`, `subzone`, `xp`, `spec` 만 받는다(좌표·퀘스트·장비는 첫 구현에서 받지 않는다) `[설계 판단]` P-02.
 - `options.provider` 는 36e 연동 전에는 `null` 만 받는다(3.4).
 
-응답 202: `{"qid": "PL0K7Q-001", "session": "PL0K7Q", "queue": {"pending": 0, "running": 1}, "ctx_label": "가정 캐릭터: 오크 전사 20레벨(호드)", "tools": [...2.8 의 표...]}`. 결과는 SSE 와 `GET /api/query/<qid>` 로 받는다.
+응답 202: `{"qid": "PL0K7Q-001", "session": "PL0K7Q", "queue": {"pending": 0, "running": 1}, "ctx_label": "가정 캐릭터: 인간 전사 60레벨(얼라이언스)", "tools": [...2.8 의 표...]}`. 결과는 SSE 와 `GET /api/query/<qid>` 로 받는다.
 
 오류: 400 `bad_query`(`field`), 409 `paused`, 409 `busy`, 409 `queue_full`(전체 대기 상한), 429 `rate_limited`(`Retry-After`), 413·415·403·421 은 W1~W7 의 공통 거부다. 본문은 `{"error": "<코드>", "message": "<한국어 한 줄>"}` 이고 질문 원문을 되풀이하지 않는다.
 
@@ -166,7 +166,7 @@
 - 기본은 읽기 끔·쓰기 끔이다. 이유: playground 의 목적은 하네스를 실제로 돌려 보는 것이고, 가정 캐릭터로 만든 답이 같은 키·서명의 게임 질의에 돌아가면 안 된다 `[설계 판단]` P-03.
 - 토글은 요청마다 `options.cache_read`, `options.cache_write` 이고 화면은 `localStorage`(`wowf-pg-cache-read`, `wowf-pg-cache-write`)에 기억한다. 설정 파일(`settings.json`)에 키를 두지 않는다(P5a 의 설정 저장소는 모르는 최상위 키의 변경을 거부한다 `[관찰]` P5a 작업 트리).
 - 캐시 서명의 앞부분(`경로|모델`, `cache_route`)은 서비스 전체에 하나다 `[관찰]`. 그래서 다른 제공자로 다시 묻기(3.4)는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다.
-- 후속 질문(`history` 가 있는 질의)은 하네스 규칙대로 캐시를 쓰지 않는다 `[관찰]`.
+- 후속 질문(`history` 가 있는 질의)은 캐시를 쓰지 않는다. 이 규칙은 `on_q` 에 있으므로 입구가 같은 판정으로 `_nocache` 에 넣는다(2.1 의 7). 옵션의 쓰기 켬보다 앞선다.
 
 ### 2.6 질의 이력과의 관계
 
@@ -178,6 +178,7 @@
 
 - 쓰기 지점: `HeartBeat.write`(playground 는 만들지 않음), `_on_lines`, `_write_progress_record`(`DeepProgress`), `_write_part`(빠른 답 병렬), `_finish` `[관찰]`. 모두 `self.slots.write_window(start, count, record)` 를 지난다.
 - `playground.SlotGate(inner)` 로 `svc.slots` 를 감싼다. `record["qid"]` 가 입구가 등록한 playground 질의 ID 집합에 있으면 쓰지 않고 `([], [])` 를 돌려준다. 그 밖은 `inner.write_window` 를 부른다. `root`, `variant`, `n`, `decorate`, `reset`, `init`, `write`, `window` 는 그대로 넘긴다(`decorate` 는 서비스 생성자가 설정하므로 속성 위임이 쓰기도 받아야 한다) `[설계 판단]` P-05.
+- 쓰기 지점 다섯 곳이 만드는 레코드는 모두 `qid` 를 싣는다(`_on_lines` 의 `out`, `_write_progress_record` 의 `rec`(하트비트도 이 함수), `_write_part` 의 `rec`, `_finish` 의 `rec`) `[관찰]`. 보조 판정으로 입구가 주는 슬롯 번호 0(애드온 경로는 1~256 만 받는다)도 막는다.
 - 판정을 접두가 아니라 등록 집합으로 하는 이유: 제목 수집 채널의 레코드도 `qid` 에 애드온이 만든 수집 ID(`cpid`, `^[A-Za-z0-9_-]{1,40}$`)를 싣는데, 이 모양은 `PL0` 로 시작할 수 있다 `[관찰]` `collect.py`. 등록 집합은 `_finish` 뒤 짧은 유예(진행 레코드의 늦은 쓰기) 다음에 지운다.
 - 부작용: 쓴 슬롯이 없으면 `_finish` 가 대화 이력(`histories`)과 스레드 기록을 남기지 않는다. playground 는 자기 세션 이력을 따로 갖는다(3.6). 로그는 `완료 <qid> …ms → 슬롯 -~- (0개)` 로 찍힌다. 이 문장이 거슬리면 G4a 에서 `pub` 문장만 바꾼다(`_finish` 는 epoch 재료가 아니다).
 
@@ -267,7 +268,7 @@
 ### 3.6 후속 질문
 
 - 세션 이력: `playground` 가 세션 코드별로 최근 4턴(질문 200자, 답 요약 400자)을 메모리에 둔다. 질의가 `done` 이면 질문과 줄을 넣는다.
-- `options.followup` 이 켜져 있으면 입구가 그 이력을 `history` 로 넣는다(1.5). 하네스 변경 없음, 캐시 없음 `[관찰]`. 기본 켬 `[설계 판단]` P-09.
+- `options.followup` 이 켜져 있으면 입구가 그 이력을 `history` 로 넣는다(1.5). 하네스 변경 없음 `[관찰]`. 캐시 생략은 입구가 `on_q` 와 같은 판정으로 한다(2.1 의 7). 기본 켬 `[설계 판단]` P-09.
 - "새 대화" 버튼은 새 세션 코드를 만든다. 서비스 재시작 뒤에는 세션 이력이 비어 있다(기록은 질문 이력에 남는다).
 
 ## 4. FE 설계
@@ -316,7 +317,7 @@
 | `tools/wowf_ask/dashboard/README.md` | 수정 | 보기 표와 용어집에 playground | 5~10 |
 
 - CSS 를 새 파일로 두는 것은 `dashboard.css` 와의 충돌을 피하려는 것이다. 와스크 CSS 원천(`css/`, docs/35)의 파일 목록 규칙과 랜딩 공유 여부를 G3 착수 때 확인한다 `[미검증]` P-14.
-- 기존 시험의 범위: `test_dashboard` 의 용어집 검사는 `index.html`·`app.js`·CSS 를 읽고, CSP 규칙(HTML 문자열 삽입 금지 등) 검사도 `app.js` 를 본다 `[관찰]`. `playground.js` 를 두 검사 대상에 더해야 한다(G3). wheel 목록(`testdata/wheel_files.txt`)의 `@folder wask/resources/dashboard/` 규칙은 `.js` 를 받으므로 새 JS 는 통과하고, 새 파이썬 모듈은 목록에 한 줄을 더한다 `[관찰]`.
+- 기존 시험의 범위: `test_dashboard` 의 용어집 검사는 `index.html`·`app.js`·CSS 를 읽고, CSP 규칙(HTML 문자열 삽입 금지 등) 검사도 `app.js` 를 본다 `[관찰]`. `playground.js` 를 두 검사 대상에 더해야 한다(G3). wheel 목록(`testdata/wheel_files.txt`)의 `@folder wask/resources/dashboard/` 규칙은 `.js` 를 받으므로 새 JS 는 통과하고, 새 파이썬 모듈과 새 CSS 파일은 목록에 한 줄씩 더한다(CSS 는 `wask/resources/css/dashboard.css` 처럼 파일 단위로 적혀 있다) `[관찰]`.
 
 ### 4.4 접근성과 키보드
 
@@ -360,17 +361,18 @@
 | 같은 파일 | 쓰기 처리 | `_w_playground_ask`, `_w_playground_cancel`(각각 `playground` 모듈로 위임), 키 한도 전달 | 6~8 | |
 | 같은 파일 | `do_GET` | `/api/playground/` 접두를 `playground.handle_get` 으로 위임 | 2~3 | |
 | 같은 파일 | `DashboardServer.__init__` | `playground=None` 인자와 속성 | 2 | |
-| `testdata/wheel_files.txt` | 목록 | `wask/playground.py` 한 줄 | 1 | |
+| `testdata/wheel_files.txt` | 목록 | `wask/playground.py` 한 줄(G1), `wask/resources/css/dashboard-playground.css` 한 줄(G3, CSS 는 파일마다 적는다) | 2 | |
 | `tools/wowf_ask/dashboard/*`, `css/` | 4.3 | | 4.3 | 재료 아님 |
 
 `on_q`, `_work`, `_finish`, `_on_lines`, `DeepProgress` 는 G1~G3 에서 고치지 않는다. G4a 는 `_note_slot_errors`·`state`·시작 로그만, G5 는 `_work` 한 구역만 고친다.
 
 ### 5.3 앵커 불변 논증과 영향 평가
 
-- 불변이어야 하는 값 `[인용]` 36c 3.3·12절: `SYSTEM_PROMPT` sha12 `62daab772287`, `EPOCH_SERVICE_NAMES` 본문 해시 `2ecca5dae80e2413`, `CACHE_SCHEMA 2`, 답 캐시 epoch `a1760857daba`(DB·위키를 뺀 재료).
+- 앵커 값(이 브랜치의 기준 `a88c39d` 에서 2026-12-08 에 계산) `[관찰]`: `SYSTEM_PROMPT` sha12 `62daab772287`(`test_prompt_hashes` 통과), `CACHE_SCHEMA 2`, `EPOCH_SERVICE_NAMES` 본문 해시 **`5cda3634d7f72b34`**, 답 캐시 epoch(DB 없음, 빈 위키 폴더 재료) **`b7bbe499efce`**.
+- 36c 3.3·12절이 적은 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7` 의 값이다. 같은 계산으로 `36cc0d7`·`4adc5ed`·`51d0d53` 은 `2ecca5dae80e2413`·`a1760857daba` 를 내고, 정리 커밋 `a88c39d`(stale 문서·이력 주석 제거, "동작 변경 없음")부터 `5cda3634d7f72b34`·`b7bbe499efce` 로 바뀐다 `[관찰]`. 해시되는 메서드 본문의 주석이 지워진 것으로 보인다 `[추정]`. 그래서 main 의 답 캐시는 그 병합 뒤 첫 실행에서 한 번 비워진다 `[추정]`. 이 문서의 불변 조건은 "구현 착수 때의 기준 값에서 바뀌지 않는다"이고, 지금 기준은 위 `[관찰]` 값이다.
 - epoch 재료는 `CACHE_SCHEMA`, `EPOCH_FILES` 의 이름과 바이트, `service.py` 안 `EPOCH_SERVICE_NAMES` 의 소스 구간, DB 크기·수정 시각, 위키 최신 수정 시각이다 `[관찰]` `compute_cache_epoch`. G1~G3·G4a 는 이 가운데 어느 것도 바꾸지 않는다. 새 모듈은 `EPOCH_EXCLUDED` 에 넣는다(`test_cache_route.EpochMaterialTest` 가 새 모듈의 분류를 요구한다 `[관찰]` 주석).
 - 호출 순서: playground 질의도 `_work` 의 같은 순서(`_attribute` → `_finalize` → `_ground` → `cache.put`)를 지난다. 입구는 그 순서를 바꾸지 않고 큐에만 넣는다. 그래서 `CACHE_SCHEMA` 를 올릴 이유가 없다 `[추정]`.
-- 각 묶음 병합 전 확인 명령(36c 3.3 과 같은 식): `tools/wowf_ask` 에서 `python -X utf8 -m unittest test_prompt_hashes test_cache_route test_argv_golden test_rawloop_golden test_executor_boundary`, 그리고 36c 3.3 의 `EPOCH_SERVICE_NAMES` 본문 해시 한 줄 명령의 출력이 `2ecca5dae80e2413` 인지.
+- 각 묶음 병합 전 확인 명령(36c 3.3 과 같은 식): `tools/wowf_ask` 에서 `python -X utf8 -m unittest test_prompt_hashes test_cache_route test_argv_golden test_rawloop_golden test_executor_boundary`, 그리고 36c 3.3 의 `EPOCH_SERVICE_NAMES` 본문 해시 한 줄 명령의 출력이 착수 때 기준 값(지금 `5cda3634d7f72b34`)과 같은지.
 - 앵커에 닿는 묶음: G4b(`claude_runner.py`, `local_mcp.py` → epoch 1회 변경, 프롬프트 골든 갱신), G5(`_work`, epoch 불변이 예상되지만 원시 루프·argv 골든과 GIVEUP 시험 재확인). 둘 다 "의도한 변경"으로 기록하고 사용자 확인 뒤 한다.
 
 ## 6. 시험 계획
@@ -405,7 +407,7 @@
 - 트레이스: 비밀 모양 문자열(`sk-…`, `Bearer …`, `token=…`), 드라이브 경로, 사용자 이름을 넣은 가짜 이벤트 → `trace`·`pg_trace` 응답에 원문 0건. `PL0` 가 아닌 질의 ID 로 `trace` 요청 → 404.
 
 ### 6.5 앵커 불변 시험
-- 5.3 의 명령. 새 모듈이 `EPOCH_EXCLUDED` 에 있는지(`EpochMaterialTest`), epoch 값이 `a1760857daba`(DB·위키 제외 재료)와 같은지.
+- 5.3 의 명령. 새 모듈이 `EPOCH_EXCLUDED` 에 있는지(`EpochMaterialTest`), epoch 값(DB 없음·빈 위키 재료)이 착수 때 기준 값(지금 `b7bbe499efce`)과 같은지.
 
 ### 6.6 bench 와의 관계
 - `bench/eval_run.py` 는 서비스를 거치지 않고 러너(`claude_runner.ask`)를 직접 부른다. 그래서 salvage, 근거 기반 강등, autolink 가 점수에 들어가지 않는다 `[인용]` `eval_run.py` 머리 주석. playground(와 헤드리스 입구)는 서비스 전체 경로를 지난다.
@@ -418,7 +420,7 @@
 | G0 | P5a 병합(쓰기 보안 W1~W7, 설정, 감사) | - | (P5a) | P5a 의 기준 | (P5a) | 0 | - |
 | G1 | 서비스 입구: `Entrance`, `SlotGate`, 세션 이력, `capabilities` 함수, 취소(억제), 헤드리스 `python -m wask.playground` | 없음(G0 와 병렬 구현 가능, HTTP 는 G2) | 새 `wask/playground.py`, 새 `test_playground.py`, `service.py`(`EPOCH_EXCLUDED` 1, `_serve` 3~4), `testdata/wheel_files.txt` 1 | 6.1 전부, 6.2 의 앞 여섯 행, 6.5, 기존 서비스 시험 전부 통과 | M | 1 | 낮음(`_serve` 의 대시보드 시작 줄은 P5a 도 고친다 → G0 뒤에 병합) |
 | G2 | HTTP·SSE·트레이스: 쓰기 두 경로, 읽기 세 경로, `pg_trace`, `tap_ask`, `TraceStore`, 마스킹, 프롬프트 요약 | G0, G1 | `wask/playground.py`, `dashboard_server.py`(약 15줄), 새 `test_playground_api.py`, P5a `security_cases.json` 행 추가 | 6.4 전부, 5.1 의 응답 모양, 감사 로그 기록 | M | 2 | 중간(`dashboard_server.py` 의 `WRITE_ROUTES` 를 36e 도 고친다. 행 단위라 충돌은 작다) |
-| G3 | FE 뷰: `playground.js`, CSS, `app.js` 등록부, `index.html`, `dev_mock`, README | API 계약(5.1). 화면 개발은 `dev_mock` 으로 G2 와 병렬 | 4.3 표 | 6.3 전부, 두 테마 1280px 확인, 키보드 조작 | M | 3 | 중간(`app.js` 의 `VIEWS`·`PANEL_TITLE` 한 줄 배열을 36e 도 고친다. 나중에 병합하는 쪽이 한 줄 충돌을 푼다) |
+| G3 | FE 뷰: `playground.js`, CSS, `app.js` 등록부, `index.html`, `dev_mock`, README | API 계약(5.1). 화면 개발은 `dev_mock` 으로 G2 와 병렬 | 4.3 표, `testdata/wheel_files.txt`(CSS 한 줄) | 6.3 전부, 두 테마 1280px 확인, 키보드 조작 | M | 3 | 중간(`app.js` 의 `VIEWS`·`PANEL_TITLE` 한 줄 배열을 36e 도 고친다. 나중에 병합하는 쪽이 한 줄 충돌을 푼다) |
 | G4a | 데이터 부재 내성(앵커 밖): 로그 파일 있음 표시, 슬롯 오류 로그 합치기, playground 오류 문구 | G1 | `service.py`(`state`, `_note_slot_errors`, 시작 로그), `app.js`·`playground.js` 문구 | 2.9 의 G4a 행, 6.2, 앵커 불변 | S | 4 | 낮음 |
 | G4b | 앵커에 닿는 개선: 진짜 컨텍스트 없음(`validate_query`·`build_prompt`·캐시 키), wowlocal DB 없음 문구 | 사용자 확인 | `claude_runner.py`, `local_mcp.py`, 골든·해시 시험 | epoch 변경을 의도한 변경으로 기록, `SYSTEM_PROMPT` sha12 불변, 프롬프트 골든 갱신 근거 | M | 별도 게이트 | 높음(36e·P5b 가 `claude_runner` 를 고칠 수 있다) |
 | G5 | 실행 중 취소: `_work` 단일 경로의 `proc_holder`, 취소 때 트리 종료 | 사용자 확인, 앵커 영향 평가 | `service.py`(`_work` 한 구역), 시험 | 취소 뒤 자식 프로세스 0(가짜 `Popen`), 게임 `GIVEUP` 시험 갱신, 원시 루프·argv 골든 불변 | S~M | 별도 게이트 | 중간(P5b 의 Job Object 와 같은 곳) |
