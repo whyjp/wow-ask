@@ -40,6 +40,7 @@
     logged_out: '고른 경로에 로그인하세요.',
     expired: '고른 경로의 로그인이 만료됐습니다. 다시 로그인하세요.',
     unknown: '모델 경로의 상태를 확인하지 못했습니다.',
+    not_eligible: '고른 경로는 아직 활성 경로로 쓸 수 없습니다.',
     unavailable: '고른 경로를 이 빌드에서는 쓸 수 없습니다.',
     adapter_missing: '고른 경로를 이 빌드에서는 쓸 수 없습니다.',
   };
@@ -122,7 +123,7 @@
       case 'rate_limited': return [parts('구독 한도에 도달함', ver(st)), 'warn'];
       case 'policy_blocked': return [parts('사용할 수 없음'), 'err'];
       case 'unavailable':   // 이 빌드에 이 경로의 어댑터가 없다(사유 adapter_missing). 로그인·확인·선택 버튼은 모두 꺼진다
-        return [st.reason === 'adapter_missing' ? (r.id === 'claude.oauth' ? '이 빌드에는 Claude 구독 연결 어댑터가 없습니다' : '이 빌드에는 이 경로의 연결 어댑터가 없습니다') : '이 빌드에서는 쓸 수 없음', 'idle'];
+        return [str(st.message) || (st.reason === 'adapter_missing' ? (r.id === 'claude.oauth' ? '이 빌드에는 Claude 구독 연결 어댑터가 없습니다' : '이 빌드에는 이 경로의 연결 어댑터가 없습니다') : '이 빌드에서는 쓸 수 없음'), 'idle'];
       case 'unknown':
         return [r.id === 'gemini.agy' ? '확인 안 됨(첫 질문 뒤 표시)' : parts('확인하지 못함', ver(st)), 'idle'];
       default: return [`확인하지 못한 상태(${str(st.state) || '없음'})`, 'idle'];

@@ -568,7 +568,7 @@ class ProvidersViewTest(unittest.TestCase):
             self.assertEqual([r["id"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli"])   # 사용자 지시 순서
             for r in v["routes"]:
                 self.assertEqual(set(r), {"id", "provider", "label", "auth", "policy", "selectable", "badges", "status", "gate", "models", "model", "login", "notice"})
-                self.assertEqual(set(r["status"]), {"state", "version", "expires_at", "checked_at", "env_keys"} | ({"reason"} if r["status"]["state"] == "unavailable" else set()))
+                self.assertEqual(set(r["status"]), {"state", "version", "expires_at", "checked_at", "env_keys", "reason", "message", "notes"})
         self.assertEqual(views["first"]["setup"], {"needed": True, "reason": "no_selection"})
         self.assertEqual(views["ready"]["setup"], {"needed": False, "reason": None})
         self.assertEqual(views["oauth"]["setup"], {"needed": False, "reason": None})
@@ -582,6 +582,8 @@ class ProvidersViewTest(unittest.TestCase):
             m.prov_reset(sc)
             oauth = m.prov_view()["routes"][0]
             self.assertEqual((oauth["id"], oauth["status"]["state"], oauth["status"]["reason"]), ("claude.oauth", "unavailable", "adapter_missing"))
+            self.assertEqual((oauth["selectable"], oauth["gate"]), (False, {"passed": False, "reason": "adapter_missing"}))
+            self.assertEqual(oauth["status"]["message"], "이 빌드에는 Claude 구독 연결 어댑터가 없습니다")
             rev = m.prov_view()["rev"]
             for path, body in (("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev}),
                                ("/api/providers/claude.oauth/login", {}), ("/api/providers/claude.oauth/check", {}), ("/api/providers/claude.oauth/logout", {})):

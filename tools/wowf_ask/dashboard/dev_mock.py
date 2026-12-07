@@ -1053,7 +1053,7 @@ import wask.connect.routes as _croutes  # noqa: E402
 
 PROV_LOCK = threading.RLock()
 PROV: dict = {}
-PROV_SETUP_STATES = ("not_installed", "version_unsupported", "policy_blocked", "logged_out", "expired", "unavailable")
+PROV_SETUP_STATES = ("not_installed", "version_unsupported", "policy_blocked", "logged_out", "expired")
 PROV_TERMINAL_CMD = {"claude.cli": ("claude auth login", "claude auth logout"), "codex.cli": ("codex login", "codex logout"),
                      "gemini.agy": ("agy", "agy logout")}
 
@@ -1064,9 +1064,9 @@ def prov_enabled() -> bool:
 
 def _pst(state, version=None, days=None, env=(), checked=True):
     out = {"state": state, "version": version, "expires_at": int(time.time() + days * 86400) if days is not None else None,
-           "checked_at": time.time() if checked else None, "env_keys": list(env)}
-    if state == "unavailable":
-        out["reason"] = "adapter_missing"   # 이 빌드에 이 경로의 어댑터가 없다(36e). 다른 상태에는 이 키가 없다
+           "checked_at": time.time() if checked else None, "env_keys": list(env), "reason": None, "message": None, "notes": []}
+    if state == "unavailable":   # 이 빌드에 이 경로의 어댑터가 없다(B1 8b1ff4f 의 응답 모양)
+        out.update(reason="adapter_missing", message="이 빌드에는 Claude 구독 연결 어댑터가 없습니다", checked_at=None)
     return out
 
 
@@ -1115,6 +1115,8 @@ def _prov_setup():
     if nk is not None and PROV["acks"].get(f"{nk[0]}.{nk[1]}") != _cnotices.current(*nk)["version"]:
         return {"needed": True, "reason": "notice_required"}
     state = PROV["status"][active]["state"]
+    if state == "unavailable":
+        return {"needed": True, "reason": "adapter_missing"}
     if state in PROV_SETUP_STATES:
         return {"needed": True, "reason": state}
     return {"needed": False, "reason": None}
@@ -1134,11 +1136,13 @@ def prov_view():
             nk = _cnotices.notice_key(r)
             model = PROV["selection"]["models"].get(r.id, _cmodels.default_model(r.id))
             login_in = PROV["status"][r.id]["state"] == "logging_in"
+            no_adapter = PROV["status"][r.id]["state"] == "unavailable"
+            gate_ok = _croutes.gate_passed(r.id) and not no_adapter
             out.append({
                 "id": r.id, "provider": r.provider, "label": r.label, "auth": r.auth, "policy": r.policy,
-                "selectable": _croutes.selectable(r), "badges": _croutes.badges(r, r.id == active),
+                "selectable": _croutes.selectable(r) and not no_adapter, "badges": _croutes.badges(r, r.id == active),
                 "status": dict(PROV["status"][r.id]),
-                "gate": {"passed": _croutes.gate_passed(r.id), "reason": None if _croutes.gate_passed(r.id) else "not_eligible"},
+                "gate": {"passed": gate_ok, "reason": "adapter_missing" if no_adapter else (None if gate_ok else "not_eligible")},
                 "models": _cmodels.view(r.id), "model": model,
                 "login": {"kind": _croutes.login_kind(r), "in_progress": login_in},
                 "notice": None if nk is None else {"group": nk[0], "key": nk[1], "version": _cnotices.current(*nk)["version"],
