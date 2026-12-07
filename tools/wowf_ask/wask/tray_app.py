@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Callable
 
 import wask.service_control as service_control
+import wask.proc_identity as proc_identity
 import wask.service_info as service_info
 import wask.tray as tray
 import wask.wask_paths as wask_paths
@@ -31,6 +32,8 @@ import wask.wask_paths as wask_paths
 TITLES = {wask_paths.PROD: "와스크", wask_paths.DEV: "와스크 (dev)"}
 STATUS_EVERY_S = 3.0             # 상태 줄을 새로 읽는 간격
 STATE_TIMEOUT_S = 2.0
+STATE_MAX_BYTES = 1024 * 1024    # /api/state 응답을 이보다 많이 읽지 않는다
+NOTICE_MAX_BYTES = 64 * 1024
 WINDOW_CLOSE_WAIT_S = 6.0        # 창 프로세스가 닫기 요청에 끝나기를 기다리는 시간. 넘으면 종료시킨다
 SERVICE_STOP_WAIT_S = 15.0       # 서비스가 제어 파일의 종료 요청에 끝나기를 기다리는 시간. 넘으면 강제로 끝낸다
 FORCE_WAIT_S = 3.0
@@ -39,7 +42,6 @@ CREATE_NO_WINDOW = 0x08000000
 NOTICE_FILE = "tray.json"
 NOTICE_SCHEMA = 1
 LOGIN_PATH = "/?view=providers"
-WINDOW_IMAGES = frozenset({"python.exe", "pythonw.exe", "msedge.exe", "wask.exe", "waskw.exe"})   # 창을 여는 프로세스의 실행 파일(낡은 pid 판별)
 
 # 창 프로세스를 띄우는 한 줄 프로그램: 창 없는 시작 파일(`waskw`)과 같은 진입(`main_gui`)이라 실패가 메시지 상자로 보인다
 WINDOW_CODE = "import sys; import wask.cli as c; sys.exit(c.main_gui(sys.argv[1:]))"
@@ -68,8 +70,8 @@ def fetch_state(url: str, *, timeout: float = STATE_TIMEOUT_S) -> "dict | None":
     """서비스의 `/api/state`. 못 읽으면 None."""
     try:
         with urllib.request.urlopen(url, timeout=timeout) as r:
-            d = json.loads(r.read().decode("utf-8"))
-    except (OSError, ValueError):
+            d = json.loads(r.read(STATE_MAX_BYTES).decode("utf-8"))
+    except (OSError, ValueError, RecursionError, OverflowError):      # 깊이 중첩된 JSON 은 RecursionError 다
         return None
     return d if isinstance(d, dict) else None
 
@@ -87,26 +89,20 @@ def close_politely(pid: int, *, run=subprocess.run) -> None:
 
 
 def kill_tree(pid: int, *, run=subprocess.run) -> None:
-    """프로세스와 그 자식을 강제로 끝낸다(`taskkill /F /T`). 서비스가 종료 요청에 응하지 않을 때만 쓴다."""
+    """프로세스와 그 자식을 강제로 끝낸다(`taskkill /F /T`). 정체를 확인한 와스크 서비스가 종료 요청에 응하지 않을 때만 쓴다
+    (서비스의 자식인 `claude`·MCP 프로세스도 함께 끝내야 한다)."""
     try:
         _hidden_run(["taskkill", "/PID", str(pid), "/F", "/T"], run=run)
     except OSError:
         pass
 
 
-def process_name(pid: int, *, run=subprocess.run) -> "str | None":
-    """pid 의 실행 파일 이름(소문자, 예: `python.exe`). 그런 프로세스가 없으면 None(`tasklist` 의 CSV 첫 칸과 둘째 칸으로 확인한다)."""
+def kill_process(pid: int, *, run=subprocess.run) -> None:
+    """프로세스 하나만 강제로 끝낸다(`taskkill /F`, 자식 트리는 건드리지 않는다). 정체를 확인한 창 프로세스가 닫기 요청에 응하지 않을 때만 쓴다."""
     try:
-        raw = run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, creationflags=CREATE_NO_WINDOW,
-                  stdin=subprocess.DEVNULL).stdout or b""
-        out = raw.decode("utf-8", "replace")             # 안내 문구는 시스템 코드 페이지라 바이트로 받아 읽는다(필요한 칸은 ASCII)
+        _hidden_run(["taskkill", "/PID", str(pid), "/F"], run=run)
     except OSError:
-        return None
-    for line in out.splitlines():
-        cells = [c.strip('"') for c in line.split('","')]
-        if len(cells) > 1 and cells[1].strip('"') == str(pid):
-            return cells[0].strip('"').lower()
-    return None
+        pass
 
 
 def open_folder(path: Path) -> None:
@@ -131,7 +127,8 @@ class Deps:
     open_folder: Callable = open_folder
     close_politely: Callable = close_politely
     kill_tree: Callable = kill_tree
-    process_name: Callable = process_name
+    kill_process: Callable = kill_process
+    identity: Callable = proc_identity.identity     # (pid) -> {"created", "exe"} | None: 정체를 확인한 프로세스만 닫거나 끝낸다
     environ: "dict | None" = None
     sleep: Callable = time.sleep
     clock: Callable = time.monotonic
@@ -291,8 +288,10 @@ class Controller:
         """처음 한 번만 풍선 알림을 보인다(`tray.json` 에 기록). 이미 보였으면 False. 알림을 못 보였으면 기록하지 않아 다음에 다시 시도한다."""
         path = self.paths.shell_dir / NOTICE_FILE
         try:
+            if path.stat().st_size > NOTICE_MAX_BYTES:
+                raise ValueError("너무 크다")
             seen = json.loads(path.read_text(encoding="utf-8")).get("first_run_notice")
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError, RecursionError, OverflowError):
             seen = None
         if seen:
             return False
@@ -331,21 +330,27 @@ class Controller:
             self.done.set()
 
     def close_windows(self) -> None:
+        """창 프로세스를 닫는다. 우리가 띄운 것(`Popen` 핸들을 쥐고 있어 pid 가 재사용될 수 없다)은 닫기 요청 → `terminate` → `kill`.
+        다른 곳(두 번째 실행)이 연 창은 `app.json` 의 pid 가 **기록한 생성 시각과 실행 파일 전체 경로가 지금 그 pid 의 것과 정확히 같을 때만**
+        닫기 요청을 보내고, 응하지 않으면 그 한 프로세스만(`/T` 없이) 끝낸다. 하나라도 다르거나 기록이 없거나 읽지 못하면 아무것도 보내지 않고
+        낡은 기록으로 보고 `app.json` 을 지운다(pid 를 다른 프로그램이 재사용했을 수 있다)."""
         with self._lock:
             kids = [c for c in self._children if c.poll() is None]
         mine = {c.pid for c in kids}
-        pids = set(mine)
         info = self.d.read_app_info(self.paths.app_info_file)
-        other = info.get("pid") if info and info.get("backend") in ("webview", "edge") else None
-        # 다른 곳(두 번째 실행)이 연 창이나 msedge 폴백의 Edge 프로세스. 충돌로 남은 낡은 정보의 pid 가 다른 프로그램에 재사용됐을 수 있어
-        # 실행 파일 이름이 창 프로세스답지 않으면 건드리지 않는다.
-        if isinstance(other, int) and other not in mine and self.d.process_name(other) in WINDOW_IMAGES:
-            pids.add(other)
-        for pid in sorted(pids):
+        other = None
+        if info and info.get("backend") in ("webview", "edge"):
+            pid = info.get("pid")
+            if isinstance(pid, int) and not isinstance(pid, bool) and pid not in mine:
+                if proc_identity.same(info, self.d.identity(pid)):
+                    other = pid
+                else:
+                    self.d.say(f"창 정보의 프로세스(pid {pid})가 기록한 생성 시각·실행 파일과 달라 건드리지 않고 기록을 지웁니다")
+                    self._forget_app_info()
+        for pid in sorted(mine | ({other} if other else set())):
             self.d.close_politely(pid)
-        outside = pids - mine
         deadline = self.d.clock() + WINDOW_CLOSE_WAIT_S
-        while self.d.clock() < deadline and (any(c.poll() is None for c in kids) or any(self.d.process_name(p) for p in outside)):
+        while self.d.clock() < deadline and (any(c.poll() is None for c in kids) or (other and self._other_alive(info, other))):
             self.d.sleep(POLL_S)
         for c in kids:
             if c.poll() is None:
@@ -355,16 +360,27 @@ class Controller:
                     c.wait(timeout=FORCE_WAIT_S)
                 except subprocess.TimeoutExpired:
                     c.kill()
-        for pid in sorted(outside):
-            if self.d.process_name(pid) in WINDOW_IMAGES:
-                self.d.say(f"창 프로세스가 닫기 요청에 끝나지 않아 종료시킵니다(pid {pid})")
-                self.d.kill_tree(pid)
+        if other and self._other_alive(info, other):               # 끝내기 직전에 한 번 더 확인한다
+            self.d.say(f"창 프로세스가 닫기 요청에 끝나지 않아 종료시킵니다(pid {other})")
+            self.d.kill_process(other)
+
+    def _other_alive(self, info: dict, pid: int) -> bool:
+        """기록한 정체의 프로세스가 지금도 그 pid 로 살아 있는가(다른 프로그램이 재사용했으면 False)."""
+        return proc_identity.same(info, self.d.identity(pid))
+
+    def _forget_app_info(self) -> None:
+        try:
+            Path(self.paths.app_info_file).unlink()
+        except OSError:
+            pass
 
     def stop_service(self) -> bool:
         """제어 파일로 종료를 요청하고 락이 풀릴 때까지 기다린다. 응하지 않으면 강제로 끝낸다. 서비스가 없었거나 끝났으면 True."""
         info = self.d.read_service(self.paths)
         if not info:
             return True
+        spid = info.get("pid")
+        ident = self.d.identity(spid) if isinstance(spid, int) and not isinstance(spid, bool) else None
         try:
             self.d.send_control(self.paths, "stop", info["started"])
         except OSError as ex:
@@ -373,9 +389,14 @@ class Controller:
             if self._wait_service_gone(SERVICE_STOP_WAIT_S):
                 return True
         pid = info.get("pid")
+        if not (isinstance(pid, int) and not isinstance(pid, bool)):
+            return False
+        # 강제로 끝내기 전에, 처음 읽었을 때의 서비스(생성 시각·실행 파일)가 지금도 그 pid 인지 확인한다(서비스가 이미 끝나 pid 가 재사용됐다면 건드리지 않는다)
+        if ident is None or self.d.identity(pid) != ident:
+            self.d.say(f"서비스 프로세스(pid {pid})의 정체를 확인하지 못해 강제로 끝내지 않습니다")
+            return self._wait_service_gone(FORCE_WAIT_S)
         self.d.say(f"서비스가 종료 요청에 응하지 않아 강제로 끝냅니다(pid {pid})")
-        if isinstance(pid, int):
-            self.d.kill_tree(pid)
+        self.d.kill_tree(pid)
         return self._wait_service_gone(FORCE_WAIT_S)
 
     def _wait_service_gone(self, seconds: float) -> bool:

@@ -380,6 +380,7 @@ EPOCH_EXCLUDED = {
     "wask/single_instance.py": "단일 실행 락(같은 쓰기 위치의 서비스 하나만 실행)",
     "wask/ports.py": "대시보드 포트 선택(18000 부터 비어 있는 첫 포트)",
     "wask/service_info.py": "서비스 상태 파일 service.json(FE 가 포트를 아는 계약)",
+    "wask/proc_identity.py": "프로세스 정체(생성 시각, 실행 파일 경로) 읽기. 창 정보 파일과 트레이의 종료가 쓴다. 서비스 실행 경로와 답 경로가 import 하지 않는다",
     "wask/service_control.py": "서비스 제어 파일 control.json(트레이가 멈춤·다시 시작·종료를 전한다). 멈춤 중에는 새 질의를 받지 않을 뿐 이미 접수한 질의의 답 조립은 바꾸지 않는다",
     "wask/tray.py": "트레이 아이콘(pystray 를 가두는 모듈, 지연 import). 서비스 실행 경로와 답 경로가 import 하지 않는다",
     "wask/tray_app.py": "트레이 프로세스의 동작(메뉴, 상태 줄, 창 프로세스 띄우기, 종료 순서, 첫 실행 안내). 서비스 실행 경로와 답 경로가 import 하지 않는다",
@@ -1612,6 +1613,7 @@ class AskService:
         self._idle_wakes = 0                             # 빈 큐에서 깬 횟수(시험용)
         self.stop_event = threading.Event()
         self.paused = False        # 트레이의 "질문 처리 멈춤": 켜져 있으면 새 질의(Q 프레임)를 받지 않는다. 이미 접수한 질의는 끝까지 처리한다
+        self.control_error_said = False
         self.control = None        # service_control.Receiver: 트레이가 쓴 제어 파일을 읽는다(없으면 제어 없음)
         self.paused_drops = 0      # 멈춤 중에 받지 않은 질의 수
         self.stats = {"lines": 0, "frames": 0, "pump": 0, "dup": 0, "hello": 0, "q": 0, "giveup": 0,
@@ -3485,6 +3487,15 @@ class AskService:
             self._say("제어: 종료 요청을 받았습니다", pub="종료 요청을 받았습니다")
             self.stop_event.set()
 
+    def poll_control(self) -> None:
+        """실행 루프가 부르는 제어 파일 확인. 제어 파일의 어떤 내용이나 읽기 오류도 서비스를 멈추게 하지 않는다(처음 한 번만 로그에 남긴다)."""
+        try:
+            self.apply_control(self.control.poll())
+        except Exception as ex:   # noqa: BLE001
+            if not self.control_error_said:
+                self.control_error_said = True
+                self._say(f"제어 파일을 처리하지 못했습니다(무시하고 계속합니다): {type(ex).__name__}: {ex}")
+
     def run(self, max_seconds: float | None = None):
         self.start()
         t0 = time.monotonic()
@@ -3494,7 +3505,7 @@ class AskService:
             while not self.stop_event.is_set():
                 mono = time.monotonic()
                 if self.control is not None:
-                    self.apply_control(self.control.poll())
+                    self.poll_control()
                 self.poll_once()
                 if self.rpc is not None:
                     self.rpc.tick()

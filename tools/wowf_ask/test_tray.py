@@ -20,6 +20,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import wask.cli as cli  # noqa: E402
+import wask.proc_identity as proc_identity  # noqa: E402
 import wask.service as sv  # noqa: E402
 import wask.service_control as service_control  # noqa: E402
 import wask.tray as tray  # noqa: E402
@@ -123,6 +124,120 @@ class ServiceControlTest(TmpCase):
         t[0] += service_control.CHECK_EVERY_S
         self.assertEqual(rx.poll(), "pause")
 
+    # ---- 어떤 내용도 서비스를 죽이지 못한다
+    def hostile_bodies(self):
+        good = json.dumps({"schema": 1, "started": 3.0, "seq": 1, "cmd": "stop"})
+        return {
+            "깊이 중첩(배열 20만 겹)": "[" * 200000,
+            "깊이 중첩(객체)": '{"a":' * 100000,
+            "64KB 를 넘는 파일": good + " " * (service_control.MAX_BYTES + 10),
+            "수 MB 파일": "x" * (3 * 1024 * 1024),
+            "JSON 아님": "not json",
+            "빈 파일": "",
+            "UTF-8 이 아닌 바이트": None,
+            "최상위가 배열": "[1, 2]",
+            "seq 가 NaN": '{"schema": 1, "started": 3.0, "seq": NaN, "cmd": "stop"}',
+            "seq 가 Infinity": '{"schema": 1, "started": 3.0, "seq": Infinity, "cmd": "stop"}',
+            "started 가 NaN": '{"schema": 1, "started": NaN, "seq": 1, "cmd": "stop"}',
+            "seq 가 거대한 정수": '{"schema": 1, "started": 3.0, "seq": 1' + "0" * 5000 + ', "cmd": "stop"}',
+            "cmd 가 객체": '{"schema": 1, "started": 3.0, "seq": 1, "cmd": {"a": 1}}',
+            "cmd 가 배열": '{"schema": 1, "started": 3.0, "seq": 1, "cmd": ["stop"]}',
+            "schema 가 문자열": '{"schema": "1", "started": 3.0, "seq": 1, "cmd": "stop"}',
+        }
+
+    def test_no_file_content_can_break_the_receiver_and_a_later_good_file_still_works(self):
+        t = [0.0]
+        rx = service_control.Receiver(self.path, 3.0, clock=lambda: t[0])
+        for label, body in self.hostile_bodies().items():
+            t[0] += 1
+            if body is None:
+                self.path.write_bytes(b'{"schema": 1, "x": "\xff\xfe\x80"}')
+            else:
+                self.path.write_text(body, encoding="utf-8")
+            try:
+                self.assertIsNone(rx.poll(), label)
+            except Exception as ex:                                   # noqa: BLE001
+                self.fail(f"{label}: poll 이 예외를 냈다: {type(ex).__name__}")
+        t[0] += 1
+        service_control.send(self.p, "stop", 3.0)
+        self.assertEqual(rx.poll(), "stop")
+
+    def test_the_writer_survives_a_hostile_previous_file(self):
+        for label, body in self.hostile_bodies().items():
+            if body is None:
+                continue
+            self.path.write_text(body, encoding="utf-8")
+            service_control.send(self.p, "pause", 3.0)                # 앞의 내용을 읽다가 죽지 않는다
+            self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["cmd"], "pause", label)
+
+    def test_an_oversized_file_is_not_read_at_all(self):
+        self.path.write_text(" " * (service_control.MAX_BYTES + 1), encoding="utf-8")
+        with mock.patch.object(Path, "read_text", side_effect=AssertionError("읽으면 안 된다")):
+            rx = service_control.Receiver(self.path, 3.0, clock=lambda: 9.0)
+            self.assertIsNone(rx.poll())
+
+    def test_a_temporarily_unreadable_file_is_read_again_on_the_next_poll(self):
+        """읽기가 일시적으로 실패(공유 위반)해도 같은 파일의 명령이 유실되지 않는다(서명을 읽은 뒤에만 저장한다)."""
+        t = [0.0]
+        rx = service_control.Receiver(self.path, 3.0, clock=lambda: t[0])
+        service_control.send(self.p, "stop", 3.0)
+        real = Path.read_text
+        fails = {"n": 2}
+
+        def flaky(self_, *a, **k):
+            if self_.name == "control.json" and fails["n"] > 0:
+                fails["n"] -= 1
+                raise PermissionError(32, "공유 위반")
+            return real(self_, *a, **k)
+        with mock.patch.object(Path, "read_text", flaky):
+            self.assertIsNone(rx.poll())
+            t[0] += 1
+            self.assertIsNone(rx.poll())
+            t[0] += 1
+            self.assertEqual(rx.poll(), "stop")
+            t[0] += 1
+            self.assertIsNone(rx.poll())                               # 읽은 뒤에는 같은 파일을 다시 읽지 않는다
+
+    def test_a_malformed_file_is_not_read_every_time(self):
+        t = [0.0]
+        rx = service_control.Receiver(self.path, 3.0, clock=lambda: t[0])
+        self.path.write_text("not json", encoding="utf-8")
+        real = Path.read_text
+        n = {"reads": 0}
+
+        def counting(self_, *a, **k):
+            if self_.name == "control.json":
+                n["reads"] += 1
+            return real(self_, *a, **k)
+        with mock.patch.object(Path, "read_text", counting):
+            for _ in range(5):
+                t[0] += 1
+                rx.poll()
+        self.assertEqual(n["reads"], 1)
+
+    def test_send_retries_a_sharing_violation_on_replace(self):
+        real = os.replace
+        fails = {"n": 2}
+        slept = []
+
+        def flaky(src, dst):
+            if fails["n"] > 0:
+                fails["n"] -= 1
+                raise PermissionError(5, "공유 위반")
+            return real(src, dst)
+        with mock.patch("os.replace", flaky):
+            service_control.send(self.p, "pause", 3.0, sleep=slept.append)
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["cmd"], "pause")
+        self.assertEqual(slept, [service_control.REPLACE_WAIT_S] * 2)
+        self.assertEqual([f.name for f in self.path.parent.iterdir() if f.name.endswith(".tmp")], [])
+
+    def test_send_gives_up_after_the_retries_and_leaves_no_temp_file(self):
+        with mock.patch("os.replace", side_effect=PermissionError(5, "공유 위반")) as m:
+            with self.assertRaises(PermissionError):
+                service_control.send(self.p, "pause", 3.0, sleep=lambda s: None)
+        self.assertEqual(m.call_count, service_control.REPLACE_TRIES)
+        self.assertEqual([f.name for f in self.path.parent.iterdir() if f.name.endswith(".tmp")], [])
+
 
 # ---------------------------------------------------------------- 서비스의 멈춤·다시 시작·종료
 class ServicePauseTest(unittest.TestCase):
@@ -193,6 +308,41 @@ class ServicePauseTest(unittest.TestCase):
         time.sleep(0.6)
         self.assertTrue(svc.paused)
         service_control.send(fake_paths, "stop", 9.0)
+        t.join(5)
+        self.assertFalse(t.is_alive())
+        self.assertTrue(svc.stop_event.is_set())
+
+    def test_a_failing_control_read_does_not_stop_the_run_loop_and_is_logged_once(self):
+        svc = self.e.svc
+
+        class Boom:
+            n = 0
+
+            def poll(self):
+                Boom.n += 1
+                raise RecursionError("깊이")
+        svc.control = Boom()
+        t = threading.Thread(target=svc.run, daemon=True)
+        t.start()
+        deadline = time.time() + 5
+        while Boom.n < 3 and time.time() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(t.is_alive(), "제어 파일 오류로 서비스 루프가 끝났다")
+        self.assertGreaterEqual(Boom.n, 3)
+        svc.stop_event.set()
+        t.join(5)
+        self.assertEqual(sum("제어 파일을 처리하지 못했습니다" in m for m in self.e.out), 1)
+
+    def test_a_nested_control_file_does_not_kill_a_running_service(self):
+        svc = self.e.svc
+        path = self.e.tmp / "control.json"
+        svc.control = service_control.Receiver(path, 9.0)
+        path.write_text("[" * 200000, encoding="utf-8")
+        t = threading.Thread(target=svc.run, daemon=True)
+        t.start()
+        time.sleep(0.8)
+        self.assertTrue(t.is_alive())
+        service_control.send(mock.Mock(lock=self.e.tmp / "lock"), "stop", 9.0)
         t.join(5)
         self.assertFalse(t.is_alive())
         self.assertTrue(svc.stop_event.is_set())
@@ -482,7 +632,7 @@ class Rig(TmpCase):
                      "port": 18000, "url": "http://127.0.0.1:18000/"}
         self.state = {"game": {"connected": True}, "paused": False}
         self.app_info = None
-        self.names = {}
+        self.ids = {4242: {"created": 133000000000000001, "exe": "c:\\python\\python.exe"}}      # pid -> 지금 그 pid 의 정체(가짜)
         self.service_obeys_stop = True
         self.windows_obey_close = True
         self.spawned = []
@@ -490,7 +640,8 @@ class Rig(TmpCase):
         self.controls = []
         self.opened = []
         self.closed = []
-        self.killed = []
+        self.killed = []                                   # kill_tree(서비스 트리 강제 종료)에 온 pid
+        self.killed_procs = []                             # kill_process(창 프로세스 하나 강제 종료)에 온 pid
 
     # --- 가짜 바깥 동작
     def read_service(self, _paths):
@@ -523,8 +674,13 @@ class Rig(TmpCase):
         if pid == (self.info or {}).get("pid"):
             self.info = None
 
-    def process_name(self, pid):
-        return self.names.get(pid)
+    def kill_process(self, pid):
+        self.events.append(f"killproc:{pid}")
+        self.killed_procs.append(pid)
+        self.ids.pop(pid, None)
+
+    def identity(self, pid):
+        return self.ids.get(pid)
 
     def sleep(self, s):
         self.now[0] += s
@@ -536,7 +692,7 @@ class Rig(TmpCase):
                   notify_error=lambda t, x: self.events.append(f"error:{x}"),
                   make_tray=FakeTray, spawn=self.spawn, read_service=self.read_service,
                   fetch_state=lambda url: self.state, send_control=self.send_control, open_folder=lambda p: self.opened.append(p),
-                  close_politely=self.close_politely, kill_tree=self.kill_tree, process_name=self.process_name,
+                  close_politely=self.close_politely, kill_tree=self.kill_tree, kill_process=self.kill_process, identity=self.identity,
                   environ={}, sleep=self.sleep, clock=lambda: self.now[0])
         kw.update(over)
         return tray_app.Deps(**kw)
@@ -753,32 +909,127 @@ class ShutdownTest(Rig):
         self.assertEqual(self.controls, [])
         self.assertEqual(ctl.tray.events, ["tray.stop"])
 
+    # ---- 다른 곳이 연 창(`app.json`): 정체(생성 시각과 실행 파일 전체 경로)가 기록과 정확히 같을 때만 건드린다
+    WIN_ID = {"created": 133000000000000777, "exe": "c:\\python\\pythonw.exe"}
+
+    def record(self, pid=777, **over):
+        info = {"schema": 1, "pid": pid, "backend": "webview", **self.WIN_ID}
+        info.update(over)
+        return info
+
+    def write_app_json(self):
+        self.p.app_info_file.parent.mkdir(parents=True, exist_ok=True)
+        self.p.app_info_file.write_text("{}", encoding="utf-8")
+
     def test_window_opened_by_another_launch_is_closed_through_app_json(self):
         ctl = self.controller()
-        self.app_info = {"schema": 1, "pid": 777, "backend": "webview"}
-        self.names[777] = "python.exe"
+        self.app_info = self.record()
+        self.ids[777] = dict(self.WIN_ID)
         calls = {"n": 0}
-        orig = self.process_name
+        orig = self.identity
 
-        def name(pid):                                       # 닫기 요청 뒤 한 번 더 보이다가 사라진다
+        def ident(pid):                                      # 닫기 요청 뒤 한 번 더 보이다가 사라진다
             calls["n"] += 1
             return orig(pid) if calls["n"] < 3 else None
-        ctl.d.process_name = name
+        ctl.d.identity = ident
         ctl.shutdown()
         self.assertEqual(self.closed, [777])
+        self.assertEqual((self.killed, self.killed_procs), ([], []))
+
+    def test_window_that_ignores_the_close_request_is_killed_alone_without_its_children(self):
+        """같은 정체이고 닫기 요청에 응하지 않으면 그 프로세스 하나만 끝낸다(`/T` 로 자식 트리를 끝내지 않는다)."""
+        ctl = self.controller()
+        self.app_info = self.record()
+        self.ids[777] = dict(self.WIN_ID)
+        ctl.shutdown()
+        self.assertEqual(self.closed, [777])
+        self.assertEqual(self.killed_procs, [777])
+        self.assertEqual(self.killed, [])                                # 서비스는 종료 요청에 응했으므로 kill_tree 는 없다
+        self.assertGreaterEqual(self.now[0], tray_app.WINDOW_CLOSE_WAIT_S)
+
+    def assert_untouched(self, record, current, label):
+        """`record` 가 `app.json` 의 내용이고 지금 그 pid 의 정체가 `current` 일 때 아무 프로세스에도 요청을 보내지 않고 기록을 지운다."""
+        self.setUp()
+        ctl = self.controller()
+        self.app_info = record
+        self.write_app_json()
+        pid = record.get("pid")
+        if current is not None:
+            self.ids[pid] = current
+        ctl.shutdown()
+        self.assertEqual((self.closed, self.killed_procs), ([], []), label)
+        self.assertEqual(self.killed, [], label)
+        self.assertFalse(self.p.app_info_file.exists(), f"{label}: 낡은 기록은 지운다")
+        self.assertTrue(any("건드리지 않고" in e for e in self.events if e.startswith("say:")), label)
 
     def test_stale_app_json_with_a_reused_pid_is_left_alone(self):
-        """충돌로 남은 낡은 `app.json` 의 pid 가 다른 프로그램에 재사용됐다면 닫기 요청을 보내지 않는다."""
-        ctl = self.controller()
-        self.app_info = {"schema": 1, "pid": 888, "backend": "webview"}
-        self.names[888] = "notepad.exe"
-        ctl.shutdown()
-        self.assertEqual(self.closed, [])
-        self.assertEqual(self.killed, [])
-        self.app_info = {"schema": 1, "pid": 889, "backend": "browser"}          # 기본 브라우저 탭은 창 프로세스가 아니다
-        self.names[889] = "python.exe"
+        """충돌로 남은 낡은 `app.json` 의 pid 를 다른 프로그램이 재사용했다면(실행 파일 이름이 같은 `python.exe` 라도) 닫기 요청도 종료도 보내지 않는다."""
+        same_exe_later = {"created": self.WIN_ID["created"] + 10 ** 9, "exe": self.WIN_ID["exe"]}
+        same_time_other_exe = {"created": self.WIN_ID["created"], "exe": "c:\\other\\pythonw.exe"}
+        cases = [
+            ("생성 시각이 다르다(같은 경로)", self.record(), same_exe_later),
+            ("경로가 다르다(같은 시각)", self.record(), same_time_other_exe),
+            ("그 pid 의 프로세스가 없다", self.record(), None),
+            ("기록에 정체가 없다(구형 기록)", {"schema": 1, "pid": 777, "backend": "webview"}, dict(self.WIN_ID)),
+            ("created 가 문자열", self.record(created="133000000000000777"), dict(self.WIN_ID)),
+            ("created 가 0 이하", self.record(created=0), {"created": 0, "exe": self.WIN_ID["exe"]}),
+            ("created 가 참/거짓", self.record(created=True), {"created": 1, "exe": self.WIN_ID["exe"]}),
+            ("created 가 NaN", self.record(created=float("nan")), dict(self.WIN_ID)),
+            ("exe 가 빈 문자열", self.record(exe=""), {"created": self.WIN_ID["created"], "exe": ""}),
+            ("exe 가 숫자", self.record(exe=5), dict(self.WIN_ID)),
+        ]
+        for label, rec, cur in cases:
+            self.assert_untouched(rec, cur, label)
+
+    def test_app_json_of_the_default_browser_is_not_a_window_process(self):
+        self.app_info = self.record(backend="browser")
+        self.ids[777] = dict(self.WIN_ID)
         self.controller().shutdown()
-        self.assertEqual(self.closed, [])
+        self.assertEqual((self.closed, self.killed_procs), ([], []))
+
+    def test_every_forced_end_goes_through_a_checked_identity(self):
+        """`taskkill`·`kill_tree`·`kill_process`·`terminate`·`kill` 이 들어 있는 호출 자리를 모두 센다: 우리가 띄워 핸들을 쥔 창 프로세스(Popen)와,
+        정체를 확인한 뒤의 `close_windows`·`stop_service` 말고는 없다."""
+        src = (HERE / "wask" / "tray_app.py").read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        owners = {}
+        for fn in ast.walk(tree):
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for n in ast.walk(fn):
+                    if isinstance(n, ast.Call):
+                        name = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+                        if name in ("kill_tree", "kill_process", "terminate", "kill", "close_politely"):
+                            owners.setdefault(name, set()).add(fn.name)
+        self.assertEqual(owners.get("kill_tree"), {"stop_service"})
+        self.assertEqual(owners.get("kill_process"), {"close_windows"})
+        self.assertEqual(owners.get("close_politely"), {"close_windows"})
+        self.assertEqual(owners.get("terminate"), {"close_windows"})
+        self.assertEqual(owners.get("kill"), {"close_windows"})
+        # `taskkill` 호출(인자 목록의 "taskkill")이 있는 모듈은 tray_app 하나다
+        self.assertEqual([m.name for m in (HERE / "wask").glob("*.py") if '"taskkill"' in m.read_text(encoding="utf-8")], ["tray_app.py"])
+
+    def test_service_is_not_killed_when_its_identity_changed_since_the_stop_request(self):
+        """종료 요청에 응하지 않는 사이 서비스가 끝나고 그 pid 를 다른 프로그램이 받았다면 강제로 끝내지 않는다."""
+        ctl = self.controller()
+        self.service_obeys_stop = False
+        calls = {"n": 0}
+
+        def ident(pid):
+            calls["n"] += 1
+            return self.ids.get(pid) if calls["n"] == 1 else {"created": 1, "exe": "c:\\other\\python.exe"}
+        ctl.d.identity = ident
+        ctl.shutdown()
+        self.assertEqual(self.killed, [])
+        self.assertTrue(any("정체를 확인하지 못해" in e for e in self.events))
+        self.assertEqual(ctl.tray.events, ["tray.stop"])
+
+    def test_service_is_not_killed_when_its_identity_cannot_be_read(self):
+        ctl = self.controller()
+        self.service_obeys_stop = False
+        self.ids.clear()
+        ctl.shutdown()
+        self.assertEqual(self.killed, [])
+        self.assertEqual(ctl.tray.events, ["tray.stop"])
 
     def test_request_exit_runs_the_cleanup_once_in_a_thread(self):
         ctl = self.controller()
@@ -946,6 +1197,115 @@ class CliTrayTest(TmpCase):
         self.assertEqual((a.open_path, a.backend, a.wait, a.variant), ("/?view=providers", "auto", 60.0, "dev"))
         self.assertEqual(a.service_args[:1], ["--"])
         self.assertEqual(a.service_args[1:], ["--fake", "--dashboard-port", "0"])
+
+
+
+# ---------------------------------------------------------------- 프로세스 정체(pid 재사용 방지)
+@unittest.skipUnless(WIN, "Windows")
+class ProcIdentityTest(TmpCase):
+    def spawn(self):
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        self.addCleanup(lambda: (proc.kill(), proc.wait()))
+        return proc
+
+    def test_identity_of_a_live_process_has_a_creation_time_and_a_full_path(self):
+        proc = self.spawn()
+        ident = proc_identity.identity(proc.pid)
+        self.assertIsInstance(ident["created"], int)
+        self.assertGreater(ident["created"], 0)
+        self.assertEqual(os.path.basename(ident["exe"]), os.path.basename(sys.executable).lower())
+        self.assertEqual(ident["exe"], ident["exe"].lower())
+        self.assertTrue(os.path.isabs(ident["exe"]))
+        self.assertEqual(proc_identity.identity(proc.pid), ident)                 # 같은 프로세스는 같다
+        self.assertTrue(proc_identity.same(ident, proc_identity.identity(proc.pid)))
+
+    def test_identity_is_none_for_an_ended_or_invalid_pid(self):
+        proc = self.spawn()
+        pid = proc.pid
+        proc.kill()
+        proc.wait()
+        self.assertIsNone(proc_identity.identity(pid))
+        for bad in (0, -1, None, True, "12", 1.5):
+            self.assertIsNone(proc_identity.identity(bad))
+
+    def test_two_processes_differ(self):
+        a, b = self.spawn(), self.spawn()
+        self.assertNotEqual(proc_identity.identity(a.pid), proc_identity.identity(b.pid))
+
+    def test_same_requires_both_fields_exactly(self):
+        cur = {"created": 5, "exe": "c:\\a\\b.exe"}
+        self.assertTrue(proc_identity.same(dict(cur), cur))
+        self.assertTrue(proc_identity.same({**cur, "pid": 1, "x": 2}, cur))                # 다른 키는 상관없다
+        for rec in ({"created": 6, "exe": cur["exe"]}, {"created": 5, "exe": "c:\\a\\c.exe"}, {"exe": cur["exe"]}, {"created": 5}, {},
+                    {"created": "5", "exe": cur["exe"]}, {"created": 5.0, "exe": cur["exe"]}, {"created": True, "exe": cur["exe"]},
+                    {"created": 5, "exe": ""}, {"created": 0, "exe": cur["exe"]}, None, "x", []):
+            self.assertFalse(proc_identity.same(rec, cur), rec)
+        self.assertFalse(proc_identity.same(dict(cur), None))
+        self.assertFalse(proc_identity.same(dict(cur), {}))
+
+    def test_window_info_records_the_identity_of_its_own_process(self):
+        import wask.app_lock as app_lock
+        path = self.td / "app.json"
+        app_lock.write_info(path, os.getpid(), "webview", "http://127.0.0.1:1/")
+        info = app_lock.read_info(path)
+        self.assertTrue(proc_identity.same(info, proc_identity.identity(os.getpid())))
+        app_lock.write_info(path, 0x7FFFFFF0, "webview", None)                      # 없는 pid 는 정체 없이 적는다
+        info = app_lock.read_info(path)
+        self.assertNotIn("created", info)
+        self.assertFalse(proc_identity.same(info, {"created": 1, "exe": "x"}))
+
+    def test_hostile_window_info_is_read_as_none(self):
+        import wask.app_lock as app_lock
+        path = self.td / "app.json"
+        for body in ("[" * 200000, "x" * (app_lock.INFO_MAX_BYTES + 5), "not json", "[]", '{"schema": 1, "pid": "7"}'):
+            path.write_text(body, encoding="utf-8")
+            self.assertIsNone(app_lock.read_info(path), body[:20])
+
+
+@unittest.skipUnless(WIN, "Windows")
+class StalePidProcessTest(Rig):
+    """검수자의 재현: 낡은 `app.json` 의 pid 를 다른(사용자의) `python.exe` 가 쓰고 있어도 `종료` 가 그 프로세스를 끝내지 않는다. 실제 프로세스와 실제 `taskkill` 이다."""
+
+    def real_deps(self, ctl):
+        ctl.d.close_politely = tray_app.close_politely
+        ctl.d.kill_process = tray_app.kill_process
+        ctl.d.identity = proc_identity.identity
+
+    def bystander(self):
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        self.addCleanup(lambda: (proc.kill(), proc.wait()))
+        return proc
+
+    def test_a_bystander_python_with_the_recorded_pid_but_another_creation_time_survives_exit(self):
+        proc = self.bystander()
+        ident = proc_identity.identity(proc.pid)
+        self.app_info = {"schema": 1, "pid": proc.pid, "backend": "webview", "created": ident["created"] - 10 ** 7, "exe": ident["exe"]}
+        ctl = self.controller()
+        self.real_deps(ctl)
+        ctl.shutdown()
+        self.assertIsNone(proc.poll(), "남의 python.exe 가 종료됐다")
+        self.assertIsNotNone(proc_identity.identity(proc.pid))
+
+    def test_a_bystander_with_an_old_record_without_identity_survives_exit(self):
+        proc = self.bystander()
+        self.app_info = {"schema": 1, "pid": proc.pid, "backend": "edge"}
+        ctl = self.controller()
+        self.real_deps(ctl)
+        ctl.shutdown()
+        self.assertIsNone(proc.poll())
+
+    def test_the_recorded_window_process_itself_is_ended_when_it_ignores_the_close_request(self):
+        proc = self.bystander()
+        self.app_info = {"schema": 1, "pid": proc.pid, "backend": "webview", **proc_identity.identity(proc.pid)}
+        ctl = self.controller()
+        self.real_deps(ctl)
+        ctl.shutdown()
+        deadline = time.time() + 10
+        while proc.poll() is None and time.time() < deadline:
+            time.sleep(0.1)
+        self.assertIsNotNone(proc.poll(), "기록과 같은 창 프로세스가 남았다")
 
 
 # ---------------------------------------------------------------- 지연 import와 경계

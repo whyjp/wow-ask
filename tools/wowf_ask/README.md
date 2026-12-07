@@ -18,7 +18,7 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 - 명령줄 도구: `slots`, `report`, `iconstore`, `npc_names`(`python -X utf8 -m wask.<이름>`), 명령 진입 `cli`(`wask`, `python -m wask`), 데이터 팩 해제 `datapack`, 게임 AddOns 연결 `addon_link`
 - 게임 API 카탈로그: `api_catalog`(+ `api_deny_ident.json`)
 - 앱 셸(`waskw`, `wask app`, docs/36c 10절): `app`(흐름과 폴백), `app_window`(pywebview 창, 지연 import), `app_lock`(창 뮤텍스), `webview2`, `window_state`, `file_log`. `cli` 가 `app` 명령 안에서만 불러오고 `wask serve` 경로는 import 하지 않는다
-- 트레이(`wask app` 의 기본 동작, docs/36c 11절): `tray`(pystray·Pillow 를 지연 import 하는 유일한 모듈), `tray_app`(메뉴 동작, 종료 순서, 첫 실행 안내. 필요한 함수는 `cli` 가 주입), `service_control`(서비스가 읽는 제어 파일 `control.json`)
+- 트레이(`wask app` 의 기본 동작, docs/36c 11절): `tray`(pystray·Pillow 를 지연 import 하는 유일한 모듈), `tray_app`(메뉴 동작, 종료 순서, 첫 실행 안내. 필요한 함수는 `cli` 가 주입), `service_control`(서비스가 읽는 제어 파일 `control.json`), `proc_identity`(프로세스의 생성 시각·실행 파일 경로. `종료` 가 pid 재사용으로 남의 프로세스를 건드리지 않게 한다)
 - MCP 자식 5개(`python -m wask.<이름>` 으로 실행): `local_mcp`, `wiki_mcp`, `state_mcp`, `game_mcp`, `wowdb_proxy_mcp`(+ `wowdb_tools.json`)
 
 패키지 밖(`tools/wowf_ask` 바로 아래)에 남은 것: 평가·개발 도구(`eval_*`, `gen_rpc_deny`, `persona_cases`, `bench/`, `eval_grounding/`), 대시보드 정적 파일(`dashboard/`), 시험(`test_*.py`). 시작 파일은 없다. 이유와 묶음 표는 docs/36c 3.3.3·3.3.5·3.3.7.

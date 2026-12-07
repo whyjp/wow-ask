@@ -39,6 +39,7 @@ wask/npc_names.py
 wask/persona.py
 wask/ports.py
 wask/prefetch.py
+wask/proc_identity.py
 wask/profiles.py
 wask/progress.py
 wask/prompts.py
