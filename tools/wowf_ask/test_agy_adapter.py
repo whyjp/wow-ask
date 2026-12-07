@@ -178,6 +178,17 @@ class PureFunctionTest(unittest.TestCase):
         self.assertEqual((e["is_error"], e["subtype"]), (True, "empty_result"))
         self.assertTrue(agy_cli.final_fields({"status": "failed", "error": "x"})["is_error"])
 
+    def test_numeric_conversion_never_raises(self):
+        for v in (float("nan"), float("inf"), float("-inf"), True, "7", None, [1]):
+            self.assertEqual(agy_cli._int(v, -1), -1, v)
+        self.assertEqual((agy_cli._int(7.9), agy_cli._int(3, None)), (7, 3))
+        for dur in (float("nan"), float("inf"), "1", None, True):
+            f = agy_cli.final_fields({"type": "result", "status": "success", "response": "x", "structured_output": {"a": 1}, "duration_seconds": dur,
+                                      "num_turns": dur})
+            self.assertIsNone(f["ms"], dur)
+            self.assertIsNone(f["turns"], dur)
+        self.assertEqual(agy_cli.final_fields({"type": "result", "status": "success", "response": "x", "duration_seconds": 1.5})["ms"], 1500)
+
     def test_capabilities(self):
         c = agy_cli.CAPS
         self.assertEqual((c.owns_tool_loop, c.structured, c.web, c.hard_isolation), (True, "schema", "none", False))
@@ -235,6 +246,44 @@ class ExecutorRunTest(unittest.TestCase):
     @staticmethod
     def rig_text(rig):
         return rig.rec.read_text(encoding="utf-8")
+
+    def test_child_stdin_is_the_null_device(self):
+        rig = Rig(self, "ok")
+        seen = []
+
+        def popen(argv, **kw):
+            seen.append(kw)
+            return rig.auth.popen(argv, **kw)
+        res = AgyCliExecutor(popen).run(rig.req(), lambda e: None, CancelToken())
+        self.assertEqual(res.end, "completed")
+        self.assertIs(seen[0]["stdin"], subprocess.DEVNULL)            # 호출 인자
+        (row,) = rig.rows("p")
+        self.assertEqual(row["stdin"], "eof")                           # 자식이 실제로 본 것: 읽자마자 빈 값
+
+    def test_odd_numbers_in_the_result_do_not_break_the_run(self):
+        for scenario in ("nan_duration", "inf_duration"):
+            with self.subTest(scenario):
+                rig = Rig(self, scenario)
+                out = []
+                res, ev = rig.run(outcomes=out)
+                self.assertEqual((res.end, res.error), ("completed", None))
+                self.assertEqual(out, ["ok"])
+                final = next(e for e in ev if e["type"] == "final")
+                self.assertEqual((final["is_error"], final["ms"]), (False, None))
+
+    def test_an_exception_while_reading_still_kills_the_child(self):
+        rig = Rig(self, "slow")                                         # init 한 줄을 낸 뒤 600초 잔다
+        holder = []
+
+        def emit(ev):
+            if ev["type"] == "session":
+                raise RuntimeError("emit failed")
+        ex = AgyCliExecutor(rig.auth.popen, proc_holder=holder, kill_grace=1.0)
+        self.addCleanup(lambda: [p.kill() for p in holder if p.poll() is None])
+        with self.assertRaises(RuntimeError):
+            ex.run(rig.req(), emit, CancelToken())
+        self.assertEqual(len(holder), 1)
+        self.assertIsNotNone(holder[0].poll(), "예외가 난 뒤에도 자식이 살아 있다")
 
     def test_no_model_flag_and_no_mcp_file_by_default(self):
         rig = Rig(self, "ok")
@@ -415,6 +464,22 @@ class LocatorTest(unittest.TestCase):
         custom = AgyLocator(AGY, environ=env, custom="C:/none/agy.exe", which=which, is_file=lambda p: False)
         self.assertIsNone(custom.find())
 
+    def test_known_dir_never_falls_back_to_the_real_home(self):
+        home = Path(tempfile.mkdtemp(dir=TMP_ROOT))
+        self.addCleanup(shutil.rmtree, str(home), True)
+        exe = home / "AppData" / "Local" / "agy" / "bin" / "agy.exe"
+        exe.parent.mkdir(parents=True)
+        exe.write_text("", encoding="ascii")                           # 실행하지 않는 빈 파일
+        with mock.patch.dict(os.environ, {"USERPROFILE": str(home), "HOME": str(home), "HOMEDRIVE": "", "HOMEPATH": str(home)}):
+            self.assertEqual(Path.home().resolve(), home.resolve())    # 이 PC 의 홈이 가짜 홈으로 바뀌었다
+            self.assertEqual(agy_auth.known_dirs({}), [])
+            self.assertIsNone(AgyLocator(AGY, environ={}, which=lambda n, path=None: None).find())
+            self.assertIsNone(AgyLocator(AGY, environ={"LOCALAPPDATA": ""}, which=lambda n, path=None: None).find())
+            if sys.platform == "win32":
+                lad = str(home / "AppData" / "Local")
+                self.assertEqual(agy_auth.known_dirs({"LOCALAPPDATA": lad}), [str(Path(lad) / "agy" / "bin")])
+                self.assertEqual(AgyLocator(AGY, environ={"LOCALAPPDATA": lad}, which=lambda n, path=None: None).find().argv, (str(exe),))
+
     def test_environment_without_path_never_uses_the_process_path(self):
         loc = AgyLocator(AGY, environ={}, which=lambda n, path=None: "C:/real/agy.exe" if path is None else None, is_file=lambda p: False)
         self.assertIsNone(loc.find())
@@ -466,6 +531,44 @@ class ConnectionCheckTest(unittest.TestCase):
             t.join(60)
         self.assertEqual(out, ["logged_in"] * 5)
         self.assertEqual(len(rig.rows("p")), 1)
+
+    def test_each_sequential_check_makes_its_own_model_call(self):
+        rig = Rig(self, "ok", clock=lambda: 1000.0)
+        for n in (1, 2, 3):
+            self.assertEqual(rig.auth.status().state, "logged_in")
+            self.assertEqual(len(rig.rows("p")), n)                    # 끝난 확인의 결과를 다음 호출이 재사용하지 않는다
+
+    def test_check_call_has_a_null_stdin(self):
+        rig = Rig(self, "ok", clock=lambda: 1000.0)
+        with mock.patch.object(rig.sp, "run", wraps=rig.sp.run) as run:
+            self.assertEqual(rig.auth.status().state, "logged_in")
+        self.assertIs(run.call_args.kwargs["stdin"], subprocess.DEVNULL)
+        (row,) = rig.rows("p")
+        self.assertEqual(row["stdin"], "eof")
+
+    def test_spawn_errors_in_the_check_map_to_states(self):
+        class Stub:
+            def __init__(self, refusal):
+                self.refusal = refusal
+                self.locator = AgyLocator(AGY, environ={}, custom="C:/n/agy.exe", is_file=lambda p: True)
+
+            def probe(self, located, args, timeout=None):
+                return spawn.Probe(0, "1.5.25")
+
+            def run(self, *a, **k):
+                raise FileNotFoundError("refused")
+
+            def take_refusal(self):
+                return self.refusal
+        for refusal, state, notes in ((errors.CLI_MISSING, "not_installed", ()),
+                                      (errors.CLI_UNSUPPORTED_INSTALL, "unknown", ("cli_unsupported_install",)),
+                                      (None, "unknown", ("check_failed",))):
+            with self.subTest(refusal):
+                st = AgyAuth(AuthContext(clock=lambda: 7.0, environ={"GEMINI_API_KEY": SENTINEL}), spawner=Stub(refusal)).status()
+                self.assertEqual((st.state, st.notes), (state, notes))
+                self.assertEqual(st.checked_at, 7.0)
+                self.assertEqual(st.env_keys, ("GEMINI_API_KEY",))
+                self.assertNotIn(SENTINEL, json.dumps(st.view()))
 
     def test_verdicts_come_from_the_result_not_the_exit_code(self):
         for scenario, want in (("ok", "logged_in"), ("auth_fail", "logged_out"), ("auth_fail_stderr", "logged_out"),
@@ -559,6 +662,19 @@ class StatusFromQueryResultTest(unittest.TestCase):
         clock[0] += 100000
         self.assertEqual(cache.get(ROUTE).state, "policy_blocked")           # 상태 캐시의 TTL 도 이 값을 지우지 않는다
         self.assertEqual(rig.auth.blocked, "isolation_violation")
+
+    def test_sink_keeps_the_notes_and_reports_the_current_env_key_names(self):
+        rig = Rig(self, "ok", env={**os.environ, "GEMINI_API_KEY": SENTINEL}, clock=lambda: 100.0)
+        for code, want in (("ok", "logged_in"), ("auth_required", "logged_out")):
+            with self.subTest(code):
+                cache = StatusCache(clock=lambda: 100.0)
+                cache.set(ROUTE, RouteStatus("unknown", "1.5.25", checked_at=99.0, env_keys=("STALE_KEY",), notes=("version_above_tested",)))
+                rig.auth.outcome_sink(cache)(code)
+                got = cache.get(ROUTE)
+                self.assertEqual((got.state, got.version, got.notes), (want, "1.5.25", ("version_above_tested",)))
+                self.assertIn("GEMINI_API_KEY", got.env_keys)
+                self.assertNotIn("STALE_KEY", got.env_keys)
+                self.assertNotIn(SENTINEL, json.dumps(got.view()))
 
     def test_ok_clears_the_login_window_and_keeps_the_version(self):
         rig = Rig(self, "ok", clock=lambda: 10.0)

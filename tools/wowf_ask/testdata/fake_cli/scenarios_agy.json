@@ -2,6 +2,8 @@
   "default": {"version": "1.5.25", "mode": "ok", "sleep": 0},
   "ok": {},
   "ok_tool": {"mode": "ok_tool"},
+  "nan_duration": {"duration": "nan"},
+  "inf_duration": {"duration": "inf"},
   "auth_fail": {"mode": "auth_result"},
   "auth_fail_stderr": {"mode": "auth_stderr"},
   "agy_shell": {"mode": "shell_name"},

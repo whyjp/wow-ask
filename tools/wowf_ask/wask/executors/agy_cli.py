@@ -148,7 +148,13 @@ def parse_json_output(stdout) -> dict | None:
 
 
 def _int(v, default=0):
-    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
+    """숫자(정수·실수)만 정수로 바꾼다. 불리언, 숫자가 아닌 값, NaN·무한대는 `default`(변환 오류를 내지 않는다)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return default
+    try:
+        return int(v)
+    except (ValueError, OverflowError):
+        return default
 
 
 def final_fields(ev: dict) -> dict:
@@ -163,7 +169,7 @@ def final_fields(ev: dict) -> dict:
     dur = ev.get("duration_seconds")
     return {"type": "final", "is_error": is_error, "subtype": subtype, "data": so if isinstance(so, dict) else None,
             "text": resp if isinstance(resp, str) else None, "cost_usd": None,
-            "ms": int(dur * 1000) if isinstance(dur, (int, float)) and not isinstance(dur, bool) else None,
+            "ms": _int(dur * 1000, None) if isinstance(dur, (int, float)) and not isinstance(dur, bool) else None,
             "turns": _int(ev.get("num_turns"), None)}
 
 
@@ -320,6 +326,18 @@ class AgyCliExecutor:
         if self.proc_holder is not None:
             self.proc_holder.append(proc)
         cancel.on_cancel(lambda _reason: _kill(proc))
+        try:
+            return self._drive(proc, req, emit, cancel, clock, t0)
+        finally:                                 # 읽기 루프 중 예외(emit·변환 오류 등)가 나도 자식이 남지 않게 한다
+            if proc.poll() is None:
+                _kill(proc)
+                _finish(proc, 0.0)
+            try:
+                proc.stdout.close()                  # stderr 는 읽는 스레드가 끝에 닫는다(읽는 중에 닫지 않는다)
+            except Exception:
+                pass
+
+    def _drive(self, proc, req, emit, cancel, clock, t0) -> RunResult:
         tail: list = []
         err_th = threading.Thread(target=_drain_stderr, args=(proc, tail), daemon=True, name="wask-agy-stderr")
         err_th.start()
@@ -400,6 +418,11 @@ def _drain_stderr(proc, tail: list) -> None:
                 size -= len(tail.pop(0))
     except Exception:
         pass
+    finally:
+        try:
+            proc.stderr.close()
+        except Exception:
+            pass
 
 
 def _kill(proc) -> None:

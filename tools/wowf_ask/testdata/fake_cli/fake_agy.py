@@ -7,12 +7,14 @@ status, response, error, structured_output, duration_seconds, num_turns, usage)�
 
 - `--record`: 호출마다 JSON 한 줄을 **덧붙인다**(`kind`: version | p). 시험이 `-p` 호출 횟수를 센다. 받은 환경 변수의 이름만(값 없음), 작업 폴더,
   작업 폴더 안 파일 이름, 앞쪽 플래그 이름, `--settings` 파일의 내용(거부 규칙), `--mcp-config` 의 서버 이름을 적는다.
+- `stdin`: 표준 입력을 읽어 보고 `eof`(곧바로 빈 값: 널 장치) | `data`(내용이 옴) | `open`(0.5초 안에 끝나지 않음: 파이프나 터미널)을 적는다.
 - 프롬프트·답 내용은 기록하지 않는다(길이만).
 """
 import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -20,6 +22,26 @@ HERE = Path(__file__).resolve().parent
 SCEN = json.loads((HERE / "scenarios_agy.json").read_text(encoding="utf-8"))
 ANSWER = {"lines": ["가짜 agy 답"], "conf": "mid", "src": "가짜"}
 USAGE = {"input_tokens": 11, "output_tokens": 7}
+
+
+STDIN_PROBE = []          # 표준 입력을 읽는 스레드(끝나지 않았으면 프로세스를 끝낼 때 강제로 닫는다)
+
+
+def stdin_state() -> str:
+    box = []
+
+    def rd():
+        try:
+            box.append(len(sys.stdin.read()))
+        except Exception:
+            box.append(-1)
+    th = threading.Thread(target=rd, daemon=True)
+    STDIN_PROBE.append(th)
+    th.start()
+    th.join(0.5)
+    if not box:
+        return "open"
+    return "eof" if box[0] == 0 else "data"
 
 
 def take(argv, flag):
@@ -47,7 +69,8 @@ def record(path, kind, argv):
            "flags": [a for a in argv if a.startswith("--")], "settings": settings,
            "mcp_servers": sorted((mcp or {}).get("mcpServers", {})), "prompt_len": len(argv[argv.index("-p") + 1]) if "-p" in argv else 0,
            "output_format": argv[argv.index("--output-format") + 1] if "--output-format" in argv else None,
-           "model": argv[argv.index("--model") + 1] if "--model" in argv else None}
+           "model": argv[argv.index("--model") + 1] if "--model" in argv else None,
+           "stdin": stdin_state() if kind == "p" else None}
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(row) + "\n")
 
@@ -145,9 +168,15 @@ def main(argv):
     if mode == "empty_result":
         out(result(response="", structured_output=None))
         return 0
-    out(result())            # 종료 코드 0: soft-deny 뒤에도 0 으로 끝난다(shell_* 시나리오의 결과는 버려져야 한다)
+    over = {"duration_seconds": float(spec["duration"])} if spec.get("duration") else {}      # "nan"·"inf" 같은 이상한 시간 값 시험용
+    out(result(**over))            # 종료 코드 0: soft-deny 뒤에도 0 으로 끝난다(shell_* 시나리오의 결과는 버려져야 한다)
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    code = main(sys.argv[1:])
+    if any(t.is_alive() for t in STDIN_PROBE):       # 표준 입력 읽기가 남아 있으면 정상 종료가 멈출 수 있다
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
+    sys.exit(code)

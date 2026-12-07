@@ -12,7 +12,7 @@
   덮으면 사라지므로, 이 객체의 `blocked` 가 따로 기억하고 실행기가 실행 전에 본다(`AgyCliExecutor` 의 `is_blocked`). 다른 결과로 풀리지 않는다.
 - 이 경로의 실행 파일 찾기와 생성 래퍼는 이 모듈이 따로 만든다(`ctx.locate`·`ctx.spawn` 은 claude 용이라 `agy` 를 거부한다). 연결되지 않은 컨텍스트
   (`ctx.spawn is None`)에서는 서브프로세스를 만들지 않는다. 사용자 지정 경로는 설정 `cli_paths.agy`(문자열)다.
-- 알려진 설치 위치 `%LOCALAPPDATA%\\agy\\bin` 은 사용자 데이터 폴더의 상위(`wask_paths.user_data_root(...).parent`)에서 구한다 `[관찰 36b 5절 인용]`.
+- 알려진 설치 위치 `%LOCALAPPDATA%\\agy\\bin` 은 환경의 `%LOCALAPPDATA%`(`wask_paths.local_appdata_dir`)에서 구한다. 환경에 없으면 알려진 위치가 없다 `[관찰 36b 5절 인용]`.
   버전 하한은 근거가 없어 1.0.0, 시험한 최고는 문서에 적힌 1.5.25 이다 `[미검증]`.
 """
 from __future__ import annotations
@@ -45,11 +45,12 @@ NOTE_VERSION_UNREADABLE = "version_unreadable"
 
 
 def known_dirs(environ) -> list:
-    """알려진 설치 위치(36b 5절). Windows 가 아니면 없다."""
+    """알려진 설치 위치(36b 5절). Windows 가 아니거나 주어진 환경에 `%LOCALAPPDATA%` 가 없으면 없다(이 PC 의 홈 폴더로 대신하지 않는다)."""
     try:
-        return [str(wask_paths.user_data_root(environ=environ).parent / "agy" / "bin")]
+        base = wask_paths.local_appdata_dir(environ=environ)
     except NotImplementedError:
         return []
+    return [str(base / "agy" / "bin")] if base is not None else []
 
 
 class AgyLocator(CliLocator):
