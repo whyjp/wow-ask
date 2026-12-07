@@ -1,5 +1,5 @@
 {
- "_comment": "랜딩 설치 절의 단계(원천). 순서 = 화면 순서. group 은 i18n 의 inst.g<번호>(1 준비물, 2 애드온, 3 서비스, 4 제거). cmd 가 있으면 복사 버튼이 붙는다. cfPending 이 있으면 그 단계 아래에 승인 심사 안내 한 줄이 붙는다(CurseForge 승인 뒤 이 필드만 지운다). 확인하지 못한 명령은 cmd 에 쓰지 않는다. 명령 원문의 근거: uv = https://docs.astral.sh/uv/getting-started/installation/ , claude = https://code.claude.com/docs/en/setup , 와스크 = README.md 의 설치. 개발 체크아웃 설치는 CONTRIBUTING.md, 요구 사항과 문제 해결은 docs/install-troubleshooting.md",
+ "_comment": "랜딩 설치 절의 단계(원천). 순서 = 화면 순서. group 은 i18n 의 inst.g<번호>(1 준비물, 2 애드온, 3 서비스, 4 실행, 5 제거). cmd 가 있으면 복사 버튼이 붙는다. 확인하지 못한 명령은 cmd 에 쓰지 않는다. 명령 원문의 근거: uv = https://docs.astral.sh/uv/getting-started/installation/ , claude = https://code.claude.com/docs/en/setup , 와스크 = README.md 의 설치. 개발 체크아웃 설치는 CONTRIBUTING.md, 요구 사항과 문제 해결은 docs/install-troubleshooting.md. link 는 선택 필드({url, ko, en}): 단계 아래에 새 탭으로 여는 버튼이 붙는다. url 은 CurseForge 프로젝트 주소(https://www.curseforge.com/wow/addons/<슬러그>) 한 곳이고 README·문제 해결 문서의 같은 주소는 시험이 이 값과 맞는지 본다",
  "steps": [
   {
    "id": "uv",
@@ -7,11 +7,11 @@
    "state": "now",
    "cmd": "powershell -ExecutionPolicy ByPass -c \"irm https://astral.sh/uv/install.ps1 | iex\"",
    "ko": {
-    "title": "1. uv 설치 (Windows PowerShell)",
+    "title": "uv 설치 (Windows PowerShell)",
     "desc": "서비스를 설치하는 도구입니다. uv 공식 설치 문서의 명령입니다."
    },
    "en": {
-    "title": "1. Install uv (Windows PowerShell)",
+    "title": "Install uv (Windows PowerShell)",
     "desc": "The tool that installs the service. The command is from the official uv installation docs."
    }
   },
@@ -21,11 +21,11 @@
    "state": "now",
    "cmd": "irm https://claude.ai/install.ps1 | iex",
    "ko": {
-    "title": "2. claude 설치",
+    "title": "claude 설치",
     "desc": "와스크는 Claude Code 구독 로그인을 씁니다(API 키는 쓰지 않습니다). PowerShell 에 한 줄입니다."
    },
    "en": {
-    "title": "2. Install claude",
+    "title": "Install claude",
     "desc": "Wask uses a Claude Code subscription login (no API key). One line in PowerShell."
    }
   },
@@ -35,11 +35,11 @@
    "state": "now",
    "cmd": "claude",
    "ko": {
-    "title": "3. claude 구독 로그인",
+    "title": "claude 구독 로그인",
     "desc": "설치 뒤 새 PowerShell 에서 아래를 실행하고 브라우저 안내대로 로그인합니다."
    },
    "en": {
-    "title": "3. Log in to claude with your subscription",
+    "title": "Log in to claude with your subscription",
     "desc": "After installing, run this in a new PowerShell and log in as the browser prompts."
    }
   },
@@ -48,12 +48,17 @@
    "group": 2,
    "state": "now",
    "ko": {
-    "title": "4. CurseForge 에서 WowAsk 설치",
-    "desc": "CurseForge 앱 또는 사이트에서 WowAsk 를 설치합니다."
+    "title": "CurseForge 에서 WowAsk 설치",
+    "desc": "CurseForge 앱 또는 사이트에서 WowAsk 를 검색해 설치합니다. 아래 버튼은 같은 프로젝트 페이지를 엽니다."
    },
    "en": {
-    "title": "4. Install WowAsk from CurseForge",
-    "desc": "Install WowAsk in the CurseForge app or on the website."
+    "title": "Install WowAsk from CurseForge",
+    "desc": "Search for WowAsk in the CurseForge app or on the website and install it. The button below opens the same project page."
+   },
+   "link": {
+    "url": "https://www.curseforge.com/wow/addons/wowask",
+    "ko": "CurseForge 에서 WowAsk 열기",
+    "en": "Open WowAsk on CurseForge"
    }
   },
   {
@@ -62,12 +67,12 @@
    "state": "now",
    "cmd": "uv tool install wow-ask",
    "ko": {
-    "title": "5. 서비스 설치",
-    "desc": "PyPI 의 wow-ask 패키지(코드, 애드온, 데이터 한 덩어리)를 설치하고 wask 명령을 만듭니다. wask 명령을 찾지 못하면 uv tool update-shell 을 실행한 뒤 새 PowerShell 을 엽니다."
+    "title": "서비스 설치",
+    "desc": "wow-ask 패키지(코드, 애드온, 데이터 한 덩어리)를 설치하고 wask 명령을 만듭니다. wask 명령을 찾지 못하면 uv tool update-shell 을 실행한 뒤 새 PowerShell 을 엽니다."
    },
    "en": {
-    "title": "5. Install the service",
-    "desc": "Installs the wow-ask package from PyPI (code, addon and data in one package) and creates the wask command. If the wask command is not found, run uv tool update-shell and open a new PowerShell."
+    "title": "Install the service",
+    "desc": "Installs the wow-ask package (code, addon and data in one package) and creates the wask command. If the wask command is not found, run uv tool update-shell and open a new PowerShell."
    }
   },
   {
@@ -76,66 +81,78 @@
    "state": "now",
    "cmd": "wask install",
    "ko": {
-    "title": "6. 연결 만들기 (게임을 끈 상태)",
-    "desc": "데이터를 풀고 게임 AddOns 폴더에 연결을 만듭니다(복사 없음). 만들기 전에 확인 질문을 하니 y 로 답합니다. 이미 다른 폴더나 연결이 있으면 덮어쓰지 않고 멈춥니다. 설치 뒤에 게임을 시작합니다(이미 켜 둔 게임은 완전히 다시 시작합니다). 게임 폴더가 기본 경로가 아니면 끝에 --game-root <경로> 를 붙입니다."
+    "title": "연결 만들기 (게임을 끈 상태)",
+    "desc": "데이터를 풀고 게임 AddOns 폴더에 연결을 만듭니다(복사 없음). 바탕화면과 시작 메뉴에 와스크 아이콘도 만들고, 끝에서 서비스를 한 번 시작합니다. 확인 질문(연결, 바로가기)에는 y 로 답합니다."
    },
    "en": {
-    "title": "6. Create the links (with the game closed)",
-    "desc": "Unpacks the data and creates links in the game's AddOns folder (no copying). It asks for confirmation before creating them, so answer y. If a different folder or link already exists, it stops without overwriting. Start the game after installing (restart a game that is already running). If the game folder is not the default, append --game-root <path>."
+    "title": "Create the links (with the game closed)",
+    "desc": "Unpacks the data and creates links in the game's AddOns folder (no copying). It also creates the Wask icon on the desktop and in the Start menu, and starts the service once at the end. Answer y to the confirmation questions (links, shortcuts)."
    }
   },
   {
-   "id": "wask-serve",
-   "group": 3,
+   "id": "wask-run",
+   "group": 4,
    "state": "now",
-   "cmd": "wask serve",
    "ko": {
-    "title": "7. 서비스 실행",
-    "desc": "게임을 하는 동안 켜 둡니다. 대시보드 주소는 서비스를 시작할 때 출력되고, 서비스가 떠 있는 동안 wask doctor 로도 봅니다(포트는 실행마다 바뀌는 것이 정상입니다). 게임 폴더가 기본 경로가 아니면 끝에 --game-root <경로> 를 붙입니다."
+    "title": "와스크 아이콘 실행",
+    "desc": "바탕화면의 와스크 아이콘을 실행하면 트레이 아이콘이 생기고 대시보드 창이 한 번 열리며 서비스가 켜져 있습니다. 창을 닫은 뒤에는 트레이 메뉴의 열기로 다시 엽니다. 컴퓨터를 다시 켠 뒤에도 이 아이콘을 실행합니다."
    },
    "en": {
-    "title": "7. Run the service",
-    "desc": "Keep it running while you play. The dashboard address is printed when the service starts and, while the service is running, is also shown by wask doctor (the port changing between runs is normal). If the game folder is not the default, append --game-root <path>."
+    "title": "Run the Wask icon",
+    "desc": "Run the Wask icon on your desktop: a tray icon appears, the dashboard window opens once, and the service stays running. After you close the window, open it again with Open in the tray menu. Run this icon again after you restart your computer."
+   }
+  },
+  {
+   "id": "service-stop",
+   "group": 5,
+   "state": "now",
+   "ko": {
+    "title": "제거 1. 서비스 끄기",
+    "desc": "트레이 아이콘의 종료를 누릅니다. 트레이 아이콘이 없으면 바탕화면의 와스크 아이콘을 실행한 뒤 종료를 누릅니다."
+   },
+   "en": {
+    "title": "Uninstall 1. Stop the service",
+    "desc": "Choose Exit on the tray icon. If there is no tray icon, run the Wask icon on your desktop first, then choose Exit."
    }
   },
   {
    "id": "wask-uninstall",
-   "group": 4,
+   "group": 5,
    "state": "now",
    "cmd": "wask uninstall",
    "ko": {
-    "title": "제거 1. 연결 끊기 (게임을 끈 상태)",
-    "desc": "wask install 이 만든 AddOns 의 연결만 지웁니다. AddOns 폴더는 연결 기록에 적힌 값을 쓰므로 보통 --game-root 가 필요 없습니다."
+    "title": "제거 2. 연결 끊기 (게임을 끈 상태)",
+    "desc": "wask install 이 만든 AddOns 연결과 바로가기만 지웁니다. wask uninstall 은 서비스를 끄지 않으므로 제거 1을 먼저 합니다."
    },
    "en": {
-    "title": "Uninstall 1. Remove the links (with the game closed)",
-    "desc": "Removes only the links in AddOns that wask install created. It uses the AddOns folder saved in the link record, so --game-root is usually not needed."
+    "title": "Uninstall 2. Remove the links (with the game closed)",
+    "desc": "Removes only the links in AddOns and the shortcuts that wask install created. wask uninstall does not stop the service, so do Uninstall 1 first."
    }
   },
   {
    "id": "uv-uninstall",
-   "group": 4,
+   "group": 5,
    "state": "now",
    "cmd": "uv tool uninstall wow-ask",
    "ko": {
-    "title": "제거 2. 프로그램 지우기",
-    "desc": "제거 1 다음에 실행합니다. 연결을 먼저 끊지 않고 지우면 AddOns 에 끊긴 연결이 남습니다."
+    "title": "제거 3. 프로그램 지우기",
+    "desc": "제거 2 다음에 실행합니다. 연결을 먼저 끊지 않고 지우면 AddOns 에 끊긴 연결이 남습니다."
    },
    "en": {
-    "title": "Uninstall 2. Remove the program",
-    "desc": "Run it after Uninstall 1. If you remove the program without removing the links first, broken links stay in AddOns."
+    "title": "Uninstall 3. Remove the program",
+    "desc": "Run it after Uninstall 2. If you remove the program without removing the links first, broken links stay in AddOns."
    }
   },
   {
    "id": "addon-remove",
-   "group": 4,
+   "group": 5,
    "state": "now",
    "ko": {
-    "title": "제거 3. 애드온 지우기",
+    "title": "제거 4. 애드온 지우기",
     "desc": "애드온은 CurseForge 에서 제거합니다."
    },
    "en": {
-    "title": "Uninstall 3. Remove the addon",
+    "title": "Uninstall 4. Remove the addon",
     "desc": "Remove the addon in CurseForge."
    }
   }

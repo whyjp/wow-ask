@@ -3,7 +3,8 @@
 CurseForge 의 제목·요약·설명은 영어로 쓴다. 이 파일이 원본이고 Aside 가 프로젝트 화면에 옮긴다([37-curseforge-release](37-curseforge-release.md) 6절). 워크플로는 파일만 올리고 이 문안을 바꾸지 않는다.
 
 - 화면에 보이는 제품 이름은 브랜딩대로 "와스크"/"Wask" 이고, `WowAsk` 는 폴더·식별자·패키지 이름이다. 검색에 걸리도록 이름, 요약, 설명에 `WowAsk`, `Wask`, `Wow Ask`, `와스크` 를 모두 넣는다.
-- 설명의 설치 문장은 README와 랜딩의 4단계(준비물, 애드온, 서비스, 제거) 요지다. `wask install`과 `wask uninstall`이 들어 있는 `wow-ask` 버전이 PyPI에 게시된 뒤에 화면에 옮긴다(그 전에는 이 명령이 AddOns 연결을 만들지 않는다).
+- 설명의 설치 문장은 README와 랜딩의 4단계(준비물, 애드온, 서비스, 실행)와 제거 한 줄의 요지다. `wask install`과 `wask uninstall`이 들어 있는 `wow-ask` 버전이 PyPI에 게시된 뒤에 화면에 옮긴다.
+- 화면에 옮기는 문안은 아래 "Description" 절 전체(영어)다.
 
 ## 확정 값 (2026-12-06, Aside 가 프로젝트에 저장)
 
@@ -12,7 +13,7 @@ CurseForge 의 제목·요약·설명은 영어로 쓴다. 이 파일이 원본�
 | Game | World of Warcraft (WoW Forever, game version 1.60.1, id 17053) |
 | Name | `WowAsk`(변경 완료) |
 | Slug | `wowask`(변경 완료). 이전 슬러그 `wask-wow-ask` 는 새 주소로 넘겨준다 |
-| 공개 주소 | `https://www.curseforge.com/wow/addons/wowask`. 모더레이션 승인 전이라 지금은 404 다 `[관찰 2026-12-06, Aside 보고]` |
+| 공개 주소 | `https://www.curseforge.com/wow/addons/wowask`. 모더레이션 승인됨. 설치 안내(README, 랜딩, 문제 해결)의 링크는 이 주소 하나다(원천 `tools/site/install_steps.json` 의 addon 단계 `link`, 시험이 같은 값인지 본다) |
 | Project ID | `1855158`(바뀌지 않는다) |
 | 주 분류 | Chat & Communication |
 | 추가 분류 | Quests & Leveling, Tooltip, Miscellaneous. 이 분류가 실제 기능과 심사에 맞는지는 확인하지 않았다 `[미검증]` |
@@ -33,8 +34,10 @@ WowAsk (Wask, 와스크) is an in-game chat window for players of the WoW Foreve
 **Important: this addon needs the Wask local service.** The addon only provides the chat window. Answers come from a small service that runs on your own PC, and without it the addon cannot answer. Setup takes four steps:
 1. Have Windows, the WoW Forever client, a Claude Code (`claude`) subscription login and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 2. Install this addon.
-3. With the game closed, run `uv tool install wow-ask`, then `wask install` (it asks before it creates links in your AddOns folder; answer `y`), then `wask serve`.
-4. To remove it, run `wask uninstall`, then `uv tool uninstall wow-ask`, and remove this addon here.
+3. With the game closed, run `uv tool install wow-ask`, then `wask install` (answer `y` to its questions; it creates links in your AddOns folder and a desktop icon, then starts the service once).
+4. Run the Wask (와스크) icon on your desktop. A tray icon appears, the dashboard window opens once, and the service stays running. Run the icon again after you restart your PC.
+
+To remove it, with the game closed, stop the service with Exit in the tray menu (if there is no tray icon, run the Wask icon first, then Exit). Then run `wask uninstall` and `uv tool uninstall wow-ask`, and remove this addon here.
 
 Full guide: https://whyjp.github.io/wow-ask/ (source and details: https://github.com/whyjp/wow-ask).
 

@@ -535,6 +535,25 @@ class SiteCase(unittest.TestCase):
                 errs = self.step_errors(lambda d: d["steps"][0].update(cfPending=bad))
                 self.assertTrue(any("[uv]" in e and "cfPending" in e for e in errs), errs)
 
+    def test_steps_schema_link(self):
+        """link = {url, ko, en}. url 은 CurseForge 프로젝트 주소 한 형태만 받는다(앱 직접 설치 주소, 다른 호스트, http, 질의·조각, 공백, 줄바꿈은 거부)."""
+        ok = {"url": "https://www.curseforge.com/wow/addons/wowask", "ko": "열기", "en": "Open"}
+        self.assertEqual(self.step_errors(lambda d: d["steps"][0].update(link=ok)), [])
+        bad_urls = ("http://www.curseforge.com/wow/addons/wowask", "https://curseforge.com/wow/addons/wowask", "https://www.curseforge.com.evil.test/wow/addons/wowask",
+                    "https://www.curseforge.com/wow/addons/wowask?x=1", "https://www.curseforge.com/wow/addons/wowask#a", "https://www.curseforge.com/wow/addons/wowask/",
+                    "https://www.curseforge.com/wow/addons/wowask\n", "https://www.curseforge.com/wow/addons/wow ask", "https://www.curseforge.com/wow/addons/",
+                    "https://www.curseforge.com/minecraft/mc-mods/x", "curseforge://install?addonId=1855158&fileId=1", "javascript:alert(1)", "", None, 5,
+                    "https://WWW.curseforge.com/wow/addons/wowask", "https://wwwXcurseforge.com/wow/addons/wowask", "https://www.curseforge.com/wow/addons/WowAsk",
+                    "https://www.curseforge.com/wow/addons/wow_ask", "https://www.curseforgeXcom/wow/addons/wowask", "https://www.curseforge.com/wow/addons/-wowask", "HTTPS://www.curseforge.com/wow/addons/wowask")
+        for bad in bad_urls:
+            with self.subTest(url=bad):
+                errs = self.step_errors(lambda d: d["steps"][0].update(link=dict(ok, url=bad)))
+                self.assertTrue(any("[uv]" in e and "link" in e for e in errs), errs)
+        for bad in ("문자열", None, {"url": ok["url"], "ko": "열기"}, dict(ok, fr="x"), dict(ok, en=" "), dict(ok, ko=3), dict(ok, ko="a\nb")):
+            with self.subTest(link=bad):
+                errs = self.step_errors(lambda d: d["steps"][0].update(link=bad))
+                self.assertTrue(any("[uv]" in e and "link" in e for e in errs), errs)
+
     def test_steps_broken_json_is_error_list_not_traceback(self):
         p = self.tmp / "broken.json"
         for text in ("{not json", "", '{"steps": 5}', "[]", '{"steps": [1]}', '{"steps": [{}]}'):
@@ -666,11 +685,13 @@ class RealSiteCase(unittest.TestCase):
             self.assertEqual(len(re.findall(r'<button type="button" class="views-btn views-(?:prev|next)" aria-label="[^"]+" hidden>', page)), 2, rel)
 
     def test_install_steps_shape(self):
-        """정식 설치 안내: 4묶음(준비물, 애드온, 서비스, 제거). 저장소 받기·Python·gh 같은 개발자 절차는 사용자 안내에 없다."""
+        """정식 설치 안내: 4단계 묶음(1 준비물, 2 애드온, 3 서비스, 4 실행)과 제거(5). 서비스 단계는 설치 두 줄뿐이고 `wask serve` 단계는 없다(`wask install` 이 서비스를 한 번 시작하고 평소에는 와스크 아이콘으로 켠다). 저장소 받기·Python·gh 같은 개발자 절차는 사용자 안내에 없다."""
         steps = pp.load_install_steps(pp.STEPS_JSON)
         self.assertEqual([s["id"] for s in steps],
-                         ["uv", "claude", "claude-login", "addon", "uv-tool", "wask-install", "wask-serve", "wask-uninstall", "uv-uninstall", "addon-remove"])
-        self.assertEqual(sorted({s["group"] for s in steps}), [1, 2, 3, 4])
+                         ["uv", "claude", "claude-login", "addon", "uv-tool", "wask-install", "wask-run", "service-stop", "wask-uninstall", "uv-uninstall", "addon-remove"])
+        self.assertEqual(sorted({s["group"] for s in steps}), [1, 2, 3, 4, 5])
+        self.assertNotIn("wask-serve", [s["id"] for s in steps], "서비스 실행 단계는 없다(wask serve 는 문제 해결 문서에만 있다)")
+        self.assertFalse([s["id"] for s in steps if s.get("cmd") == "wask serve"])
         self.assertEqual(len({s["id"] for s in steps}), len(steps), "단계 id 가 겹친다")
         self.assertEqual([s["id"] for s in steps if s["state"] == "soon"], [])
         for s in steps:
@@ -681,8 +702,8 @@ class RealSiteCase(unittest.TestCase):
                 self.assertNotIn("cmd", s, "준비 중 단계에는 명령을 쓰지 않는다")
         for gone in ("repo", "python", "gh", "gh-login", "slots", "db", "link", "run", "uninstall", "remove"):
             self.assertNotIn(gone, [s["id"] for s in steps], "개발 체크아웃 절차는 CONTRIBUTING 으로 옮겼다")
-        # 승인 심사 안내는 addon 단계의 cfPending 한 곳이다(승인 뒤 이 필드를 지우면 없다)
-        self.assertIn([s["id"] for s in steps if "cfPending" in s], ([], ["addon"]))
+        # CurseForge 에서 검색해 설치하는 것을 전제로 하므로 승인 심사 안내(cfPending)는 두지 않는다
+        self.assertEqual([s["id"] for s in steps if "cfPending" in s], [])
 
     def test_install_steps_match_sources(self):
         """설치 명령은 공식 문서 원문과 README·CONTRIBUTING 의 명령을 따른다(개발 체크아웃 명령은 실제 스크립트로 확인한다)."""
@@ -691,25 +712,37 @@ class RealSiteCase(unittest.TestCase):
         # uv 공식 설치 문서(docs.astral.sh/uv/getting-started/installation)와 Claude Code 설치 문서(code.claude.com/docs/en/setup)의 원문
         self.assertEqual(cmd["uv"], 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"')
         self.assertEqual((cmd["claude"], cmd["claude-login"]), ("irm https://claude.ai/install.ps1 | iex", "claude"))
-        # 정식 설치(PyPI): uv tool install wow-ask -> wask install -> wask serve, 제거는 wask uninstall -> uv tool uninstall wow-ask -> CurseForge 에서 애드온 제거
-        self.assertEqual([cmd[k] for k in ("uv-tool", "wask-install", "wask-serve", "wask-uninstall", "uv-uninstall")],
-                         ["uv tool install wow-ask", "wask install", "wask serve", "wask uninstall", "uv tool uninstall wow-ask"])
+        # 정식 설치(PyPI): uv tool install wow-ask -> wask install -> 와스크 아이콘 실행(명령 없음), 제거는 wask uninstall -> uv tool uninstall wow-ask -> CurseForge 에서 애드온 제거
+        self.assertEqual([cmd[k] for k in ("uv-tool", "wask-install", "wask-uninstall", "uv-uninstall")],
+                         ["uv tool install wow-ask", "wask install", "wask uninstall", "uv tool uninstall wow-ask"])
         self.assertEqual([by[k]["group"] for k in ("uv", "claude", "claude-login")], [1, 1, 1])
         self.assertEqual(by["addon"]["group"], 2)
-        self.assertEqual([by[k]["group"] for k in ("uv-tool", "wask-install", "wask-serve")], [3, 3, 3])
-        self.assertEqual([by[k]["group"] for k in ("wask-uninstall", "uv-uninstall", "addon-remove")], [4, 4, 4])
-        self.assertTrue(all(c is None for k, c in cmd.items() if k in ("addon", "addon-remove")))   # CurseForge 단계는 명령이 아니다
+        self.assertEqual([by[k]["group"] for k in ("uv-tool", "wask-install")], [3, 3])
+        self.assertEqual(by["wask-run"]["group"], 4)
+        self.assertEqual([by[k]["group"] for k in ("service-stop", "wask-uninstall", "uv-uninstall", "addon-remove")], [5, 5, 5, 5])
+        ids = [s["id"] for s in by.values()]
+        self.assertLess(ids.index("service-stop"), ids.index("wask-uninstall"), "제거는 서비스를 먼저 끈다")
+        self.assertTrue(all(c is None for k, c in cmd.items() if k in ("addon", "wask-run", "service-stop", "addon-remove")))   # CurseForge 단계, 아이콘 실행, 서비스 끄기(트레이)는 명령이 아니다
         for k in ("addon", "addon-remove"):
             for lang in ("ko", "en"):
                 self.assertIn("CurseForge", by[k][lang]["title"] + by[k][lang]["desc"], (k, lang))
         readme = (pp.REPO_ROOT / "README.md").read_text(encoding="utf-8")
         readme_en = (pp.REPO_ROOT / "README.en.md").read_text(encoding="utf-8")
         for r in (readme, readme_en):
-            for k in ("uv", "claude", "uv-tool", "wask-install", "wask-serve", "wask-uninstall", "uv-uninstall"):
+            for k in ("uv", "claude", "uv-tool", "wask-install", "wask-uninstall", "uv-uninstall"):
                 self.assertIn(cmd[k], r, k)
-        for k in ("wask-install", "wask-uninstall"):
+        # README 의 설치 절도 같은 단계다: 서비스를 따로 실행하는 단계가 없고 와스크 아이콘 실행이 있다
+        for r, a, b, icon in ((readme, "## 설치", "## 사용법", "와스크` 아이콘"), (readme_en, "## Install", "## Usage", "`와스크` (Wask) icon")):
+            sect = r[r.index(a):r.index(b)]
+            self.assertNotIn("wask serve", sect)
+            self.assertIn(icon, sect)
+        for k in ("wask-install", "wask-run"):
             for lang in ("ko", "en"):
-                self.assertIn("--game-root", by[k][lang]["desc"], (k, lang))
+                self.assertNotIn("wask serve", by[k][lang]["desc"], (k, lang))
+        # 옵션과 문제 해결(게임 폴더 지정, wask serve)은 문제 해결 문서 한 곳에 있다
+        trouble = (pp.REPO_ROOT / "docs" / "install-troubleshooting.md").read_text(encoding="utf-8")
+        for t in ("--game-root", "wask serve", "WOWF_GAME_ROOT", "종료 코드 3"):
+            self.assertIn(t, trouble, t)
         self.assertIn("update-shell", by["uv-tool"]["ko"]["desc"])   # 설치 직후 wask 가 PATH 에 없을 때의 안내(docs/36c 7절)
         self.assertIn("update-shell", by["uv-tool"]["en"]["desc"])
         # 개발 체크아웃 명령(저장소 받기, 슬롯, DB, install.ps1, 서비스 실행)은 CONTRIBUTING 에 있고 실제 스크립트가 그 명령을 받는다
@@ -739,6 +772,88 @@ class RealSiteCase(unittest.TestCase):
         build = (pp.REPO_ROOT / "tools" / "wowf_db" / "build.py").read_text(encoding="utf-8")
         self.assertIn('DB_PATH = REPO_ROOT / "data" / "db" / "local.sqlite"', build)
         self.assertIn("data/db/local.sqlite", contrib)
+
+    def test_curseforge_link_single_source(self):
+        """CurseForge 주소는 install_steps.json 의 addon 단계 link.url 한 곳이 원천이다. 랜딩 두 언어의 버튼, README 두 개, 문제 해결 문서, 게임 안 정보 탭(Info.lua), 등록 문안의 공개 주소 행이 모두 같은 값이다.
+        앱 직접 설치 주소(curseforge://)는 파일 ID 를 고정해 새 버전이 나와도 옛 파일을 설치하므로 어디에도 쓰지 않는다. 사이트 접속 확인은 자동으로 하지 않았다(봇 차단 403): 사용자 확인이 남아 있다."""
+        by = {s["id"]: s for s in pp.load_install_steps(pp.STEPS_JSON)}
+        link = by["addon"]["link"]
+        url = link["url"]
+        self.assertEqual(url, "https://www.curseforge.com/wow/addons/wowask")
+        self.assertEqual([s["id"] for s in by.values() if "link" in s], ["addon"], "링크는 애드온 단계에만 있다")
+        for lang in ("ko", "en"):
+            self.assertTrue(link[lang].strip())
+        for rel, lang in (("index.html", "ko"), ("en/index.html", "en")):
+            page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
+            btn = '<p class="btnrow"><a class="btn" href="' + url + '" target="_blank" rel="noopener noreferrer">' + link[lang] + '</a></p>'
+            self.assertEqual(page.count(btn), 1, rel)
+            self.assertEqual(page.count(url), 1, (rel, "랜딩의 다른 곳에는 이 주소가 없다"))
+            i = page.index(btn)
+            self.assertLess(page.rindex('id="step-addon"', 0, i), i)                       # 버튼은 addon 단계 안에 있다
+            self.assertNotIn('id="step-', page[page.rindex('id="step-addon"', 0, i) + 10:i])   # 다음 단계로 넘어가지 않았다
+        for rel in ("README.md", "README.en.md", "docs/install-troubleshooting.md", "dev/WowAsk/README.md"):
+            self.assertIn(url, (pp.REPO_ROOT / rel).read_text(encoding="utf-8"), rel)
+        listing = (pp.REPO_ROOT / "docs" / "curseforge-listing.md").read_text(encoding="utf-8")
+        self.assertIn("| 공개 주소 | `" + url + "`", listing)
+        self.assertNotIn("404", listing)
+        release = (pp.REPO_ROOT / "docs" / "37-curseforge-release.md").read_text(encoding="utf-8")
+        self.assertIn("| 공개 주소 | `" + url + "`", release)
+        self.assertNotIn("지금은 404", release)
+        info = (pp.REPO_ROOT / "dev" / "WowAsk" / "Core" / "Info.lua").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'curseUrl = "([^"]*)"', info), [url])
+        for rel in ("README.md", "README.en.md", "docs/install-troubleshooting.md", "docs/curseforge-listing.md", "tools/site/install_steps.json",
+                    "tools/site/i18n/ko.json", "tools/site/i18n/en.json", "site/index.html", "site/en/index.html", "dev/WowAsk/Core/Info.lua"):
+            self.assertNotIn("curseforge://", (pp.REPO_ROOT / rel).read_text(encoding="utf-8"), rel)
+
+    def test_removal_order_stops_service_first(self):
+        """제거 순서는 한·영 모든 안내에서 같다: 서비스 끄기(트레이 종료) -> wask uninstall -> uv tool uninstall wow-ask -> CurseForge 에서 애드온 제거.
+        wask uninstall 은 서비스를 끄지 않으므로 서비스 끄기가 첫째이고, 트레이 아이콘이 없을 때의 길(와스크 아이콘을 실행한 뒤 종료)이 함께 적혀 있다."""
+        def order(text, *keys):
+            pos = [text.index(k) for k in keys]
+            self.assertEqual(pos, sorted(pos), keys)
+        readme = (pp.REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        sect = readme[readme.index("**제거.**"):]
+        sect = sect[:sect.index("\n")]
+        order(sect, "`종료`로 서비스를 끕니다", "`와스크` 아이콘을 실행한 뒤 `종료`", "`wask uninstall`", "`uv tool uninstall wow-ask`", "CurseForge에서 제거")
+        readme_en = (pp.REPO_ROOT / "README.en.md").read_text(encoding="utf-8")
+        sect = readme_en[readme_en.index("**Uninstall.**"):]
+        sect = sect[:sect.index("\n")]
+        order(sect, "stop the service with `종료` (Exit)", "run the `와스크` icon first, then `종료`", "`wask uninstall`", "`uv tool uninstall wow-ask`", "remove the addon in CurseForge")
+        listing = (pp.REPO_ROOT / "docs" / "curseforge-listing.md").read_text(encoding="utf-8")
+        sect = listing[listing.index("To remove it,"):]
+        sect = sect[:sect.index("\n")]
+        order(sect, "stop the service with Exit in the tray menu", "run the Wask icon first, then Exit", "`wask uninstall`", "`uv tool uninstall wow-ask`", "remove this addon here")
+        trouble = (pp.REPO_ROOT / "docs" / "install-troubleshooting.md").read_text(encoding="utf-8")
+        sect = trouble[trouble.index("순서는 (1) 트레이 메뉴의 `종료`로 서비스 끄기"):]
+        sect = sect[:sect.index("\n")]
+        order(sect, "(1) 트레이 메뉴의 `종료`", "(2) `wask uninstall`", "(3) `uv tool uninstall wow-ask`", "(4) CurseForge에서 애드온 제거")
+        self.assertIn("`wask uninstall`은 서비스를 끄지 않는다", sect)
+        mvp = (pp.REPO_ROOT / "docs" / "11-mvp-contract.md").read_text(encoding="utf-8")
+        sect = mvp[mvp.index("- 제거 흐름은"):]
+        sect = sect[:sect.index("\n")]
+        order(sect, "서비스 끄기(트레이 `종료`)", "`wask uninstall`", "`uv tool uninstall wow-ask`", "CurseForge 에서 애드온 제거")
+        by = {s["id"]: s for s in pp.load_install_steps(pp.STEPS_JSON)}
+        for lang, word in (("ko", "종료"), ("en", "Exit")):
+            self.assertIn(word, by["service-stop"][lang]["desc"], lang)
+        for rel in ("index.html", "en/index.html"):
+            page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
+            order(page, 'id="step-service-stop"', 'id="step-wask-uninstall"', 'id="step-uv-uninstall"', 'id="step-addon-remove"')
+
+    def test_no_login_screen_claim_and_no_stale_curseforge_row(self):
+        """트레이 `로그인…` 은 대시보드 창을 열 뿐 로그인 화면이 따로 없다. 사용자 설명(README, 랜딩, 등록 문안)은 `로그인…` 을 말하지 않고, 랜딩 프로젝트 정보 표의 CurseForge 행은 현재 사실이다(아직 없음/None yet 이 아니다)."""
+        for rel in ("README.md", "README.en.md", "docs/curseforge-listing.md", "tools/site/i18n/ko.json", "tools/site/i18n/en.json", "site/index.html", "site/en/index.html"):
+            txt = (pp.REPO_ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("로그인…", txt, rel)
+        trouble = (pp.REPO_ROOT / "docs" / "install-troubleshooting.md").read_text(encoding="utf-8")
+        self.assertIn("| `로그인…` | 대시보드 창을 연다 |", trouble)
+        self.assertNotIn("로그인 화면", trouble)
+        for rel in ("index.html", "en/index.html"):
+            page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
+            rows = re.findall(r'<tr><td class="k">CurseForge</td><td>(.*?)</td></tr>', page)
+            self.assertEqual(len(rows), 1, rel)
+            self.assertIn("WowAsk", rows[0], rel)
+            for stale in ("아직 없음", "None yet", "준비 중", "Preparing"):
+                self.assertNotIn(stale, rows[0], (rel, stale))
 
     def test_install_steps_cf_pending_rendered_only_when_present(self):
         """cfPending 이 있는 단계에만 승인 심사 안내가 붙고, 없으면 페이지에 그 안내가 없다(승인 뒤 필드를 지워도 시험이 깨지지 않는다)."""
@@ -799,7 +914,7 @@ class RealSiteCase(unittest.TestCase):
     def test_copy_buttons_are_icon_only(self):
         for rel in ("index.html", "en/index.html"):
             page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
-            self.assertEqual(len(re.findall(r'<button type="button" class="cmd-copy" data-for="cmd-[a-z-]+" aria-label="[^"]+"></button>', page)), 8, rel)
+            self.assertEqual(len(re.findall(r'<button type="button" class="cmd-copy" data-for="cmd-[a-z-]+" aria-label="[^"]+"></button>', page)), 7, rel)
         self.assertTrue((pp.SITE_DIR / "css" / "assets" / "ic-copy.svg").is_file())
 
     def test_notice_and_privacy_links(self):

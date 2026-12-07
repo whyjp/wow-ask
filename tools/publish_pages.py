@@ -183,13 +183,14 @@ def check_css_text(site_dir, from_rel, css, errors):
 STEP_ID_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 STEP_STATES = ("now", "soon")
 STEP_LANGS = ("ko", "en")
+STEP_LINK_URL_RE = re.compile(r"^https://www\.curseforge\.com/wow/addons/[a-z0-9][a-z0-9-]*$")   # 설치 단계 링크는 CurseForge 프로젝트 주소만 받는다
 
 
 def validate_install_steps(data):
     """install_steps.json 을 읽은 값(data)을 검사해 (단계 목록, 오류 목록)을 돌려준다. 예외를 던지지 않는다.
     단계 = {id, group, state, cmd?, ko: {title, desc}, en: {title, desc}}.
     id 는 `^[a-z][a-z0-9-]*$` 이고 겹치지 않는다(HTML id 로 그대로 쓰인다). state 는 now 또는 soon, group 은 정수,
-    ko 와 en 모두 title 과 desc 가 있고, cmd 는 있으면 문자열이며 준비 중(soon) 단계에는 없다. cfPending 은 있으면 {ko, en} 문자열 한 쌍이다."""
+    ko 와 en 모두 title 과 desc 가 있고, link 는 있으면 {url, ko, en}(url 은 CurseForge 프로젝트 주소)이며, cmd 는 있으면 문자열이며 준비 중(soon) 단계에는 없다. cfPending 은 있으면 {ko, en} 문자열 한 쌍이다."""
     errors = []
     steps = data.get("steps") if isinstance(data, dict) else None
     if not isinstance(steps, list):
@@ -226,6 +227,16 @@ def validate_install_steps(data):
             cp = s["cfPending"]
             if not isinstance(cp, dict) or set(cp) != set(STEP_LANGS) or not all(isinstance(cp[k], str) and cp[k].strip() for k in STEP_LANGS):
                 errors.append(f"install_steps.json: {tag}: cfPending 은 ko 와 en 이 모두 비어 있지 않은 문자열인 객체다")
+        if "link" in s:   # 선택: {url, ko, en}. url 은 CurseForge 프로젝트 주소 한 형태만, ko 와 en 은 버튼 글(비어 있지 않은 한 줄)
+            lk = s["link"]
+            if not isinstance(lk, dict) or set(lk) != {"url", *STEP_LANGS}:
+                errors.append(f"install_steps.json: {tag}: link 는 url, ko, en 만 가진 객체다")
+            else:
+                if not isinstance(lk["url"], str) or not STEP_LINK_URL_RE.fullmatch(lk["url"]):
+                    errors.append(f"install_steps.json: {tag}: link.url 은 https://www.curseforge.com/wow/addons/<슬러그> 형태여야 한다: {lk['url']!r}")
+                for lang in STEP_LANGS:
+                    if not isinstance(lk[lang], str) or not lk[lang].strip() or "\n" in lk[lang]:
+                        errors.append(f"install_steps.json: {tag}: link.{lang} 는 비어 있지 않은 한 줄 문자열이다")
         if "cmd" in s:
             if not isinstance(s["cmd"], str) or not s["cmd"].strip():
                 errors.append(f"install_steps.json: {tag}: cmd 는 비어 있지 않은 문자열이다")
