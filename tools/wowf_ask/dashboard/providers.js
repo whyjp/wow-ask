@@ -134,11 +134,13 @@
   const P = {
     root: null, grid: null, banner: null, foot: null, dialogHost: null,
     data: null, loadErr: '', loading: true, sig: '',
-    choice: null,          // 라디오로 고른 카드(화면 표시용). 쓰기는 각 카드의 버튼이 한다
+    menu: null,            // `⋯` 메뉴가 열린 경로 id
+    adding: false,         // `+ 추가` 팝오버가 열려 있는가
+    addq: '',              // 팝오버 검색어(다시 그려도 유지)
     pick: {},              // route id -> 화면에서 고른 모델 id(저장 전)
     busy: {},              // route id -> 진행 중인 동작 이름
     notes: {},             // route id -> {text, kind}
-    flow: {},              // route id -> 로그인 흐름 {kind: terminal|manual|browser, ...}
+    flow: {},              // route id -> 로그인 흐름 {kind: terminal|manual|browser|web, url?, ...}
     code: {},              // route id -> 붙여넣는 중인 코드(다시 그려도 입력을 유지)
     last: '',              // 마지막 기록(footer)
     timers: { status: null, login: {} },
@@ -178,8 +180,6 @@
       } else {
         P.loadErr = '';
         P.data = res.body;
-        const ids = P.data.routes.map((r) => r.id);
-        if (!P.choice || !ids.includes(P.choice)) P.choice = (P.data.selection && P.data.selection.route && ids.includes(P.data.selection.route)) ? P.data.selection.route : (ids.find((id) => !isUnavailable(arr(P.data.routes).find((x) => x.id === id))) || ids[0]);
       }
     } catch (_) {
       P.loadErr = '서비스에 연결하지 못했습니다.';
@@ -194,11 +194,11 @@
     for (const r of arr(P.data && P.data.routes)) {
       const f = P.flow[r.id];
       const st = r.status && r.status.state;
-      if (!f || f.kind !== 'terminal' || Date.now() < f.since + 1500) continue;
+      if (!f || (f.kind !== 'terminal' && f.kind !== 'web') || Date.now() < f.since + 1500) continue;
       if (f.intent === 'login' && (st === 'logged_in' || st === 'expiring')) { delete P.flow[r.id]; note(r.id, '로그인을 확인했습니다.', 'ok'); P.last = `${r.label} 로그인 확인`; }
       if (f.intent === 'logout' && st === 'logged_out') { delete P.flow[r.id]; note(r.id, '로그아웃을 확인했습니다.', 'ok'); P.last = `${r.label} 로그아웃 확인`; }
     }
-    const wait = !P.pollGiveUp && arr(P.data && P.data.routes).some((r) => (r.status && r.status.state === 'logging_in') || (P.flow[r.id] && P.flow[r.id].kind === 'terminal'));
+    const wait = !P.pollGiveUp && arr(P.data && P.data.routes).some((r) => (r.status && r.status.state === 'logging_in') || (P.flow[r.id] && (P.flow[r.id].kind === 'terminal' || P.flow[r.id].kind === 'web')));
     if (wait) startStatusPoll(); else stopStatusPoll();
   }
   function startStatusPoll() {
@@ -210,7 +210,11 @@
       if (Date.now() - P.pollSince > POLL_STATUS_MAX_MS) {
         P.pollGiveUp = true;
         P.pollSince = 0;
-        for (const id of Object.keys(P.flow)) if (P.flow[id].kind === 'terminal') { delete P.flow[id]; note(id, '기다리는 시간이 지났습니다. 터미널에서 마친 뒤 `연결 확인`을 누르세요.', 'warn'); }
+        for (const id of Object.keys(P.flow)) {
+          const k = P.flow[id].kind;
+          if (k === 'terminal') { delete P.flow[id]; note(id, '기다리는 시간이 지났습니다. 터미널에서 마친 뒤 `연결 확인`을 누르세요.', 'warn'); }
+          else if (k === 'web') { delete P.flow[id]; note(id, '기다리는 시간이 지났습니다. 다시 로그인하세요.', 'warn'); }
+        }
         render();
         return;
       }
@@ -344,19 +348,28 @@
       if (needsAck(r, 'login') && !(await ensureAck(r))) return;   // 로그인 전에는 위험 안내(notice)만 요구한다. 전송 안내(transfer)는 경로를 고를 때 받는다(docs/36e 2.4)
       const res = await jpost(`/api/providers/${encodeURIComponent(r.id)}/login`, {});
       const b = res.body || {};
+      const url = safeHttpsUrl(b.url);   // 서비스가 CLI 의 웹 인증 주소를 돌려주면 열리지 않을 때를 위해 링크로 둔다(https 만)
       if (res.status === 202 && b.kind === 'terminal') {
-        P.flow[r.id] = { kind: 'terminal', intent: 'login', command: str(b.command), since: Date.now() };
+        P.flow[r.id] = { kind: 'terminal', intent: 'login', command: str(b.command), url, since: Date.now() };
         P.pollGiveUp = false;
         note(r.id, '터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요.', '');
         P.last = `${r.label} 로그인 시작`;
-      } else if (res.status === 202 && b.kind === 'browser') {
-        P.flow[r.id] = { kind: 'browser', loginId: str(b.login_id), receive: b.receive === 'paste' ? 'paste' : 'loopback', expiresAt: num(b.expires_at), state: b.receive === 'paste' ? 'awaiting_code' : 'awaiting_browser', errorCode: '', since: Date.now() };
+      } else if (res.status === 202 && b.kind === 'browser' && b.login_id) {
+        P.flow[r.id] = { kind: 'browser', loginId: str(b.login_id), receive: b.receive === 'paste' ? 'paste' : 'loopback', expiresAt: num(b.expires_at), state: b.receive === 'paste' ? 'awaiting_code' : 'awaiting_browser', errorCode: '', url, since: Date.now() };
         note(r.id, '', '');
         P.last = `${r.label} 로그인 시작`;
         pollLogin(r.id);
+      } else if (res.status === 202) {   // 터미널 창 없는 웹 인증: 진행 상태는 서비스의 상태 확인으로만 본다
+        P.flow[r.id] = { kind: 'web', intent: 'login', url, since: Date.now() };
+        P.pollGiveUp = false;
+        note(r.id, '', '');
+        P.last = `${r.label} 로그인 시작`;
       } else if (res.status === 501 && b.error === 'terminal_unavailable') {
         P.flow[r.id] = { kind: 'manual', command: str(b.command) };
         note(r.id, '터미널 창을 열지 못했습니다. 아래 명령을 터미널에 붙여 넣어 실행하세요.', 'warn');
+      } else if (b.error === 'not_installed' && INSTALL[r.id]) {
+        note(r.id, INSTALL[r.id], 'warn');
+        P.last = '로그인 시작 실패';
       } else {
         note(r.id, errLine(res), 'err');
         P.last = '로그인 시작 실패';
@@ -463,58 +476,88 @@
     if (active && id !== (P.data.selection.model ?? null)) useRoute(r, id); else render();
   }
 
-  // ------------------------------------------------------------------ 카드
+  // ------------------------------------------------------------------ 행 목록과 추가·메뉴
+  // @pure-start rows  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM·전역 상태를 쓰지 않는다)
+  // 로그인 정보가 있는 상태: 목록의 행이 된다. 만료됨도 연결은 돼 있으므로 행에서 재인증한다.
+  const CONNECTED_STATES = ['logged_in', 'expiring', 'expired', 'rate_limited'];
+  // `+ 추가` 목록에서 고를 수 없는 상태(사유는 상태 문구로 보인다)
+  const BLOCKED_STATES = ['unavailable', 'policy_blocked', 'version_unsupported'];
+  function isConnected(r) {
+    return !!(r && r.status && CONNECTED_STATES.indexOf(r.status.state) >= 0);
+  }
+  // 목록에 행으로 보이는 경로: 연결됨, 지금 쓰는 경로, 로그인·해제 흐름이 진행 중인 경로
+  function isRow(r, activeId, flows) {
+    if (!r) return false;
+    if (isConnected(r) || r.id === activeId) return true;
+    if (flows && flows[r.id]) return true;
+    return !!(r.status && r.status.state === 'logging_in');
+  }
+  // `+ 추가` 목록: 행이 아닌 경로를 검색어로 거른다. 고를 수 없는 경로는 disabled 로 함께 보인다
+  function addItems(routes, activeId, flows, query) {
+    const q = String(query || '').trim().toLowerCase();
+    return (Array.isArray(routes) ? routes : [])
+      .filter((r) => !isRow(r, activeId, flows))
+      .filter((r) => !q || (String(r.label || '') + ' ' + String(r.id || '')).toLowerCase().indexOf(q) >= 0)
+      .map((r) => ({ id: r.id, label: r.label, disabled: !!(r.status && BLOCKED_STATES.indexOf(r.status.state) >= 0) }));
+  }
+  // `⋯` 메뉴 항목: 재인증(로그인 호출)과 연결 해제(로그아웃 호출). 지금 쓰는 경로를 해제할 때만 확인(confirm)을 받는다
+  function menuModel(r, activeId, inFlow) {
+    const st = r && r.status ? r.status.state : '';
+    const gone = st === 'unavailable';
+    const noLogin = gone || !!inFlow || st === 'not_installed' || st === 'version_unsupported' || st === 'policy_blocked' || st === 'logging_in';
+    const connected = isConnected(r);
+    return [
+      { id: 'reauth', label: connected ? '재인증' : '로그인', danger: false, disabled: noLogin, confirm: false },
+      { id: 'disconnect', label: '연결 해제', danger: true, disabled: gone || !connected, confirm: !!r && r.id === activeId },
+    ];
+  }
+  // 응답으로 온 인증 주소는 https 만 링크로 쓴다(아이디·비밀번호가 붙은 주소와 너무 긴 주소도 버린다)
+  function safeHttpsUrl(u) {
+    if (typeof u !== 'string' || u.length > 2048) return '';
+    let x;
+    try { x = new URL(u); } catch (_) { return ''; }
+    return x.protocol === 'https:' && !x.username && !x.password ? x.href : '';
+  }
+  // 목록 안 이동: 위·아래는 처음과 끝이 이어지고(순환) Home·End 는 양 끝. 그 밖의 키는 null
+  function stepIndex(i, n, key) {
+    if (!(n > 0)) return null;
+    if (key === 'ArrowDown') return (i + 1) % n;
+    if (key === 'ArrowUp') return (i - 1 + n) % n;
+    if (key === 'Home') return 0;
+    if (key === 'End') return n - 1;
+    return null;
+  }
+  // Tab 순환: 맨 끝에서 Tab 은 처음으로, 맨 앞에서 Shift+Tab 은 끝으로
+  function cycleIndex(i, n, shift) {
+    if (!(n > 0)) return null;
+    return shift ? (i <= 0 ? n - 1 : i - 1) : (i >= n - 1 ? 0 : i + 1);
+  }
+  // @pure-end rows
+
+  const activeId = () => (P.data && P.data.selection ? P.data.selection.route : null);
+  const CHECK_COST = { 'gemini.agy': '연결 확인은 모델 호출 1회가 한도에서 차감됩니다.' };
+  const rowsOf = () => arr(P.data && P.data.routes).filter((r) => isRow(r, activeId(), P.flow));
+
   function badges(r) {
     return arr(r.badges).filter((b) => BADGE[b]).map((b) => h('span', { class: `pv-badge ${BADGE[b][1]}`, title: BADGE[b][2], text: BADGE[b][0] }));
+  }
+  function icon(r) {
+    return h('span', { class: `pv-ic pv-ic-${str(r.provider).replace(/[^a-z]/g, '')}`, 'aria-hidden': 'true', text: str(r.label).trim().charAt(0).toUpperCase() });
   }
   function modelRow(r) {
     const models = arr(r.models);
     if (!models.length) return null;
     const cur = pickedModel(r);
-    if (models.length === 1) return h('p', { class: 'pv-models' }, h('span', { class: 'pv-k', text: '모델' }), h('span', { text: models[0].label }));
+    if (models.length === 1) return h('span', { class: 'pv-models pv-model-one', title: '모델' }, models[0].label);
     const name = `pv-model-${r.id}`;
     const disabled = !!P.busy[r.id] || isUnavailable(r);   // 어댑터가 없는 경로는 모델도 고를 수 없다
     return h('div', { class: 'pv-models', role: 'radiogroup', 'aria-label': `${r.label} 모델` },
-      h('span', { class: 'pv-k', text: '모델' }),
       models.map((m, i) => {
         const id = `${name}-${i}`;
         return h('label', { class: 'pv-model', for: id },
           h('input', { type: 'radio', id, name, value: String(i), checked: m.id === cur, disabled, 'data-fk': `model:${r.id}:${i}`, on: { change: () => chooseModel(r, m.id) } }),
           h('span', { text: m.label }));
       }));
-  }
-  function statusLine(r) {
-    const [text, kind] = stateText(r);
-    const f = P.flow[r.id];
-    const extra = [];
-    if (arr(r.status && r.status.env_keys).length) {   // 변수 이름만 보인다(값은 서비스도 주지 않는다)
-      extra.push(h('p', { class: 'pv-env' }, rich(`환경 변수 ${arr(r.status.env_keys).map((k) => `\`${str(k)}\``).join(', ')} 가 있어 실행 때 뺍니다.`)));
-    }
-    return h('div', { class: 'pv-status-wrap' },
-      h('p', { class: `pv-status pv-st-${kind}`, id: `pv-st-${r.id}` }, h('span', { class: 'pv-k', text: '상태' }), h('span', { text }), (f && f.kind === 'terminal') ? h('span', { class: 'pv-wait', text: '터미널 로그인 대기 중' }) : null),
-      extra);
-  }
-  function flowBox(r) {
-    const f = P.flow[r.id];
-    if (!f) return null;
-    const busy = !!P.busy[r.id];
-    if (f.kind === 'terminal' || f.kind === 'manual') {
-      return h('div', { class: 'pv-flow' },
-        f.command ? h('p', { class: 'pv-cmd' }, h('code', { text: f.command }), h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '명령 복사', 'data-fk': `copy:${r.id}`, on: { click: () => copyCommand(r, f.command) } })) : null);
-    }
-    const line = flowLine(f);
-    const open = flowOpen(f);
-    return h('div', { class: 'pv-flow' },
-      h('p', { class: 'pv-flow-line', text: line }),
-      f.expiresAt ? h('p', { class: 'muted pv-flow-sub', text: `제한 시간 ${fmtClock(f.expiresAt)} 까지` }) : null,
-      open && f.receive === 'paste' && f.state === 'awaiting_code' ? h('div', { class: 'pv-code' },
-        h('label', { class: 'pv-k', for: `pv-code-${r.id}`, text: '승인 코드' }),
-        h('input', { type: 'password', id: `pv-code-${r.id}`, class: 'pv-code-input', autocomplete: 'off', spellcheck: 'false', maxlength: '1024', value: P.code[r.id] || '', 'data-fk': `code:${r.id}`,
-          on: { input: (e) => { P.code[r.id] = e.target.value; const b = document.getElementById(`pv-send-${r.id}`); if (b) b.disabled = !e.target.value.trim() || busy; }, keydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); sendCode(r); } } } }),
-        h('button', { type: 'button', id: `pv-send-${r.id}`, class: 'btn btn-sm', text: '코드 보내기', disabled: busy || !(P.code[r.id] || '').trim(), 'data-fk': `send:${r.id}`, on: { click: () => sendCode(r) } })) : null,
-      h('div', { class: 'pv-flow-actions' },
-        open ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '취소', disabled: busy, 'data-fk': `cancel:${r.id}`, on: { click: () => cancelLogin(r) } }) : null,
-        !open ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '다시 시도', disabled: busy, 'data-fk': `retry:${r.id}`, on: { click: () => { delete P.flow[r.id]; login(r); } } }) : null));
   }
   function gateLine(r) {
     const g = r.gate || {};
@@ -523,26 +566,43 @@
     if (!r.selectable || g.passed === false) return API_ERR[g.reason] || '이 경로는 지금 고를 수 없습니다.';
     return '';
   }
-  function actions(r, active) {
-    const st = (r.status && r.status.state) || 'unknown';
-    const busy = P.busy[r.id];
+  function urlHint(r, f) {
+    if (!f || !f.url) return null;
+    return h('p', { class: 'pv-flow-url' }, '브라우저가 열리지 않으면 ',
+      h('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer', 'data-fk': `url:${r.id}`, text: '이 주소' }), '를 여세요.');
+  }
+  function flowBox(r) {
     const f = P.flow[r.id];
-    const browser = !!(r.login && r.login.kind === 'browser');
-    const inFlow = flowOpen(f) || (r.login && r.login.in_progress && browser);
-    const unavail = isUnavailable(r);
-    const blocked = unavail || !r.selectable || (r.gate && r.gate.passed === false);
-    const noCli = st === 'not_installed' || st === 'version_unsupported';
-    const loggedOut = ['logged_out', 'not_installed', 'version_unsupported', 'policy_blocked', 'logging_in', 'unknown'].includes(st);   // 로그인 정보가 없거나 모르는 상태에서는 로그아웃을 끈다
-    const needAck = !!(r.notice && !r.notice.acked);   // 활성 경로여도 안내 문안이 바뀌어 다시 확인이 필요하면 이 버튼이 그 길이다
-    const useDisabled = !!busy || blocked || (active && !needAck && (P.data.selection.model ?? null) === pickedModel(r)) || st === 'policy_blocked';
-    const btn = (key, text, onClick, cls, dis, title) => h('button', { type: 'button', class: `btn ${cls || ''}`.trim(), text, disabled: dis || !!busy, title: title || null, 'data-fk': `${key}:${r.id}`, on: { click: onClick } });
-    return h('div', { class: 'pv-actions' },
-      h('div', { class: 'pv-actions-row' },
-        btn('login', browser ? '브라우저에서 로그인' : '터미널에서 로그인', () => login(r), 'btn-ghost', unavail || noCli || inFlow || st === 'policy_blocked'),
-        browser ? null : btn('check', r.id === 'gemini.agy' ? '연결 확인(호출 1회)' : '연결 확인', () => check(r), 'btn-ghost', unavail),
-        btn('logout', '로그아웃', () => logout(r), 'btn-ghost', unavail || loggedOut)),
-      h('div', { class: 'pv-actions-row pv-actions-use' },
-        btn('use', '이 경로 사용', () => useRoute(r), '', useDisabled, active ? '지금 쓰는 경로입니다' : (unavail ? '이 빌드에서는 쓸 수 없는 경로입니다' : null))));
+    if (!f) return null;
+    const busy = !!P.busy[r.id];
+    const dismiss = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '닫기', disabled: busy, 'data-fk': `close:${r.id}`, on: { click: () => { delete P.flow[r.id]; note(r.id, ''); render(); } } });
+    if (f.kind === 'terminal' || f.kind === 'manual') {
+      return h('div', { class: 'pv-flow' },
+        f.command ? h('p', { class: 'pv-cmd' }, h('code', { text: f.command }), h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '명령 복사', 'data-fk': `copy:${r.id}`, on: { click: () => copyCommand(r, f.command) } })) : null,
+        urlHint(r, f),
+        h('div', { class: 'pv-flow-actions' }, dismiss));
+    }
+    if (f.kind === 'web') {   // 서비스가 CLI 의 웹 인증을 직접 열고 상태만 읽는다(터미널 창 없음)
+      return h('div', { class: 'pv-flow' },
+        h('p', { class: 'pv-flow-line', text: '브라우저에서 로그인을 마치면 자동으로 이어집니다.' }),
+        urlHint(r, f),
+        h('div', { class: 'pv-flow-actions' }, dismiss));
+    }
+    const line = flowLine(f);
+    const open = flowOpen(f);
+    return h('div', { class: 'pv-flow' },
+      h('p', { class: 'pv-flow-line', text: line }),
+      f.expiresAt ? h('p', { class: 'muted pv-flow-sub', text: `제한 시간 ${fmtClock(f.expiresAt)} 까지` }) : null,
+      urlHint(r, f),
+      open && f.receive === 'paste' && f.state === 'awaiting_code' ? h('div', { class: 'pv-code' },
+        h('label', { class: 'pv-k', for: `pv-code-${r.id}`, text: '승인 코드' }),
+        h('input', { type: 'password', id: `pv-code-${r.id}`, class: 'pv-code-input', autocomplete: 'off', spellcheck: 'false', maxlength: '1024', value: P.code[r.id] || '', 'data-fk': `code:${r.id}`,
+          on: { input: (e) => { P.code[r.id] = e.target.value; const b = document.getElementById(`pv-send-${r.id}`); if (b) b.disabled = !e.target.value.trim() || busy; }, keydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); sendCode(r); } } } }),
+        h('button', { type: 'button', id: `pv-send-${r.id}`, class: 'btn btn-sm', text: '코드 보내기', disabled: busy || !(P.code[r.id] || '').trim(), 'data-fk': `send:${r.id}`, on: { click: () => sendCode(r) } })) : null,
+      h('div', { class: 'pv-flow-actions' },
+        open ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '취소', disabled: busy, 'data-fk': `cancel:${r.id}`, on: { click: () => cancelLogin(r) } }) : null,
+        !open ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '다시 시도', disabled: busy, 'data-fk': `retry:${r.id}`, on: { click: () => { delete P.flow[r.id]; login(r); } } }) : null,
+        !open ? dismiss : null));
   }
   function installBox(r) {
     const st = r.status && r.status.state;
@@ -557,44 +617,164 @@
     const key = `${r.notice.group}.${r.notice.key}`;
     return h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: r.notice.group === 'notice' ? '위험 안내 보기' : '전송 안내 보기', 'data-fk': `notice:${r.id}`, on: { click: () => showNotices(key) } });
   }
-  function card(r, idx, count) {
-    const checked = P.choice === r.id;
-    const active = !!(P.data.selection && P.data.selection.route === r.id);
+
+  // ----- 동작: 재인증(로그인 호출), 연결 해제(로그아웃 호출)
+  function confirmDisconnect(r) {
+    return openDialog((dlg, close) => {
+      dlg.setAttribute('aria-labelledby', 'pv-dlg-title');
+      const cancel = h('button', { type: 'button', class: 'btn btn-ghost', text: '취소', on: { click: () => close(false) } });
+      dlg.appendChild(h('div', { class: 'pv-dlg-body' },
+        h('h3', { id: 'pv-dlg-title', class: 'pv-dlg-title', text: `${r.label} 연결을 해제할까요?` }),
+        h('p', { class: 'pv-dlg-text', text: '지금 질문에 쓰는 경로입니다. 해제하면 다른 경로를 고르거나 다시 연결하기 전까지 질문에 답하지 못합니다.' }),
+        h('div', { class: 'pv-dlg-actions' }, h('button', { type: 'button', class: 'btn btn-ghost pv-danger', text: '연결 해제', on: { click: () => close(true) } }), cancel)));
+      setTimeout(() => cancel.focus(), 0);
+    });
+  }
+  async function disconnect(r) {
+    const item = menuModel(r, activeId(), false)[1];
+    if (item.confirm && !(await confirmDisconnect(r))) return;
+    await logout(r);
+  }
+  const MENU_ACTIONS = { reauth: (r) => login(r), disconnect: (r) => disconnect(r) };
+
+  function closeOverlays(focusKey) {
+    if (!P.menu && !P.adding) return;
+    P.menu = null;
+    P.adding = false;
+    if (focusKey) P.forceFk = focusKey;
+    render();
+  }
+  function openMenu(r) {
+    P.adding = false;
+    P.menu = r.id;
+    P.forceFk = `mi:${r.id}:0`;
+    render();
+  }
+  function pickMenu(r, item) {
+    closeOverlays(`menu:${r.id}`);
+    return MENU_ACTIONS[item.id](r);
+  }
+  // 열린 메뉴·팝오버 안의 키 조작. list 는 지금 포커스를 받을 수 있는 요소들(순서대로)
+  function overlayKeys(e, list, closeKey) {
+    const i = list.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); closeOverlays(closeKey); return; }
+    if (e.key === 'Tab') {
+      const j = cycleIndex(i, list.length, e.shiftKey);
+      if (j !== null) { e.preventDefault(); list[j].focus(); }
+      return;
+    }
+    if (document.activeElement && document.activeElement.tagName === 'INPUT' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;   // 검색 칸의 Home·End 는 글자 이동에 쓴다
+    const j = stepIndex(i, list.length, e.key);
+    if (j !== null) { e.preventDefault(); list[j].focus(); }
+  }
+  function menuEl(r, active) {
+    const open = P.menu === r.id;
+    const items = menuModel(r, active, flowOpen(P.flow[r.id]) || !!(r.login && r.login.in_progress && r.login.kind === 'browser'));
+    const btn = h('button', { type: 'button', class: 'pv-more', 'aria-label': `${r.label} 더 보기`, 'aria-haspopup': 'menu', 'aria-expanded': String(open), 'data-fk': `menu:${r.id}`,
+      text: '⋯', on: {
+        click: () => { if (open) closeOverlays(`menu:${r.id}`); else openMenu(r); },
+        keydown: (e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); openMenu(r); } else if (e.key === 'Escape' && open) { e.preventDefault(); closeOverlays(`menu:${r.id}`); } },
+      } });
+    const wrap = h('div', { class: 'pv-menu' }, btn);
+    if (!open) return wrap;
+    const pop = h('div', { class: 'pv-pop pv-menu-pop', role: 'menu', 'aria-label': `${r.label} 동작` },
+      items.map((it, i) => h('button', { type: 'button', role: 'menuitem', class: `pv-mi${it.danger ? ' pv-mi-danger' : ''}`, disabled: it.disabled || !!P.busy[r.id], 'data-fk': `mi:${r.id}:${i}`,
+        on: { click: () => pickMenu(r, it) } },
+        h('span', { class: 'pv-mi-ic', 'aria-hidden': 'true', text: it.id === 'reauth' ? '↻' : '⊘' }), h('span', { text: it.label }))));
+    pop.addEventListener('keydown', (e) => overlayKeys(e, Array.from(pop.querySelectorAll('button:not(:disabled)')), `menu:${r.id}`));
+    wrap.appendChild(pop);
+    return wrap;
+  }
+
+  // ----- 행
+  function useButton(r, active) {
+    const st = (r.status && r.status.state) || 'unknown';
+    const blocked = isUnavailable(r) || !r.selectable || (r.gate && r.gate.passed === false) || st === 'policy_blocked';
+    const needAck = !!(r.notice && !r.notice.acked);   // 활성 경로여도 안내 문안이 바뀌어 다시 확인이 필요하면 이 단추가 그 길이다
+    const same = active && !needAck && (P.data.selection.model ?? null) === pickedModel(r);
+    return h('button', { type: 'button', class: 'pv-use', 'aria-pressed': String(active), 'aria-label': `${r.label} 질문에 사용`, disabled: !!P.busy[r.id] || blocked,
+      title: active ? '지금 질문에 쓰는 경로입니다' : (isUnavailable(r) ? '이 빌드에서는 쓸 수 없는 경로입니다' : (blocked ? (gateLine(r) || '지금 고를 수 없는 경로입니다') : '이 경로를 질문에 사용')),
+      'data-fk': `use:${r.id}`, text: active ? '◉' : '○', on: { click: () => { if (!same) useRoute(r); } } });
+  }
+  function row(r) {
+    const active = activeId() === r.id;
     const n = P.notes[r.id];
     const gl = gateLine(r);
-    const head = h('div', { class: 'pv-head', role: 'radio', 'aria-checked': String(checked), tabindex: checked ? '0' : '-1', 'aria-current': active ? 'true' : null, 'aria-describedby': `pv-st-${r.id}`, 'data-fk': `head:${r.id}`, 'data-route': r.id,
-      on: { click: () => { P.choice = r.id; render(); }, keydown: (e) => headKey(e, r) } },
-      h('span', { class: 'pv-dot', 'aria-hidden': 'true', text: checked ? '◉' : '○' }),
-      h('span', { class: 'pv-title', text: r.label }),
-      h('span', { class: 'pv-badges' }, badges(r)));
-    return h('article', { class: `pv-card${checked ? ' pv-checked' : ''}${active ? ' pv-active' : ''}${isUnavailable(r) ? ' pv-unavail' : ''}`, 'aria-label': r.label, 'data-route': r.id },
-      head,
-      h('div', { class: 'pv-body' },
-        statusLine(r),
-        h('p', { class: 'pv-desc', text: DESC[r.id] || '' }),
-        gl ? h('p', { class: 'pv-gate', text: gl }) : null,
-        P.data.tiers_ignored && active ? h('p', { class: 'pv-gate', text: '고급 설정의 tier 별 지정은 아직 반영하지 않습니다.' }) : null,
-        modelRow(r),
-        installBox(r),
-        flowBox(r),
-        h('div', { class: 'pv-tools' }, noticeButton(r)),
-        actions(r, active),
-        h('p', { class: `pv-note${n && n.kind ? ` pv-note-${n.kind}` : ''}`, role: 'status', 'aria-live': 'polite' }, n ? rich(n.text) : (P.busy[r.id] ? '처리 중…' : ''))));
+    const [stext, skind] = stateText(r);
+    const f = P.flow[r.id];
+    const st = (r.status && r.status.state) || 'unknown';
+    const connectable = r.auth !== 'oauth_pkce';   // CLI 가 로그인을 소유하는 경로는 `연결 확인` 이 있다
+    return h('li', { class: `pv-row${active ? ' pv-active' : ''}${isUnavailable(r) ? ' pv-unavail' : ''}`, 'data-route': r.id, 'aria-label': r.label },
+      h('div', { class: 'pv-row-main' },
+        useButton(r, active),
+        icon(r),
+        h('div', { class: 'pv-id' },
+          h('p', { class: 'pv-name' }, h('span', { class: 'pv-title', text: r.label }), h('span', { class: 'pv-badges' }, badges(r))),
+          h('p', { class: `pv-sub pv-st-${skind}`, id: `pv-st-${r.id}` }, h('span', { text: stext }), (f && (f.kind === 'terminal' || f.kind === 'web') && st !== 'logging_in') ? h('span', { class: 'pv-wait', text: f.intent === 'logout' ? '로그아웃 대기 중' : '로그인 대기 중' }) : null),
+          DESC[r.id] ? h('p', { class: 'pv-desc', text: DESC[r.id] }) : null,
+          CHECK_COST[r.id] && connectable ? h('p', { class: 'pv-cost', text: CHECK_COST[r.id] }) : null,
+          gl ? h('p', { class: 'pv-gate', text: gl }) : null,
+          arr(r.status && r.status.env_keys).length ? h('p', { class: 'pv-env' }, rich(`환경 변수 ${arr(r.status.env_keys).map((k) => `\`${str(k)}\``).join(', ')} 가 있어 실행 때 뺍니다.`)) : null,
+          P.data.tiers_ignored && active ? h('p', { class: 'pv-gate', text: '고급 설정의 tier 별 지정은 아직 반영하지 않습니다.' }) : null),
+        h('div', { class: 'pv-ctl' },
+          modelRow(r),
+          noticeButton(r),
+          connectable ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: r.id === 'gemini.agy' ? '연결 확인(호출 1회)' : '연결 확인', disabled: !!P.busy[r.id] || isUnavailable(r), 'data-fk': `check:${r.id}`, on: { click: () => check(r) } }) : null,
+          menuEl(r, active))),
+      installBox(r),
+      flowBox(r),
+      h('p', { class: `pv-note${n && n.kind ? ` pv-note-${n.kind}` : ''}`, role: 'status', 'aria-live': 'polite' }, n ? rich(n.text) : (P.busy[r.id] ? '처리 중…' : '')));
   }
-  function headKey(e, r) {
-    const ids = arr(P.data.routes).map((x) => x.id);
-    const i = ids.indexOf(r.id);
-    let j = null;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') j = (i + 1) % ids.length;
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') j = (i - 1 + ids.length) % ids.length;
-    else if (e.key === 'Home') j = 0;
-    else if (e.key === 'End') j = ids.length - 1;
-    else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); P.choice = r.id; render(); return; }
-    if (j === null) return;
-    e.preventDefault();
-    P.choice = ids[j];
-    P.forceFk = `head:${ids[j]}`;   // 다시 그린 뒤 포커스는 새로 고른 카드로 간다
+
+  // ----- + 추가
+  function addRoute(id) {
+    const r = routeById(id);
+    P.adding = false;
+    P.addq = '';
+    P.forceFk = 'add';
     render();
+    if (r) login(r);
+  }
+  function fillAddList(ul) {
+    ul.textContent = '';
+    const items = addItems(arr(P.data && P.data.routes), activeId(), P.flow, P.addq);
+    if (!items.length) {
+      const all = addItems(arr(P.data && P.data.routes), activeId(), P.flow, '').length;
+      ul.appendChild(h('li', { class: 'pv-add-empty', text: all ? '일치하는 경로가 없습니다.' : '추가할 경로가 없습니다.' }));
+      return;
+    }
+    for (const it of items) {
+      const r = routeById(it.id);
+      const hint = it.disabled || (r.status && r.status.state === 'not_installed') ? stateText(r)[0] : '';
+      ul.appendChild(h('li', {},
+        h('button', { type: 'button', class: `pv-ai${it.disabled ? ' pv-ai-off' : ''}`, 'aria-disabled': it.disabled ? 'true' : null, 'data-fk': `ai:${it.id}`,
+          title: it.disabled ? hint : null, on: { click: () => { if (!it.disabled && !P.busy[it.id]) addRoute(it.id); } } },
+          icon(r), h('span', { class: 'pv-ai-text' }, h('span', { class: 'pv-ai-name', text: it.label }), hint ? h('span', { class: 'pv-ai-hint', text: hint }) : null))));
+    }
+  }
+  function addEl() {
+    const btn = h('button', { type: 'button', class: 'btn btn-ghost pv-add-btn', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!P.adding), 'data-fk': 'add',
+      on: { click: () => { P.menu = null; P.adding = !P.adding; if (P.adding) P.forceFk = 'add-q'; else P.forceFk = 'add'; render(); },
+        keydown: (e) => { if (e.key === 'Escape' && P.adding) { e.preventDefault(); closeOverlays('add'); } } } }, '+ 추가');
+    const wrap = h('div', { class: 'pv-add' }, btn);
+    if (!P.adding) return wrap;
+    const ul = h('ul', { class: 'pv-add-list' });
+    const q = h('input', { type: 'search', class: 'pv-add-q', 'aria-label': '경로 검색', placeholder: '경로 검색', autocomplete: 'off', spellcheck: 'false', value: P.addq, 'data-fk': 'add-q',
+      on: { input: (e) => { P.addq = e.target.value; fillAddList(ul); } } });
+    const pop = h('div', { class: 'pv-pop pv-add-pop', role: 'dialog', 'aria-label': '경로 추가' },
+      h('div', { class: 'pv-add-search' }, q),
+      h('h4', { class: 'pv-add-sec', text: '구독' }),
+      ul);
+    fillAddList(ul);
+    pop.addEventListener('keydown', (e) => overlayKeys(e, [q, ...Array.from(ul.querySelectorAll('button'))], 'add'));
+    wrap.appendChild(pop);
+    return wrap;
+  }
+  // 목록에 행이 없는 경로의 진행·오류 문구(`+ 추가` 로 시작한 로그인의 결과)
+  function looseNote() {
+    const shown = new Set(rowsOf().map((r) => r.id));
+    return arr(P.data && P.data.routes).filter((r) => !shown.has(r.id) && (P.notes[r.id] || P.busy[r.id]))
+      .map((r) => h('p', { class: `pv-note${P.notes[r.id] && P.notes[r.id].kind ? ` pv-note-${P.notes[r.id].kind}` : ''}` }, h('b', { text: `${r.label} · ` }), P.notes[r.id] ? rich(P.notes[r.id].text) : '처리 중…'));
   }
 
   // ------------------------------------------------------------------ 띠와 바닥줄
@@ -634,7 +814,7 @@
   // ------------------------------------------------------------------ 그리기
   function render(quiet) {
     if (!P.root) return;
-    const sig = JSON.stringify([P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.choice, P.pick, P.last, P.install, P.fromSetup]);
+    const sig = JSON.stringify([P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.adding, P.addq, P.pick, P.last, P.install, P.fromSetup]);
     if (quiet && sig === P.sig) return;
     P.sig = sig;
     const ae = document.activeElement;
@@ -653,16 +833,22 @@
     } else {
       for (const el of bannerEl()) P.banner.appendChild(el);
       if (P.loadErr) P.banner.appendChild(h('p', { class: 'pv-banner pv-banner-warn', role: 'alert', text: P.loadErr }));
-      const routes = arr(P.data.routes);
-      routes.forEach((r, i) => P.grid.appendChild(card(r, i, routes.length)));
+      const rows = rowsOf();
+      P.grid.appendChild(h('h3', { class: 'pv-sec', text: '연결된 경로' }));
+      P.grid.appendChild(rows.length
+        ? h('ul', { class: 'pv-list', 'aria-label': '연결된 경로' }, rows.map((r) => row(r)))
+        : h('p', { class: 'empty pv-empty', text: '연결된 경로가 없습니다. 아래 `+ 추가` 에서 구독 경로를 연결하세요.' }));
+      P.grid.appendChild(addEl());
+      const loose = looseNote();
+      P.grid.appendChild(h('div', { class: 'pv-loose', role: 'status', 'aria-live': 'polite' }, loose));
     }
     P.foot.textContent = footEl();
     if (fk) {
       const find = (k) => P.root.querySelector(`[data-fk="${k.replace(/"/g, '')}"]`);
       let el = find(fk);
-      if (el && el.disabled) {   // 눌러서 잠긴 버튼이면(예: 이미 사용 중이 된 `이 경로 사용`) 같은 카드의 머리로 포커스를 옮긴다
+      if (el && el.disabled) {   // 눌러서 잠긴 버튼이면(예: 이미 사용 중이 된 선택 단추) 같은 행의 `⋯` 로 포커스를 옮긴다
         const route = fk.split(':')[1];
-        if (route && !P.busy[route]) el = find(`head:${route}`) || el;   // 동작 중이면 풀린 뒤 원래 버튼으로 돌아간다
+        if (route && !P.busy[route]) el = find(`menu:${route}`) || el;   // 동작 중이면 풀린 뒤 원래 버튼으로 돌아간다
       }
       if (el && !el.disabled) {
         el.focus();
@@ -678,11 +864,14 @@
     P.fromSetup = qs.get('from') === 'setup';
     P.back = qs.get('back') || '';
     P.banner = h('div', { class: 'pv-top' });
-    P.grid = h('div', { class: 'pv-grid', role: 'radiogroup', 'aria-label': '모델 경로' });
+    P.grid = h('div', { class: 'pv-main' });
     P.foot = h('p', { class: 'pv-foot muted', role: 'status', 'aria-live': 'polite' });
     P.dialogHost = h('div', { class: 'pv-dialogs' });
     P.root = h('div', { class: 'pv-root' }, P.banner, P.grid, P.foot, P.dialogHost);
     body.appendChild(P.root);
+    document.addEventListener('click', (e) => {   // 메뉴·팝오버 밖을 누르면 닫는다
+      if ((P.menu || P.adding) && document.body.contains(P.root) && !(e.target.closest && e.target.closest('.pv-menu, .pv-add'))) closeOverlays(null);
+    });
     P.root.addEventListener('focusin', () => { if (!P.rendering) P.pendingFk = null; });   // 사용자가 다른 곳으로 옮겼으면 포커스를 되돌리지 않는다
     render();
     load();
