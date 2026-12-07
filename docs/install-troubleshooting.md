@@ -38,12 +38,14 @@ CurseForge 단계를 건너뛰어도 된다. 그러면 `wask install`이 패키�
 4. 데이터를 `%LOCALAPPDATA%\wask`에 풀고 슬롯 256개를 만든다.
 5. AddOns에 연결(Windows junction)을 만든다. 같은 대상이면 건너뛰고, 다른 폴더나 연결이 있으면 아무것도 만들지 않고 이름과 대상을 보이며 멈춘다(덮어쓰지 않는다).
 6. 만든 연결은 `%LOCALAPPDATA%\wask\addon-links.json`에 기록한다. `wask uninstall`은 이 기록에 있는 연결만 지운다.
+7. 서비스를 한 번 시작한다(창 없이 백그라운드로, 이미 떠 있으면 건너뜀). 시작하지 못해도 설치는 되돌리지 않고, 사실 문장과 로그(`%LOCALAPPDATA%\wask\logs\service.log`)의 마지막 줄만 알린다. 이 단계를 끄려면 `--no-start`를 붙인다.
 
 | 옵션 | 하는 일 |
 |---|---|
 | `--game-root <경로>` | 게임 폴더가 기본 경로가 아닐 때 지정한다 |
 | `--dry-run` | 아무것도 쓰지 않고 할 일만 보여 준다 |
 | `--yes`, `-y` | 확인 질문에 예로 답한다 |
+| `--no-start` | 설치 뒤 서비스를 자동으로 시작하지 않는다(`--dry-run`은 어차피 시작하지 않는다) |
 
 종료 코드는 0이 정상(`--dry-run` 포함), 1이 겹치는 것이 있어 멈춤·기록과 다른 AddOns 폴더·취소·실패, 2가 게임 실행 중이거나 AddOns 폴더를 못 찾음, 130이 Ctrl+C다. Ctrl+C로 멈춰도 그때까지 만든 연결은 기록하므로 `wask uninstall`이 지울 수 있다.
 
@@ -60,6 +62,8 @@ CurseForge 단계를 건너뛰어도 된다. 그러면 `wask install`이 패키�
 ## 5. 서비스 실행과 옵션
 
 `wask serve`는 서비스(`WowAskService`)를 시작한다. 게임을 하는 동안 켜 두어야 하고, 꺼져 있으면 질문을 보내도 답이 오지 않는다.
+
+`wask install`(3절 7번)이 이미 서비스를 백그라운드로 시작해 두므로 설치 직후에는 `wask serve`가 필요 없다. 서비스가 떠 있을 때 `wask serve`를 실행하면 같은 서비스가 이미 실행 중이라고 알리고 끝난다(종료 코드 3). `--no-start`로 설치했거나 시작에 실패했거나 서비스를 끈 뒤에 다시 켤 때 `wask serve`(콘솔에 로그가 보임) 또는 `waskw`(트레이)로 시작한다.
 
 - 대시보드 주소는 시작할 때 `대시보드: http://127.0.0.1:<포트>/` 줄로 출력되고, 서비스가 떠 있는 동안 `wask doctor`에도 나온다. 포트는 18000부터 비어 있는 첫 포트를 쓰므로 실행마다 바뀌는 것이 정상이다. 고정 포트는 없다.
 - `--game-root "<경로>"`: 게임 폴더가 기본 경로가 아닐 때. 서비스는 `Logs\General.log`를 읽는 데 쓴다. `wask serve`는 `wask install`이 저장한 게임 폴더를 읽지 않으므로, `wask install --game-root`로 설치했다면 `wask serve`에도 같은 옵션을 붙인다(환경 변수 `WOWF_GAME_ROOT`로 정해 둘 수도 있다).
@@ -78,6 +82,7 @@ CurseForge 단계를 건너뛰어도 된다. 그러면 `wask install`이 패키�
 | `wask install`이 기록된 AddOns 폴더와 다르다며 멈춘다 | 이전 설치와 다른 게임 폴더를 지정한 경우다. 이전 폴더로 `wask uninstall`을 먼저 실행한 뒤 다시 설치한다(3절) |
 | `wask install`이 겹치는 것이 있다며 멈춘다 | 이름과 대상이 출력된다. AddOns의 같은 이름 폴더나 연결을 직접 정리한 뒤 다시 실행한다. 아무것도 만들지 않고 멈춘 것이다(종료 코드 1) |
 | 게임의 애드온 목록에 와스크가 없다 | 클라이언트를 완전히 다시 시작한다. 그래도 없으면 `wask doctor`로 연결 상태(끊긴 것, 다른 곳을 가리키는 것, 일부만 있음)를 본다 |
+| 창을 열었더니 "서비스가 시작하지 못하고 끝났습니다" 상자가 뜬다 | 상자 아래의 "서비스 로그의 마지막 줄"이 원인이다. 전체는 `%LOCALAPPDATA%\wask\logs\service.log`에 있다. 환경 변수 `SSLKEYLOGFILE`가 설정돼 있어도 `wask`와 `waskw`는 이 변수를 지우고 실행하므로 그 때문에 시작하지 못하는 일은 없다(이 변수가 있으면 uv의 Python이 `OPENSSL_Applink` 오류로 죽는다 `[관찰]`) |
 | 질문을 보내도 답이 안 온다 | `wask serve`가 켜져 있는지 본다. 설정 > 기본 탭의 서비스 연결 상태와 `wask doctor`로 확인한다 |
 | 서비스는 떴는데 답이 오지 않고 오류가 난다 | 새 PowerShell에서 `claude`를 실행해 구독 로그인이 되어 있는지 본다. 연결만 확인하려면 `wask serve --no-claude --fake-delay 3` |
 | CurseForge에서 `WowAsk`를 찾지 못한다 | 건너뛰고 `wask install`을 실행하면 패키지의 애드온이 연결된다(2절) |

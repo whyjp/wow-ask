@@ -42,6 +42,30 @@ ENV_DATA_DIR = "WASK_DATA_DIR"                     # 쓰기 데이터 폴더 덮
 ENV_RESOURCE_DIR = "WASK_RESOURCE_DIR"             # 설치 환경 배치의 읽기 자원 폴더(없으면 개발 배치)
 ENV_VARIANT = "WASK_VARIANT"                       # 변형(prod|dev) 덮어쓰기. 옵션 --variant 가 먼저다
 
+# ---------------------------------------------------------------- 자식 프로세스에 주지 않는 환경 변수(docs/36c 10절)
+# SSLKEYLOGFILE: 이 변수가 있으면 uv 가 관리하는 Python(OpenSSL 3.5.5, Windows)이 첫 HTTPS 연결에서 키 로그 파일을 열다가
+# `OPENSSL_Uplink(...): no OPENSSL_Applink` 를 내고 프로세스가 종료 코드 1 로 죽는다. 와스크는 키 로그가 필요 없어 진입점에서 지운다.
+UNSAFE_ENV = ("SSLKEYLOGFILE",)
+
+
+def scrub_process_env(env=None) -> list:
+    """`UNSAFE_ENV` 를 환경에서 지우고 지운 이름 목록을 돌려준다(없으면 빈 목록). 기본은 이 프로세스의 `os.environ` 이라
+    이후에 뜨는 모든 자식(서비스, MCP, claude)이 물려받지 않는다. 윈도우 환경 변수는 대소문자를 가리지 않으므로 이름도 그렇게 비교한다."""
+    env = os.environ if env is None else env
+    bad = {n.upper() for n in UNSAFE_ENV}
+    gone = [k for k in list(env) if str(k).upper() in bad]
+    for k in gone:
+        env.pop(k, None)
+    return gone
+
+
+def child_env(env=None) -> dict:
+    """자식 프로세스에 줄 환경의 사본(`UNSAFE_ENV` 를 뺀 것). 기본은 `os.environ`."""
+    out = dict(os.environ if env is None else env)
+    scrub_process_env(out)
+    return out
+
+
 # ---------------------------------------------------------------- 변형(docs/36c 14.2, 14.6)
 PROD, DEV = "prod", "dev"
 # 변형이 정하는 값의 표. 애드온 쪽 값(`wask.slots.VARIANTS`, 애드온 Core.lua)과 키가 같아야 하고 test_service_variant 가 대조한다.

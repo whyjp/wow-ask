@@ -37,6 +37,42 @@ def stamp(msg: str, now: "float | None" = None) -> str:
     return f"{time.strftime('%Y-%m-%d %H:%M:%S', t)} {msg}"
 
 
+TAIL_BYTES = 8192              # `meaningful_tail` 이 파일 끝에서 읽는 크기
+LINE_MAX = 160                 # 보여 주는 로그 한 줄의 최대 글자 수
+
+
+def meaningful_tail(path: Path, n: int = 2, *, after: "str | None" = None, line_max: int = LINE_MAX) -> "list[str]":
+    """로그 파일의 마지막 의미 있는 줄 최대 `n` 개(오래된 줄부터). 사용자에게 실패 원인을 보이는 용도라 짧게 줄인다.
+    - 빈 줄, 구분선(`--- … ---`), 예외 추적의 뼈대(`Traceback …`, 들여쓴 줄, `^^^` 표시)는 건너뛴다. 예외 추적의 마지막 줄(`ValueError: …`)은 들여쓰지 않으므로 남는다.
+    - `after` 가 있으면 파일에서 그 문구가 든 마지막 줄 **뒤**만 본다(이전 실행의 낡은 줄을 보이지 않는다). 문구가 없으면 끝 부분 전체를 본다.
+    - 한 줄은 `line_max` 글자로 자르고(`…` 표시), 제어 문자는 공백으로 바꾼다. 못 읽거나 없으면 빈 목록이다."""
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - TAIL_BYTES))
+            raw = fh.read()
+    except OSError:
+        return []
+    lines = raw.decode("utf-8", errors="replace").splitlines()
+    if size > TAIL_BYTES and lines:
+        lines = lines[1:]                                   # 잘린 첫 줄은 버린다
+    if after:
+        for i in range(len(lines) - 1, -1, -1):
+            if after in lines[i]:
+                lines = lines[i + 1:]
+                break
+    keep: list = []
+    for ln in lines:
+        s = "".join(" " if ord(c) < 32 or ord(c) == 127 else c for c in ln).strip()
+        if not s or s.startswith("Traceback (most recent call last)") or set(s) <= set("^~ "):
+            continue
+        if ln[:1] in (" ", "\t") or (s.startswith("---") and s.endswith("---")):
+            continue
+        keep.append(s if len(s) <= line_max else s[:line_max - 1] + "…")
+    return keep[-n:] if n > 0 else []
+
+
 def ensure_stdio(log_path: Path) -> "list[str]":
     """표준 입출력이 `None` 이면 대체한다: `stdout`·`stderr` 는 `log_path`(둘이 같은 파일), `stdin` 은 빈 입력(`os.devnull`).
     바꾼 스트림 이름 목록을 돌려준다(없으면 빈 목록, 콘솔이 있는 실행은 아무것도 건드리지 않는다).
