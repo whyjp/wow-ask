@@ -9,6 +9,40 @@
 - 한글 출력이 깨지지 않도록 파이썬은 `-X utf8`로 실행한다.
 - 실제 답변 확인에는 Claude Code CLI(`claude`), 로컬 DB 생성에는 `gh`가 필요하다. 테스트에는 둘 다 필요 없다.
 
+## 개발 체크아웃 설치
+
+정식 설치(PyPI `wow-ask`, CurseForge `WowAsk`)와 달리, 저장소를 받아 개발용 변형(애드온 `WowAsk-dev`, 서비스 `WowAskService-dev`)으로 설치한다. 정식 안내는 [README](README.md)와 [`docs/install-troubleshooting.md`](docs/install-troubleshooting.md)에 있다.
+
+준비물: 위 개발 환경(Python 3.10 이상), git(또는 GitHub ZIP), Claude Code 구독 로그인, GitHub CLI `gh`(로컬 DB와 게임 API 목록을 만들 때만. `winget install --id GitHub.cli --source winget` 다음 `gh auth login`). 선택으로 Pillow(대시보드 아이콘 변환 가속).
+
+```
+git clone https://github.com/whyjp/wow-ask.git
+cd wow-ask
+```
+
+게임을 끈 상태에서 저장소 폴더의 PowerShell로 한다.
+
+```
+pushd tools\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd
+python -X utf8 tools\wowf_db\build.py build
+python -X utf8 tools\wowf_db\build.py build --wago
+powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
+pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
+```
+
+- `wask.slots init --variant dev`: 응답 전달용 슬롯 256개(`dev/WowAskDevSlots`)를 만든다.
+- `build.py build`: 로컬 DB(약 85MB)를 만든다. `gh` 로그인이 필요하다. `--wago`는 wago.tools DB2 표(주문, 특성, 업적 등)를 더한다([`docs/14`](docs/14-local-db.md) 11절).
+- `install.ps1`: AddOns에 항목 257개(개발용 애드온 폴더 `WowAsk-dev`와 슬롯 연결 256개)를 만든다. `WowAsk-dev` 폴더에는 TOC와 표시 파일 `.wowask-deploy.json`을 쓰고 하위 폴더를 연결한다. 파일을 복사하지 않고, 이미 다른 폴더가 있으면 덮어쓰지 않는다. 게임 폴더가 기본 경로가 아니면 `-GameRoot <경로>`를 붙인다. 정식 이름(`WowAsk`)으로 연결하려면 `-Variant prod`를 준다.
+- AddOns에 정식 이름 연결(`WowAsk`, `WowAskSlot*`)이 있으면 정식·dev 애드온이 함께 로드된다. 이 저장소가 만든 연결이면 `uninstall.ps1`을 먼저 실행하고, CurseForge로 설치한 정식 애드온이면 의도한 것인지 확인만 한다(`install.ps1`이 알려 준다).
+- `wask serve`는 `tools\wowf_ask` 폴더로 옮겨 실행한다. 끈 뒤 `popd`로 돌아온다. `--repo`, `--data-dir`, `--resource-dir`, `--game-root`에 상대 경로를 주면 `tools\wowf_ask` 기준으로 풀리므로 절대 경로로 쓴다. `--no-claude --fake-delay 3`을 붙이면 `claude` 없이 가짜 응답으로 연결을 확인한다. 옵션은 [`tools/wowf_ask/README.md`](tools/wowf_ask/README.md)와 `python -X utf8 -m wask serve --help`에 있다.
+- 새 TOC 파일이 생긴 뒤에는 `/reload`가 아니라 클라이언트를 완전히 다시 시작한다.
+
+제거는 게임을 끈 상태에서 다음을 실행한다. AddOns의 항목 257개를 지우고 저장소 원본은 지우지 않는다. 이어서 서비스를 끄고 저장소 폴더와 DB 파일(`data/db/local.sqlite`)을 지운다. 연결을 끊지 않고 폴더만 지우면 AddOns에 끊긴 연결 257개가 남는다.
+
+```
+powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
+```
+
 ## 저장소 구조
 
 | 경로 | 내용 |
@@ -45,7 +79,7 @@ PR 전에 세 가지를 모두 돌린다. 게임, 네트워크, `claude`를 부�
 
 ## 규칙
 
-- **게임 폴더와 CurseForge 폴더는 읽기 전용이다.** 코드가 게임 폴더에 쓰는 것은 `install.ps1`이 만드는 `WowAsk-dev` 폴더(`WowAsk-dev.toc`, `.wowask-deploy.json`, 하위 junction)와 슬롯 junction 뿐이다. WoW 실행 중에는 `WTF` 파일을 고치지 않는다(종료할 때 덮어쓴다).
+- **게임 폴더와 CurseForge 폴더는 읽기 전용이다.** 코드가 게임 폴더에 쓰는 것은 AddOns 안의 연결뿐이다. 정식은 `wask install`이 만드는 `WowAsk`와 슬롯 연결이고, 개발 체크아웃은 `install.ps1`이 만드는 `WowAsk-dev` 폴더(`WowAsk-dev.toc`, `.wowask-deploy.json`, 하위 junction)와 슬롯 junction이다. WoW 실행 중에는 `WTF` 파일을 고치지 않는다(종료할 때 덮어쓴다).
 - **개인정보를 커밋하지 않는다.** 계정 번호(WTF 하위 폴더명), 캐릭터명, 서버명, 길드명, GUID(`Player-...`), 채팅, SavedVariables 값, 사용자 홈 경로가 들어간 파일, 스크린숏, 로그를 올리지 않는다. 문서에는 구조와 키 이름만 적고, 경로는 상대 경로나 `<USER_HOME>`으로 쓴다.
 - **생성 데이터를 커밋하지 않는다.** `data/`, `dev/WowAskSlots/`, `docs/generated/`, `*.sqlite`는 `.gitignore`에 있다. 예외는 `local.sqlite`를 압축한 데이터 팩(`datapack/`)이고, 생성기 `python -X utf8 tools/wowf_db/build.py pack`으로만 만든다. 다른 애드온 파일을 저장소에 복사하지 않는다.
 - **출처와 라이선스를 적는다.** 외부 자료를 쓰면 출처 URL과 라이선스를 문서에 남기고, 새 데이터 원천은 [`NOTICE.md`](NOTICE.md)와 `docs/14-local-db.md`에 추가한다. 공략 글은 사실만 자기 표현으로 요약하고 원문 문장을 옮기지 않는다([`wiki/README.md`](wiki/README.md)). 라이선스가 없는 저장소의 코드는 복사하지 않는다.
