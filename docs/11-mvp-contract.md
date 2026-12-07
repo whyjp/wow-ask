@@ -1723,9 +1723,9 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 | 3-1~3-3, 4. 슬롯, DB, 애드온 연결, 서비스 실행 | 지금 가능 | README.md 의 설치와 실행 명령 그대로. 연결 카드에 `-GameRoot <경로>`(게임 폴더가 기본이 아닐 때) 안내 | `README.md`, `tools/wowf_ask/install.ps1`(AddOns 연결 257개 = 애드온 1 + 슬롯 256) |
 | 제거 1. 연결 끊기 | 지금 가능 | `powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1` (`-GameRoot` 인자, 게임 종료 필수, `cmd /c rmdir` 로 연결만 제거하고 저장소 원본은 지우지 않음, repo 밖을 가리키는 연결은 건너뜀) | `tools/wowf_ask/uninstall.ps1` 를 읽어 확인 |
 | 제거 2. 폴더와 DB 파일 지우기 | 지금 가능 | 명령 없음(설치 탭의 설치 경로 폴더, DB 경로 파일을 지운다. 연결을 먼저 끊는다) | 설치 경로 칸 안내 |
-| uv tool install 로 서비스 설치 | 준비 중 | 없음(패키지와 명령 미정) | `docs/33` R2 패키징 |
-| wask 명령으로 실행 | 준비 중 | 없음(`wask` 는 가칭) | `docs/33` R4 설치 명령, R6 FE 창 |
-| 바탕화면 바로가기(권장) | 준비 중 | 없음 | 바로가기 설치까지 `wask install` 이 맡을 예정(`docs/33` R4) |
+| uv tool install 로 서비스 설치 | 준비 중(카드 표시) | `uv tool install wow-ask`(PyPI 게시. 카드는 아직 준비 중으로 표시한다) | `docs/33` R2 패키징, `docs/36c` 7절 |
+| wask 명령으로 실행 | 준비 중(카드 표시) | `wask install`, `wask uninstall`, `wask doctor`, `wask serve`(카드는 아직 준비 중으로 표시한다. 앱 창 `wask app` 은 없다) | `docs/36c` 7절, `docs/33` R6 FE 창 |
+| 바탕화면 바로가기(권장) | 준비 중 | 없음(`wask install` 은 AddOns 연결 257개만 만들고 바로가기는 만들지 않는다) | `docs/36c` 7절, 8절(바로가기 설계) |
 
   준비 중 칸(`uv tool install`, `wask`, 바탕화면 바로가기)은 명령 입력칸이 없고 태그 `준비 중` 으로 구분한다(색만으로 구분하지 않는다). 설치 단계는 17칸 중 지금 가능 14칸, 준비 중 3칸이다. 같은 단계와 명령이 랜딩 페이지(`site/index.html`)에도 있고 `tools/publish_pages.py` 가 두 곳의 명령이 같은지 검사한다.
 - 새 TOC 파일(`Core\Info.lua`, `UI\InfoTab.lua`, `UI\GuideTab.lua`)이므로 `/reload` 로는 로드되지 않고 클라이언트를 완전히 다시 시작해야 한다.

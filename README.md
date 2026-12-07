@@ -233,8 +233,7 @@
 
 **그 밖의 보안.**  
 대시보드는 `127.0.0.1`에서만 열리는 읽기 중심 화면입니다.  
-게임 폴더는 읽기만 하고, 코드가 게임 폴더에 쓰는 것은 AddOns 안의 연결뿐입니다.  
-`wask install`이 `WowAsk`(CurseForge로 설치했으면 그 폴더는 그대로 둡니다)와 슬롯 연결을 만들고, `wask uninstall`은 그 연결만 지웁니다.  
+게임 폴더는 읽기만 하고, 코드가 게임 폴더에 쓰는 것은 사용자가 직접 실행한 `wask install`이 AddOns에 만드는 연결(`WowAsk`와 슬롯 `WowAskSlot*`), 개발용 `install.ps1`이 만드는 `WowAsk-dev` 폴더(`WowAsk-dev.toc`, `.wowask-deploy.json`, 하위 연결)와 슬롯 연결뿐입니다.  
 메모리 읽기, 입력 합성, 코드 주입을 하지 않고 문서화된 애드온 API만 씁니다.  
 취약점이나 개인정보 노출은 공개 이슈 대신 [`SECURITY.md`](SECURITY.md)의 경로로 알려 주시기 바랍니다.
 

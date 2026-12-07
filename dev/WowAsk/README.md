@@ -142,9 +142,9 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 
 | 설치 탭의 준비 중 항목 | `docs/33` 항목 | 지금 대신 되는 방법 |
 |---|---|---|
-| `uv tool install` 로 서비스 설치 | R2 패키징(`pyproject.toml` 의 `packages = []` 정리) | `tools\wowf_ask` 폴더에서 `python -X utf8 -m wask serve` |
-| `wask` 명령으로 실행 | R4 설치 명령(`wask install`), R6 FE 창(`wask app`). 명령 이름은 가칭 | 위와 같음 |
-| 바탕화면 바로가기(권장) | R4(바로가기 만들기까지 `wask install` 이 맡을 예정) | 서비스 실행 명령의 바로가기를 직접 만든다 |
+| `uv tool install` 로 서비스 설치 | R2 패키징. `uv tool install wow-ask` 로 PyPI 에서 설치한다(카드는 아직 준비 중으로 표시한다) | 개발 체크아웃은 `tools\wowf_ask` 폴더에서 `python -X utf8 -m wask serve` |
+| `wask` 명령으로 실행 | R4 설치 명령(`wask install`: 게임 AddOns 에 연결 257개 만들기, `wask uninstall`, `wask doctor`, `wask serve`)은 있다(카드는 아직 준비 중으로 표시한다). R6 FE 창(`wask app`)은 없다 | `wask serve` 로 서비스를 실행한다 |
+| 바탕화면 바로가기(권장) | 없음. `wask install` 은 AddOns 연결만 만들고 바로가기는 만들지 않는다(`docs/36c` 8절 설계) | 서비스 실행 명령의 바로가기를 직접 만든다 |
 | 데이터 팩 내려받기 | R3 | `python -X utf8 tools\wowf_db\build.py build`(gh 필요) |
 
 - **TOC 가 바뀌었다**(`Core\Info.lua`, `UI\InfoTab.lua`, `UI\GuideTab.lua`)이므로 게임에서 `/reload` 만으로는 새 파일이 로드되지 않는다. 클라이언트를 완전히 다시 시작한다.

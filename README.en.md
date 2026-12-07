@@ -229,8 +229,7 @@ To delete the question record, stop the service and delete `data/ask/queries.jso
 
 **Other security.**  
 The dashboard is a mostly read-only page that opens on `127.0.0.1` only.  
-The game folder is read-only, and the only writes the code makes there are links inside AddOns.  
-`wask install` creates `WowAsk` (a folder installed from CurseForge is left as it is) and the slot links, and `wask uninstall` removes only those links.  
+The game folder is read-only, and the only writes the code makes there are the links that `wask install` creates in AddOns when you run it yourself (`WowAsk` and the slots `WowAskSlot*`), the `WowAsk-dev` folder that the development `install.ps1` creates (`WowAsk-dev.toc`, `.wowask-deploy.json`, subfolder links) and its slot links.  
 It does not read memory, synthesize input or inject code, and uses only documented addon APIs.  
 Report vulnerabilities or personal-data exposure through the path in [`SECURITY.md`](SECURITY.md), not in a public issue.
 

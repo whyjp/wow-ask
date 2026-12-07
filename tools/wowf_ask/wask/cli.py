@@ -2,7 +2,8 @@
 
     wask --version
     wask doctor   [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--port P] [--json]   읽기 전용 점검
-    wask install  [--resource-dir R] [--data-dir D] [--variant V] [--dry-run]                          데이터 해제와 슬롯 만들기
+    wask install  [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--yes] [--dry-run]   데이터 해제, 슬롯 만들기, 게임 AddOns 연결 257개
+    wask uninstall [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--yes] [--dry-run] 이 도구가 만든 AddOns 연결만 제거
     wask serve    [서비스 옵션 …]                                                         서비스 실행(옵션은 `wask serve --help`)
 
 서비스는 변형이 둘이다(docs/36c 14.6): 정식 `WowAskService`(애드온 WowAsk)와 dev `WowAskService-dev`(애드온 WowAsk-dev). 설치 환경 배치의 기본은 정식,
@@ -10,7 +11,7 @@
 
 배치: wheel 로 설치한 환경은 읽기 자원(`wask/resources`)이 있어 설치 환경 배치이고, 개발 체크아웃(`tools/wowf_ask` 를 모듈 경로에 두고
 `python -X utf8 -m wask …`)은 개발 배치다(wask_paths). `serve` 는 설치 환경에서 데이터를 먼저 풀고 `--resource-dir` 를 붙여 서비스를 부른다.
-게임 폴더에 연결(junction)을 만들거나 바로가기를 만드는 단계는 이 명령에 아직 없다(36c 7절의 나머지는 P4).
+`install` 은 설치 환경의 정식 변형에서 게임 AddOns 에 연결(Windows junction) 257개(`WowAsk` 1개, 슬롯 256개)를 만들고 `uninstall` 이 그 연결만 지운다(`wask.addon_link`).
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ from pathlib import Path
 from wask import __version__
 import wask.wask_paths as wask_paths
 
-COMMANDS = ("doctor", "install", "serve")
+COMMANDS = ("doctor", "install", "uninstall", "serve")
 OK, WARN, FAIL = "ok", "warn", "fail"
 MARK = {OK: "[ok]", WARN: "[--]", FAIL: "[!!]"}
 
@@ -43,16 +44,22 @@ def _utf8_stdio() -> None:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="wask", description="와스크(Wask, Wow Ask): WoW Forever 인게임 질문 도우미. 서비스 이름은 WowAskService(정식), WowAskService-dev(dev)")
     p.add_argument("--version", action="version", version=f"wask {__version__}")
-    sub = p.add_subparsers(dest="cmd", metavar="{doctor,install,serve}")
+    sub = p.add_subparsers(dest="cmd", metavar="{doctor,install,uninstall,serve}")
     d = sub.add_parser("doctor", help="읽기 전용 점검(버전, 데이터, 스키마, 슬롯, 애드온 연결, 포트, Claude CLI)")
     _layout_options(d)
     d.add_argument("--game-root", default=None, help="게임 클라이언트 루트(기본: 환경 변수 WOWF_GAME_ROOT, 그다음 기본 경로)")
     d.add_argument("--port", type=int, default=None,
                    help="이 포트가 비어 있는지 점검한다(기본: 떠 있는 서비스의 포트를 service.json 에서 읽는다. 포트는 18000 부터 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대)라 실행마다 바뀐다)")
     d.add_argument("--json", action="store_true", help="결과를 JSON 으로")
-    i = sub.add_parser("install", help="데이터를 사용자 데이터 폴더에 풀고 슬롯 256개를 만든다")
+    i = sub.add_parser("install", help="데이터를 사용자 데이터 폴더에 풀고 슬롯 256개를 만든 뒤 게임 AddOns 에 연결 257개를 만든다(다른 것이 있으면 덮어쓰지 않고 멈춘다. "
+                   "링크가 아닌 WowAsk 폴더에 WowAsk.toc 가 있으면 CurseForge 로 설치된 것으로 보고 그대로 두고 슬롯만 연결한다)")
     _layout_options(i)
-    i.add_argument("--dry-run", action="store_true", help="할 일만 보이고 아무것도 쓰지 않는다")
+    _game_options(i)
+    i.add_argument("--dry-run", action="store_true", help="할 일만 보이고 게임 폴더와 데이터 폴더에 아무것도 쓰지 않는다")
+    u = sub.add_parser("uninstall", help="`wask install` 이 만든 게임 AddOns 의 연결만 제거한다(연결 기록에 있는 것만. 실제 폴더, 남의 연결, 데이터와 슬롯은 지우지 않는다)")
+    _layout_options(u)
+    _game_options(u, uninstall=True)
+    u.add_argument("--dry-run", action="store_true", help="할 일만 보이고 아무것도 지우지 않는다")
     sub.add_parser("serve", add_help=False, help="서비스(WowAskService, dev 변형은 WowAskService-dev) 실행(옵션은 `wask serve --help`)")
     return p
 
@@ -62,6 +69,14 @@ def _layout_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("--data-dir", default=None, help="쓰기 데이터 폴더(기본: 설치 환경은 %%LOCALAPPDATA%%\\wask, dev 변형은 %%LOCALAPPDATA%%\\wask-dev)")
     p.add_argument("--variant", choices=sorted(wask_paths.VARIANTS), default=None,
                    help="서비스 변형(기본: 환경 변수 WASK_VARIANT, 없으면 설치 환경은 prod, 개발 체크아웃은 dev)")
+
+
+def _game_options(p: argparse.ArgumentParser, uninstall: bool = False) -> None:
+    if uninstall:
+        p.add_argument("--game-root", default=None, help="게임 클라이언트 루트(기본: 연결 기록에 적힌 AddOns 폴더. 환경 변수 WOWF_GAME_ROOT 와 기본 경로는 보지 않는다)")
+    else:
+        p.add_argument("--game-root", default=None, help="게임 클라이언트 루트(기본: 연결 기록의 값, 환경 변수 WOWF_GAME_ROOT, 그다음 기본 경로)")
+    p.add_argument("--yes", "-y", action="store_true", help="확인 질문에 예로 답한다")
 
 
 def main(argv: list | None = None) -> int:
@@ -75,6 +90,8 @@ def main(argv: list | None = None) -> int:
         return cmd_doctor(a)
     if a.cmd == "install":
         return cmd_install(a)
+    if a.cmd == "uninstall":
+        return cmd_uninstall(a)
     parser.print_help()
     return 0
 
@@ -136,7 +153,40 @@ def cmd_serve(rest: list) -> int:
     return service.main(rest)
 
 
-# ---------------------------------------------------------------- install
+# ---------------------------------------------------------------- install, uninstall
+def _confirm(question: str, yes: bool) -> bool:
+    """`[y/N]` 질문. `--yes` 는 건너뛴다. 입력이 없으면(파이프, 닫힌 입력) 아니오다."""
+    if yes:
+        return True
+    try:
+        ans = input(f"[wask] {question} [y/N] ")
+    except EOFError:
+        print("\n[wask] 입력이 없어 중단합니다(`--yes` 로 확인을 건너뛸 수 있습니다)")
+        return False
+    return ans.strip().lower() in ("y", "yes", "예")
+
+
+def _game_stopped(addon_link, dry_run: bool) -> bool:
+    """Wow.exe 가 꺼져 있는가. 켜져 있거나 확인하지 못하면 알리고 False(--dry-run 은 알리기만 하고 True)."""
+    try:
+        running = addon_link.game_running()
+    except OSError as ex:
+        print(f"[wask] Wow.exe 가 실행 중인지 확인하지 못했습니다({ex}). 게임이 꺼져 있는지 확인한 뒤 다시 실행하세요")
+        return dry_run
+    if running:
+        print("[wask] Wow.exe 가 실행 중입니다. " + ("--dry-run 이라 계속합니다. 실제 실행은 게임을 끈 뒤에 하세요" if dry_run else "게임을 끈 뒤 다시 실행하세요"))
+        return dry_run
+    return True
+
+
+def _load_marker(addon_link, paths):
+    """(연결 기록 또는 None, 문제 문구 또는 None). 기록을 읽지 못해도 예외를 올리지 않는다."""
+    try:
+        return addon_link.load_marker(addon_link.marker_path(paths)), None
+    except addon_link.LinkError as ex:
+        return None, str(ex)
+
+
 def cmd_install(a) -> int:
     res = _resource_dir(a.resource_dir)
     if res is None:
@@ -148,6 +198,7 @@ def cmd_install(a) -> int:
         print("[wask] 개발 체크아웃에는 풀 데이터 팩이 없습니다(로컬 DB 는 data/db/local.sqlite). "
               f"{dev.service_name} 의 슬롯은 `python -X utf8 -m wask.slots init --variant {dev.variant} --root {dev.slots_root}` 으로 만듭니다")
         return 2
+    import wask.addon_link as addon_link
     import wask.datapack as datapack
     import wask.slots as slots
     try:
@@ -155,13 +206,52 @@ def cmd_install(a) -> int:
     except ValueError as ex:
         print(f"[wask] 오류: {ex}")
         return 2
+    dry, yes = bool(a.dry_run), bool(getattr(a, "yes", False))
     print(f"[wask] 서비스: {paths.service_name}(변형 {paths.variant})")
     print(f"[wask] 읽기 자원: {res}")
     print(f"[wask] 데이터 폴더: {paths.write_root}")
-    print(f"[wask] 할 일: 로컬 DB 를 {paths.db_path.parent} 에 풀기, 슬롯 {slots.N_SLOTS}개를 {paths.slots_root} 에 만들기")
-    if a.dry_run:
+    link_todo, marker, addons, items = 0, None, None, []
+    if paths.variant == wask_paths.PROD:
+        # 1~2. 게임이 꺼져 있는지, AddOns 폴더(연결 기록의 값 -> 환경 변수 -> 기본 경로. 드라이브 검색·레지스트리는 쓰지 않는다)
+        if not _game_stopped(addon_link, dry):
+            return 2
+        marker, bad = _load_marker(addon_link, paths)
+        if bad:
+            print(f"[wask] 경고: {bad}. 이 기록 없이 새로 만듭니다")
+        try:
+            addons = addon_link.find_addons(getattr(a, "game_root", None), addon_link.marker_game_root(marker))
+        except addon_link.LinkError as ex:
+            print(f"[wask] 오류: {ex}")
+            return 2
+        if marker is not None and marker["links"] and not addon_link.same_path(addons, marker["addons"]) and Path(marker["addons"]).is_dir():
+            print(f"[wask] 기록된 AddOns 폴더({marker['addons']})와 다른 폴더({addons})입니다. 이전 연결이 기록에서 빠져 남지 않도록 "
+                  "먼저 `wask uninstall` 로 이전 연결을 지운 뒤 다시 실행하세요(게임 폴더를 잘못 줬다면 `--game-root` 를 확인하세요)")
+            return 1
+        items = addon_link.plan_install(addon_link.expected_entries(addons, paths), marker)
+        conflicts = [it for it in items if it.state == "conflict"]
+        if conflicts:
+            print(f"[wask] AddOns 폴더에 겹치는 것이 있어 아무것도 만들지 않고 멈춥니다(덮어쓰지 않습니다): {addons}")
+            for it in conflicts[:5]:
+                print(f"[wask]   {it.entry.name}: {it.detail}")
+            if len(conflicts) > 5:
+                print(f"[wask]   그 밖에 {len(conflicts) - 5}개")
+            print("[wask] 겹치는 폴더·연결을 직접 정리한 뒤 다시 실행하세요")
+            return 1
+        link_todo = sum(1 for it in items if it.state in ("new", "stale"))
+        n = {s: sum(1 for it in items if it.state == s) for s in ("new", "same", "stale", "external")}
+        print(f"[wask] AddOns 폴더: {addons}")
+        print(f"[wask] 연결 {len(items)}개 중 새로 {n['new']}, 이미 같은 대상 {n['same']}, 다시 연결 {n['stale']}"
+              + (", WowAsk 는 링크가 아닌 폴더(CurseForge 등)라 그대로 둠" if n["external"] else ""))
+    else:
+        print(f"[wask] {paths.service_name} 의 애드온({paths.addon_dir.name})은 이 명령이 연결하지 않습니다: 개발 체크아웃의 `tools/addon_deploy.py --variant dev` 가 놓습니다")
+    print(f"[wask] 할 일: 로컬 DB 를 {paths.db_path.parent} 에 풀기, 슬롯 {slots.N_SLOTS}개를 {paths.slots_root} 에 만들기"
+          + (f", {addons} 에 연결 {link_todo}개 만들기(파일은 복사하지 않습니다)" if addons is not None else ""))
+    if dry:
         print("[wask] --dry-run: 아무것도 쓰지 않았습니다")
         return 0
+    if addons is not None and not _confirm(f"`{addons}` 에 연결 {link_todo}개를 만듭니다. 파일은 복사하지 않습니다. 계속할까요?", yes):
+        print("[wask] 취소했습니다")
+        return 1
     try:
         u = datapack.ensure_db(res, paths.write_root)
     except datapack.DataPackError as ex:
@@ -175,8 +265,105 @@ def cmd_install(a) -> int:
         return 1
     n = slots.SlotStore(paths.slots_root, variant=paths.variant).init()
     print(f"[wask] 슬롯: {n}개 파일 변경 ({paths.slots_root})")
-    print("[wask] 다음 할 일: 게임 AddOns 폴더의 애드온 연결과 바로가기 만들기는 이 명령에 아직 없습니다. "
-          f"`wask doctor` 로 상태를 보고 `wask serve` 로 {paths.service_name} 를 시작합니다")
+    if addons is None:
+        print(f"[wask] 다음 할 일: `wask doctor` 로 상태를 보고 `wask serve` 로 {paths.service_name} 를 시작합니다")
+        return 0
+    made: list = []
+    failure = interrupted = None
+    try:
+        addon_link.apply_install(items, on_made=lambda e: made.append(e.name))
+    except (OSError, addon_link.LinkError) as ex:
+        failure = ex
+    except KeyboardInterrupt as ex:            # Ctrl+C 에서도 그때까지 만든 연결은 기록한다
+        interrupted = ex
+    recorded = True
+    try:                                       # 만든 만큼은 실패해도 기록한다(`wask uninstall` 이 지울 수 있게)
+        addon_link.save_marker(addon_link.marker_path(paths), addons, addon_link.merged_links(items, marker, made), paths.variant, __version__)
+    except OSError as ex:
+        recorded = False
+        print(f"[wask] 오류: 연결 기록을 쓰지 못했습니다({ex}). 만든 연결 {len(made)}개는 `wask uninstall` 이 지우지 못합니다")
+        failure = failure or ex
+    if interrupted is not None:
+        if recorded:
+            print(f"[wask] 중단했습니다(만든 연결 {len(made)}개는 기록했습니다). 다시 `wask install` 을 실행하면 이어서 만들고, `wask uninstall` 로 지울 수 있습니다")
+        else:
+            print(f"[wask] 중단했습니다(만든 연결 {len(made)}개는 기록하지 못했습니다). 다시 `wask install` 을 실행하면 이어서 만들고 만든 것도 기록합니다")
+        return 130
+    if failure is not None:
+        print(f"[wask] 연결을 만들다 멈췄습니다(만든 것 {len(made)}개): {failure}")
+        return 1
+    print(f"[wask] 연결: 새로 {len(made)}개 ({addons})")
+    print(f"[wask] 다음 할 일: 게임에서 애드온 목록의 와스크(WowAsk)가 켜져 있는지 보고, `wask doctor` 로 상태를 본 뒤 `wask serve` 로 {paths.service_name} 를 시작합니다. "
+          "제거는 `wask uninstall`")
+    return 0
+
+
+def cmd_uninstall(a) -> int:
+    """연결 기록에 있는 AddOns 연결만 지운다. 사용자 데이터 폴더의 데이터·슬롯은 지우지 않는다."""
+    res = _resource_dir(a.resource_dir)
+    if res is None:
+        print("[wask] 개발 체크아웃의 연결은 `tools/wowf_ask/uninstall.ps1`(또는 `tools/addon_deploy.py --remove`)이 지웁니다")
+        return 2
+    import wask.addon_link as addon_link
+    try:
+        paths = _paths(res, a.data_dir, a.variant)
+    except ValueError as ex:
+        print(f"[wask] 오류: {ex}")
+        return 2
+    dry, yes = bool(a.dry_run), bool(getattr(a, "yes", False))
+    mpath = addon_link.marker_path(paths)
+    try:
+        marker = addon_link.load_marker(mpath)
+    except addon_link.LinkError as ex:
+        print(f"[wask] 오류: {ex}. 아무것도 지우지 않았습니다. 기록 파일({mpath})을 확인하세요")
+        return 1
+    if marker is None:
+        print(f"[wask] 연결 기록이 없습니다({mpath}). `wask install` 이 만든 연결이 없어 지울 것이 없습니다")
+        return 0
+    if not _game_stopped(addon_link, dry):
+        return 2
+    explicit = getattr(a, "game_root", None)
+    addons = addon_link.addons_dir(explicit) if explicit else Path(marker["addons"])
+    if not addon_link.is_addons_path(addons):
+        print(f"[wask] 오류: 경로 끝이 Interface\\AddOns 가 아닙니다: {addons}")
+        return 2
+    if not addons.is_dir():
+        print(f"[wask] 오류: AddOns 폴더가 없습니다: {addons}. `--game-root <게임 폴더>` 로 알려 주세요")
+        return 2
+    items = addon_link.plan_uninstall(marker, addons, paths)
+    rm = [it for it in items if it.state == "remove"]
+    skipped = [it for it in items if it.state == "skip"]
+    absent = [it for it in items if it.state == "absent"]
+    forget = [it for it in items if it.state == "forget"]
+    print(f"[wask] 서비스: {paths.service_name}(변형 {paths.variant}), AddOns 폴더: {addons}")
+    print(f"[wask] 할 일: 기록한 연결 {len(items)}개 중 지움 {len(rm)}, 이미 없음 {len(absent)}, 건드리지 않음 {len(skipped)}"
+          + (f", 기록에서만 뺌 {len(forget)}(링크가 아닌 WowAsk 폴더)" if forget else "") +
+          f"(데이터 폴더 {paths.write_root} 의 데이터·슬롯은 지우지 않습니다)")
+    for it in skipped[:5]:
+        print(f"[wask]   {it.name}: {it.detail}")
+    if len(skipped) > 5:
+        print(f"[wask]   그 밖에 {len(skipped) - 5}개")
+    if dry:
+        print("[wask] --dry-run: 아무것도 지우지 않았습니다")
+        return 0
+    if rm and not _confirm(f"`{addons}` 의 연결 {len(rm)}개를 지웁니다(원본 폴더는 그대로). 계속할까요?", yes):
+        print("[wask] 취소했습니다")
+        return 1
+    failure = None
+    try:
+        removed = addon_link.apply_uninstall(items)
+    except OSError as ex:
+        removed, failure = 0, ex
+    left = addon_link.remaining_links(marker, addon_link.done_names(items))
+    try:
+        addon_link.save_marker(mpath, Path(marker["addons"]), left, marker.get("variant", paths.variant), __version__)
+    except OSError as ex:
+        print(f"[wask] 경고: 연결 기록을 갱신하지 못했습니다({ex})")
+    if failure is not None:
+        print(f"[wask] 연결을 지우다 멈췄습니다: {failure}")
+        return 1
+    print(f"[wask] 연결 {removed}개를 지웠습니다" + (f"(건드리지 않은 것 {len(skipped)}개는 기록에 남겼습니다)" if skipped else ""))
+    print("[wask] 프로그램까지 지우려면 `uv tool uninstall wow-ask` 를 실행하세요(이 명령을 먼저 실행해야 끊긴 연결이 남지 않습니다)")
     return 0
 
 
@@ -185,17 +372,58 @@ def _check(out: list, name: str, state: str, detail: str, fix: str | None = None
     out.append({"name": name, "state": state, "detail": detail, **({"fix": fix} if fix else {})})
 
 
-def _addon_link_state(link: Path, want: Path) -> tuple:
-    """AddOns 의 WowAsk 연결 상태(읽기만 한다)."""
-    if not os.path.lexists(link):
-        return WARN, f"연결 없음({link})"
-    is_link = link.is_symlink() or bool(getattr(link, "is_junction", lambda: False)())
-    if not link.exists():
-        return FAIL, f"끊긴 연결({link})"
-    real = os.path.normcase(os.path.realpath(link))
-    if real == os.path.normcase(os.path.realpath(want)):
-        return OK, f"연결됨 → {want}"
-    return WARN, f"{'다른 곳을 가리키는 연결' if is_link else '연결이 아닌 폴더'}({link} → {real})"
+def _addon_link_checks(out: list, addons: Path, paths, installed: bool, marker, marker_problem) -> None:
+    """정식 변형의 애드온 연결 점검(읽기만): `WowAsk` 1개와 슬롯 256개. 끊긴 연결, 다른 곳을 가리키는 것, 일부만 있는 경우를 가르고,
+    설치 환경이면 연결 기록과 맞는지도 본다."""
+    import wask.addon_link as al
+    items = al.inspect_links(al.expected_entries(addons, paths))
+    total = len(items)
+    # 개발 체크아웃의 `wask install` 은 안내만 하고 끝나므로(종료 코드 2) 체크아웃의 정식 변형 연결은 install.ps1 로 만든다
+    inst = "`wask install`" if installed else "`powershell -ExecutionPolicy Bypass -File tools" + chr(92) + "wowf_ask" + chr(92) + "install.ps1 -Variant prod`"
+    uninst = "`wask uninstall`" if installed else "`tools" + chr(92) + "wowf_ask" + chr(92) + "uninstall.ps1`"
+    by = {s: [(e, d) for e, st, d in items if st == s] for s in ("ok", "missing", "broken", "wrong", "external")}
+    ok, ext = len(by["ok"]), len(by["external"])
+    head = f"연결 {ok}/{total}" + (", WowAsk 는 링크가 아닌 폴더(CurseForge 등 다른 방법으로 설치됨)" if ext else "")
+    parts = [head]
+    if by["broken"]:
+        parts.append(f"끊긴 연결 {len(by['broken'])}개(예: {by['broken'][0][1]})")
+    if by["wrong"]:
+        parts.append(f"다른 곳을 가리키거나 연결이 아닌 것 {len(by['wrong'])}개(예: {by['wrong'][0][1]})")
+    if by["missing"] and ok + ext:
+        parts.append(f"없음 {len(by['missing'])}개(예: {by['missing'][0][0].name})")
+    if by["broken"]:
+        state, fix = FAIL, f"게임을 끄고 {inst}(원본이 옮겨진 우리 연결은 다시 연결합니다). 연결을 걷어내려면 {uninst}"
+    elif ok + ext == total:
+        state, fix = OK, None
+    elif ok + ext == 0 and not by["wrong"]:
+        state, fix = WARN, inst.strip("`")
+        parts = [f"연결 없음({addons})"]
+    else:
+        state, fix = WARN, f"게임을 끄고 {inst}(다른 것이 있으면 덮어쓰지 않고 멈추니 겹치는 폴더를 먼저 정리하세요)"
+    detail = ", ".join(parts) if state != OK else head.replace("연결 ", "연결됨 ", 1) + f" → {paths.addon_dir} 와 {paths.slots_root}"
+    _check(out, "애드온 연결", state, detail, fix)
+    if not installed:
+        return
+    if marker_problem:
+        _check(out, "연결 기록", WARN, marker_problem, f"기록 파일({al.marker_path(paths)})을 지우고 wask install")
+        return
+    live_ok = {e.name for e, _ in by["ok"]}
+    if marker is None:
+        if live_ok:
+            _check(out, "연결 기록", WARN, f"기록이 없습니다: 연결 {len(live_ok)}개를 wask uninstall 이 지우지 못합니다", "wask install(같은 대상의 연결을 기록에 넣습니다)")
+        return
+    rec = al.marker_links(marker)
+    bad = sorted(n for n, t in rec.items() if not (n in live_ok and al.expected_name(n) and al.same_path(t, al.expected_target(n, paths))))
+    unrec = sorted(live_ok - set(rec))
+    if not bad and not unrec:
+        _check(out, "연결 기록", OK, f"기록 {len(rec)}개가 연결과 맞습니다")
+    else:
+        why = []
+        if bad:
+            why.append(f"기록에는 있으나 연결이 없거나 다른 것 {len(bad)}개(예: {bad[0]})")
+        if unrec:
+            why.append(f"연결은 있으나 기록에 없는 것 {len(unrec)}개(예: {unrec[0]})")
+        _check(out, "연결 기록", WARN, "기록과 연결이 맞지 않습니다: " + ", ".join(why), "wask install(기록을 현재 연결에 맞춥니다)")
 
 
 def doctor_checks(a) -> list:
@@ -260,8 +488,15 @@ def doctor_checks(a) -> list:
     fix_api = ("프로그램을 다시 설치하세요: uv tool install --force wow-ask" if res is not None else
                "python -X utf8 -m wask.api_catalog build(tools/wowf_ask 에서, gh 필요) 또는 datapack/api/catalog.json 을 data/ask/api 로 복사")
     _check(out, "게임 API 사전", {"ok": OK, "missing": WARN, "mismatch": FAIL}[st], detail, None if st == "ok" else fix_api)
-    game = Path(wask_paths.resolve_game_root(a.game_root))
-    addons = game / "Interface" / "AddOns"
+    import wask.addon_link as addon_link
+    marker, marker_problem = None, None
+    if res is not None and paths.variant == wask_paths.PROD:
+        marker, marker_problem = _load_marker(addon_link, paths)
+        saved = addon_link.marker_game_root(marker)
+    else:
+        saved = None
+    game = Path(wask_paths.resolve_game_root(a.game_root, saved))
+    addons = addon_link.addons_dir(game)
     if not addons.is_dir():
         _check(out, "애드온 연결", WARN, f"AddOns 폴더 없음({addons})", "wask doctor --game-root <게임 폴더>")
     else:
@@ -273,8 +508,7 @@ def doctor_checks(a) -> list:
                 _check(out, "애드온 연결", WARN, f"WowAsk-dev 없음({folder})",
                        'powershell -File tools/wowf_ask/install.ps1 (또는 python -X utf8 tools/addon_deploy.py --variant dev --addons "<AddOns 폴더>")')
         else:
-            st, detail = _addon_link_state(addons / paths.addon_dir.name, paths.addon_dir)
-            _check(out, "애드온 연결", st, detail, None if st == OK else "애드온 연결은 아직 wask install 에 없습니다(docs/36c 7절)")
+            _addon_link_checks(out, addons, paths, res is not None, marker, marker_problem)
     port = getattr(a, "port", None)
     if port is not None:       # 명시한 포트가 비어 있는지
         try:
