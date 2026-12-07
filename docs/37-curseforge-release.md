@@ -51,10 +51,10 @@ zip 은 파일 45개, 1,191,336 바이트, sha256 `381cfd67814fba9247eca390545c0
 | 비밀과 승인 | 환경 `curseforge` 의 시크릿 `CF_API_KEY` 하나(저장소 시크릿이 아니라 환경 시크릿이라 환경의 필수 검토자 승인 전에는 작업에 넘어가지 않는다). `upload` 작업의 업로드 단계 환경 변수로만 받고 `::add-mask::` 로 가린다. 값을 출력하지 않는다. `upload` 작업은 환경 `curseforge` 에서 돈다. 필수 검토자(사람의 승인)는 사용자가 GitHub 저장소 Settings > Environments > curseforge 에서 정한다. 정하지 않으면 승인 없이 돈다 |
 | 서드파티 액션 | `actions/checkout`, `actions/setup-python`, `actions/upload-artifact` 를 커밋 SHA 로 고정한다(주석에 태그). `upload-artifact` 의 SHA 와 태그의 대응은 이 PC 에서 네트워크로 확인하지 않았다 `[미검증]`. 첫 실행 전에 확인한다 |
 | 업로드 | `POST https://wow.curseforge.com/api/projects/1855158/upload-file`, 헤더 `X-Api-Token`, `multipart/form-data` 의 `metadata`(JSON)와 `file`(zip) |
-| `metadata` | `changelog`(주석 태그의 제목과 본문, `git tag -l --format='%(contents:subject)%0a%0a%(contents:body)'` 라 서명은 빠진다. 없으면 기본 문장), `changelogType` `markdown`, `displayName` `WowAsk <버전>`, `releaseType`(태그 이름에 `beta` 가 있으면 `beta`, 그 밖에는 `alpha`), `gameVersions` `[17053]` |
+| `metadata` | `changelog`(주석 태그의 제목과 본문, `git tag -l --format='%(contents:subject)%0a%0a%(contents:body)'` 라 서명은 빠진다. 없으면 기본 문장), `changelogType` `markdown`, `displayName` `WowAsk <버전>`, `releaseType`(꼬리 없는 태그 `vX.Y.Z` 는 `release`, `-beta` 는 `beta`, `-alpha` 는 `alpha`, 태그가 없으면 `alpha`), `gameVersions` `[17053]` |
 | 게임 버전 확인 | TOC 의 `## Interface` 를 `tools/build_addon_zip.py` 의 대응표(`16001 → 17053`)로 바꾼다. 표에 없는 Interface 면 빌드가 실패한다. 게임이 패치되면 CurseForge 의 게임 버전 목록에서 새 id 를 찾아 표에 더한다 |
 
-공개 베타 동안 `releaseType` 은 `alpha` 와 `beta` 만 쓴다 `[설계 판단]`.
+외부 사용자는 `release` 파일만 기본으로 보고 설치한다(`alpha`·`beta` 는 CurseForge 의 "Show alpha files" 같은 선택을 켜야 보인다 `[관찰 2026-12-07, Aside 보고]`: 공개 Files 탭이 "Show alpha files" 를 끈 상태에서 "No Results" 였다). 그래서 사용자에게 내보내는 파일은 꼬리 없는 태그로 올리고, `-alpha`·`-beta` 는 시험 업로드에만 쓴다.
 
 워크플로는 파일만 올린다. 프로젝트 이름, 요약, 설명, 분류는 바꾸지 않고, 그 변경은 Aside 나 사용자가 CurseForge 화면에서 한다.
 
@@ -65,7 +65,7 @@ zip 은 파일 45개, 1,191,336 바이트, sha256 `381cfd67814fba9247eca390545c0
 1. TOC `## Version` 을 올린다(예 `0.0.2`). `python -X utf8 tools/gen_build_info.py` 로 `Core/BuildInfo.lua` 를 다시 만든다(빌드 해시가 TOC 를 포함한다).
 2. 로컬 확인: `python -X utf8 tools/build_addon_zip.py` 와 `python -X utf8 -m unittest tools.test_addon_zip`.
 3. main 에 병합한 뒤 수동 실행(`dry_run` 그대로 `true`)으로 아티팩트의 zip 을 받아 내용을 본다.
-4. 주석 태그를 만든다. 태그 이름은 `v<TOC Version>` 이고 단계 꼬리 `-alpha`, `-alpha.N`, `-beta`, `-beta.N` 을 붙일 수 있다(예 `v0.0.2-beta`). 태그 메시지가 변경 이력(changelog)이 된다. 태그의 버전 부분과 TOC `## Version` 이 다르면 워크플로가 업로드 전에 실패한다.
+4. 주석 태그를 만든다. 태그 이름은 `v<TOC Version>` 이고(예 `v0.0.2`, `release`), 시험 업로드는 단계 꼬리 `-alpha`, `-alpha.N`, `-beta`, `-beta.N` 을 붙인다(예 `v0.0.2-beta`). 태그 메시지가 변경 이력(changelog)이 된다. 태그의 버전 부분과 TOC `## Version` 이 다르면 워크플로가 업로드 전에 실패한다.
 5. 태그를 푸시하면 워크플로가 올린다. 태그 푸시는 사용자가 한다.
 6. 첫 업로드 뒤: Aside 에 "Submit for approval as non-experimental" 을 요청한다. 모더레이터 검토가 끝나기 전에는 다른 사람에게 보이지 않는다. 결과는 Aside 에 확인을 요청한다.
 
