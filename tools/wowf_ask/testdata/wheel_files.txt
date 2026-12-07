@@ -126,6 +126,7 @@ wask/retention.py
 wask/routing_geo.py
 wask/rpc_bridge.py
 wask/service.py
+wask/service_control.py
 wask/service_info.py
 wask/shortcuts.py
 wask/single_instance.py
@@ -134,6 +135,8 @@ wask/stat_effects.py
 wask/state_mcp.py
 wask/term_yeonque.py
 wask/thread_policy.py
+wask/tray.py
+wask/tray_app.py
 wask/wask_paths.py
 wask/watchdog.py
 wask/webview2.py
@@ -151,6 +154,7 @@ wow_ask-<버전>.dist-info/RECORD
 wow_ask-<버전>.dist-info/WHEEL
 wow_ask-<버전>.dist-info/entry_points.txt
 wow_ask-<버전>.dist-info/licenses/LICENSE
+wow_ask-<버전>.dist-info/licenses/LICENSE-LGPL-3.0
 wow_ask-<버전>.dist-info/licenses/NOTICE.md
 wow_ask-<버전>.dist-info/licenses/datapack/api/NOTICE.txt
 wow_ask-<버전>.dist-info/licenses/licenses/Blizzard-WagoDB2.txt
