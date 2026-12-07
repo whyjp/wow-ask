@@ -151,6 +151,7 @@ wask/resources/wowf_db/quest_alts.py
 wask/retention.py
 wask/routing_geo.py
 wask/rpc_bridge.py
+wask/secret_mask.py
 wask/service.py
 wask/service_control.py
 wask/service_info.py

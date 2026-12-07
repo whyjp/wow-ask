@@ -747,6 +747,27 @@ class MaskTest(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertEqual(ptr.mask(src, u), want)
 
+    def test_secret_straddling_a_piece_boundary_is_still_masked(self):
+        """조각(MASK_INPUT_MAX 자)의 경계가 이름과 값 사이에 떨어지는 모든 위치를 훑는다."""
+        for tail in ("api_key = ZZSECRET99 more", "Bearer ZZSECRET99abc more", "password: ZZSECRET99 more", "token=ZZSECRET99 more"):
+            for pad in range(ptr.secret_mask.MASK_INPUT_MAX - 40, ptr.secret_mask.MASK_INPUT_MAX + 4):
+                with self.subTest(tail=tail, pad=pad):
+                    text = ("w " * pad)[:pad] + " " + tail
+                    self.assertNotIn("ZZSECRET99", ptr.mask(text))
+
+    def test_long_adversarial_input_is_fast_and_unbroken_runs_are_masked(self):
+        b = chr(92)
+        cases = ["a-" * (ptr.RAW_CAP // 2), ("password=" + b + '"x ') * 1300, 'password="' + ("a" + b + '"') * 7000, "QUJD" * 4000]
+        for text in cases:
+            with self.subTest(head=text[:12]):
+                t0 = time.monotonic()
+                out = ptr.mask(text[:ptr.RAW_CAP])
+                self.assertLess(time.monotonic() - t0, 2.0)
+                self.assertIn("***", out)
+        self.assertEqual(ptr.mask_secrets_long("QUJD" * 600)[:3], "***", "구분 글자 없이 이어진 긴 덩어리는 조각째 가린다")
+        self.assertEqual(ptr.mask_secrets_long("짧은 글 token=abc12345"), "짧은 글 token=***")
+        self.assertEqual(ptr.mask_secrets_long(""), "")
+
     def test_short_user_names_are_not_used(self):
         self.assertIsNone(ptr._name_re(["a", "", None, 5]))
         self.assertIsNotNone(ptr._name_re(["ab"]))

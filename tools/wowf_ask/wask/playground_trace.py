@@ -5,7 +5,7 @@
   애드온 질의는 손대지 않는다. 래퍼는 원래 함수의 서명을 그대로 보인다(`functools.wraps`).
 - 저장소는 메모리 전용이다: 최근 `MAX_QUERIES` 질의, 질의당 이벤트 `MAX_EVENTS` 개, 본문 필드당 `BODY_MAX` 글자, 질의당 본문 합계 `QUERY_CHARS_MAX` 글자.
   디스크에 남기지 않는다.
-- 저장하기 전에 한 번 마스킹한다: 비밀 값(`file_log.mask_secrets`), 드라이브·UNC·홈 경로(`<경로>`), 사용자 이름(`<사용자>`).
+- 저장하기 전에 한 번 마스킹한다: 비밀 값(`secret_mask.mask_secrets`), 드라이브·UNC·홈 경로(`<경로>`), 사용자 이름(`<사용자>`).
   마스킹을 자르기보다 먼저 한다(잘린 토큰의 앞부분이 남지 않게).
 - `pg_trace` 이벤트(SSE)는 `{qid, seq, t, type, name?, ok?, bytes?, text?, tier?}` 이고 `text` 는 마스킹한 앞부분 `HEAD_CHARS` 자뿐이다.
   입력·결과 본문·모델 텍스트 전체는 `get(qid, raw=True)` 로만 나간다.
@@ -25,8 +25,8 @@ from pathlib import Path
 
 import wask.categories as categories
 import wask.claude_runner as claude_runner
-import wask.file_log as file_log
 import wask.prompts as prompts
+import wask.secret_mask as secret_mask
 
 MAX_QUERIES = 30
 MAX_EVENTS = 500
@@ -34,7 +34,7 @@ BODY_MAX = 8 * 1024              # 이벤트 하나의 입력·본문·텍스트
 QUERY_CHARS_MAX = 1024 * 1024    # 질의 하나가 저장하는 입력·본문·텍스트 글자 합계의 상한(넘으면 뒤의 본문은 비운다)
 HEAD_CHARS = 240                 # SSE 와 요약 보기의 텍스트 앞부분
 PROMPT_HEAD_CHARS = 400
-RAW_CAP = 8 * BODY_MAX           # 마스킹 전에 먼저 줄이는 상한(거대한 본문에 정규식을 돌리지 않는다)
+RAW_CAP = 2 * BODY_MAX           # 마스킹 전에 먼저 줄이는 상한(거대한 본문에 정규식을 돌리지 않는다)
 EVENT = "pg_trace"
 NAME_MIN = 2                     # 이보다 짧은 사용자 이름은 가리지 않는다(낱말을 다 가리게 된다)
 ALWAYS_KEEP = ("result",)        # 이벤트 상한을 넘어도 남기는 종류(끝 신호)
@@ -69,11 +69,36 @@ def _name_re(names) -> "re.Pattern | None":
     return re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(alts) + r")(?![A-Za-z0-9_])", re.IGNORECASE)
 
 
+_CUT_CHARS = frozenset(" \t\r\n,;&{}[]")           # 조각을 나눌 수 있는 자리(이 글자 바로 뒤): 이름과 값 사이가 아니라 항목 사이
+_KEYISH = re.compile(r"(?:authorization|api[_-]?key|token|secret|passw(?:or)?d|bearer|basic|credential)[\s\"':=\\]*$", re.IGNORECASE)
+
+
+def mask_secrets_long(text: str) -> str:
+    """`secret_mask.mask_secrets` 는 입력이 길면 시간이 제곱으로 늘어나므로(`MASK_INPUT_MAX`) 조각으로 나눠 가린다.
+    조각은 공백·구분 글자 바로 뒤에서 나누고, 직전이 이름처럼 보이면(`api_key = `, `Bearer `) 그 자리에서는 나누지 않는다(값이 다음 조각으로 넘어가 남지 않게).
+    구분 글자가 없는 긴 덩어리(절반 넘게 이어진 base64·16진 따위)는 조각째 가린다."""
+    width, n = secret_mask.MASK_INPUT_MAX, len(text)
+    out, i = [], 0
+    while i < n:
+        j, whole = min(i + width, n), False
+        if j < n:
+            k = j
+            while k > i + width // 2 and (text[k - 1] not in _CUT_CHARS or _KEYISH.search(text, max(i, k - 48), k)):
+                k -= 1
+            if k > i + width // 2:
+                j = k
+            else:
+                whole = True
+        out.append(secret_mask.MASK if whole else secret_mask.mask_secrets(text[i:j]))
+        i = j
+    return "".join(out)
+
+
 def mask(text, user_re: "re.Pattern | None" = None) -> str:
     """비밀 값 → 경로 → 사용자 이름 순으로 가린다. 문자열이 아니면 빈 문자열."""
     if not isinstance(text, str) or not text:
         return ""
-    out = file_log.mask_secrets(text)
+    out = mask_secrets_long(text)
     out = _UNC_RE.sub(PATH_MASK, out)
     out = _DRIVE_RE.sub(PATH_MASK, out)
     out = _HOME_RE.sub(PATH_MASK, out)
