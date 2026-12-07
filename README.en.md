@@ -92,13 +92,13 @@ If you work from a repository checkout, see [`CONTRIBUTING.md`](CONTRIBUTING.md)
    wask install
    ```
    Answer `y` to the confirmation questions (AddOns links, shortcuts). The service is started once when the install finishes.
-4. **Run.** Run the `와스크` (Wask) icon on your desktop. A tray icon appears and the service is running.  
-   Start the game (restart it fully if it is already running) and open the window with `/wask` in the world.
+4. **Run.** Run the `와스크` (Wask) icon on your desktop. A tray icon appears, the dashboard window opens once, and the service is running.  
+   Start the game and open the window with `/wask` in the world.
 
 **Everyday use.** Run the `와스크` icon before you play. Do the same after you restart your computer.  
-In the tray menu, `열기` (Open) opens the dashboard window and `로그인…` (Log in) opens the login screen. Closing the window leaves the service running, and `종료` (Exit) closes the window, the service and the tray.
+In the tray menu, `열기` (Open) opens the dashboard window. Closing the window leaves the service running, and `종료` (Exit) closes the window, the service and the tray.
 
-**Uninstall.** With the game closed, run `wask uninstall`, then `uv tool uninstall wow-ask`, and remove the addon in CurseForge.
+**Uninstall.** With the game closed, stop the service with `종료` (Exit) in the tray menu (if there is no tray icon, run the `와스크` icon first, then `종료`). Then run `wask uninstall` and `uv tool uninstall wow-ask`, and remove the addon in CurseForge.
 
 ## Usage
 

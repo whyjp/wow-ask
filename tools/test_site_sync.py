@@ -63,6 +63,16 @@ class KeysCase(unittest.TestCase):
         self.assertEqual(sorted(set(self.ko) - set(self.en)), [], "영어에 없는 키")
         self.assertEqual(sorted(set(self.en) - set(self.ko)), [], "한국어에 없는 키")
 
+    def test_build_rejects_non_https_link(self):
+        """빌더는 link.url 이 https:// 로 시작하지 않으면 버튼을 만들지 않는다(검증은 publish_pages 에도 있다. 한 곳이 비어도 javascript: 같은 주소가 속성에 들어가지 않는다)."""
+        import copy
+        for bad in ("javascript:alert(1)", "http://www.curseforge.com/wow/addons/wowask", "curseforge://install?addonId=1", ""):
+            steps = copy.deepcopy(self.steps)
+            next(s for s in steps if s["id"] == "addon")["link"]["url"] = bad
+            with self.assertRaises(ValueError, msg=bad):
+                bs.install_html("ko", self.ko, steps)
+        self.assertIn('href="https://www.curseforge.com/wow/addons/wowask"', bs.install_html("en", self.en, self.steps))
+
     def test_install_steps_both_languages(self):
         """설치 단계는 install_steps.json 한 곳에 두 언어가 함께 있다. 영어 문장에 한글 문장이 남지 않고, 묶음 제목 키가 i18n 에 있다."""
         for s in self.steps:

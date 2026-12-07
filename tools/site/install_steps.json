@@ -95,11 +95,24 @@
    "state": "now",
    "ko": {
     "title": "와스크 아이콘 실행",
-    "desc": "바탕화면의 와스크 아이콘을 실행하면 트레이 아이콘이 생기고 서비스가 켜져 있습니다. 트레이 메뉴의 열기로 창을 엽니다. 컴퓨터를 다시 켠 뒤에도 이 아이콘을 실행합니다."
+    "desc": "바탕화면의 와스크 아이콘을 실행하면 트레이 아이콘이 생기고 대시보드 창이 한 번 열리며 서비스가 켜져 있습니다. 창을 닫은 뒤에는 트레이 메뉴의 열기로 다시 엽니다. 컴퓨터를 다시 켠 뒤에도 이 아이콘을 실행합니다."
    },
    "en": {
     "title": "Run the Wask icon",
-    "desc": "Run the Wask icon on your desktop: a tray icon appears and the service stays running. Open the window with Open in the tray menu. Run this icon again after you restart your computer."
+    "desc": "Run the Wask icon on your desktop: a tray icon appears, the dashboard window opens once, and the service stays running. After you close the window, open it again with Open in the tray menu. Run this icon again after you restart your computer."
+   }
+  },
+  {
+   "id": "service-stop",
+   "group": 5,
+   "state": "now",
+   "ko": {
+    "title": "제거 1. 서비스 끄기",
+    "desc": "트레이 아이콘의 종료를 누릅니다. 트레이 아이콘이 없으면 바탕화면의 와스크 아이콘을 실행한 뒤 종료를 누릅니다."
+   },
+   "en": {
+    "title": "Uninstall 1. Stop the service",
+    "desc": "Choose Exit on the tray icon. If there is no tray icon, run the Wask icon on your desktop first, then choose Exit."
    }
   },
   {
@@ -108,12 +121,12 @@
    "state": "now",
    "cmd": "wask uninstall",
    "ko": {
-    "title": "제거 1. 연결 끊기 (게임을 끈 상태)",
-    "desc": "wask install 이 만든 AddOns 연결과 바로가기만 지웁니다."
+    "title": "제거 2. 연결 끊기 (게임을 끈 상태)",
+    "desc": "wask install 이 만든 AddOns 연결과 바로가기만 지웁니다. wask uninstall 은 서비스를 끄지 않으므로 제거 1을 먼저 합니다."
    },
    "en": {
-    "title": "Uninstall 1. Remove the links (with the game closed)",
-    "desc": "Removes only the links in AddOns and the shortcuts that wask install created."
+    "title": "Uninstall 2. Remove the links (with the game closed)",
+    "desc": "Removes only the links in AddOns and the shortcuts that wask install created. wask uninstall does not stop the service, so do Uninstall 1 first."
    }
   },
   {
@@ -122,12 +135,12 @@
    "state": "now",
    "cmd": "uv tool uninstall wow-ask",
    "ko": {
-    "title": "제거 2. 프로그램 지우기",
-    "desc": "제거 1 다음에 실행합니다. 연결을 먼저 끊지 않고 지우면 AddOns 에 끊긴 연결이 남습니다."
+    "title": "제거 3. 프로그램 지우기",
+    "desc": "제거 2 다음에 실행합니다. 연결을 먼저 끊지 않고 지우면 AddOns 에 끊긴 연결이 남습니다."
    },
    "en": {
-    "title": "Uninstall 2. Remove the program",
-    "desc": "Run it after Uninstall 1. If you remove the program without removing the links first, broken links stay in AddOns."
+    "title": "Uninstall 3. Remove the program",
+    "desc": "Run it after Uninstall 2. If you remove the program without removing the links first, broken links stay in AddOns."
    }
   },
   {
@@ -135,11 +148,11 @@
    "group": 5,
    "state": "now",
    "ko": {
-    "title": "제거 3. 애드온 지우기",
+    "title": "제거 4. 애드온 지우기",
     "desc": "애드온은 CurseForge 에서 제거합니다."
    },
    "en": {
-    "title": "Uninstall 3. Remove the addon",
+    "title": "Uninstall 4. Remove the addon",
     "desc": "Remove the addon in CurseForge."
    }
   }

@@ -35,9 +35,9 @@ WowAsk (Wask, 와스크) is an in-game chat window for players of the WoW Foreve
 1. Have Windows, the WoW Forever client, a Claude Code (`claude`) subscription login and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 2. Install this addon.
 3. With the game closed, run `uv tool install wow-ask`, then `wask install` (answer `y` to its questions; it creates links in your AddOns folder and a desktop icon, then starts the service once).
-4. Run the Wask (와스크) icon on your desktop. A tray icon appears and the service stays running. Run the icon again after you restart your PC.
+4. Run the Wask (와스크) icon on your desktop. A tray icon appears, the dashboard window opens once, and the service stays running. Run the icon again after you restart your PC.
 
-To remove it, run `wask uninstall`, then `uv tool uninstall wow-ask`, and remove this addon here.
+To remove it, with the game closed, stop the service with Exit in the tray menu (if there is no tray icon, run the Wask icon first, then Exit). Then run `wask uninstall` and `uv tool uninstall wow-ask`, and remove this addon here.
 
 Full guide: https://whyjp.github.io/wow-ask/ (source and details: https://github.com/whyjp/wow-ask).
 

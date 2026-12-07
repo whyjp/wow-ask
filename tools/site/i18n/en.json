@@ -359,7 +359,7 @@
  "limits.11": "Numeric coordinates are not written in the text and are left to the links. If there is no link, ask for a map point link.",
  "faq.01": "11. Frequently asked questions",
  "faq.02": "I sent a question but no answer comes",
- "faq.03": "First, check whether the Wask service is running on your PC. If <b>열기</b> (Open) on the tray icon opens the dashboard window, it is running. If there is no tray icon, run the <code>와스크</code> (Wask) icon on your desktop. If it is off, turn the service on and send again any question you already sent. If it is running but still no answer comes, check your remaining slots with <code>/wask status</code>.",
+ "faq.03": "First, check whether the Wask service is running on your PC. If the status line in the tray icon menu says <code>서비스 실행 중</code> (service running), it is running. If there is no tray icon or the line says <code>서비스 중지됨</code> (service stopped), run the <code>와스크</code> (Wask) icon on your desktop. Send again any question you already sent. If it is running but still no answer comes, check your remaining slots with <code>/wask status</code>.",
  "faq.04": "I see \"슬롯이 소진되었습니다\" (Slots are used up)",
  "faq.05": "It means the channels (slots) that receive answers are full. Click the <b>리로드로 슬롯 복구</b> button (Restore slots by reloading) that appears in the window, or type <code>/reload</code>. The screen reloads only when you click the button, and the button cannot be clicked during combat.",
  "faq.06": "It takes too long (timeout)",
@@ -402,7 +402,7 @@
  "license.05": "whyjp (<a href=\"https://github.com/whyjp\" rel=\"noopener\">GitHub</a>) · email <span id=\"mail\"><noscript><a href=\"https://github.com/whyjp/wow-ask/issues\" rel=\"noopener\">GitHub Issues</a></noscript></span>",
  "license.06": "Repository",
  "license.07": "This page",
- "license.08": "None yet",
+ "license.08": "WowAsk project page (the button in install step 2 above)",
  "license.09": "Version",
  "license.10": "@@VER@@ (addon TOC <code>## Version</code>)",
  "license.11": "License",
@@ -539,5 +539,5 @@
  "dg.30": "Sends search terms, URLs",
  "dg.31": "Runs the claude CLI",
  "inst.g5.t": "Uninstall",
- "inst.g5.d": "Remove the links first, then the program and the addon."
+ "inst.g5.d": "Stop the service first, remove the links, then remove the program and the addon."
 }

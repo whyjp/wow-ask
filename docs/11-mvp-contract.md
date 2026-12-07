@@ -1701,7 +1701,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 - 데이터 안내 카드(보안 고지): 정보 탭 맨 아래에 읽기 전용 글 카드로 `A.PRIVACY_NOTE` 를 보여 준다. 문구: "와스크는 개발자 서버를 운영하지 않으며 개발자나 분석·광고 서버로 데이터를 보내지 않습니다(텔레메트리, 분석, 계정 없음). 질문을 처리하려고 내 PC의 Claude(구독 로그인)가 질문과 캐릭터 정보 일부를 Anthropic으로 보내고, 웹 조회 때 검색어가 외부로 나갑니다. 캐릭터 상태와 기억은 내 PC에만 저장됩니다. 자세한 내용은 저장소의 docs/privacy.md 에 있습니다." 근거와 전체 표는 [privacy](privacy.md). 카드는 외부 전송을 숨기지 않아야 하므로 Anthropic 전달과 웹 검색어를 반드시 포함하고, 시험(`sc_info_guide`)이 이를 확인한다.
 - 줄: 이름(와스크 (Wow Ask, Wask)), 버전(`A.VERSION`, TOC `## Version` 과 같은 값. 버전 상수는 `Core/Core.lua` 에 있다. 뒤에 빌드 리비전을 붙여 `0.0.1 · 빌드 a1b2c3d` 로 보인다), 개발자 이메일, GitHub 저장소, CurseForge. 값은 `A.INFO`(`name`, `developer`, `repoUrl`, `curseUrl`) 한곳이다.
-- 이메일과 주소는 읽기 전용 복사용 입력칸(`K.lockEdit`/`K.setLocked`, 라이선스 탭의 출처 칸과 같은 부품을 `UI/Kit.lua` 로 옮겨 공용화)에 넣고, 눌러서 Ctrl+C 로 복사한다(게임 안에서는 링크를 열 수 없다). `repoUrl`, `curseUrl` 이 `http` 로 시작하는 문자열일 때만 입력칸으로, 아니면 글자로 보인다(저장소는 `준비 중`, CurseForge 는 `아직 없음`). 저장소 주소는 `https://github.com/whyjp/wow-ask` 이고 CurseForge 경로는 아직 없어 `curseUrl` 이 비어 있다(지어내지 않았다). 주소가 바뀌면 `Core/Info.lua` 의 해당 한 줄만 바꾼다.
+- 이메일과 주소는 읽기 전용 복사용 입력칸(`K.lockEdit`/`K.setLocked`, 라이선스 탭의 출처 칸과 같은 부품을 `UI/Kit.lua` 로 옮겨 공용화)에 넣고, 눌러서 Ctrl+C 로 복사한다(게임 안에서는 링크를 열 수 없다). `repoUrl`, `curseUrl` 이 `http` 로 시작하는 문자열일 때만 입력칸으로, 아니면 글자로 보인다(저장소는 `준비 중`, CurseForge 는 `아직 없음`). 저장소 주소는 `https://github.com/whyjp/wow-ask`, CurseForge 주소는 `https://www.curseforge.com/wow/addons/wowask` 이다(`curseUrl`. 설치 안내 원천 `tools/site/install_steps.json` 의 addon 단계 `link.url` 과 같은 값이다). 주소가 바뀌면 `Core/Info.lua` 의 해당 한 줄만 바꾼다.
 - 개발자 이메일 `whyj.park@gmail.com` 은 사용자가 정보 탭에 표시하라고 직접 지시한 공개 연락처다. 코드(`Core/Info.lua`)와 이 문서 밖(시험 픽스처 등)에는 두지 않는다.
 
 ### 41.3 설치 탭 (`UI/GuideTab.lua`, 안내 `Core/Info.lua` 의 `A.GUIDE_STEPS`)
@@ -1808,8 +1808,8 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 ### 42.4 설치 단계의 원천
 
-- 설치·제거 단계(5묶음 10장: 준비물 uv·claude 설치·claude 로그인, 애드온 CurseForge, 서비스 `uv tool install wow-ask`·`wask install`, 실행 `와스크` 아이콘, 제거 `wask uninstall`·`uv tool uninstall wow-ask`·애드온 제거)의 원천은 `tools/site/install_steps.json` 이다. 개발 체크아웃 설치는 `CONTRIBUTING.md`, 요구 사항과 문제 해결은 `docs/install-troubleshooting.md` 에 있다.
-  단계마다 `id`, 묶음(`group`), 상태(`now`/`soon`), 명령(`cmd`, 선택), CurseForge 승인 심사 안내(`cfPending`, 선택, `ko`·`en` 쌍), 언어별 제목과 설명(`ko`, `en`)이 있다.
+- 설치·제거 단계(5묶음 11장: 준비물 uv·claude 설치·claude 로그인, 애드온 CurseForge, 서비스 `uv tool install wow-ask`·`wask install`, 실행 `와스크` 아이콘, 제거 서비스 끄기·`wask uninstall`·`uv tool uninstall wow-ask`·애드온 제거)의 원천은 `tools/site/install_steps.json` 이다. 개발 체크아웃 설치는 `CONTRIBUTING.md`, 요구 사항과 문제 해결은 `docs/install-troubleshooting.md` 에 있다.
+  단계마다 `id`, 묶음(`group`), 상태(`now`/`soon`), 명령(`cmd`, 선택), 링크 버튼(`link`, 선택, `{url, ko, en}`: 단계 아래에 새 탭으로 여는 버튼. `url` 은 `https://www.curseforge.com/wow/addons/<슬러그>` 한 형태만 받고 현재 addon 단계에만 있다), 안내 한 줄(`cfPending`, 선택, `ko`·`en` 쌍: 현재 두는 단계 없음), 언어별 제목과 설명(`ko`, `en`)이 있다.
   `tools/build_site.py` 가 이 파일로 랜딩 2절을 만들고, `tools/publish_pages.py` 가 두 페이지의 명령과 제목, 단계 칸(`id="step-<id>"`)이 원천과 같은지 검사한다.
 - 제거 흐름은 `wask uninstall`(게임을 끈 상태, `wask install` 이 만든 연결만 지움) → `uv tool uninstall wow-ask` → CurseForge 에서 애드온 제거 순서다.
   연결을 먼저 끊지 않고 프로그램만 지우면 AddOns 에 끊긴 연결이 남는다. 개발 체크아웃의 제거(`uninstall.ps1`, 폴더와 `data\db\local.sqlite` 삭제)는 `CONTRIBUTING.md` 에 있다.

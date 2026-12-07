@@ -10,7 +10,7 @@
 | 항목 | 값 |
 |---|---|
 | Project ID | `1855158`(숫자, 비밀이 아니다). TOC 의 `## X-Curse-Project-ID` 와 같다 |
-| 상태 | 등록됨, 실험(Experimental) 프로젝트, 파일 없음, 모더레이션 전 `[관찰 2026-12-06, Aside 보고]` |
+| 상태 | 등록됨, 모더레이션 승인됨. 실험(Experimental) 프로젝트 여부와 올라간 파일은 확인하지 못했다 `[미검증]` |
 | 실험 프로젝트의 제약 | 파일이 CurseForge 네트워크(앱 포함)로 동기화되지 않는다. 첫 파일을 올린 뒤 프로젝트 페이지의 "Submit for approval as non-experimental" 을 눌러야 한다 `[Aside 보고]` |
 | 게임 버전 | WoW Forever `1.60.1` = 게임 버전 id `17053`(apiVersion `16001`). TOC `## Interface: 16001` 과 맞는다 `[Aside 보고]` |
 | 프로젝트 이름·슬러그 | 이름 `WowAsk`, 슬러그 `wowask` 로 변경 완료(이전 `wask-wow-ask` 는 새 주소로 넘겨준다). Project ID 는 그대로 `[관찰 2026-12-06, Aside 보고]` |

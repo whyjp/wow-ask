@@ -210,17 +210,19 @@ PowerShell 에서 실행합니다.</p>
 평소에는 이 아이콘으로 켭니다.</p>
   <div class="flow flow-cmd">
     <div class="step" id="step-wask-run"><div class="who">4.<br>
-실행</div><h3>와스크 아이콘 실행</h3><p>바탕화면의 와스크 아이콘을 실행하면 트레이 아이콘이 생기고 서비스가 켜져 있습니다.<br>
-트레이 메뉴의 열기로 창을 엽니다.<br>
+실행</div><h3>와스크 아이콘 실행</h3><p>바탕화면의 와스크 아이콘을 실행하면 트레이 아이콘이 생기고 대시보드 창이 한 번 열리며 서비스가 켜져 있습니다.<br>
+창을 닫은 뒤에는 트레이 메뉴의 열기로 다시 엽니다.<br>
 컴퓨터를 다시 켠 뒤에도 이 아이콘을 실행합니다.</p></div>
   </div>
   <h3 class="h">제거</h3>
-  <p class="sub" style="margin-top:0">연결을 먼저 끊고, 프로그램과 애드온을 지웁니다.</p>
+  <p class="sub" style="margin-top:0">서비스를 먼저 끄고, 연결을 끊은 뒤 프로그램과 애드온을 지웁니다.</p>
   <div class="flow flow-cmd">
-    <div class="step" id="step-wask-uninstall"><div class="who">제거</div><h3>제거 1. 연결 끊기 (게임을 끈 상태)</h3><p>wask install 이 만든 AddOns 연결과 바로가기만 지웁니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-wask-uninstall">wask uninstall</code></pre><button type="button" class="cmd-copy" data-for="cmd-wask-uninstall" aria-label="명령 복사: 제거 1. 연결 끊기 (게임을 끈 상태)"></button></div></div>
-    <div class="step" id="step-uv-uninstall"><div class="who">제거</div><h3>제거 2. 프로그램 지우기</h3><p>제거 1 다음에 실행합니다.<br>
-연결을 먼저 끊지 않고 지우면 AddOns 에 끊긴 연결이 남습니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv-uninstall">uv tool uninstall wow-ask</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv-uninstall" aria-label="명령 복사: 제거 2. 프로그램 지우기"></button></div></div>
-    <div class="step" id="step-addon-remove"><div class="who">제거</div><h3>제거 3. 애드온 지우기</h3><p>애드온은 CurseForge 에서 제거합니다.</p></div>
+    <div class="step" id="step-service-stop"><div class="who">제거</div><h3>제거 1. 서비스 끄기</h3><p>트레이 아이콘의 종료를 누릅니다.<br>
+트레이 아이콘이 없으면 바탕화면의 와스크 아이콘을 실행한 뒤 종료를 누릅니다.</p></div>
+    <div class="step" id="step-wask-uninstall"><div class="who">제거</div><h3>제거 2. 연결 끊기 (게임을 끈 상태)</h3><p>wask install 이 만든 AddOns 연결과 바로가기만 지웁니다. wask uninstall 은 서비스를 끄지 않으므로 제거 1을 먼저 합니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-wask-uninstall">wask uninstall</code></pre><button type="button" class="cmd-copy" data-for="cmd-wask-uninstall" aria-label="명령 복사: 제거 2. 연결 끊기 (게임을 끈 상태)"></button></div></div>
+    <div class="step" id="step-uv-uninstall"><div class="who">제거</div><h3>제거 3. 프로그램 지우기</h3><p>제거 2 다음에 실행합니다.<br>
+연결을 먼저 끊지 않고 지우면 AddOns 에 끊긴 연결이 남습니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv-uninstall">uv tool uninstall wow-ask</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv-uninstall" aria-label="명령 복사: 제거 3. 프로그램 지우기"></button></div></div>
+    <div class="step" id="step-addon-remove"><div class="who">제거</div><h3>제거 4. 애드온 지우기</h3><p>애드온은 CurseForge 에서 제거합니다.</p></div>
   </div>
   <h3 class="h">게임 켜기와 창 열기</h3>
   <p class="sub" style="margin-top:0"><code>와스크</code> 아이콘으로 서비스를 켠 상태에서 게임을 시작합니다.<br>
@@ -834,9 +836,9 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
   <h2>11. 자주 묻는 질문</h2>
   <div class="grid g2">
     <div class="card"><h3>질문을 보냈는데 답이 안 와요</h3><p>먼저 와스크 서비스가 PC에서 켜져 있는지 봅니다.<br>
-트레이 아이콘의 <b>열기</b>로 대시보드 창이 열리면 켜져 있는 것입니다.<br>
-트레이 아이콘이 없으면 바탕화면의 <code>와스크</code> 아이콘을 실행합니다.<br>
-꺼져 있으면 서비스를 켜고, 이미 보낸 질문은 다시 보내 주세요.<br>
+트레이 아이콘 메뉴의 상태 줄이 <code>서비스 실행 중</code>이면 켜져 있는 것입니다.<br>
+트레이 아이콘이 없거나 <code>서비스 중지됨</code>이면 바탕화면의 <code>와스크</code> 아이콘을 실행합니다.<br>
+이미 보낸 질문은 다시 보내 주세요.<br>
 켜져 있는데도 안 오면 <code>/wask status</code>로 남은 슬롯을 확인합니다.</p></div>
     <div class="card"><h3>"슬롯이 소진되었습니다"가 떠요</h3><p>답을 받는 통로(슬롯)가 다 찼다는 뜻입니다.<br>
 창에 나타난 <b>리로드로 슬롯 복구</b> 버튼을 누르거나 <code>/reload</code>를 입력하세요.<br>
@@ -902,7 +904,7 @@ API 키도 필요 없고 구독 로그인만 씁니다.</p></div>
       <tr><td class="k">개발자</td><td>whyjp (<a href="https://github.com/whyjp" rel="noopener">GitHub</a>) · 이메일 <span id="mail"><noscript><a href="https://github.com/whyjp/wow-ask/issues" rel="noopener">GitHub Issues</a></noscript></span></td></tr>
       <tr><td class="k">저장소</td><td><a href="https://github.com/whyjp/wow-ask" rel="noopener">https://github.com/whyjp/wow-ask</a></td></tr>
       <tr><td class="k">이 페이지</td><td><a href="https://whyjp.github.io/wow-ask/">https://whyjp.github.io/wow-ask/</a> (GitHub Pages)</td></tr>
-      <tr><td class="k">CurseForge</td><td>아직 없음</td></tr>
+      <tr><td class="k">CurseForge</td><td>WowAsk 프로젝트 페이지(위 설치 2단계의 버튼)</td></tr>
       <tr><td class="k">버전</td><td>0.0.1 (애드온 TOC <code>## Version</code>)</td></tr>
       <tr><td class="k">라이선스</td><td>코드는 GPL-3.0입니다. <a href="https://github.com/whyjp/wow-ask/blob/main/LICENSE" rel="noopener">LICENSE</a> · 제3자 고지 <a href="https://github.com/whyjp/wow-ask/blob/main/NOTICE.md" rel="noopener">NOTICE.md</a> · Copyright (C) 2026 whyjp</td></tr>
       <tr><td class="k">성격</td><td>비공식 개인 실험 프로젝트이고 Blizzard Entertainment와 관련이 없습니다.<br>

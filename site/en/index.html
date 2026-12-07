@@ -219,17 +219,19 @@ Answer y to the confirmation questions (links, shortcuts).</p><div class="cmd"><
 Normally you start it with this icon.</p>
   <div class="flow flow-cmd">
     <div class="step" id="step-wask-run"><div class="who">4.<br>
-Run</div><h3>Run the Wask icon</h3><p>Run the Wask icon on your desktop: a tray icon appears and the service stays running.<br>
-Open the window with Open in the tray menu.<br>
+Run</div><h3>Run the Wask icon</h3><p>Run the Wask icon on your desktop: a tray icon appears, the dashboard window opens once, and the service stays running.<br>
+After you close the window, open it again with Open in the tray menu.<br>
 Run this icon again after you restart your computer.</p></div>
   </div>
   <h3 class="h">Uninstall</h3>
-  <p class="sub" style="margin-top:0">Remove the links first, then the program and the addon.</p>
+  <p class="sub" style="margin-top:0">Stop the service first, remove the links, then remove the program and the addon.</p>
   <div class="flow flow-cmd">
-    <div class="step" id="step-wask-uninstall"><div class="who">Uninstall</div><h3>Uninstall 1. Remove the links (with the game closed)</h3><p>Removes only the links in AddOns and the shortcuts that wask install created.</p><div class="cmd"><pre tabindex="0"><code id="cmd-wask-uninstall">wask uninstall</code></pre><button type="button" class="cmd-copy" data-for="cmd-wask-uninstall" aria-label="Copy command: Uninstall 1. Remove the links (with the game closed)"></button></div></div>
-    <div class="step" id="step-uv-uninstall"><div class="who">Uninstall</div><h3>Uninstall 2. Remove the program</h3><p>Run it after Uninstall 1.<br>
-If you remove the program without removing the links first, broken links stay in AddOns.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv-uninstall">uv tool uninstall wow-ask</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv-uninstall" aria-label="Copy command: Uninstall 2. Remove the program"></button></div></div>
-    <div class="step" id="step-addon-remove"><div class="who">Uninstall</div><h3>Uninstall 3. Remove the addon</h3><p>Remove the addon in CurseForge.</p></div>
+    <div class="step" id="step-service-stop"><div class="who">Uninstall</div><h3>Uninstall 1. Stop the service</h3><p>Choose Exit on the tray icon.<br>
+If there is no tray icon, run the Wask icon on your desktop first, then choose Exit.</p></div>
+    <div class="step" id="step-wask-uninstall"><div class="who">Uninstall</div><h3>Uninstall 2. Remove the links (with the game closed)</h3><p>Removes only the links in AddOns and the shortcuts that wask install created. wask uninstall does not stop the service, so do Uninstall 1 first.</p><div class="cmd"><pre tabindex="0"><code id="cmd-wask-uninstall">wask uninstall</code></pre><button type="button" class="cmd-copy" data-for="cmd-wask-uninstall" aria-label="Copy command: Uninstall 2. Remove the links (with the game closed)"></button></div></div>
+    <div class="step" id="step-uv-uninstall"><div class="who">Uninstall</div><h3>Uninstall 3. Remove the program</h3><p>Run it after Uninstall 2.<br>
+If you remove the program without removing the links first, broken links stay in AddOns.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv-uninstall">uv tool uninstall wow-ask</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv-uninstall" aria-label="Copy command: Uninstall 3. Remove the program"></button></div></div>
+    <div class="step" id="step-addon-remove"><div class="who">Uninstall</div><h3>Uninstall 4. Remove the addon</h3><p>Remove the addon in CurseForge.</p></div>
   </div>
   <h3 class="h">Start the game and open the window</h3>
   <p class="sub" style="margin-top:0">Start the game with the service running (started by the <code>와스크</code> icon).<br>
@@ -857,9 +859,9 @@ For now, only the current and previous values of the state items are kept, with 
   <h2>11. Frequently asked questions</h2>
   <div class="grid g2">
     <div class="card"><h3>I sent a question but no answer comes</h3><p>First, check whether the Wask service is running on your PC.<br>
-If <b>열기</b> (Open) on the tray icon opens the dashboard window, it is running.<br>
-If there is no tray icon, run the <code>와스크</code> (Wask) icon on your desktop.<br>
-If it is off, turn the service on and send again any question you already sent.<br>
+If the status line in the tray icon menu says <code>서비스 실행 중</code> (service running), it is running.<br>
+If there is no tray icon or the line says <code>서비스 중지됨</code> (service stopped), run the <code>와스크</code> (Wask) icon on your desktop.<br>
+Send again any question you already sent.<br>
 If it is running but still no answer comes, check your remaining slots with <code>/wask status</code>.</p></div>
     <div class="card"><h3>I see "슬롯이 소진되었습니다" (Slots are used up)</h3><p>It means the channels (slots) that receive answers are full.<br>
 Click the <b>리로드로 슬롯 복구</b> button (Restore slots by reloading) that appears in the window, or type <code>/reload</code>.<br>
@@ -926,7 +928,7 @@ Items that could not be confirmed are marked (<span class="tag t-unk">unverified
       <tr><td class="k">Developer</td><td>whyjp (<a href="https://github.com/whyjp" rel="noopener">GitHub</a>) · email <span id="mail"><noscript><a href="https://github.com/whyjp/wow-ask/issues" rel="noopener">GitHub Issues</a></noscript></span></td></tr>
       <tr><td class="k">Repository</td><td><a href="https://github.com/whyjp/wow-ask" rel="noopener">https://github.com/whyjp/wow-ask</a></td></tr>
       <tr><td class="k">This page</td><td><a href="https://whyjp.github.io/wow-ask/">https://whyjp.github.io/wow-ask/</a> (GitHub Pages)</td></tr>
-      <tr><td class="k">CurseForge</td><td>None yet</td></tr>
+      <tr><td class="k">CurseForge</td><td>WowAsk project page (the button in install step 2 above)</td></tr>
       <tr><td class="k">Version</td><td>0.0.1 (addon TOC <code>## Version</code>)</td></tr>
       <tr><td class="k">License</td><td>The code is GPL-3.0.<br>
 <a href="https://github.com/whyjp/wow-ask/blob/main/LICENSE" rel="noopener">LICENSE</a> · Third-party notices <a href="https://github.com/whyjp/wow-ask/blob/main/NOTICE.md" rel="noopener">NOTICE.md</a> · Copyright (C) 2026 whyjp</td></tr>
