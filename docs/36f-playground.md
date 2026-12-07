@@ -304,7 +304,7 @@
 
 ### 4.2 기존 대시보드에 등록하는 방법
 
-- 사실: `app.js` 는 3,227줄 IIFE 하나이고 보기는 `?view=` 쿼리로 고르며 탭을 누르면 페이지를 새로 읽는다. `h`, `mark`, `RENDER`, `panels`, `writeFetch`(P5a) 는 IIFE 안에 있어 다른 파일이 쓸 수 없다 `[관찰]`.
+- 사실: `app.js` 는 3,300줄이 넘는 IIFE 하나이고 보기는 `?view=` 쿼리로 고르며 탭을 누르면 페이지를 새로 읽는다. `h`, `mark`, `RENDER`, `panels`, `writeFetch`(P5a) 는 IIFE 안에 있어 다른 파일이 쓸 수 없다 `[관찰]`.
 - 권고(36e 도 같은 등록부를 쓴다 `[인용]` 36e 6.4): **작은 등록부를 노출**한다. 등록부는 36e B4 가 `app.js` 에 넣었다(`createRegistry`, `makeWriteFetch`, `window.WaskDash`). G3 는 그것을 이 명세대로 쓴다. `app.js` 가 `window.WaskDash = Object.freeze({ registerView, writeFetch, onSse })` 를 만들고, `playground.js` 가 로드되면 `WaskDash.registerView('playground', mount)` 를 부른다. `registerView` 는 그 패널이 이미 만들어져 있으면 바로 `mount(panel.body)` 를 부르고 아니면 만들 때 부른다.
 - 순서 함정: 두 스크립트 모두 `defer` 면 `app.js` 의 `start()` 는 `readyState` 가 `interactive` 라 즉시 실행되고 `playground.js` 는 그 뒤에 실행된다 `[추정]`(브라우저의 defer 규칙). 그래서 `app.js` 가 `playground.js` 를 부르는 방향이 아니라 등록부 방향이어야 한다.
 - SSE: `playground.js` 는 자기 `EventSource` 를 열지 않는다(창마다 서버 스레드가 하나 는다). `app.js` 의 `connect()` 가 `pg_trace` 와 기존 이벤트를 `onSse` 구독자에게 넘긴다.
