@@ -20,7 +20,7 @@
 | D9 | **PyPI 공개 배포를 계획에 포함한다**(사용자 2026-12-05). 일반 게이머(비개발자)가 `uv tool install <이름>` 한 줄로 설치하게 한다. 개발과 시험은 로컬 경로·git URL로 하고, 공개 전 점검(7.2절)이 끝난 뒤 PyPI에 올린다. | 비개발자에게 git URL과 `git` 설치를 요구할 수 없고, `uv tool upgrade`의 정석 경로가 PyPI다. |
 | D4 | **Rust 전환과 npm 배포는 차후**로 한다. Tauri 셸도 Rust와 함께 보류한다. 재검토 조건은 6절이다. | 지금 이득이 큰 것은 설치와 갱신 경로이고 Rust 이식은 2.5~3.5개월이 든다 `[추정 RR]`. |
 | D5 | 구독 로그인은 이 논의와 **분리**해 docs/22에서 별건으로 진행한다. | 방침(구독 로그인 전용, API 키 없음, 개인용 로컬 앱)은 바뀌지 않는다. |
-| D6 | 랜딩페이지는 `site/index.html`(GitHub Pages `https://whyjp.github.io/wow-ask/`)이다. 설치 문구는 지금 가능한 절차(저장소 받기, `python` 스크립트)이고 8절의 수정안은 R2 이후에 반영한다. | `[관찰]` `site/index.html` 이 있고 설치 단계의 원천은 `tools/site/install_steps.json` 한 곳이다(`tools/publish_pages.py` 가 페이지의 명령과 제목이 원천과 같은지 검사). 배포는 GitHub Actions(`.github/workflows/pages.yml`)가 main 병합 때 한다. |
+| D6 | 랜딩페이지는 `site/index.html`(GitHub Pages `https://whyjp.github.io/wow-ask/`)이다. 설치 문구는 정식 설치 절차(CurseForge 애드온, `uv tool install wow-ask`, `wask install`, `wask serve`)이고 개발 체크아웃 절차(저장소 받기, `python` 스크립트)는 `CONTRIBUTING.md` 에 있다. 8절의 수정안은 R2 이후에 반영한다. | `[관찰]` `site/index.html` 이 있고 설치 단계의 원천은 `tools/site/install_steps.json` 한 곳이다(`tools/publish_pages.py` 가 페이지의 명령과 제목이 원천과 같은지 검사). 배포는 GitHub Actions(`.github/workflows/pages.yml`)가 main 병합 때 한다. |
 
 표기 메모: 처음 D3의 사용자 표기는 "B --app"이었고 문서는 이를 `--app` 모드 창(B')으로 해석했다. 같은 날 사용자가 Python 안에서 앱 방식으로 실행하는 길을 물었고, 그 답으로 pywebview(P)와 트레이를 택했다. Tauri(B)는 D4에 따라 계속 보류다. 서비스, 로컬 HTTP, uv 배포는 바뀌지 않는다.
 
