@@ -837,7 +837,7 @@ class MenuTest(Rig):
         ctl = self.controller()
         its = [i for i in ctl.items() if not i.separator]
         texts = [(i.text() if callable(i.text) else i.text) for i in its]
-        self.assertEqual(texts, ["열기", "서비스 중지됨", "로그인…", "질문 처리 멈춤", "로그 폴더 열기", "업데이트 확인", "종료"])
+        self.assertEqual(texts, ["열기", "서비스 중지됨", "모델 선택…", "질문 처리 멈춤", "로그 폴더 열기", "업데이트 확인", "종료"])
         self.assertEqual(len(its), 7)
         self.assertEqual([i.default for i in its], [True] + [False] * 6)
         self.assertIs(its[1].enabled, False)                 # 상태 줄은 누를 수 없다
@@ -849,12 +849,34 @@ class MenuTest(Rig):
         self.assertEqual(tray_app.status_text({"running": True, "connected": False, "paused": False}), "서비스 실행 중 · 게임 연결 안 됨")
         self.assertEqual(tray_app.status_text({"running": True, "connected": True, "paused": True}), "서비스 실행 중 · 게임 연결됨 · 질문 처리 멈춤")
         self.assertEqual(tray_app.status_text({"running": True, "connected": None, "paused": False}), "서비스 실행 중")
+        # 모델 경로 준비 안 됨(model_ready False)일 때만 마지막 칸이 붙는다. None(옛 서비스)과 True 는 아무것도 붙이지 않는다
+        self.assertEqual(tray_app.status_text({"running": True, "connected": True, "paused": False, "model_ready": False}), "서비스 실행 중 · 게임 연결됨 · 모델 선택 필요")
+        self.assertEqual(tray_app.status_text({"running": True, "connected": True, "paused": True, "model_ready": False}), "서비스 실행 중 · 게임 연결됨 · 질문 처리 멈춤 · 모델 선택 필요")
+        self.assertEqual(tray_app.status_text({"running": True, "connected": True, "paused": False, "model_ready": True}), "서비스 실행 중 · 게임 연결됨")
+        self.assertEqual(tray_app.status_text({"running": True, "connected": True, "paused": False, "model_ready": None}), "서비스 실행 중 · 게임 연결됨")
+        self.assertEqual(tray_app.status_text({"running": False, "model_ready": False}), "서비스 중지됨")
 
     def test_status_comes_from_service_json_and_state(self):
-        self.assertEqual(tray_app.compute_status(None, None), {"running": False, "connected": None, "paused": False})
+        self.assertEqual(tray_app.compute_status(None, None), {"running": False, "connected": None, "paused": False, "model_ready": None})
         self.assertEqual(tray_app.compute_status(self.info, {"game": {"connected": False}, "paused": True}),
-                         {"running": True, "connected": False, "paused": True})
-        self.assertEqual(tray_app.compute_status(self.info, None), {"running": True, "connected": None, "paused": False})
+                         {"running": True, "connected": False, "paused": True, "model_ready": None})
+        self.assertEqual(tray_app.compute_status(self.info, None), {"running": True, "connected": None, "paused": False, "model_ready": None})
+        for connect, want in (({"route": None, "ready": False, "reason": "no_selection"}, False), ({"route": "claude.cli", "ready": True, "reason": None}, True),
+                              ({"ready": "no"}, None), ("x", None), ({}, None)):
+            got = tray_app.compute_status(self.info, {"game": {"connected": True}, "connect": connect})
+            self.assertEqual(got["model_ready"], want, connect)
+
+    def test_status_line_shows_model_selection_needed_and_clears_when_ready(self):
+        ctl = self.controller()
+        self.state = {"game": {"connected": True}, "connect": {"route": None, "ready": False, "reason": "no_selection"}}
+        ctl.refresh_status()
+        self.assertEqual(tray_app.status_text(ctl.status), "서비스 실행 중 · 게임 연결됨 · 모델 선택 필요")
+        self.assertIn("모델 선택 필요", ctl.tray.titles[-1])
+        n = ctl.tray.refreshes
+        self.state = {"game": {"connected": True}, "connect": {"route": "claude.cli", "ready": True, "reason": None}}
+        ctl.refresh_status()
+        self.assertEqual(tray_app.status_text(ctl.status), "서비스 실행 중 · 게임 연결됨")
+        self.assertEqual(ctl.tray.refreshes, n + 1)
 
     def test_refresh_status_updates_title_and_menu_only_on_change(self):
         ctl = self.controller()
@@ -882,9 +904,9 @@ class MenuTest(Rig):
         self.assertEqual(kw["env"]["PYTHONUTF8"], "1")
         self.assertEqual(Path(kw["cwd"]), self.p.shell_dir)
 
-    def test_login_opens_the_providers_view(self):
+    def test_model_selection_opens_the_providers_view(self):
         ctl = self.controller()
-        ctl.tray.click("로그인…")
+        ctl.tray.click("모델 선택…")
         cmd = self.spawned[0][0]
         self.assertEqual(cmd[cmd.index("--open-path") + 1], "/?view=providers")
 
@@ -899,7 +921,7 @@ class MenuTest(Rig):
     def test_pause_and_resume_toggle_with_the_service_run_id(self):
         ctl = self.controller()
         ctl.refresh_status()
-        text = lambda: ctl.items()[4].text()          # noqa: E731  (메뉴의 다섯째 칸: 로그인 뒤)
+        text = lambda: ctl.items()[4].text()          # noqa: E731  (메뉴의 다섯째 칸: 모델 선택 뒤)
         self.assertEqual(text(), "질문 처리 멈춤")
         ctl.tray.click("질문 처리 멈춤")
         self.assertEqual(self.controls, [("pause", 55.5)])

@@ -5,11 +5,12 @@
 ## 파일
 | 파일 | 역할 |
 |---|---|
-| `index.html` | 뼈대. `/static/fonts.css`, `wow.css`, `dashboard.css`, `faction-horde.css`, `app.js`만 불러온다(인라인 스크립트·스타일 없음) |
-| `app.js` | 바닐라 JS. SSE(`/api/stream`) 구독, 보기 렌더, SVG 차트 |
-| CSS·에셋·글꼴 | 이 폴더에 없다. 저장소의 와스크 CSS 원천 `css/`(`fonts.css`, `wow.css`, `dashboard.css`, `faction-horde.css`, `assets/`, `assets/fonts/`)를 서버가 `/static/` 으로 그대로 서빙한다. 구성은 `css/README.md`, 구조는 `docs/35-css-package.md` |
+| `index.html` | 뼈대. `/static/fonts.css`, `wow.css`, `dashboard.css`, `dashboard-providers.css`, `faction-horde.css`, `app.js`, `providers.js`만 불러온다(인라인 스크립트·스타일 없음) |
+| `app.js` | 바닐라 JS. SSE(`/api/stream`) 구독, 보기 렌더, SVG 차트, 첫 실행 가드, 보기 등록부 `window.WaskDash`(`registerView`, `writeFetch`, `onSse`) |
+| `providers.js` | 모델 선택 보기(`?view=providers`). `WaskDash.registerView('providers', …)` 로 등록하고 자기 `EventSource` 를 열지 않는다 |
+| CSS·에셋·글꼴 | 이 폴더에 없다. 저장소의 와스크 CSS 원천 `css/`(`fonts.css`, `wow.css`, `dashboard.css`, `dashboard-providers.css`, `faction-horde.css`, `assets/`, `assets/fonts/`)를 서버가 `/static/` 으로 그대로 서빙한다. 구성은 `css/README.md`, 구조는 `docs/35-css-package.md` |
 | `wask-icon.svg`, `wask-icon-horde.svg` | 로고(파비콘, 상단 바). 진영 색에 따라 `app.js` 가 고른다. `tools/brand/make_icons.py` 로 생성 |
-| `dev_mock.py` | 서버 없이 화면을 개발하는 가짜 API/SSE (표준 라이브러리) |
+| `dev_mock.py` | 서버 없이 화면을 개발하는 가짜 API/SSE (표준 라이브러리). 모델 선택 시나리오는 `--providers <first\|ready\|oauth\|allok\|404>` 또는 실행 중 `/api/__mock/providers?s=…&set=<경로>:<상태>` 로 바꾼다 |
 
 ## 보기
 `?view=` 값으로 고른다. 창마다 SSE를 따로 연결한다.
@@ -23,6 +24,7 @@
 | `/?view=console` | 서버 `log` + 화면이 만든 흐름 줄(접수·조사 시작·정리 중·완료/오류). 위로 스크롤하면 자동 스크롤이 멈춘다 |
 | `/?view=memory` | 플레이어 메모리(docs/11 17.8, 읽기 전용): 프로필 선택(`pid` 앞 4자만), 카테고리 표(건수, 마지막 갱신, 최신/오래됨/꺼짐), 메모, 선택 카테고리 레코드(퀘스트, 비행 경로, 장비, 기술, 그 밖 일반 표). 아이템·기술 ID는 그 창이 받은 entities에 있을 때만 이름·아이콘. 15초마다 다시 읽음. 지우기는 CLI `--forget` |
 | `/?view=persona` | 페르소나 설정: 와스크가 플레이어를 부르는 호칭(12자)과 말투/성격(40자) 입력칸 두 개, 글자 수 카운터, 저장하기·초기화하기 버튼, 서버가 거부했을 때의 사유 문구. 한도 숫자는 `GET /api/persona` 응답의 `limits` 에서 받아 `maxlength` 로 건다(화면에 숫자를 따로 두지 않는다). 게임 안에서 저장한 값도 같은 저장소라 창으로 돌아오면 다시 읽는다 |
+| `/?view=providers` | 모델 선택: 카드 넷(Claude OAuth, Claude 로컬 CLI, Gemini agy, OpenAI Codex)의 상태·모델·로그인·`이 경로 사용`, 안내(고지) 대화상자. 준비가 안 된 처음 실행이면 서비스 첫 화면이 이 보기(`from=setup`)로 이동하고 `나중에` 로 이번 세션 동안 건너뛴다. 상단 `모델 선택 필요` 배지와 트레이 `모델 선택…` 도 이 보기를 연다. 응답에 비밀(토큰, 승인 코드, 계정 정보)은 없고 화면에도 표시하지 않는다 |
 | `/?view=stats` | 오늘 비용, 질의 수, 캐시 적중률, 평균/p95, 의도별 막대, 응답 시간 스파크라인, 슬롯·세션 |
 
 ## 용어집
@@ -51,6 +53,12 @@
 | 서비스 연결 상태 | 실시간 | `와스크 서비스 연결됨` | SSE 연결 |
 | 대화 보관 기간 | ⏳ N일 남음 | `삭제까지` | |
 | 자료 한 줄 | 레코드 | `기록` | 메모리 카테고리의 항목 |
+| 모델 선택 탭 | 로그인 | `모델 선택` | `?view=providers`. 경로(Route)를 고르고 로그인하는 화면 |
+| 경로를 활성으로 정하는 버튼 | 선택, 사용하기 | `이 경로 사용` | 질문에 쓸 경로를 저장한다(`POST /api/providers/select`) |
+| 첫 실행 안내를 미루는 버튼 | 건너뛰기 | `나중에` | 이번 세션 동안 같은 설정 판에서는 다시 안내하지 않는다 |
+| 상태를 다시 읽는 버튼 | 새로고침, 상태 확인 | `연결 확인` | `POST /api/providers/<경로>/check` |
+| 회사로 전송되는 내용 안내 | 개인정보 안내 | `전송 내용 보기` | 고지 문안(`notices`)을 읽기 전용으로 보인다 |
+| 준비 안 됨 표지 | 로그인 필요 | `모델 선택 필요` | `/api/state` 의 `connect.ready` 가 false 일 때 상단 줄과 트레이 상태 줄에 붙는다 |
 | 버튼 어형 | 명사/동사 혼용 | `지우기`, `새 창으로 열기`, `맨 아래로 이동` | `~기`/`~로 이동` 동사형 |
 | 로컬 DB 도구 | wowlocal | `로컬 DB` | 툴팁에 키 |
 | 웹 DB 도구 | wowdb | `웹 DB` | |

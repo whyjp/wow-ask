@@ -32,8 +32,8 @@ MOCK_TOKEN = "dev-mock-token"             # 개발용 고정 토큰(실서버는
 
 HERE = Path(__file__).resolve().parent
 CSS = HERE.parents[2] / "css"   # 와스크 CSS 원천(실서버 dashboard_server.CSS_DIR 과 같은 폴더)
-STATIC = {"app.js": "text/javascript; charset=utf-8", "wask-icon.svg": "image/svg+xml", "wask-icon-horde.svg": "image/svg+xml"}
-CSS_FILES = ("fonts.css", "wow.css", "dashboard.css", "faction-horde.css")
+STATIC = {"app.js": "text/javascript; charset=utf-8", "providers.js": "text/javascript; charset=utf-8", "wask-icon.svg": "image/svg+xml", "wask-icon-horde.svg": "image/svg+xml"}
+CSS_FILES = ("fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "faction-horde.css")
 RACE_OVERRIDE = ""      # --race Orc 처럼 raceFile 토큰으로 질문 상세의 race 를 덮어쓴다(종족 자동 판별 확인용)
 FACTION_OVERRIDE = ""   # --faction Horde|Alliance 로 모든 가짜 질문 상세의 faction 을 덮어쓴다(진영 색 자동 확인용)
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; "
@@ -434,7 +434,8 @@ class Mock:
                 "stall": self.stall_stats(), "salvage": self.salvage_stats(),
                 "retention": RETENTION,
                 "log": {"frames": 900, "pump_frames": 40, "last_frame_age_s": round(now - self.last_frame, 1)},
-                "game": {"connected": True}}
+                "game": {"connected": True},
+                **({"connect": prov_connect()} if prov_enabled() else {})}
 
     @staticmethod
     def summary(r):
@@ -1036,6 +1037,225 @@ def profile_summary(p):
             "cats": cats, "notes": p["notes"], "wants": p["wants"]}
 
 
+# ---------------------------------------------------------------- 모델 선택 목업(docs/36e 6.1, 8.5)
+# 실제 서비스의 /api/providers* 와 같은 모양을 준다. Route·모델·안내 문안은 wask.connect 의 상수를 그대로 쓴다(화면 문구가 서비스와 같아진다).
+# 시나리오는 GET /api/__mock/providers?s=<이름>&... 로 바꾼다(이 경로는 목업에만 있다). 쓰기는 메모리 상태만 바꾼다. 실제 로그인·호출은 없다.
+#   s=first      선택 없음(처음 실행): claude.cli 로그인됨, oauth 로그아웃, agy 확인 안 됨, codex 설치 안 됨
+#   s=ready      claude.cli 선택됨·준비됨    s=oauth    claude.oauth 선택됨·로그인됨    s=allok  네 경로 모두 로그인됨(codex·agy 는 관문 전)
+#   s=404        /api/providers 가 404(오래된 서비스. 가드는 건너뛰어야 한다)
+#   set=<route>:<state>[,...]  경로 상태를 덮어쓴다(state 는 status.state 값)   env=<route>:<KEY>[,...]  환경 변수 이름 표시
+#   receive=paste|loopback  oauth 로그인 받기 방식   hold=1  로그인 진행 상태를 끝내지 않는다   termfail=1  터미널 열기 실패(501)
+#   conflict=1  다음 select 가 rev_conflict   tiers=1  tiers_ignored   days=<n>  만료까지 일수
+import wask.connect.models as _cmodels  # noqa: E402
+import wask.connect.notices as _cnotices  # noqa: E402
+import wask.connect.routes as _croutes  # noqa: E402
+
+PROV_LOCK = threading.RLock()
+PROV: dict = {}
+PROV_SETUP_STATES = ("not_installed", "version_unsupported", "policy_blocked", "logged_out", "expired")
+PROV_TERMINAL_CMD = {"claude.cli": ("claude auth login", "claude auth logout"), "codex.cli": ("codex login", "codex logout"),
+                     "gemini.agy": ("agy", "agy logout")}
+
+
+def prov_enabled() -> bool:
+    return bool(PROV) and PROV.get("scenario") != "404"
+
+
+def _pst(state, version=None, days=None, env=(), checked=True):
+    return {"state": state, "version": version, "expires_at": int(time.time() + days * 86400) if days is not None else None,
+            "checked_at": time.time() if checked else None, "env_keys": list(env)}
+
+
+def prov_reset(scenario="first", q=None):
+    q = q or {}
+    one = lambda k, d="": (q.get(k) or [d])[0]   # noqa: E731
+    days = float(one("days", "41"))
+    st = {"claude.oauth": _pst("logged_out"), "claude.cli": _pst("logged_in", "2.1.332", days),
+          "gemini.agy": _pst("unknown", checked=False), "codex.cli": _pst("not_installed")}
+    sel, acks = {"route": None, "models": {}}, {}
+    if scenario == "ready":
+        sel["route"] = "claude.cli"
+    elif scenario == "oauth":
+        sel["route"] = "claude.oauth"
+        st["claude.oauth"] = _pst("logged_in", None, days)
+        acks["notice.claude.oauth"] = _cnotices.current("notice", "claude.oauth")["version"]
+    elif scenario == "allok":
+        sel["route"] = "claude.cli"
+        st["claude.oauth"] = _pst("logged_in", None, days)
+        st["gemini.agy"] = _pst("logged_in", "0.9.1", days)
+        st["codex.cli"] = _pst("logged_in", "0.58.0", days)
+    for item in filter(None, one("set").split(",")):
+        rid, _, state = item.partition(":")
+        if rid in st:
+            st[rid] = _pst(state, st[rid]["version"] if state not in ("not_installed", "logged_out") else None,
+                           days if state in ("logged_in", "expiring") else None, st[rid]["env_keys"])
+            if state == "expiring":
+                st[rid]["expires_at"] = int(time.time() + 2 * 86400)
+    for item in filter(None, one("env").split(",")):
+        rid, _, key = item.partition(":")
+        if rid in st and re.fullmatch(r"[A-Z_]{3,40}", key):
+            st[rid]["env_keys"].append(key)
+    PROV.clear()
+    PROV.update({"scenario": scenario, "rev": 7 if scenario != "first" else 1, "selection": sel, "acks": acks, "status": st,
+                 "receive": one("receive", "loopback"), "hold": one("hold") == "1", "termfail": one("termfail") == "1",
+                 "conflict": one("conflict") == "1", "tiers": one("tiers") == "1", "logins": {}})
+
+
+def _prov_setup():
+    active = PROV["selection"]["route"]
+    r = _croutes.get(active)
+    if r is None:
+        return {"needed": True, "reason": "no_selection"}
+    nk = _cnotices.notice_key(r)
+    if nk is not None and PROV["acks"].get(f"{nk[0]}.{nk[1]}") != _cnotices.current(*nk)["version"]:
+        return {"needed": True, "reason": "notice_required"}
+    state = PROV["status"][active]["state"]
+    if state in PROV_SETUP_STATES:
+        return {"needed": True, "reason": state}
+    return {"needed": False, "reason": None}
+
+
+def prov_connect():
+    with PROV_LOCK:
+        setup = _prov_setup()
+        return {"route": PROV["selection"]["route"], "ready": not setup["needed"], "reason": setup["reason"]}
+
+
+def prov_view():
+    with PROV_LOCK:
+        active = PROV["selection"]["route"]
+        out = []
+        for r in _croutes.ROUTES:
+            nk = _cnotices.notice_key(r)
+            model = PROV["selection"]["models"].get(r.id, _cmodels.default_model(r.id))
+            login_in = PROV["status"][r.id]["state"] == "logging_in"
+            out.append({
+                "id": r.id, "provider": r.provider, "label": r.label, "auth": r.auth, "policy": r.policy,
+                "selectable": _croutes.selectable(r), "badges": _croutes.badges(r, r.id == active),
+                "status": dict(PROV["status"][r.id]),
+                "gate": {"passed": _croutes.gate_passed(r.id), "reason": None if _croutes.gate_passed(r.id) else "not_eligible"},
+                "models": _cmodels.view(r.id), "model": model,
+                "login": {"kind": _croutes.login_kind(r), "in_progress": login_in},
+                "notice": None if nk is None else {"group": nk[0], "key": nk[1], "version": _cnotices.current(*nk)["version"],
+                                                   "acked": PROV["acks"].get(f"{nk[0]}.{nk[1]}") == _cnotices.current(*nk)["version"]},
+            })
+        setup = _prov_setup()
+        sel_model = PROV["selection"]["models"].get(active, _cmodels.default_model(active)) if active else None
+        return {"schema": 1, "rev": PROV["rev"], "selection": {"route": active, "model": sel_model}, "ready": not setup["needed"],
+                "setup": setup, "routes": out, "notices": _cnotices.view(), "tiers_ignored": PROV["tiers"]}
+
+
+def _perr(code, message, status, **extra):
+    return status, {"schema": 1, "error": code, "message": message, **extra}
+
+
+def prov_post(path, body):
+    """(상태, 본문). 실제 API 와 같은 코드·상태를 낸다."""
+    with PROV_LOCK:
+        if path == "/api/providers/select":
+            r = _croutes.get(body.get("route"))
+            if r is None or not isinstance(body.get("rev"), int):
+                return _perr("invalid", "요청이 올바르지 않습니다.", 422)
+            if PROV["conflict"]:
+                PROV["conflict"] = False
+                PROV["rev"] += 1
+                return _perr("rev_conflict", "설정이 다른 곳에서 바뀌었습니다.", 409, rev=PROV["rev"])
+            if body["rev"] != PROV["rev"]:
+                return _perr("rev_conflict", "설정이 다른 곳에서 바뀌었습니다.", 409, rev=PROV["rev"])
+            if not _croutes.selectable(r):
+                return _perr("not_eligible", "이 경로는 아직 고를 수 없습니다.", 409)
+            if not any(m.id == body.get("model") for m in _cmodels.models_for(r.id)):
+                return _perr("invalid", "모델이 맞지 않습니다.", 422)
+            nk = _cnotices.notice_key(r)
+            if nk is not None and PROV["acks"].get(f"{nk[0]}.{nk[1]}") != _cnotices.current(*nk)["version"]:
+                return _perr("notice_required", "안내 확인이 필요합니다.", 409, route=r.id, group=nk[0], version=_cnotices.current(*nk)["version"])
+            PROV["selection"]["route"] = r.id
+            PROV["selection"]["models"][r.id] = body.get("model")
+            PROV["rev"] += 1
+            return 200, {"schema": 1, "selection": {"route": r.id, "model": body.get("model")}, "rev": PROV["rev"]}
+        m = re.fullmatch(r"/api/providers/([a-z]+\.[a-z]+)/(check|login|logout|ack)", path)
+        if m:
+            r, act = _croutes.get(m[1]), m[2]
+            if r is None:
+                return _perr("unknown_route", "알 수 없는 경로입니다.", 404)
+            st = PROV["status"][r.id]
+            if act == "ack":
+                nk = _cnotices.notice_key(r)
+                if nk is None or body.get("group") != nk[0]:
+                    return _perr("invalid", "요청이 올바르지 않습니다.", 422)
+                if body.get("version") != _cnotices.current(*nk)["version"]:
+                    return _perr("version_mismatch", "안내 문안 버전이 다릅니다.", 422)
+                PROV["acks"][f"{nk[0]}.{nk[1]}"] = body["version"]
+                PROV["rev"] += 1
+                return 200, {"schema": 1, "ack": {"group": nk[0], "key": nk[1], "version": body["version"], "at": int(time.time())}, "rev": PROV["rev"]}
+            if act == "check":
+                if st["state"] == "not_installed":
+                    return _perr("not_installed", "CLI 가 설치돼 있지 않습니다.", 409)
+                st["checked_at"] = time.time()
+                if st["state"] == "logging_in":
+                    st.update(_pst("logged_in", "2.1.332", 41, st["env_keys"]))
+                if r.id == "gemini.agy" and st["state"] == "unknown":
+                    st.update(_pst("logged_in", "0.9.1", 41, st["env_keys"]))
+                return 200, {"schema": 1, "status": dict(st)}
+            if act == "login":
+                nk = _cnotices.notice_key(r)
+                if nk is not None and PROV["acks"].get(f"{nk[0]}.{nk[1]}") != _cnotices.current(*nk)["version"]:
+                    return _perr("notice_required", "안내 확인이 필요합니다.", 409, route=r.id, group=nk[0], version=_cnotices.current(*nk)["version"])
+                if st["state"] == "not_installed":
+                    return _perr("not_installed", "CLI 가 설치돼 있지 않습니다.", 409)
+                if _croutes.login_kind(r) == "terminal":
+                    cmd = PROV_TERMINAL_CMD[r.id][0]
+                    if PROV["termfail"]:
+                        return _perr("terminal_unavailable", "터미널 창을 열 수 없습니다.", 501, command=cmd)
+                    st["state"] = "logging_in"
+                    PROV["logins"]["term:" + r.id] = time.time()
+                    return 202, {"schema": 1, "kind": "terminal", "command": cmd}
+                lid = "mockLogin" + str(len(PROV["logins"]) + 1).zfill(3)
+                PROV["logins"][lid] = {"route": r.id, "t0": time.time(), "state": "awaiting_code" if PROV["receive"] == "paste" else "awaiting_browser"}
+                st["state"] = "logging_in"
+                return 202, {"schema": 1, "kind": "browser", "login_id": lid, "receive": PROV["receive"], "expires_at": int(time.time() + 600)}
+            if act == "logout":
+                if _croutes.login_kind(r) == "terminal":
+                    cmd = PROV_TERMINAL_CMD[r.id][1]
+                    if PROV["termfail"]:
+                        return _perr("terminal_unavailable", "터미널 창을 열 수 없습니다.", 501, command=cmd)
+                    return 202, {"schema": 1, "kind": "terminal", "command": cmd}
+                st.update(_pst("logged_out"))
+                return 200, {"schema": 1, "revoked": True, "deleted": True}
+        m = re.fullmatch(r"/api/providers/([a-z]+\.[a-z]+)/login/([A-Za-z0-9_-]{8,64})/(code|cancel)", path)
+        if m:
+            lg = PROV["logins"].get(m[2])
+            if lg is None or lg["route"] != m[1]:
+                return _perr("not_found", "진행 중인 로그인이 없습니다.", 404)
+            if m[3] == "cancel":
+                lg["state"] = "cancelled"
+                PROV["status"][m[1]]["state"] = "logged_out"
+                return 200, {"schema": 1, "state": "cancelled"}
+            if lg["state"] != "awaiting_code":
+                return _perr("bad_state", "지금은 코드를 받지 않습니다.", 409)
+            if body.get("code") == "bad":
+                return _perr("bad_code", "코드가 맞지 않습니다.", 422)
+            lg["state"], lg["t0"] = "exchanging", time.time()
+            return 200, {"schema": 1, "state": "exchanging"}
+    return _perr("not_found", "not found", 404)
+
+
+def prov_login_state(rid, lid):
+    with PROV_LOCK:
+        lg = PROV["logins"].get(lid)
+        if lg is None or lg["route"] != rid:
+            return _perr("not_found", "진행 중인 로그인이 없습니다.", 404)
+        age = time.time() - lg["t0"]
+        if lg["state"] == "exchanging" and age > 1.5:
+            lg["state"] = "succeeded"
+        elif lg["state"] == "awaiting_browser" and not PROV["hold"] and age > 3:
+            lg["state"] = "succeeded"
+        if lg["state"] == "succeeded":
+            PROV["status"][rid].update(_pst("logged_in", None, 41))
+        return 200, {"schema": 1, "state": lg["state"]}
+
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -1074,6 +1294,16 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
     def do_POST(self):
+        if prov_enabled() and self.path.startswith("/api/providers/"):
+            if self.headers.get("X-Wowf-Token") != MOCK_TOKEN:
+                return self._json({"error": "bad_token", "message": "요청 토큰이 없거나 맞지 않습니다. 페이지를 새로 고치세요."}, 403)
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                body = json.loads(self.rfile.read(min(n, 2048)).decode("utf-8") or "{}")
+            except ValueError:
+                body = {}
+            code, out = prov_post(self.path, body if isinstance(body, dict) else {})
+            return self._json(out, code)
         self._send(405, b"method not allowed", "text/plain")
 
     do_PATCH = do_POST
@@ -1153,6 +1383,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({**thread_summary(t), **t})   # 상세의 turns 는 목록(요약의 turns 는 개수)
         if p == "/api/csrf":
             return self._json({"schema": 1, "token": MOCK_TOKEN})
+        if p == "/api/__mock/providers":       # 목업 전용: 시나리오 바꾸기(위 설명)
+            q = parse_qs(u.query)
+            prov_reset((q.get("s") or ["first"])[0], q)
+            return self._json({"ok": True, "scenario": PROV["scenario"]})
+        if p == "/api/providers":
+            return self._json(prov_view()) if prov_enabled() else self._json({"error": "not found"}, 404)
+        m = re.fullmatch(r"/api/providers/([a-z]+\.[a-z]+)/login/([A-Za-z0-9_-]{8,64})", p)
+        if m and prov_enabled():
+            code, out = prov_login_state(m[1], m[2])
+            return self._json(out, code)
         if p == "/api/persona":
             return self._json(PERSONA_STORE.view())
         if p == "/api/profiles":
@@ -1245,6 +1485,7 @@ def main():
     ap.add_argument("--icon-fail", action="store_true", help="deadbeef 아이콘을 404로 (숨김 동작 확인용)")
     ap.add_argument("--faction", choices=("Alliance", "Horde"), default="", help="가짜 질문 상세의 faction 값(진영 색 자동 확인용)")
     ap.add_argument("--race", default="", help="가짜 질문 상세의 race 토큰(예: Orc, NightElf)")
+    ap.add_argument("--providers", default="ready", help="모델 선택 시나리오(ready, first, oauth, allok, 404). 실행 중에는 /api/__mock/providers?s= 로 바꾼다")
     ap.add_argument("--no-retention", action="store_true", help="보관 정리 꺼짐 상태를 흉내 낸다")
     a = ap.parse_args()
     if a.no_retention:
@@ -1253,6 +1494,7 @@ def main():
     ICON_FAIL = a.icon_fail
     FACTION_OVERRIDE = a.faction
     RACE_OVERRIDE = a.race
+    prov_reset(a.providers)
     MOCK.seed()
     threading.Thread(target=MOCK.simulate, args=(a.interval,), daemon=True).start()
     threading.Thread(target=MOCK.ticker, daemon=True).start()

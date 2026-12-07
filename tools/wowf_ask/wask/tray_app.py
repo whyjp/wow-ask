@@ -40,7 +40,7 @@ POLL_S = 0.2
 CREATE_NO_WINDOW = 0x08000000
 NOTICE_FILE = "tray.json"
 NOTICE_SCHEMA = 1
-LOGIN_PATH = "/?view=providers"
+PROVIDERS_PATH = "/?view=providers"
 
 # 창 프로세스를 띄우는 한 줄 프로그램: 창 없는 시작 파일(`waskw`)과 같은 진입(`main_gui`)이라 실패가 메시지 상자로 보인다
 WINDOW_CODE = "import sys; import wask.cli as c; sys.exit(c.main_gui(sys.argv[1:]))"
@@ -135,7 +135,7 @@ class Deps:
 
 # ---------------------------------------------------------------- 상태 줄
 def status_text(status: dict) -> str:
-    """`서비스 실행 중 · 게임 연결됨 · 질문 처리 멈춤` 모양의 한 줄. Claude 로그인 상태는 서비스가 알려 주지 않아 넣지 않는다(36c 11.2)."""
+    """`서비스 실행 중 · 게임 연결됨 · 질문 처리 멈춤 · 모델 선택 필요` 모양의 한 줄. 마지막 칸은 서비스가 모델 경로 준비 안 됨을 알릴 때만 붙는다(docs/36e 5.4)."""
     if not status.get("running"):
         return "서비스 중지됨"
     parts = ["서비스 실행 중"]
@@ -143,16 +143,20 @@ def status_text(status: dict) -> str:
         parts.append("게임 연결됨" if status["connected"] else "게임 연결 안 됨")
     if status.get("paused"):
         parts.append("질문 처리 멈춤")
+    if status.get("model_ready") is False:
+        parts.append("모델 선택 필요")
     return " · ".join(parts)
 
 
 def compute_status(info: "dict | None", state: "dict | None") -> dict:
     """서비스 상태 파일과 `/api/state` 로 상태 줄의 재료를 만든다. 서비스가 없으면 running=False."""
     if not info:
-        return {"running": False, "connected": None, "paused": False}
+        return {"running": False, "connected": None, "paused": False, "model_ready": None}
     game = (state or {}).get("game")
     connected = bool(game.get("connected")) if isinstance(game, dict) and "connected" in game else None
-    return {"running": True, "connected": connected, "paused": bool((state or {}).get("paused"))}
+    connect = (state or {}).get("connect")
+    ready = connect.get("ready") if isinstance(connect, dict) and isinstance(connect.get("ready"), bool) else None      # connect 가 없는 옛 서비스는 모른다(None)
+    return {"running": True, "connected": connected, "paused": bool((state or {}).get("paused")), "model_ready": ready}
 
 
 # ---------------------------------------------------------------- 컨트롤러
@@ -165,7 +169,7 @@ class Controller:
         self.open_initial = open_window
         self.title = title_for(paths.variant)
         self.tray: "tray.Tray | None" = None
-        self.status = {"running": False, "connected": None, "paused": False}
+        self.status = {"running": False, "connected": None, "paused": False, "model_ready": None}
         self.stopping = threading.Event()
         self.done = threading.Event()
         self._children: list = []
@@ -179,7 +183,7 @@ class Controller:
             tray.Item("열기", self.open_window, default=True),
             tray.Item(lambda: status_text(self.status), None, enabled=False),
             tray.SEPARATOR,
-            tray.Item("로그인…", self.open_login),
+            tray.Item("모델 선택…", self.open_providers),
             tray.Item(pause_text, self.toggle_pause),
             tray.SEPARATOR,
             tray.Item("로그 폴더 열기", self.open_logs),
@@ -228,8 +232,8 @@ class Controller:
     def open_window(self):
         self.spawn_window()
 
-    def open_login(self):
-        self.spawn_window(LOGIN_PATH)
+    def open_providers(self):
+        self.spawn_window(PROVIDERS_PATH)
 
     # ---- 나머지 메뉴 동작
     def toggle_pause(self):

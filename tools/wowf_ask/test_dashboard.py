@@ -258,7 +258,7 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(css_dir, Path(__file__).resolve().parents[2] / "css")   # 저장소의 와스크 CSS 원천을 읽는다
         html = (root / "index.html").read_text(encoding="utf-8")
         sheets = re.findall(r'<link rel="stylesheet" href="/static/([^"]+)">', html)
-        self.assertEqual(sheets, ["fonts.css", "wow.css", "dashboard.css", "faction-horde.css"])
+        self.assertEqual(sheets, ["fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "faction-horde.css"])
         self.assertEqual(list(root.glob("*.css")), [], "dashboard/ 에 CSS 사본을 두지 않는다(원천은 css/)")
         refs = set(re.findall(r"/static/([A-Za-z0-9_./-]+)", html))
         for f in sheets:  # CSS 안의 상대 url() 은 /static/ 기준으로 풀린다
@@ -434,13 +434,14 @@ class DashboardTextTest(unittest.TestCase):
         cls.html = (cls.root / "index.html").read_text(encoding="utf-8")
         cls.css = (ds.CSS_DIR / "wow.css").read_text(encoding="utf-8") + (ds.CSS_DIR / "dashboard.css").read_text(encoding="utf-8")
         cls.readme = (cls.root / "README.md").read_text(encoding="utf-8")
+        cls.pjs = (cls.root / "providers.js").read_text(encoding="utf-8") + (ds.CSS_DIR / "dashboard-providers.css").read_text(encoding="utf-8")
 
     def test_glossary_terms_are_on_screen(self):
         import re
         sec = self.readme.split("## 용어집", 1)[1].split("\n## ", 1)[0]
         rows = [l for l in sec.splitlines() if l.startswith("| ") and not l.startswith("| ---") and not l.startswith("| 개념")]
         self.assertGreater(len(rows), 20)
-        hay = self.js + self.html + self.css
+        hay = self.js + self.html + self.css + self.pjs
         for row in rows:
             cells = [c.strip() for c in row.strip("|").split("|")]
             for term in re.findall(r"`([^`]+)`", cells[2]):
@@ -476,6 +477,124 @@ class DashboardTextTest(unittest.TestCase):
                 self.assertRegex(v, "[가-힣]", f"{name} 값에 한국어가 없음: {v}")
         for term in ("quest_pois", "자료 종류(", "상태 미상(", "질문 유형 미상(", "(내부 키:", "출처 미상("):
             self.assertIn(term, self.js)
+
+
+class ProvidersViewTest(unittest.TestCase):
+    """모델 선택 보기(docs/36e 5절): 등록부, 가드, 상태·오류 문구 범위, 목업의 API 모양. 브라우저 없이 코드와 목업 함수로 본다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = ds.STATIC_DIR
+        cls.app = (cls.root / "app.js").read_text(encoding="utf-8")
+        cls.pjs = (cls.root / "providers.js").read_text(encoding="utf-8")
+        cls.css = (ds.CSS_DIR / "dashboard-providers.css").read_text(encoding="utf-8")
+        cls.html = (cls.root / "index.html").read_text(encoding="utf-8")
+        sys.path.insert(0, str(cls.root))
+        import dev_mock
+        cls.mock = dev_mock
+
+    @classmethod
+    def tearDownClass(cls):
+        sys.path.remove(str(cls.root))
+
+    def test_new_files_follow_the_csp_rules(self):
+        """HTML 문자열 삽입, 문자열 코드 실행, 인라인 스타일, 외부 주소가 없다. 화면 글에 `칩` 이 없다(버튼으로 쓴다)."""
+        import re
+        for name, text in (("providers.js", self.pjs), ("dashboard-providers.css", self.css)):
+            for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "setAttribute('style'", ".style.", "cssText"):
+                self.assertNotIn(bad, text, f"{name}: {bad}")
+            self.assertNotIn("칩", text, name)
+            self.assertIsNone(re.search(r"https?://", text), name)
+            self.assertNotIn("@import", text)
+        self.assertNotIn("<style", self.pjs)
+        self.assertNotIn("칩", self.app.split("ERRORS", 1)[1][:2500])
+
+    def test_registry_guard_and_wiring(self):
+        self.assertIn("window.WaskDash = Object.freeze({ registerView, writeFetch, onSse })", self.app)
+        self.assertIn("window.WaskDash.registerView('providers'", self.pjs)
+        self.assertIn("['providers', '모델 선택']", self.app)
+        self.assertIn("providers: '모델 선택'", self.app)
+        self.assertIn("providers: () => {}", self.app)                       # mark() 가 던지지 않는다
+        self.assertIn('<script src="/static/providers.js" defer></script>', self.html)
+        self.assertLess(self.html.index("/static/app.js"), self.html.index("/static/providers.js"))   # 등록부가 먼저
+        self.assertEqual(self.html.count("<script"), 2)
+        # 쓰기는 P5a 의 writeFetch 로만(fetch 직접 POST 없음)
+        self.assertEqual(self.pjs.count("fetch("), 1)                       # 직접 fetch 는 읽기(jget) 하나뿐
+        self.assertIn("window.WaskDash.writeFetch(url, {", self.pjs)
+        self.assertIn("SETUP_LATER_KEY = 'wowf-setup-later'", self.app)
+        self.assertIn("SETUP_LATER_KEY = 'wowf-setup-later'", self.pjs)
+        # 가드: 모델 선택 보기와 새 창 보기에서는 보내지 않고, /api/providers 실패는 건너뛴다
+        guard = self.app.split("async function guardSetup()", 1)[1].split("async function bootstrap()", 1)[0]
+        self.assertIn("VIEW === 'providers' || window.opener", guard)
+        self.assertIn("if (!r.ok) return;", guard)
+        self.assertIn("location.replace(", guard)
+
+    def test_every_status_state_badge_and_error_code_has_screen_text(self):
+        import re
+        import wask.connect.errors as er
+        import wask.connect.routes as ro
+        import wask.connect.status as stt
+        state_text = self.pjs.split("function stateText(r)", 1)[1].split("// ----", 1)[0]
+        for state in stt.STATES + ("rate_limited",):
+            self.assertIn(f"case '{state}'", state_text, state)
+        for b in (ro.BADGE_EXPERIMENTAL, ro.BADGE_RECOMMENDED, ro.BADGE_UNVERIFIED, ro.BADGE_ACTIVE):
+            self.assertIn(f"{b}: [", self.pjs, b)
+        errors = self.app.split("const ERRORS = [", 1)[1].split("];", 1)[0]
+        for code in er.QUERY_KINDS + er.LOGIN_KINDS:
+            self.assertIn(f"['{code}',", errors, code)
+        self.assertLess(errors.index("['login_timeout'"), errors.index("['timeout'"))   # 부분 일치에서 짧은 코드가 먼저 걸리지 않는다
+        for code in ("rev_conflict", "not_eligible", "policy_blocked", "invalid", "not_installed", "login_in_progress", "unknown_route",
+                     "version_mismatch", "bad_state", "bad_code"):
+            self.assertIn(f"{code}:", self.pjs.split("const API_ERR = {", 1)[1].split("};", 1)[0], code)
+        reasons = self.pjs.split("const REASON = {", 1)[1].split("};", 1)[0]
+        for reason in ("no_selection", "notice_required", "not_installed", "version_unsupported", "policy_blocked", "logged_out", "expired"):
+            self.assertIn(f"{reason}:", reasons, reason)
+            self.assertIn(f"{reason}:", self.app.split("const SETUP_REASON = {", 1)[1].split("};", 1)[0], reason)
+
+    def test_screen_text_has_no_secret_fields(self):
+        """토큰·승인 코드·계정 정보를 그리는 곳이 없다: 코드 입력은 password 칸이고, API 응답의 허용 필드만 읽는다."""
+        self.assertIn("type: 'password'", self.pjs)
+        for bad in ("access_token", "refresh_token", "email", "account", "organization", "localStorage", "console.log"):
+            self.assertNotIn(bad, self.pjs, bad)
+
+    def test_mock_matches_the_api_contract(self):
+        m = self.mock
+        views = {}
+        for sc in ("first", "ready", "oauth", "allok"):
+            m.prov_reset(sc)
+            v = m.prov_view()
+            views[sc] = v
+            self.assertEqual(set(v), {"schema", "rev", "selection", "ready", "setup", "routes", "notices", "tiers_ignored"})
+            self.assertEqual([r["id"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli"])   # 사용자 지시 순서
+            for r in v["routes"]:
+                self.assertEqual(set(r), {"id", "provider", "label", "auth", "policy", "selectable", "badges", "status", "gate", "models", "model", "login", "notice"})
+                self.assertEqual(set(r["status"]), {"state", "version", "expires_at", "checked_at", "env_keys"})
+        self.assertEqual(views["first"]["setup"], {"needed": True, "reason": "no_selection"})
+        self.assertEqual(views["ready"]["setup"], {"needed": False, "reason": None})
+        self.assertEqual(views["oauth"]["setup"], {"needed": False, "reason": None})
+        m.prov_reset("ready", {"set": ["claude.cli:expired"]})
+        self.assertEqual(m.prov_connect(), {"route": "claude.cli", "ready": False, "reason": "expired"})
+
+    def test_mock_write_flow_follows_the_documented_errors(self):
+        m = self.mock
+        m.prov_reset("first")
+        rev = m.prov_view()["rev"]
+        code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev})
+        self.assertEqual((code, body["error"], body["group"]), (409, "notice_required", "notice"))
+        self.assertEqual(m.prov_post("/api/providers/claude.oauth/ack", {"group": "notice", "version": "old"})[0], 422)
+        self.assertEqual(m.prov_post("/api/providers/claude.oauth/ack", {"group": "notice", "version": body["version"]})[0], 200)
+        rev = m.prov_view()["rev"]
+        self.assertEqual(m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev - 1})[1]["error"], "rev_conflict")
+        self.assertEqual(m.prov_post("/api/providers/select", {"route": "gemini.agy", "model": None, "rev": rev})[1]["error"], "not_eligible")   # 관문 전
+        self.assertEqual(m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "nope", "rev": rev})[0], 422)
+        code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev})
+        self.assertEqual((code, body["selection"]["route"]), (200, "claude.oauth"))
+        self.assertEqual(m.prov_view()["setup"], {"needed": True, "reason": "logged_out"})     # 로그인이 남았다
+        code, body = m.prov_post("/api/providers/claude.cli/login", {})
+        self.assertEqual((code, body["kind"], body["command"]), (202, "terminal", "claude auth login"))
+        m.prov_reset("ready", {"termfail": ["1"]})
+        code, body = m.prov_post("/api/providers/claude.cli/login", {})
+        self.assertEqual((code, body["error"], body["command"]), (501, "terminal_unavailable", "claude auth login"))
 
 
 class LayoutStabilityTest(unittest.TestCase):

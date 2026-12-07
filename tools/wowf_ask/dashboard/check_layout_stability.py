@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-VIEWS = ["", "report", "console", "queries", "stats", "memory"]
+VIEWS = ["", "report", "console", "queries", "stats", "memory", "providers"]
 JS = """() => {
   const r = (el) => { const b = el.getBoundingClientRect(); return [b.x, b.y + window.scrollY, b.width, b.height].map((v) => Math.round(v * 10) / 10); };
   const q = (s) => document.querySelector(s);

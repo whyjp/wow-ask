@@ -92,9 +92,9 @@
 
   // ------------------------------------------------------------------ 상수/사전
   const VIEWS = [
-    ['', '대시보드'], ['report', '질문 상세'], ['console', '콘솔'], ['queries', '질문 이력'], ['stats', '통계'], ['memory', '메모리'], ['persona', '페르소나'],
+    ['', '대시보드'], ['report', '질문 상세'], ['console', '콘솔'], ['queries', '질문 이력'], ['stats', '통계'], ['memory', '메모리'], ['persona', '페르소나'], ['providers', '모델 선택'],
   ];
-  const PANEL_TITLE = { report: '질문 상세', console: '콘솔', queries: '질문 이력', stats: '통계', memory: '플레이어 메모리', persona: '페르소나 설정' };
+  const PANEL_TITLE = { report: '질문 상세', console: '콘솔', queries: '질문 이력', stats: '통계', memory: '플레이어 메모리', persona: '페르소나 설정', providers: '모델 선택' };
   const INTENT = { hunt: '사냥터', growth: '성장', ask: '자유 질문' };
   const INTENT_TITLE = { hunt: '추천 사냥터', growth: '다음 성장', ask: '질문 답변' };
   const CONF = {
@@ -116,6 +116,19 @@
   const STEPS = [['queued', '접수'], ['research', '조사 중'], ['compose', '답변 작성 중'], ['done', '완료']];
   // 정확히 일치를 먼저 보고, 없으면 부분 일치(예: error_max_budget_usd → budget). 모르는 코드는 원문 코드를 그대로 보인다.
   const ERRORS = [
+    // 연결 계층 오류 분류(docs/36e 2.3). 'login_timeout' 이 아래 'timeout' 에 먼저 걸리지 않도록 이 묶음을 맨 앞에 둔다
+    ['auth_required', '로그인이 필요합니다. 모델 선택 화면에서 다시 로그인하세요.'],
+    ['rate_limited', '구독 한도에 도달했습니다. 한도가 풀린 뒤 다시 질문하세요.'],
+    ['entitlement_missing', '이 계정으로는 고른 모델을 쓸 수 없습니다. 모델 선택 화면에서 모델이나 경로를 바꾸세요.'],
+    ['policy_blocked', '고른 경로를 지금 쓸 수 없습니다. 모델 선택 화면에서 경로를 확인하세요.'],
+    ['cli_version_unsupported', '설치된 CLI 버전이 지원 범위 밖입니다. 모델 선택 화면에서 상태를 확인하세요.'],
+    ['cli_missing', '고른 경로의 CLI 를 찾지 못했습니다. 모델 선택 화면에서 설치 안내를 확인하세요.'],
+    ['unsupported_capability', '고른 경로의 실행기가 아직 이 기능을 지원하지 않습니다.'],
+    ['isolation_violation', '허용하지 않은 도구 사용이 감지되어 결과를 버렸습니다.'],
+    ['transient_network', '네트워크 연결에 실패했습니다. 잠시 후 다시 질문하세요.'],
+    ['login_timeout', '로그인 시간이 지나 중단됐습니다. 모델 선택 화면에서 다시 시도하세요.'],
+    ['login_cancelled', '로그인을 취소했습니다.'],
+    ['login_state_mismatch', '로그인 응답이 이 요청과 맞지 않아 버렸습니다. 다시 시도하세요.'],
     ['giveup', '취소됨: 조사를 시작하기 전에 취소된 질문입니다.'],
     ['deep_timeout', '자세한 답이 제한 시간 안에 끝나지 않았습니다. 빠른 답만 전달됐습니다.'],
     ['deep_fail', '자세한 답을 만들지 못했습니다. 빠른 답만 전달됐습니다.'],
@@ -1109,6 +1122,26 @@
     if (st && st.queue) {
       $('running').textContent = `진행 중 ${st.queue.running || 0}건 / 대기 ${st.queue.pending || 0}건`;
     }
+    renderSetupBadge();
+  }
+  // 모델 선택 필요 배지(docs/36e 5.2 항 5): 서비스가 /api/state 의 connect 요약으로 준비 안 됨을 알릴 때만 보인다(connect 가 없는 옛 서비스는 안 보임).
+  // 상태 줄 맨 앞에 끼워 넣는다(오른쪽 정렬이라 다른 배지의 위치는 변하지 않는다). 모델 선택 보기에서는 숨긴다.
+  const SETUP_REASON = {
+    no_selection: '사용할 모델 경로를 고르세요.', notice_required: '고른 경로의 안내를 확인하세요.', not_installed: '고른 경로의 CLI 가 설치돼 있지 않습니다.',
+    version_unsupported: '고른 경로의 CLI 버전이 지원 범위 밖입니다.', policy_blocked: '고른 경로를 지금 쓸 수 없습니다.',
+    logged_out: '고른 경로에 로그인하세요.', expired: '고른 경로의 로그인이 만료됐습니다. 다시 로그인하세요.',
+  };
+  function renderSetupBadge() {
+    const c = S.state && S.state.connect;
+    const need = !!c && c.ready === false && VIEW !== 'providers';
+    let el = $('setup-badge');
+    if (!need) { if (el) el.hidden = true; return; }
+    if (!el) {
+      el = h('a', { id: 'setup-badge', class: 'badge badge-warn', href: '?view=providers' }, '모델 선택 필요');
+      $('status').insertBefore(el, $('status').firstChild);
+    }
+    el.hidden = false;
+    el.title = `${SETUP_REASON[c.reason] || '모델을 고르고 로그인하세요.'} 누르면 모델 선택 화면을 엽니다.`;
   }
   function tick() {
     $('clock').textContent = `서비스 ${fmtClock(nowSrv())}`;
@@ -3013,7 +3046,38 @@
     PS.els.status.className = `persona-status${PS.noteKind ? ` persona-${PS.noteKind}` : ''}`;
   }
 
-  const RENDER = { report: renderReport, queries: renderQueries, console: () => {}, stats: renderStats, memory: renderMemory, persona: renderPersona };
+  const RENDER = { report: renderReport, queries: renderQueries, console: () => {}, stats: renderStats, memory: renderMemory, persona: renderPersona, providers: () => {} };
+
+  // ------------------------------------------------------------------ 보기 등록부 (docs/36e 5.6, 36f 4.2)
+  // 보기 파일(providers.js 등)은 app.js 안의 함수를 직접 쓰지 못하므로 작은 등록부 하나만 내보낸다.
+  //   registerView(id, mount): id 는 PANEL_TITLE·VIEWS 에 있는 보기. 그 패널이 이미 있으면 바로 mount(panel.body) 를 부르고,
+  //                            없으면 start() 가 패널을 만든 뒤에 부른다. 같은 id 는 한 번만 등록한다. mount 가 던져도 화면은 무너지지 않는다.
+  //   writeFetch(url, init):   쓰기 요청(P5a W5 토큰 포함). 아래 writeFetch 와 같다.
+  //   onSse(name, fn):         서버 이벤트 구독. 보기 파일은 자기 EventSource 를 열지 않는다. fn(data) 는 JSON 으로 푼 값을 받고,
+  //                            재연결 때마다 새 연결에 다시 붙는다. app.js 가 직접 쓰지 않는 이벤트 이름(예: pg_trace)도 받는다.
+  const viewMounts = new Map();   // id -> mount
+  const mountedViews = new Set();
+  const sseSubs = [];             // [name, fn]
+  function mountView(id) {
+    if (!viewMounts.has(id) || mountedViews.has(id) || !panels[id]) return;
+    mountedViews.add(id);
+    try { viewMounts.get(id)(panels[id].body); } catch (_) {
+      panels[id].body.appendChild(h('p', { class: 'empty', role: 'alert' }, '이 화면을 그리지 못했습니다. 페이지를 새로 고치세요.'));
+    }
+  }
+  function registerView(id, mount) {
+    if (typeof id !== 'string' || typeof mount !== 'function' || viewMounts.has(id)) return;
+    viewMounts.set(id, mount);
+    mountView(id);
+  }
+  function attachSse(src, name, fn) {
+    src.addEventListener(name, (e) => { armWatchdog(); if (!S.connected) setConnected(true); fn(parse(e)); });
+  }
+  function onSse(name, fn) {
+    if (typeof name !== 'string' || typeof fn !== 'function') return;
+    sseSubs.push([name, fn]);
+    if (es) attachSse(es, name, fn);
+  }
 
   // ------------------------------------------------------------------ SSE
   let es = null;
@@ -3059,6 +3123,24 @@
     on('progress', onProgress);
     on('state', onState);
     on('log', onLog);
+    for (const [name, fn] of sseSubs) attachSse(es, name, fn);
+  }
+
+  // 첫 실행 가드(docs/36e 5.2): 준비가 안 됐으면 모델 선택 보기로 보낸다. 모델 선택 보기, 새 창 보기(window.open 으로 연 창),
+  // 이번 세션에 `나중에` 를 누른 같은 설정 판(rev)에서는 보내지 않는다. /api/providers 가 없거나 실패하면(오래된 서비스, 목업) 건너뛴다.
+  const SETUP_LATER_KEY = 'wowf-setup-later';   // providers.js 의 `나중에` 가 같은 키에 그 시점의 rev 를 적는다
+  async function guardSetup() {
+    if (VIEW === 'providers' || window.opener) return;
+    try {
+      const r = await fetch('/api/providers', { cache: 'no-store' });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (!d || !d.setup || d.setup.needed !== true) return;
+      let later = null;
+      try { later = sessionStorage.getItem(SETUP_LATER_KEY); } catch (_) { later = null; }
+      if (later !== null && later === String(d.rev)) return;
+      location.replace(`?view=providers&from=setup${VIEW ? `&back=${encodeURIComponent(VIEW)}` : ''}`);
+    } catch (_) { /* 가드는 화면을 막지 않는다 */ }
   }
 
   async function bootstrap() {
@@ -3213,6 +3295,7 @@
     initColor();
     buildNav();
     buildLayout();
+    for (const id of viewMounts.keys()) mountView(id);
     loadSnap();
     // 탭을 누르는 순간 저장한다: 페이지를 떠나면 브라우저가 SSE 를 먼저 끊어 pagehide 시점엔 '끊김'으로 보이기 때문
     $('views').addEventListener('click', saveSnap);
@@ -3220,6 +3303,7 @@
     renderTopbar();
     tick();
     setInterval(tick, 1000);
+    guardSetup();
     bootstrap();
     connect();
     if (panels.persona) {
@@ -3244,5 +3328,6 @@
       setInterval(() => { loadProfiles(); if (VIEW === 'memory' && T.tab === 'threads') loadThreads(); }, 15000);   // 프로필 변화는 SSE 이벤트가 없으므로 15초마다 다시 읽는다
     }
   }
+  window.WaskDash = Object.freeze({ registerView, writeFetch, onSse });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

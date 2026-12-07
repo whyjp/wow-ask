@@ -24,13 +24,14 @@ CSS를 MIT로 가져다 쓸 때도 글꼴은 OFL 조건을 따릅니다.
 | `wow.css` | 색·글꼴·치수 토큰(다크 기본, 라이트는 양피지)과 공용 틀: 기본 요소, 금속 스크롤바, 상단 바, 탭 줄, 버튼, 토글, 패널, 라벨, 신뢰도 표지 | 읽음 | 읽음 |
 | `faction-horde.css` | 호드 진영 색. `<html data-faction="horde">`일 때만 걸립니다. 토큰 덮어쓰기와 토큰으로 못 닿는 색 몇 개뿐입니다. | 읽음 | 읽음 |
 | `dashboard.css` | 대시보드 보기(질문 상세, 이력, 통계, 콘솔, 메모리, 파이프라인)와 상단 줄 고정 폭, 보기 전환 | 읽음 | - |
+| `dashboard-providers.css` | 모델 선택 보기(카드 2x2, 안내 대화상자, 로그인 진행 칸)와 상단 `모델 선택 필요` 배지 | 읽음 | - |
 | `landing.css` | 랜딩 소개, 절 패널, 표, 그림, 설치 명령 복사 줄, 언어 전환, 탭 줄 반응형 | - | 읽음 |
 | `landing-reset.css` | 랜딩 바탕 초기화(가장 먼저 읽음) | - | 읽음 |
 | `assets/*.svg` | 모서리 장식, 구분선, 가죽·양피지 질감, 12x12 도트 아이콘. 직접 그린 도형입니다(`ic-copy.svg`는 손으로 그렸고, 나머지는 `tools/brand/make_ui_assets.py`로 다시 만듦). | 서버가 서빙 | 쓰는 것만 사이트로 복사 |
 | `assets/fonts/` | Wanted Sans 서브셋 woff2 세 개와 `OFL.txt` | 서버가 서빙 | `fonts.css` 변환본에 들어감 |
 
 읽는 순서가 중요합니다.
-`fonts.css` -> `wow.css` -> 페이지 전용 파일(`dashboard.css` 또는 `landing.css`) -> `faction-horde.css` 순서입니다.
+`fonts.css` -> `wow.css` -> 페이지 전용 파일(`dashboard.css`와 `dashboard-providers.css`, 또는 `landing.css`) -> `faction-horde.css` 순서입니다.
 랜딩은 맨 앞에 `landing-reset.css`를 더 읽습니다.
 
 ## 다른 페이지에서 쓰기

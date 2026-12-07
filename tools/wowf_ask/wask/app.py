@@ -267,7 +267,7 @@ def run(paths, *, backend: str = "auto", wait_s: float = SERVICE_WAIT_S, forward
         except ServiceError as ex:
             notify(title, str(ex))
             return EXIT_FAIL
-        url = url + open_path.lstrip("/")                # 트레이의 `로그인…` 이 `/?view=providers` 로 연다(이미 열린 창은 앞으로만 가져온다)
+        url = url + open_path.lstrip("/")                # 트레이의 `모델 선택…` 이 `/?view=providers` 로 연다(이미 열린 창은 앞으로만 가져온다)
         d.say(f"대시보드: {url}")
         if not _show(url, paths, backend, title, d):
             notify(title, "창을 열지 못했습니다. 주소를 브라우저에 직접 붙여 넣으세요: " + url)

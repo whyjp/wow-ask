@@ -814,7 +814,7 @@ class RunTest(TmpCase):
         self.assertFalse(p.app_info_file.exists())                    # 끝나면 정보 파일을 지운다
 
     def test_open_path_is_appended_to_the_dashboard_address(self):
-        """트레이의 `로그인…` 이 쓰는 `--open-path`: 창으로 가는 주소는 대시보드 주소 뒤에 경로가 정확히 한 번 붙은 것이다."""
+        """트레이의 `모델 선택…` 이 쓰는 `--open-path`: 창으로 가는 주소는 대시보드 주소 뒤에 경로가 정확히 한 번 붙은 것이다."""
         for open_path, want in (("/?view=providers", "http://127.0.0.1:18000/?view=providers"), ("?view=providers", "http://127.0.0.1:18000/?view=providers"),
                                 ("", "http://127.0.0.1:18000/")):
             rc, notes = self.run_app(self.deps(), self.paths(), open_path=open_path)
