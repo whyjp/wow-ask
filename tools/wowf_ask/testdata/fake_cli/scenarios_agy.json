@@ -1,0 +1,23 @@
+{
+  "default": {"version": "1.5.25", "mode": "ok", "sleep": 0},
+  "ok": {},
+  "ok_tool": {"mode": "ok_tool"},
+  "auth_fail": {"mode": "auth_result"},
+  "auth_fail_stderr": {"mode": "auth_stderr"},
+  "agy_shell": {"mode": "shell_name"},
+  "agy_shell_type": {"mode": "shell_type"},
+  "agy_web": {"mode": "web_tool"},
+  "agy_unlisted_tool": {"mode": "other_tool"},
+  "soft_deny_empty": {"mode": "empty_result"},
+  "failed_result": {"mode": "failed_result"},
+  "no_result_exit0": {"mode": "no_result"},
+  "garbage_lines": {"mode": "garbage"},
+  "slow": {"mode": "slow"},
+  "grandchild": {"mode": "grandchild"},
+  "stderr_flood": {"stderr_kb": 300},
+  "pause_ok": {"pause": 1.5},
+  "check_slow": {"mode": "slow"},
+  "version_low": {"version": "0.9.0"},
+  "version_high": {"version": "9.0.0"},
+  "version_garbage": {"version": "no number here"}
+}
