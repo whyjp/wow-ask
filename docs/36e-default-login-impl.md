@@ -507,7 +507,11 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | `GET /api/state` | 읽기 | | 기존 + `connect:{route, ready, reason}` | | |
 
 - `command` 는 표시용 문자열이다(예: `claude auth login`). 서버는 이 값을 다시 받지 않는다.
-- `dashboard_server.py` 는 `/api/providers` 로 시작하는 경로를 `connect/api.py` 로 넘긴다. 쓰기 경로 판정은 P5a 의 `WRITE_ROUTES`(정확한 경로 표)에 **경로 해석 함수 한 곳**을 더해 `connect.api.write_route(path, method) -> (action, kind, max_body, rate_rule) | None` 을 함께 본다(B1). 이후 API 가 늘어도 `dashboard_server.py` 는 고치지 않는다.
+- **위임 지점(B1).** `dashboard_server.py` 에 확장 모듈 목록 `API_EXTENSIONS`(기본 `[connect.api]`)를 둔다. 각 모듈은 두 함수를 낸다:
+  - `write_route(path, method) -> (action, kind, max_body, rate_rule) | None`: P5a 의 `WRITE_ROUTES`(정확한 경로 표)에 없는 경로를 이 함수들이 차례로 해석한다(경로 변수 `{id}`·`{login_id}` 를 받기 위해서다).
+  - `handle(handler, method, path, body, req_id) -> bool`: 처리했으면 True.
+  - 쓰기는 `_write()` 가 해석 결과로 **W1~W7 판정(Host → 경로·메서드 → Origin → Sec-Fetch-Site → 토큰 → 본문 형식·크기 → 속도)과 감사 기록을 모두 끝낸 뒤에** `handle` 을 부른다. 확장 모듈은 보안 판정을 하지 않고 본문을 직접 읽지 않는다(이미 읽은 `body` 를 받는다). 읽기(GET)는 `do_GET` 의 기존 분기 뒤에서 같은 목록의 `handle` 을 부른다.
+  - 36f 는 `API_EXTENSIONS` 에 `playground` 모듈 한 줄을 더한다(G2). 그 모듈의 `write_route` 가 `/api/playground/ask`, `/api/playground/cancel` 의 POST 를 돌려주면 두 쓰기 경로도 같은 W1~W7 판정 뒤에 넘어간다. 이후 API 가 늘어도 `dashboard_server.py` 는 목록 한 줄 밖에는 고치지 않는다.
 
 ### 6.2 모듈·파일 표
 
@@ -577,8 +581,8 @@ settings_store  ◀── (검증기 주입) ── service
 | 상태 조회 | `GET /api/providers`(6.1절) | 그대로 읽는다. 쓰지 않는다 |
 | 선택 반영 | `ConnectRuntime.resolve(route=None, model=None) -> Resolved` 와 `Resolved.ask_fn` | 요청마다 resolve 한다. 경로 지정은 Gate 를 똑같이 지나고 `selectable=False` 경로도 허용된다 |
 | 답 캐시 | `Resolved.cache_route` 를 준다 | playground 답은 답 캐시에 쓰지 않는 것을 권고한다(36f 가 정한다) |
-| 서버 경로 | `/api/providers*` | `/api/playground/*` 전부(`ask`, `cancel`, `sessions`, `trace/<qid>`, `capabilities`)를 36f 의 `wask/playground.py` 가 처리한다. `dashboard_server.py` 의 `WRITE_ROUTES` 행 추가와 읽기 경로(G2, 약 15줄)는 B1 뒤에 병합한다 |
-| SSE | `/api/stream` 의 기존 이벤트와 `state` 의 `connect` 요약 | 이벤트 이름 `pg_trace` 하나만 더한다(G2). 보기 파일은 `onSse` 로 받는다 |
+| 서버 경로 | `/api/providers*` | `/api/playground/*` 전부(`ask`, `cancel`, `sessions`, `trace/<qid>`, `capabilities`)를 36f 의 `wask/playground.py` 가 처리한다. `dashboard_server.py` 에는 `API_EXTENSIONS` 목록에 한 줄을 더한다(G2, B1 뒤). 쓰기 두 경로는 W1~W7 판정 뒤에 넘어온다(6.1 위임 지점) |
+| SSE | `/api/stream` 의 기존 이벤트와 `state` 의 `connect` 요약 | 이벤트 이름 `pg_trace` 하나만 더한다(G2). `_stream` 은 버스 이벤트를 이름과 상관없이 흘리므로 서버 수정 없이 버스 publish 만으로 된다(36f 가 확인). 보기 파일은 `onSse` 로 받는다 |
 | 설정 | `settings.json` 의 `selection`, `ack.notice`, `ack.transfer` | 설정 키를 쓰지 않는다. playground 토글은 요청 본문과 화면의 `localStorage`(`wowf-pg-*`) |
 | 질의별 경로 지정 | `resolve(route, model)` | G6 이 tap 래퍼의 Route 분기에서 부른다 |
 | 쓰기 보안 | P5a 의 `WRITE_ROUTES`·`write_guard` | 같은 조건을 쓴다 |
@@ -610,7 +614,7 @@ settings_store  ◀── (검증기 주입) ── service
 | 파일 | 고치는 묶음 | 구역 | 규칙 |
 |---|---|---|---|
 | `service.py` | 36e 는 B1 만. 36f 는 G1(`_serve`, `EPOCH_EXCLUDED`)·G4a·G5 | 2.7 표, 36f 6절 | B1 → G1 순. 36e 의 다른 묶음은 runtime·connect 안에서 해결한다 |
-| `dashboard_server.py` | B1, 36f G2 | B1: `/api/providers*` 위임과 경로 해석 함수. G2: `WRITE_ROUTES` 행과 `/api/playground/*` 읽기 경로 | G2 는 B1 뒤 |
+| `dashboard_server.py` | B1, 36f G2 | B1: `API_EXTENSIONS` 위임 지점(6.1). G2: 목록에 `playground` 한 줄 | G2 는 B1 뒤 |
 | `app.js`, `index.html` | B4, 36f G3 | 등록부(먼저 통합되는 쪽), `VIEWS`·`PANEL_TITLE` 한 줄씩, 스크립트·CSS 줄 | 나중 묶음이 인접 줄 충돌을 푼다 |
 | `settings_store.py` | B1 만 | 2.6 표 | |
 | `claude_runner.py`, `prompts.py`, `executors/claude_cli.py` 와 그 밖의 `EPOCH_FILES` | B1 의 주입 커밋만 | 2.7 표 | 이후 묶음의 수용 기준에 "epoch = B1 이 기록한 값" |
