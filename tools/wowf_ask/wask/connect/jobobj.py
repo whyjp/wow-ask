@@ -10,10 +10,8 @@
 """
 from __future__ import annotations
 
-import ctypes
 import subprocess
 import sys
-from ctypes import wintypes
 
 IS_WINDOWS = sys.platform == "win32"
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
@@ -26,7 +24,22 @@ _STILL_ACTIVE = 259
 CREATE_NO_WINDOW = 0x08000000
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 
-if IS_WINDOWS:
+ctypes = None            # _load_win() 이 처음 쓸 때 채운다. import 만으로는 ctypes(네이티브 DLL 로드)를 불러오지 않는다
+wintypes = None
+_k32 = None
+_EXTENDED_LIMIT = None
+_BASIC_ACCOUNTING = None
+
+
+def _load_win() -> None:
+    """ctypes 와 kernel32 를 처음 쓸 때 불러온다(Windows). 서비스가 이 모듈을 import 하고 ChildSpawner 를 만들어도 네이티브 DLL 을
+    로드하지 않는다(파이프로 돌리는 서비스는 쓰기 감사 훅이 ctypes.dlopen 을 위반으로 본다)."""
+    global ctypes, wintypes, _k32, _EXTENDED_LIMIT, _BASIC_ACCOUNTING
+    if _k32 is not None:
+        return
+    import ctypes as _ctypes
+    from ctypes import wintypes as _wintypes
+    ctypes, wintypes = _ctypes, _wintypes
     class _IO_COUNTERS(ctypes.Structure):
         _fields_ = [(n, ctypes.c_ulonglong) for n in ("ReadOperationCount", "WriteOperationCount", "OtherOperationCount",
                                                       "ReadTransferCount", "WriteTransferCount", "OtherTransferCount")]
@@ -37,41 +50,45 @@ if IS_WINDOWS:
                     ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
                     ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD), ("SchedulingClass", wintypes.DWORD)]
 
-    class _EXTENDED_LIMIT(ctypes.Structure):
+    class _EXTENDED_LIMIT_CLS(ctypes.Structure):
         _fields_ = [("BasicLimitInformation", _BASIC_LIMIT), ("IoInfo", _IO_COUNTERS), ("ProcessMemoryLimit", ctypes.c_size_t),
                     ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
                     ("PeakJobMemoryUsed", ctypes.c_size_t)]
 
-    class _BASIC_ACCOUNTING(ctypes.Structure):
+    class _BASIC_ACCOUNTING_CLS(ctypes.Structure):
         _fields_ = [("TotalUserTime", ctypes.c_longlong), ("TotalKernelTime", ctypes.c_longlong),
                     ("ThisPeriodTotalUserTime", ctypes.c_longlong), ("ThisPeriodTotalKernelTime", ctypes.c_longlong),
                     ("TotalPageFaultCount", wintypes.DWORD), ("TotalProcesses", wintypes.DWORD),
                     ("ActiveProcesses", wintypes.DWORD), ("TotalTerminatedProcesses", wintypes.DWORD)]
 
-    _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    _k32.CreateJobObjectW.restype = wintypes.HANDLE
-    _k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
-    _k32.SetInformationJobObject.restype = wintypes.BOOL
-    _k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
-    _k32.QueryInformationJobObject.restype = wintypes.BOOL
-    _k32.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateJobObjectW.restype = wintypes.HANDLE
+    k.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    k.SetInformationJobObject.restype = wintypes.BOOL
+    k.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    k.QueryInformationJobObject.restype = wintypes.BOOL
+    k.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
                                                 ctypes.POINTER(wintypes.DWORD)]
-    _k32.AssignProcessToJobObject.restype = wintypes.BOOL
-    _k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-    _k32.TerminateJobObject.restype = wintypes.BOOL
-    _k32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
-    _k32.OpenProcess.restype = wintypes.HANDLE
-    _k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    _k32.GetExitCodeProcess.restype = wintypes.BOOL
-    _k32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
-    _k32.CloseHandle.restype = wintypes.BOOL
-    _k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k.AssignProcessToJobObject.restype = wintypes.BOOL
+    k.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    k.TerminateJobObject.restype = wintypes.BOOL
+    k.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k.GetExitCodeProcess.restype = wintypes.BOOL
+    k.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    k.CloseHandle.restype = wintypes.BOOL
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    _k32 = k
+    _EXTENDED_LIMIT = _EXTENDED_LIMIT_CLS
+    _BASIC_ACCOUNTING = _BASIC_ACCOUNTING_CLS
 
 
 def pid_alive(pid: int) -> bool:
     """프로세스가 아직 실행 중인가(Windows). 시험과 점검용. 열 수 없으면(이미 끝났거나 권한 없음) False."""
     if not IS_WINDOWS or not isinstance(pid, int) or pid <= 0:
         return False
+    _load_win()
     h = _k32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if not h:
         return False
@@ -92,6 +109,7 @@ class Job:
     def create(cls):
         if not IS_WINDOWS:
             return None
+        _load_win()
         h = _k32.CreateJobObjectW(None, None)
         if not h:
             return None
