@@ -813,6 +813,25 @@ class RunTest(TmpCase):
         self.assertEqual(web[1:], ("http://127.0.0.1:18000/", "와스크 (dev)", None))
         self.assertFalse(p.app_info_file.exists())                    # 끝나면 정보 파일을 지운다
 
+    def test_open_path_is_appended_to_the_dashboard_address(self):
+        """트레이의 `로그인…` 이 쓰는 `--open-path`: 창으로 가는 주소는 대시보드 주소 뒤에 경로가 정확히 한 번 붙은 것이다."""
+        for open_path, want in (("/?view=providers", "http://127.0.0.1:18000/?view=providers"), ("?view=providers", "http://127.0.0.1:18000/?view=providers"),
+                                ("", "http://127.0.0.1:18000/")):
+            rc, notes = self.run_app(self.deps(), self.paths(), open_path=open_path)
+            self.assertEqual((rc, notes), (0, []))
+            web = [e for e in self.events if isinstance(e, tuple) and e[0] == "webview"][0]
+            self.assertEqual(web[1], want, open_path)
+
+    def test_open_path_cannot_change_the_host_of_the_window_address(self):
+        import urllib.parse
+        for open_path, want in (("//evil.com", "http://127.0.0.1:18000/evil.com"), ("///evil.com/x", "http://127.0.0.1:18000/evil.com/x"),
+                                ("@evil.com", "http://127.0.0.1:18000/@evil.com"), ("/", "http://127.0.0.1:18000/")):
+            self.run_app(self.deps(), self.paths(), open_path=open_path)
+            web = [e for e in self.events if isinstance(e, tuple) and e[0] == "webview"][0]
+            self.assertEqual(web[1], want, open_path)
+            parts = urllib.parse.urlsplit(web[1])
+            self.assertEqual((parts.scheme, parts.hostname, parts.port), ("http", "127.0.0.1", 18000), open_path)
+
     def test_title_per_variant(self):
         self.assertEqual(app.title_for("prod"), "와스크")
         self.assertEqual(app.title_for("dev"), "와스크 (dev)")

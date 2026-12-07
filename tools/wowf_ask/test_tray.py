@@ -1414,6 +1414,25 @@ class GuardTest(TmpCase):
         self.assertEqual([t[0] for t in TOUCHED], ["메시지 상자", "탐색기", "브라우저", "진짜 트레이 아이콘", "진짜 트레이 메뉴", "진짜 트레이 메뉴 항목"])
         TOUCHED.clear()                                     # 이 시험은 일부러 닿았으므로 기록을 비운다
 
+    def test_the_detached_service_spawn_stays_blocked_unless_a_test_allows_it(self):
+        import wask.app as app
+        with self.assertRaises(AssertionError):
+            app.spawn_service(self.paths())
+
+    def test_a_test_that_touches_the_screen_fails_at_the_end(self):
+        """가드가 실제로 시험을 실패시킨다(끝 단계의 확인이 살아 있다): 화면에 닿는 시험을 따로 돌려 실패하는지 본다."""
+        import io
+        import wask.app as app
+
+        class Inner(TmpCase):
+            def test_touches(self_):
+                app.show_error("제목", "내용")
+        result = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(unittest.TestSuite([Inner("test_touches")]))
+        self.assertFalse(result.wasSuccessful())
+        self.assertEqual(len(result.failures), 1)
+        self.assertIn("시험이 사용자 화면에 닿으려 했다", result.failures[0][1])
+        self.assertEqual(TOUCHED, [])
+
     def test_the_real_tray_wrapper_with_the_guard_module_never_shows_anything(self):
         """감시 모듈이 `sys.modules` 에 있으면 `tray.Tray.run` 은 TrayUnavailable 로 끝나고 진짜 아이콘 시도는 기록된다(기록이 있으면 시험이 실패한다)."""
         t = tray.Tray("n", "제목", None, [tray.Item("열기", lambda: None)], imaging=fake_imaging())
