@@ -3879,11 +3879,16 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
     if not a.no_dashboard:
         import wask.dashboard_server as dashboard_server
         from wask.audit_log import AuditLog
-        from wask.settings_store import SettingsStore
+        from wask.settings_store import SettingsError, SettingsStore
+        settings = None
+        try:
+            settings = SettingsStore(paths.settings)
+        except SettingsError as e:      # 설정 파일을 읽지 못해도 서비스는 설정 API 없이 올라온다
+            print(f"[ask] 경고: 설정 파일을 읽지 못함 ({e}) — 설정 API 없이 계속")
         try:
             server = dashboard_server.start(svc, sock=dash_sock, icons_dir=paths.icons_dir, icon_fetch=not a.no_icon_fetch,
                                             static_dir=paths.dashboard_dir, css_dir=paths.css_dir,
-                                            settings=SettingsStore(paths.settings), audit=AuditLog(paths.audit))
+                                            settings=settings, audit=AuditLog(paths.audit))
             svc.dashboard_port = server.server_address[1]
             print(f"[ask] 대시보드: {service_info.url_for(svc.dashboard_port)} (FE 전용 포트, 실행마다 바뀔 수 있다)")
         except OSError as e:
