@@ -3,20 +3,29 @@
 창 없는 시작 파일(`waskw`, 콘솔이 없는 `pythonw`)로 뜬 프로세스는 `sys.stdout`·`sys.stderr`·`sys.stdin` 이 모두 `None` 이다 `[관찰 P4-0]`.
 그대로 두면 `print()` 는 조용히 사라지고 `sys.stdout.write`·`flush` 는 `AttributeError` 로 끝난다. 진입 직후 `ensure_stdio` 로
 로그 파일(`<앱 폴더>/logs/…`, UTF-8, 한 줄씩 기록)을 끼워 넣어 이후의 출력과 예외가 파일에 남게 한다.
+
+로그는 프로세스의 역할마다 한 파일이다(`wask_paths.Paths.tray_log` 등, docs/36c 10.3). 같은 파일에 쓰는 프로세스가 겹칠 수 있으므로(둘째 창, 둘째 트레이, 서비스 시작 표시줄)
+파일은 **추가 전용**으로 연다(`open_log`): Windows 의 내장 `open(경로, "a")` 는 여러 프로세스가 동시에 쓰면 줄이 덮여 사라진다 `[관찰]`.
 """
 from __future__ import annotations
 
+import contextlib
+import functools
 import os
 import re
 import sys
+import threading
 import time
 from pathlib import Path
 
-MAX_BYTES = 2_000_000          # 이 크기를 넘은 로그는 열 때 `<이름>.1` 로 넘기고 새로 시작한다(한 세대만 둔다)
+import wask.wask_paths as wask_paths
+
+MAX_BYTES = 1_000_000          # 이 크기를 넘은 로그는 열 때 `<이름>.1` 로 넘기고 새로 시작한다(한 세대만 둔다)
 
 
 def rotate(path: Path, max_bytes: int = MAX_BYTES) -> None:
-    """`path` 가 `max_bytes` 보다 크면 `<이름>.1` 로 바꾼다(이전 세대는 덮어쓴다). 실패해도 조용히 넘어간다(로그가 시작을 막지 않는다)."""
+    """`path` 가 `max_bytes` 보다 크면 `<이름>.1` 로 바꾼다(이전 세대는 덮어쓴다). 실패해도 조용히 넘어간다(로그가 시작을 막지 않는다).
+    다른 프로세스가 그 파일을 열어 두었으면(삭제 공유를 주지 않으므로 이름 바꾸기가 거부된다) 건너뛴다: 쓰는 중인 파일을 `.1` 로 빼앗지 않는다."""
     try:
         if path.is_file() and path.stat().st_size > max_bytes:
             os.replace(path, path.with_name(path.name + ".1"))
@@ -24,11 +33,44 @@ def rotate(path: Path, max_bytes: int = MAX_BYTES) -> None:
         pass
 
 
+def _open_append_only(path: Path):
+    """Windows: 쓰기 권한 없이 `FILE_APPEND_DATA` 로만 연 핸들을 텍스트 파일로 감싼다. 이 핸들로 쓰면 커널이 끝에 붙이므로 여러 프로세스(자식이 상속한 핸들 포함)가
+    같은 파일에 써도 줄이 덮이지 않는다. 공유는 읽기·쓰기 허용, 삭제 불허(그래서 쓰는 중인 파일은 순환이 건너뛴다)."""
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    file_append_data, synchronize, read_attributes = 0x4, 0x100000, 0x80
+    share_read_write, open_always, attribute_normal = 0x1 | 0x2, 4, 0x80
+    h = k32.CreateFileW(str(path), file_append_data | synchronize | read_attributes, share_read_write, None, open_always, attribute_normal, None)
+    if h is None or h == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        fd = msvcrt.open_osfhandle(h, os.O_APPEND | os.O_WRONLY)
+    except OSError:
+        k32.CloseHandle(h)
+        raise
+    try:
+        return os.fdopen(fd, "a", encoding="utf-8", errors="replace", buffering=1)
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def open_log(path: Path, *, max_bytes: int = MAX_BYTES):
-    """로그 파일을 이어쓰기로 연다(UTF-8, 못 쓰는 글자는 바꿔 쓴다, 줄마다 비운다). 폴더가 없으면 만든다."""
+    """로그 파일을 이어쓰기로 연다(UTF-8, 못 쓰는 글자는 바꿔 쓴다, 줄마다 비운다). 폴더가 없으면 만든다. 열기 전에 `rotate` 한다.
+    Windows 에서는 추가 전용 핸들로 연다(`_open_append_only`). 그 밖의 OS 나 `ctypes` 를 쓸 수 없으면 내장 `open(경로, "a")` 다."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     rotate(path, max_bytes)
+    if sys.platform == "win32":
+        try:
+            return _open_append_only(path)
+        except (ImportError, AttributeError):
+            pass
     return open(path, "a", encoding="utf-8", errors="replace", buffering=1)
 
 
@@ -141,6 +183,89 @@ def meaningful_tail(path: Path, n: int = 2, *, after: "str | None" = None, line_
     return keep[-n:] if n > 0 else []
 
 
+_HOME_VARS = wask_paths.PROFILE_ENV_VARS      # 사용자 이름이 든 경로의 접두(길이 순으로 겹치는 것은 긴 쪽이 먼저)
+
+
+@functools.lru_cache(maxsize=8)
+def _home_regex(items: "tuple[tuple[str, str], ...]"):
+    """`((접두, 이름), …)` 에서 `접두` 로 시작하는 경로 조각을 찾는 정규식. `\\` 와 `/` 는 같은 것으로 보고(여러 개도), 대소문자는 가리지 않으며, 접두 뒤가 낱말 문자면 다른 이름이다."""
+    alts = []
+    for prefix, name in sorted(items, key=lambda t: -len(t[0])):
+        alts.append("(?P<n%d>%s)" % (len(alts), r"[\\/]+".join(re.escape(part) for part in re.split(r"[\\/]+", prefix))))
+    return re.compile("(?:" + "|".join(alts) + r")(?![\w-])", re.IGNORECASE), [name for _p, name in sorted(items, key=lambda t: -len(t[0]))]
+
+
+def redact_home(text: str, environ: "dict | None" = None) -> str:
+    """사용자 프로필 아래 폴더의 접두(환경 변수 `LOCALAPPDATA`·`APPDATA`·`USERPROFILE`·`HOMEPATH`(드라이브 없는 `\\Users\\<이름>`)의 값)를 `%LOCALAPPDATA%` 같은 이름으로 바꾼다. 사용자 이름이 로그에 남지 않게 한다.
+    값이 없거나 너무 짧거나(드라이브 루트 등) 하면 건드리지 않는다. 경로 밖에 나오는 사용자 이름은 알아보지 못한다."""
+    env = os.environ if environ is None else environ
+    items = []
+    for name in _HOME_VARS:
+        v = str(env.get(name) or "").strip().rstrip("\\/")
+        if len(v) >= 6 and not re.fullmatch(r"[A-Za-z]:", v):
+            items.append((v, name))
+    if not items or not text:
+        return text
+    rx, names = _home_regex(tuple(items))
+    return rx.sub(lambda m: "%" + names[int(m.lastgroup[1:])] + "%", text)
+
+
+def scrub(text: str) -> str:
+    """로그에 들어가기 전의 한 곳: 프로필 폴더 접두를 이름으로 바꾸고(`redact_home`) 비밀 모양 값을 가린다(`mask_secrets`)."""
+    return mask_secrets(redact_home(text))
+
+
+_OWNED: list = []              # `ensure_stdio` 가 끼운 로그 핸들(`redirect_stdio` 가 다른 로그로 옮길 수 있게 기억한다)
+_OWNED_PATH: list = []         # 그 핸들이 가리키는 파일 경로(오류 상자가 지금 쓰는 로그를 가리키게 한다)
+
+
+def current_log_path() -> "Path | None":
+    """`ensure_stdio`·`redirect_stdio` 가 끼운 로그의 지금 경로. 우리가 끼운 것이 없으면(콘솔 실행) None."""
+    return _OWNED_PATH[0] if _OWNED_PATH and _OWNED else None
+
+
+def thread_excepthook(args) -> None:
+    """`threading.excepthook` 대용: 스레드의 처리하지 못한 예외 추적을 `scrub` 를 거쳐 `sys.stderr` 로 쓴다(기본 훅은 가리지 않고 쓴다). `SystemExit` 는 기본 훅처럼 조용히 둔다."""
+    if args.exc_type is SystemExit or sys.stderr is None:
+        return
+    import traceback
+    name = getattr(args.thread, "name", None) or "?"
+    text = "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))
+    try:
+        sys.stderr.write(scrub(f"Exception in thread {name}:\n{text}"))
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass
+
+
+def install_thread_excepthook() -> None:
+    """창 없는 프로세스의 진입(`main_gui`)이 부른다: 스레드 예외 추적도 로그에 쓰기 전에 가린다."""
+    threading.excepthook = thread_excepthook
+
+
+def redirect_stdio(log_path: Path) -> bool:
+    """`ensure_stdio` 가 끼운 로그(창 없는 실행)를 `log_path` 로 옮긴다: 표준 출력·오류가 그 로그일 때만 바꾸고 이전 핸들은 닫는다.
+    콘솔 실행처럼 우리가 끼운 것이 아니면 아무것도 하지 않고 False. 열 수 없으면 옮기지 않고 False(이전 로그에 계속 쓴다)."""
+    old = _OWNED[0] if _OWNED else None
+    if old is None or (sys.stdout is not old and sys.stderr is not old):
+        return False
+    try:
+        new = open_log(log_path)
+    except OSError:
+        return False
+    if sys.stdout is old:
+        sys.stdout = new
+    if sys.stderr is old:
+        sys.stderr = new
+    _OWNED[:] = [new]
+    _OWNED_PATH[:] = [Path(log_path)]
+    try:
+        old.close()
+    except (OSError, ValueError):
+        pass
+    return True
+
+
 def ensure_stdio(log_path: Path) -> "list[str]":
     """표준 입출력이 `None` 이면 대체한다: `stdout`·`stderr` 는 `log_path`(둘이 같은 파일), `stdin` 은 빈 입력(`os.devnull`).
     바꾼 스트림 이름 목록을 돌려준다(없으면 빈 목록, 콘솔이 있는 실행은 아무것도 건드리지 않는다).
@@ -150,6 +275,8 @@ def ensure_stdio(log_path: Path) -> "list[str]":
     if sys.stdout is None or sys.stderr is None:
         try:
             out = open_log(log_path)
+            _OWNED[:] = [out]
+            _OWNED_PATH[:] = [Path(log_path)]
         except OSError:
             out = open(os.devnull, "w", encoding="utf-8")
         if sys.stdout is None:
@@ -170,7 +297,105 @@ def say(msg: str) -> None:
     if out is None:
         return
     try:
-        out.write(stamp(f"[wask-app] {msg}") + "\n")
+        out.write(stamp(scrub(f"[wask-app] {msg}")) + "\n")
         out.flush()
     except (OSError, ValueError):
         pass
+
+
+# ---------------------------------------------------------------- 콘솔 출력을 파일로도 남기기(`wask install`)
+_CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+class _TeeStream:
+    """콘솔 스트림에 그대로 쓰고, 같은 글을 줄 단위로 `emit` 에도 넘긴다. 나머지 속성(`encoding`, `isatty`, `fileno`, `reconfigure` …)은 원래 스트림이 답한다."""
+
+    def __init__(self, base, emit):
+        self._base, self._emit, self._buf = base, emit, ""
+
+    def write(self, s):
+        n = self._base.write(s) if self._base is not None else len(s)
+        if isinstance(s, str):
+            self._buf += s
+            while "\n" in self._buf:
+                line, self._buf = self._buf.split("\n", 1)
+                self._emit(line)
+        return len(s) if n is None else n
+
+    def flush(self):
+        if self._base is not None:
+            self._base.flush()
+
+    def finish(self):
+        if self._buf:
+            line, self._buf = self._buf, ""
+            self._emit(line)
+
+    def __getattr__(self, name):
+        if self._base is None:
+            raise AttributeError(name)
+        return getattr(self._base, name)
+
+
+@contextlib.contextmanager
+def tee_stdio(log_path: Path, title: str, *, when=None):
+    """블록 동안 `sys.stdout`·`sys.stderr` 에 쓰는 글을 콘솔과 `log_path` 에 함께 남긴다(`wask install` 의 `install.log`).
+    파일의 줄은 `stamp` 를 붙이고 ANSI·제어 문자를 지우고 `scrub` 를 거친다(프로필 폴더 경로와 비밀 모양 값). 빈 줄은 적지 않는다.
+    `input` 의 프롬프트는 콘솔 실행이면 기록되지 않고(C 수준 출력), 입력한 답은 기록하지 않는다.
+    `when` 이 있으면(인자 없는 함수) 그것이 참이 될 때까지 줄을 메모리에 모아 두었다가 참이 되는 순간 파일을 열어 한꺼번에 쓰고 이어서 쓴다. 끝까지 참이 되지 않으면
+    파일을 만들지 않는다(아무것도 쓰지 않고 멈추는 설치가 로그 폴더를 만들지 않게 한다).
+    `yield` 하는 `note(문장)` 으로 표지 줄을 더 남긴다. 파일을 열 수 없으면(또는 쓰다 실패하면) 기록 없이 블록만 실행한다. 블록이 예외로 끝나면 그 종류만 적고 예외는 그대로 올린다."""
+    lock = threading.Lock()
+    state = {"sink": None, "dead": False, "pending": []}
+
+    def drain() -> None:
+        """파일이 열려 있으면 모아 둔 줄을 쓴다. `when` 이 아직 거짓이면 모아 둔 채 둔다."""
+        if state["dead"]:
+            state["pending"].clear()
+            return
+        if state["sink"] is None:
+            if when is not None and not when():
+                return
+            try:
+                state["sink"] = open_log(log_path)
+            except OSError:
+                state["dead"] = True
+                state["pending"].clear()
+                return
+        try:
+            for ln in state["pending"]:
+                state["sink"].write(ln)
+        except (OSError, ValueError):
+            state["dead"] = True
+        state["pending"].clear()
+
+    def emit(text: str) -> None:
+        line = _CTRL_RE.sub(" ", _ANSI_RE.sub("", text)).strip()
+        if not line:
+            return
+        with lock:
+            if state["dead"]:
+                return
+            state["pending"].append(stamp(scrub(line)) + chr(10))
+            drain()
+
+    saved = sys.stdout, sys.stderr
+    tees = _TeeStream(saved[0], emit), _TeeStream(saved[1], emit)
+    emit(f"--- {title} 시작 ---")
+    sys.stdout, sys.stderr = tees
+    try:
+        yield emit
+    except BaseException as ex:
+        emit(f"--- {title} 예외로 끝남({type(ex).__name__}) ---")
+        raise
+    finally:
+        sys.stdout, sys.stderr = saved
+        for t in tees:
+            t.finish()
+        with lock:
+            drain()
+        if state["sink"] is not None:
+            try:
+                state["sink"].close()
+            except (OSError, ValueError):
+                pass

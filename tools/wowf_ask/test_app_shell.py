@@ -102,7 +102,7 @@ class ShellPathsTest(TmpCase):
 # ---------------------------------------------------------------- 파일 로그와 표준 입출력
 class FileLogTest(TmpCase):
     def test_none_streams_are_replaced_by_the_log_file(self):
-        log = self.td / "logs" / "app.log"
+        log = self.td / "logs" / "tray.log"
         with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", None), mock.patch.object(sys, "stdin", None):
             changed = file_log.ensure_stdio(log)
             self.assertEqual(changed, ["stdout", "stderr", "stdin"])
@@ -945,7 +945,7 @@ class RunTest(TmpCase):
         self.assertEqual(rc, 0)                                        # 종료 코드는 0 이다(둘째 실행은 실패가 아니다)
         self.assertEqual(len(notes), 1)
         self.assertIn("이미 실행 중이거나 시작하는 중", notes[0][1])
-        self.assertIn("app.log", notes[0][1])
+        self.assertIn("window.log", notes[0][1])
 
     def test_open_browser_does_not_ignore_a_false_return(self):
         with self.assertRaises(app_window.Unavailable):
@@ -1097,12 +1097,15 @@ class CliAppTest(TmpCase):
                 self.assertEqual(cm.exception.code, 2)
 
     def test_gui_log_path_follows_layout_options(self):
-        self.assertEqual(cli._gui_log_path(["--data-dir", str(self.td / "d"), "--variant", "dev"]), self.td / "d" / "ask" / "logs" / "app.log")
+        self.assertEqual(cli._gui_log_path(["--data-dir", str(self.td / "d"), "--variant", "dev"]), self.td / "d" / "ask" / "logs" / "tray.log")
+        self.assertEqual(cli._gui_log_path(["--window-only", "--data-dir", str(self.td / "d"), "--variant", "dev"]), self.td / "d" / "ask" / "logs" / "window.log")
+        self.assertEqual(cli._gui_log_path(["--no-window", "--data-dir", str(self.td / "d"), "--variant", "dev"]), self.td / "d" / "ask" / "logs" / "tray.log")
         with mock.patch.object(wp, "user_data_root", return_value=self.td / "u"):
-            self.assertEqual(cli._gui_log_path(["--variant", "zzz"]), self.td / "u" / "logs" / "app.log")
+            self.assertEqual(cli._gui_log_path(["--variant", "zzz"]), self.td / "u" / "logs" / "tray.log")
+            self.assertEqual(cli._gui_log_path(["--window-only", "--variant", "zzz"]), self.td / "u" / "logs" / "window.log")
 
     def test_main_gui_replaces_missing_stdio_and_runs_app(self):
-        log = self.td / "d" / "ask" / "logs" / "app.log"
+        log = self.td / "d" / "ask" / "logs" / "window.log"
         seen = {}
 
         def fake_run(paths, **kw):
@@ -1118,7 +1121,7 @@ class CliAppTest(TmpCase):
         self.assertIn("창 없는 프로세스의 출력", log.read_text(encoding="utf-8"))
 
     def test_main_gui_reports_an_unexpected_error_in_the_log_and_a_message_box(self):
-        log = self.td / "d" / "ask" / "logs" / "app.log"
+        log = self.td / "d" / "ask" / "logs" / "window.log"
         boxes = []
 
         def boom(paths, **kw):
@@ -1163,7 +1166,7 @@ class MessageBoxGuardTest(TmpCase):
             d.open_browser("http://127.0.0.1:1/")
 
     def test_show_error_with_the_env_var_logs_and_never_reaches_the_box(self):
-        log = self.td / "app.log"
+        log = self.td / "say.log"
         with mock.patch.object(file_log, "say", lambda m: log.write_text(m, encoding="utf-8")):
             app.show_error("와스크", "서비스를 못 띄웠다")                       # 가드가 AssertionError 를 내므로 상자에 닿았다면 여기서 실패한다
         self.assertIn("서비스를 못 띄웠다", log.read_text(encoding="utf-8"))
@@ -1192,7 +1195,7 @@ class MessageBoxGuardTest(TmpCase):
         r = run_py(code, str(marker), "--no-window", "--data-dir", str(data), "--wait", "1", "--", "--no-such-service-option", cwd=str(self.td))
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertFalse(marker.exists(), "WASK_NO_DIALOG 가 있는데 상자 함수가 불렸다")
-        self.assertIn("와스크", (data / "ask" / "logs" / "app.log").read_text(encoding="utf-8"))
+        self.assertIn("와스크", (data / "ask" / "logs" / "tray.log").read_text(encoding="utf-8"))
         r = run_py(code, str(marker), "--no-window", "--data-dir", str(data), "--wait", "1", "--", "--no-such-service-option", cwd=str(self.td),
                    extra_env={app.NO_DIALOG_ENV: ""})                  # 변수가 없으면(빈 값) 상자 함수가 불린다: 위의 단언이 의미가 있다는 대조
         self.assertTrue(marker.exists())
@@ -1314,7 +1317,7 @@ class AppProcessTest(TmpCase):
         self.assertEqual(r.stdout, "")                                  # 표준 출력으로는 아무것도 나가지 않는다
         d = self.info()
         self.pids.add(d["pid"])
-        log = (self.data / "ask" / "logs" / "app.log").read_text(encoding="utf-8")
+        log = (self.data / "ask" / "logs" / "tray.log").read_text(encoding="utf-8")
         self.assertIn("서비스가 없어 시작합니다", log)
         self.assertIn(d["url"], log)                                    # print(url) 도 로그 파일로 간다
 

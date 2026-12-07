@@ -128,9 +128,15 @@ class DashboardServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
+DRAIN_MAX = 64 * 1024            # 거부한 요청의 본문을 응답 뒤에 이만큼까지 읽어 버린다(안 읽은 채 닫으면 TCP 가 응답을 끊을 수 있다)
+DRAIN_TIMEOUT_S = 1.0           # 연결 전체에 대한 마감(받을 때마다가 아니다)
+REQUEST_TIMEOUT_S = 30.0         # 요청을 읽는 소켓 연산(헤더·본문·유휴 연결)의 제한 시간. 느리게 보내는 연결이 스레드를 붙잡지 못하게 한다
+
+
 class Handler(BaseHTTPRequestHandler):
     server: DashboardServer
     protocol_version = "HTTP/1.1"
+    timeout = REQUEST_TIMEOUT_S
     server_version = "WowAskService"
     sys_version = ""
 
@@ -180,16 +186,46 @@ class Handler(BaseHTTPRequestHandler):
     do_PATCH = do_OPTIONS = do_HEAD = do_TRACE = do_CONNECT = _not_allowed
 
     # ---------- 쓰기 (docs/22 5.2 W1~W7) ----------
+    def _drain_unread(self):
+        """응답을 보낸 뒤, 선언된 본문(DRAIN_MAX 이하)을 연결 전체 마감(DRAIN_TIMEOUT_S) 안에서 읽어 버린다.
+        읽지 않은 채 연결을 닫으면 클라이언트가 응답 대신 연결 끊김을 본다. 한 바이트씩 천천히 보내도 마감을 넘기지 못한다."""
+        if self.headers.get("Transfer-Encoding"):
+            return
+        try:
+            left = int(self.headers.get("Content-Length") or 0)
+            if not 0 < left <= DRAIN_MAX:
+                return
+            deadline = time.monotonic() + DRAIN_TIMEOUT_S
+            while left > 0:
+                remain = deadline - time.monotonic()
+                if remain <= 0:
+                    break
+                self.connection.settimeout(remain)
+                chunk = self.rfile.read1(min(left, 8192))
+                if not chunk:
+                    break
+                left -= len(chunk)
+        except (ValueError, OSError):
+            pass
+
     def _reject_unread(self, code: int, msg: str, extra: dict | None = None):
         self.close_connection = True       # 본문을 읽지 않았으니 같은 연결을 이어 쓰지 않는다
         self._error(code, msg, {"Connection": "close", **(extra or {})})
+        self._drain_unread()
 
-    def _deny(self, action: str, req_id: str, status: int, code: str, message: str, extra: dict | None = None):
-        """본문을 읽기 전의 거부. 감사에 남기고(`result` 는 코드뿐) 연결을 닫는다."""
-        self._audit(action, code, req_id)
+    def _deny(self, action: str, req_id: str, status: int, code: str, message: str, extra: dict | None = None,
+              pre_auth: bool = False):
+        """본문을 읽기 전의 거부. 감사에 남기고(`result` 는 코드뿐) 연결을 닫는다.
+        pre_auth(Origin·Sec-Fetch-Site·토큰 실패)는 누구나 보낼 수 있어 같은 코드끼리 묶어 남긴다(`AuditLog.record_denied`)."""
+        if pre_auth:
+            if self.server.audit is not None:
+                self.server.audit.record_denied(action, code, req_id=req_id)
+        else:
+            self._audit(action, code, req_id)
         self.close_connection = True
         self._send(status, json.dumps({"error": code, "message": message}, ensure_ascii=False).encode("utf-8"),
                    "application/json; charset=utf-8", extra={"Connection": "close", **(extra or {})})
+        self._drain_unread()
 
     def _audit(self, action: str, result: str, req_id: str, **kw):
         if self.server.audit is not None:
@@ -217,7 +253,7 @@ class Handler(BaseHTTPRequestHandler):
         g = self.server.guard
         rej = g.check_write(self.headers)
         if rej:
-            return self._deny(action, req_id, rej.status, rej.code, rej.message)
+            return self._deny(action, req_id, rej.status, rej.code, rej.message, pre_auth=True)
         if self.headers.get("Transfer-Encoding"):      # chunked 본문은 길이를 미리 알 수 없어 받지 않는다
             return self._deny(action, req_id, 400, "transfer_encoding", "분할 전송 본문은 받지 않습니다.")
         try:
@@ -242,8 +278,14 @@ class Handler(BaseHTTPRequestHandler):
         body = None
         if kind == "json":
             try:
-                body = json.loads(self.rfile.read(n).decode("utf-8"))
-            except (ValueError, UnicodeDecodeError):
+                raw = self.rfile.read(n)
+            except TimeoutError:                # 본문을 약속한 길이만큼 보내지 않고 멈춘 연결
+                self._audit(action, "read_timeout", req_id)
+                self.close_connection = True
+                return
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError, RecursionError):      # 깊게 중첩된 본문은 RecursionError
                 self._audit(action, "bad_json", req_id)
                 return self._error(400, "bad json")
         code, out, extra = getattr(self, f"_w_{action}")(body)
@@ -265,6 +307,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _w_settings_put(self, body):
         store = self.server.settings
+        if store is None:       # _available() 가 먼저 막는다. 타입을 좁히는 용도
+            return 404, {"error": "not found"}, {}
         try:
             doc, changed = store.put(body)
         except RevConflict as e:

@@ -240,7 +240,9 @@ service(agent_loop) ──> 질의 접수 시 SettingsStore 스냅샷 → regist
 - **비밀을 담지 않는다**(I2). 키 변수 이름도 저장하지 않는다. 모델 id는 서버의 모델 표(4.3 `GET /api/models`)에 있는 값만 허용한다.
 - `rev`는 저장마다 1 증가하는 낙관적 동시성 값이다. 알 수 없는 최상위 키는 읽고 쓸 때 보존한다(다른 버전과 공존·롤백 시 필드 손실 방지).
 - 파일 권한: Windows는 프로필 ACL 상속에 맡긴다. 비밀이 없으므로 추가 조치는 필요 없다 `[추정]`.
-- 파일이 없거나 깨지면 기본값으로 기동하고, 깨진 파일은 `.bad`로 옮겨 둔다(덮어쓰기 금지).
+- 파일이 없으면 기본값으로 기동한다. 내용이 깨졌거나(JSON 오류, 너무 깊은 중첩, 모양 오류) 모르는 스키마이면 기본값으로 기동하고, 그 파일은 `.bad`(있으면 `.bad.1`…)로 옮겨 둔다(덮어쓰기 금지). 옮기지 못하면 저장소는 읽기 전용이 되어 저장이 `settings_save_failed`(500)로 거절된다.
+- 파일을 읽지 못하면(권한, 잠금) 짧게 다시 시도한 뒤 서비스는 설정 API 없이 올라온다. 정상 파일은 `.bad` 로 옮기지 않는다.
+- 요청 본문과 설정 값의 중첩 깊이는 32 이하다. 본문이 재귀 한도를 넘게 깊으면 400 `bad_json`, 파싱은 되지만 32보다 깊으면 422 `invalid`(`too_deep`)다.
 
 ### 4.3 API 표
 
@@ -295,7 +297,7 @@ service(agent_loop) ──> 질의 접수 시 SettingsStore 스냅샷 → regist
 
 ### 4.7 감사 로그
 
-`data/ask/audit.jsonl`에 한 줄 JSON: `ts`, `req_id`, `action`(`settings_put`, `login_start`, `login_cancel`, `check`, `breaker_open`), `provider`, `result`(`ok`/오류 코드), `rev`(설정 변경 시), `changed_keys`(키 이름만, 값 없음). 비밀, 코드, URL, 출력 원문, 이메일은 넣지 않는다. 보관은 90일 `[추정, 결정 S10과 함께]`이고 `audit_log.py` 가 직접 맡는다(시작할 때와 파일을 옮길 때 지우고, 1MiB 를 넘으면 `.1` 로 옮긴다. `retention.py` 의 범주에는 넣지 않았다 `[설계 판단]`: `/api/state` 의 `retention.deleted` 모양을 바꾸지 않으려는 것). 필드는 정규식으로 걸러 받으므로 값이 들어갈 자리가 없다. 원격 저장소에 올리지 않는다(`data/`는 git 제외).
+`data/ask/audit.jsonl`에 한 줄 JSON: `ts`, `req_id`, `action`(`settings_put`, `login_start`, `login_cancel`, `check`, `breaker_open`), `provider`, `result`(`ok`/오류 코드), `rev`(설정 변경 시), `changed_keys`(키 이름만, 값 없음). 비밀, 코드, URL, 출력 원문, 이메일은 넣지 않는다. 보관은 90일 `[추정, 결정 S10과 함께]`이고 `audit_log.py` 가 직접 맡는다(시작할 때, 파일을 옮길 때(`.1` 포함), 마지막 정리 뒤 하루가 지난 뒤 처음 쓸 때 지우고, 1MiB 를 넘으면 `.1` 로 옮긴다. 인증을 통과한 쓰기는 모두 한 줄씩 남기고, 인증 전 거부(Origin·Sec-Fetch-Site·토큰 실패)는 누구나 보낼 수 있으므로 (action, 코드)별로 60초 창의 첫 건만 남기고 나머지는 세어 창이 끝난 뒤 `count` 를 단 요약 한 줄로 남긴다 `[추정]`. `retention.py` 의 범주에는 넣지 않았다 `[설계 판단]`: `/api/state` 의 `retention.deleted` 모양을 바꾸지 않으려는 것). 필드는 정규식으로 걸러 받으므로 값이 들어갈 자리가 없다. 원격 저장소에 올리지 않는다(`data/`는 git 제외).
 
 ## 5. 쓰기 API 보안과 OS 추상화
 
@@ -309,7 +311,7 @@ service(agent_loop) ──> 질의 접수 시 SettingsStore 스냅샷 → regist
 
 | # | 조건 | 막는 것 |
 | --- | --- | --- |
-| W1 | 상태 변경은 **POST/PUT만**. GET은 읽기 전용(캐시 갱신 같은 부작용 없는 백그라운드 예약만 허용). `OPTIONS`는 405 유지 | 링크·이미지 기반 CSRF |
+| W1 | 상태 변경은 **POST/PUT만**(기존 페르소나 초기화 `DELETE /api/persona` 는 예외로 두고 같은 W2~W7 을 적용한다 `[설계 판단]`). GET은 읽기 전용(캐시 갱신 같은 부작용 없는 백그라운드 예약만 허용). `OPTIONS`는 405 유지 | 링크·이미지 기반 CSRF |
 | W2 | Host 검사를 **모든 메서드**에 적용(`127.0.0.1:<port>`, `localhost:<port>`, 아니면 421). 바인딩은 `127.0.0.1`만 | DNS rebinding |
 | W3 | 쓰기 요청은 `Origin` 헤더가 자기 출처(`http://127.0.0.1:<port>` 또는 `http://localhost:<port>`)와 **정확히 일치**해야 한다. 헤더가 없으면 거부 | 다른 사이트에서의 `fetch` |
 | W4 | `Sec-Fetch-Site`가 있으면 `same-origin`만 허용 | 교차 출처 요청 |

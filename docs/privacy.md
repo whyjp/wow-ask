@@ -30,7 +30,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
   `tools/`, `dev/`, `site/`의 `.py`, `.lua`, `.js`, `.ps1`, `.html`, `.json`, `.toml`에서 `analytics`, `telemetry`, `sentry`, `posthog`, `mixpanel`, `amplitude`, `gtag`, `crash report`, `beacon`, `check for update`, `phone home`, `tracking`을 검색했고 해당하는 코드가 없었습니다 `[관찰]`.
 - 서비스의 비테스트 코드는 HTTP에 `urllib`만 쓰고, 위 표의 호스트 외에는 요청하지 않습니다 `[관찰]`.
 - 서버 소켓은 대시보드 하나뿐이고 `127.0.0.1`에만 열립니다(18000 부터 비어 있는 첫 포트, 실행마다 바뀝니다). Host 헤더가 `127.0.0.1:<포트>`나 `localhost:<포트>`가 아니면 거부합니다.
-  쓰기는 페르소나 설정과 서비스 설정(`ask/settings.json`) 둘뿐이고, 같은 화면에서 보낸 요청(출처와 요청마다 받는 토큰 확인)만 받습니다. 외부 글꼴과 스크립트를 쓰지 않습니다.
+  쓰기는 페르소나 설정과 서비스 설정(`ask/settings.json`) 둘뿐이고, 같은 화면에서 보낸 요청(출처와 서비스를 시작할 때마다 새로 만드는 토큰 확인)만 받습니다. 외부 글꼴과 스크립트를 쓰지 않습니다.
 - 애드온은 채팅 전송 API(`SendChatMessage`, `C_ChatInfo`, `SendAddonMessage`)를 쓰지 않습니다.
   서비스로 가는 길은 게임 폴더의 `Logs\General.log`에 질문 프레임을 쓰고 서비스가 읽는 방식이고, 답은 슬롯 애드온 파일로 돌려받습니다.
 - 랜딩 페이지(`site/`)는 정적 페이지이고 `fetch`, `XMLHttpRequest`, 분석 스크립트가 없습니다. 배포 전 `tools/publish_pages.py`가 이를 검사합니다.
