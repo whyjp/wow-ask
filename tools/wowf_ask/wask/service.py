@@ -431,6 +431,7 @@ EPOCH_EXCLUDED = {
     "wask/executors/codex_cli.py": "Codex 실행기(codex.cli). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
     "wask/executors/agy_cli.py": "agy 실행기(gemini.agy). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
     "wask/tool_host.py": "도구 호스트(claude.oauth). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
+    "wask/playground.py": "playground 입구(질의를 큐에 넣고 슬롯 쓰기를 막는다). 답 조립 순서를 바꾸지 않는다",
     "wask/iconstore.py": "아이콘 저장소(대시보드)",
     "wask/iconstore_blp.py": "아이콘 변환(대시보드)",
     "persona_cases.py": "시험 자료",
@@ -3917,6 +3918,8 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
         profiles_dir=paths.profiles_dir, history_path=paths.history,
         days=a.retention_days, enabled=not a.no_retention)
     svc.retention.busy = svc.busy_tids
+    import wask.playground as playground
+    playground.install(svc)   # playground 입구(docs/36f 2절): 슬롯 쓰기 차단 래퍼, svc.playground
     print(f"[ask] 스레드 메모리: {a.thread_memory}, 보관 정리: "
           f"{'끔' if a.no_retention else f'{a.retention_days:g}일'}")
     server = None

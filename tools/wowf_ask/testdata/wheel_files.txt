@@ -67,6 +67,7 @@ wask/localdb.py
 wask/memory.py
 wask/npc_names.py
 wask/persona.py
+wask/playground.py
 wask/ports.py
 wask/prefetch.py
 wask/proc_identity.py

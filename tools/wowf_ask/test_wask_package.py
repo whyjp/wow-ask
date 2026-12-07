@@ -134,12 +134,22 @@ class PackageBoundaryTest(unittest.TestCase):
         """`wask/` 안 어떤 모듈(함수 안 lazy import 포함)도 `wask.service` 나 최상위 `service` 를 가져오지 않는다.
         `python -m wask.service` 로 뜬 `__main__` 과 가져온 `wask.service` 가 둘이 되는 이중 import 를 막는다.
         예외는 명령 진입점 `cli.py`(`wask serve`) 하나다: 그 프로세스의 `__main__` 은 `wask`(또는 콘솔 시작 파일)이고 서비스는
-        `wask.service` 로 한 번만 가져와진다. 서비스는 `cli` 를 가져오지 않는다(아래 시험)."""
+        `wask.service` 로 한 번만 가져와진다. 서비스는 `cli` 를 가져오지 않는다(아래 시험).
+        `playground.py` 는 헤드리스 진입점 함수 `build_service`(`python -m wask.playground` 만 부른다) 안의 import 만 받는다.
+        서비스가 부르는 `playground.install` 경로는 서비스 객체의 모듈(`sys.modules[type(svc).__module__]`)을 쓴다."""
         bad = []
         for f in pkg_files():
             if f == PKG / "cli.py":
                 continue
-            for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            tree = ast.parse(f.read_text(encoding="utf-8"))
+            allowed = set()
+            if f == PKG / "playground.py":
+                for fn in ast.walk(tree):
+                    if isinstance(fn, ast.FunctionDef) and fn.name == "build_service":
+                        allowed |= {id(n) for n in ast.walk(fn)}
+            for node in ast.walk(tree):
+                if id(node) in allowed:
+                    continue
                 if isinstance(node, ast.Import):
                     names = [a.name for a in node.names]
                 elif isinstance(node, ast.ImportFrom):

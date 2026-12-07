@@ -1,0 +1,715 @@
+"""playground 입구(docs/36f 2절, 묶음 G1): 애드온·게임 없이 같은 서비스 객체로 하네스를 돌린다.
+
+애드온 프레임 경로(`handle_line`·`on_q`)를 지나지 않는다. 프레임을 흉내 내면 게임 연결 표시가 켜지고 게임 슬롯에 답이 써지기 때문이다.
+입구는 `on_q` 의 가운데 부분(검증, 레코드, 캐시 판정, 예산, 큐 넣기)만 따라 하고, 작업 스레드(`_work`)와 답 조립 순서는 그대로 쓴다.
+
+- `SlotGate`: `svc.slots` 를 감싸 playground 질의의 슬롯 쓰기를 버린다(슬롯 번호 0, 등록한 질의 ID).
+- `Entrance`: 세션·질의 ID 발급, 질의 조립·검증, 캐시·예산 판정, 큐 넣기, 취소(시작 전 건너뜀·결과 억제), 세션 이력.
+- `capabilities(svc)`: 지금 붙을 도구와 이유.
+- `python -m wask.playground ask "질문" [--fake] [--ctx race=Orc,...] [--json]`: 브라우저 없이 한 건을 처리한다.
+
+HTTP·SSE·트레이스는 이 모듈의 범위가 아니다(묶음 G2). 답 캐시 재료가 아니다(`service.EPOCH_EXCLUDED`).
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import json
+import re
+import secrets
+import sys
+import threading
+import time
+from pathlib import Path
+
+import wask.claude_runner as claude_runner
+
+PREFIX = "PL0"                                   # 애드온 질의 ID 알파벳에는 0 과 L 이 없어 애드온이 이 접두를 만들 수 없다
+CODE_ALPHABET = "23456789ACDEFGHJKMNPQRTWXY"     # 애드온 Chat/MsgId.lua 의 MSGID_ALPHABET 과 같다
+SESSION_RE = re.compile(r"^" + PREFIX + "[" + CODE_ALPHABET + r"]{3}\Z")
+SLOT = 0                                         # 입구가 주는 슬롯 번호. 애드온 경로는 1~256 만 받는다
+SID_PREFIX = "pg:"                               # 기록의 세션 값. 애드온 세션과 섞이지 않고 프로필이 붙지 않는다
+TEXT_MAX = claude_runner.MAX_TEXT_CHARS
+HISTORY_TURNS = 4
+HISTORY_A_CHARS = 400
+PENDING_PER_SESSION = 1
+PENDING_TOTAL = 4
+SESSIONS_MAX = 50
+GATE_GRACE_S = 10.0                              # 끝난 질의의 쓰기 차단을 유지하는 시간(진행 레코드의 늦은 쓰기)
+INTENTS = ("ask", "hunt", "growth")
+ASSUMED = {"race": "Human", "faction": "Alliance", "class": "WARRIOR", "level": 60}
+CTX_KEYS = ("race", "faction", "class", "level")
+META_KEYS = ("zone", "subzone", "xp", "spec")
+REQ_KEYS = ("session", "intent", "text", "ctx", "options")
+OPTION_DEFAULTS = {"cache_read": False, "cache_write": False, "persona": True, "followup": True,
+                   "route": None, "model": None}
+CTX_LABEL_HEAD = "가정 캐릭터(게임 정보 아님)"
+FINAL = ("done", "error")
+
+# 입구가 부르는 AskService 멤버. 이름이 바뀌면 test_playground 가 먼저 실패한다(docs/36f P-06)
+USES = ("_new_record", "_finish", "_nocache", "_jobs_cv", "jobs", "lock", "giveups", "_kill_active", "_recs",
+        "store", "cache", "cache_route", "cache_epoch", "cache_misses", "costs", "daily_usd", "paused", "persona",
+        "names", "_apply_local", "_log_quests", "_link_sources", "_drop_ko_missing", "stats", "current", "slots",
+        "local", "local_mcp", "wiki_mcp", "wowdb_cb", "lexicon", "_pass_wowdb", "_pass_local", "_pass_wiki",
+        "last_frame_t", "_say", "ask_fn", "deep_timeout", "start", "stop")
+
+MESSAGES = {
+    "bad_query": "질문 형식이 올바르지 않습니다: {field}",
+    "paused": "질문 처리가 멈춰 있습니다. 트레이에서 다시 시작한 뒤 보내세요.",
+    "busy": "이 대화의 앞 질문이 아직 끝나지 않았습니다.",
+    "queue_full": "playground 대기 질문이 많습니다. 잠시 뒤 다시 보내세요.",
+    "internal": "질문을 접수하지 못했습니다. 서비스 로그를 확인하세요.",
+}
+STATUS = {"bad_query": 400, "paused": 409, "busy": 409, "queue_full": 409, "internal": 500}
+FIELD_MAX = 40                                   # 오류 field 에 넣는 이름의 최대 길이(요청의 키 이름이 들어갈 수 있다)
+
+
+class PlaygroundError(Exception):
+    """입구의 거부. code 는 docs/36f 2.2 의 오류 코드, status 는 HTTP 상태(G2 가 쓴다). 본문에 질문 원문을 넣지 않는다."""
+
+    def __init__(self, code: str, field: str | None = None):
+        field = None if field is None else str(field)[:FIELD_MAX]
+        self.code, self.field, self.status = code, field, STATUS[code]
+        self.message = MESSAGES[code].format(field=field or "")
+        super().__init__(self.message)
+
+    def as_dict(self) -> dict:
+        out = {"error": self.code, "message": self.message}
+        if self.field:
+            out["field"] = self.field
+        return out
+
+
+def _service_module(svc):
+    """서비스 객체가 정의된 모듈(`python -m wask.service` 로 띄우면 __main__). 같은 모듈의 함수를 써서 두 번 import 하지 않는다."""
+    return sys.modules[type(svc).__module__]
+
+
+# ---------------------------------------------------------------- 슬롯 쓰기 차단
+class SlotGate:
+    """`svc.slots` 래퍼. 슬롯 번호 0 이나 등록한 playground 질의 ID 의 쓰기는 버리고 `([], [])` 를 돌려준다.
+    그 밖은 안쪽 저장소로 넘긴다. 속성 읽기·쓰기(`decorate` 등)도 안쪽으로 넘긴다(docs/36f 2.7, P-05).
+    슬롯 0 판정이 먼저다: 안쪽 `window(0, …)` 는 예외를 내고, 그 예외가 `_finish` 에서 나면 작업 스레드가 끝난다."""
+
+    _OWN = ("_inner", "_blocked", "_gate_lock", "blocked_writes")
+
+    def __init__(self, inner):
+        object.__setattr__(self, "_inner", inner)
+        object.__setattr__(self, "_blocked", set())
+        object.__setattr__(self, "_gate_lock", threading.Lock())
+        object.__setattr__(self, "blocked_writes", 0)
+
+    @property
+    def inner(self):
+        return self._inner
+
+    def block(self, qid: str) -> None:
+        with self._gate_lock:
+            self._blocked.add(qid)
+
+    def release(self, qid: str) -> None:
+        with self._gate_lock:
+            self._blocked.discard(qid)
+
+    def blocked(self, qid) -> bool:
+        with self._gate_lock:
+            return qid in self._blocked
+
+    def _stops(self, start, record) -> bool:
+        if start == SLOT:
+            return True
+        return isinstance(record, dict) and self.blocked(record.get("qid"))
+
+    def _count(self) -> None:
+        with self._gate_lock:
+            object.__setattr__(self, "blocked_writes", self.blocked_writes + 1)
+
+    def write_window(self, start, count, record):
+        if self._stops(start, record):
+            self._count()
+            return [], []
+        return self._inner.write_window(start, count, record)
+
+    def write(self, n, record):
+        if self._stops(n, record):
+            self._count()
+            return None
+        return self._inner.write(n, record)
+
+    def __getattr__(self, name):
+        return getattr(object.__getattribute__(self, "_inner"), name)
+
+    def __setattr__(self, name, value):
+        if name in self._OWN:
+            object.__setattr__(self, name, value)
+        else:
+            setattr(self._inner, name, value)
+
+
+# ---------------------------------------------------------------- 세션
+class Session:
+    def __init__(self, code: str):
+        self.code = code
+        self.n = 0                     # 마지막으로 낸 질의 번호
+        self.turns: collections.deque = collections.deque(maxlen=HISTORY_TURNS)
+        self.active: str | None = None  # 대기·실행 중 질의 ID
+        self.last_qid: str | None = None
+        self.t = time.time()
+
+
+def ctx_label(q: dict, sv) -> str:
+    return f"{CTX_LABEL_HEAD}: {sv.context_line(q)}"
+
+
+class Entrance:
+    """playground 질의의 입구. 스레드 안전(HTTP 처리 스레드 여럿이 불러도 된다). 잠금 순서는 입구 잠금 → `svc.lock` 하나뿐이다."""
+
+    def __init__(self, svc, gate: SlotGate):
+        self.svc, self.gate = svc, gate
+        self.sv = _service_module(svc)
+        self._lock = threading.RLock()
+        self._sessions: collections.OrderedDict = collections.OrderedDict()
+        self._qids: dict = {}          # qid → {"session", "t", "final_t", "cancelled"}
+
+    # ---------- 조회 ----------
+    def sessions(self) -> list[dict]:
+        """세션 목록(질문 원문 없음): [{session, turns, last_qid, t}]."""
+        with self._lock:
+            self._reconcile()
+            return [{"session": s.code, "turns": len(s.turns), "last_qid": s.last_qid, "t": s.t}
+                    for s in reversed(self._sessions.values())]
+
+    def history(self, code: str) -> list[dict]:
+        with self._lock:
+            self._reconcile()
+            s = self._sessions.get(code)
+            return [dict(t) for t in s.turns] if s else []
+
+    def is_playground(self, qid: str) -> bool:
+        with self._lock:
+            return qid in self._qids
+
+    def pending(self) -> int:
+        with self._lock:
+            self._reconcile()
+            return self._pending()
+
+    def _pending(self) -> int:
+        return sum(1 for e in self._qids.values() if e["final_t"] is None)
+
+    def _record(self, qid: str) -> dict | None:
+        return self.svc._recs.get(qid) or self.svc.store.resolve(qid)
+
+    def _reconcile(self) -> None:
+        """끝난 질의를 세션에서 풀고 이력에 넣는다. 유예가 지난 질의는 쓰기 차단과 취소 표시를 지운다.
+        버스 이벤트를 기다리지 않는다(시작 전 취소는 `_finish` 를 지나지 않아 answer 이벤트가 없다)."""
+        now = time.time()
+        for qid, ent in list(self._qids.items()):
+            if ent["final_t"] is None:
+                rec = self._record(qid)
+                status = rec.get("status") if rec else "error"
+                if status not in FINAL:
+                    continue
+                ent["final_t"] = now
+                s = self._sessions.get(ent["session"])
+                if s is not None:
+                    if s.active == qid:
+                        s.active = None
+                    if rec and status == "done" and not ent["cancelled"]:
+                        self._add_turn(s, rec)
+            elif now - ent["final_t"] >= GATE_GRACE_S:
+                self.gate.release(qid)
+                with self.svc.lock:
+                    self.svc.giveups.discard(qid)
+                self.svc._nocache.discard(qid)
+                del self._qids[qid]
+
+    def _add_turn(self, s: Session, rec: dict) -> None:
+        """`AskService._add_turn` 과 같은 규칙: 토큰을 이름으로, 답 400자, 프리셋은 이름을 질문으로."""
+        lines = rec.get("lines") or []
+        a = " ".join(self.sv.detokenize(str(x), rec.get("entities") or {}) for x in lines)[:HISTORY_A_CHARS]
+        qq = rec.get("question") or self.sv.PRESET_NAMES.get(rec.get("intent"), "")
+        if qq and a:
+            s.turns.append({"q": qq, "a": a})
+
+    # ---------- 요청 검사 ----------
+    @staticmethod
+    def _options(req: dict) -> dict:
+        raw = req.get("options")
+        if raw is None:
+            raw = {}
+        if not isinstance(raw, dict):
+            raise PlaygroundError("bad_query", "options")
+        out = dict(OPTION_DEFAULTS)
+        for k, v in raw.items():
+            if k not in OPTION_DEFAULTS:
+                raise PlaygroundError("bad_query", f"options.{k}")
+            if k in ("route", "model"):
+                if v is not None:          # 질의 단위 경로 지정은 36e B1 병합 뒤(묶음 G6)
+                    raise PlaygroundError("bad_query", f"options.{k}")
+            elif not isinstance(v, bool):
+                raise PlaygroundError("bad_query", f"options.{k}")
+            out[k] = v
+        return out
+
+    @staticmethod
+    def _query_input(req: dict) -> dict:
+        """요청 → `validate_query` 입력. 컨텍스트 값은 하네스 규칙이 검사하고, 받는 메타는 지역·하위 지역·경험치·특성뿐이다(P-02)."""
+        intent = req.get("intent", "ask")
+        if intent not in INTENTS:
+            raise PlaygroundError("bad_query", "intent")
+        ctx = req.get("ctx")
+        if ctx is None:
+            ctx = {}
+        if not isinstance(ctx, dict):
+            raise PlaygroundError("bad_query", "ctx")
+        for k in ctx:
+            if k not in CTX_KEYS + META_KEYS + ("preset",):
+                raise PlaygroundError("bad_query", f"ctx.{k}")
+        qi = {"intent": intent, "locale": "koKR"}
+        for k in CTX_KEYS:
+            v = ctx.get(k)
+            qi[k] = ASSUMED[k] if v is None or v == "" else v
+        qi["meta"] = {k: ctx[k] for k in META_KEYS if ctx.get(k) not in (None, "")}
+        if intent == "ask":
+            text = req.get("text")
+            if not isinstance(text, str) or not text.strip():
+                raise PlaygroundError("bad_query", "text")
+            if len(text) > TEXT_MAX:
+                raise PlaygroundError("bad_query", "text")
+            qi["text"] = text
+        return qi
+
+    def _session_for(self, code) -> Session:
+        if code is None or code == "":
+            return self._new_session()
+        if not isinstance(code, str) or not SESSION_RE.match(code):
+            raise PlaygroundError("bad_query", "session")
+        s = self._sessions.get(code)
+        if s is None:                   # 서비스 재시작 뒤 화면이 가진 세션 코드: 이력 없이 다시 만든다
+            s = self._sessions[code] = Session(code)
+            self._trim_sessions()
+        return s
+
+    def _new_session(self) -> Session:
+        while True:
+            code = PREFIX + "".join(secrets.choice(CODE_ALPHABET) for _ in range(3))
+            if code not in self._sessions:
+                break
+        s = self._sessions[code] = Session(code)
+        self._trim_sessions()
+        return s
+
+    def _trim_sessions(self) -> None:
+        while len(self._sessions) > SESSIONS_MAX:
+            old = next((c for c, s in self._sessions.items() if s.active is None), None)
+            if old is None:
+                return
+            del self._sessions[old]
+
+    def _next_qid(self, s: Session) -> str:
+        """`<세션 코드>-<세 자리 이상 번호>`. 이미 있는 기록(재시작 전 기록 포함)과 겹치는 번호는 건너뛴다."""
+        while True:
+            s.n += 1
+            qid = f"{s.code}-{s.n:03d}"
+            if qid not in self.svc._recs and self.svc.store.resolve(qid) is None:
+                return qid
+
+    # ---------- 제출 ----------
+    def submit(self, req: dict) -> dict:
+        """질의 하나를 받는다. 반환: {qid, session, status, queue, ctx_label, tools}. 거부는 PlaygroundError.
+        status 가 queued 면 결과는 기록(`svc.get_query(qid)`)과 버스 이벤트로 온다. 캐시 적중·예산 초과는 바로 끝난다."""
+        svc, sv = self.svc, self.sv
+        if not isinstance(req, dict):
+            raise PlaygroundError("bad_query", "body")
+        for k in req:
+            if k not in REQ_KEYS:
+                raise PlaygroundError("bad_query", k)
+        opts = self._options(req)
+        qi = self._query_input(req)
+        with self._lock:
+            self._reconcile()
+            if svc.paused:              # 트레이의 "질문 처리 멈춤"을 존중한다(P-12)
+                raise PlaygroundError("paused")
+            code = req.get("session")
+            if code not in (None, "") and (not isinstance(code, str) or not SESSION_RE.match(code)):
+                raise PlaygroundError("bad_query", "session")
+            old = self._sessions.get(code) if code else None
+            if old is not None and old.active is not None:
+                raise PlaygroundError("busy")
+            if self._pending() >= PENDING_TOTAL:
+                raise PlaygroundError("queue_full")
+            if opts["persona"]:
+                pers = svc.persona.get()
+                if pers:
+                    qi["persona"] = pers
+            if qi["intent"] == "ask" and opts["followup"] and old is not None and old.turns:
+                qi["history"] = [dict(t) for t in old.turns]
+            try:
+                q = claude_runner.validate_query(qi)
+            except claude_runner.QueryError as e:
+                raise PlaygroundError("bad_query", str(e).split(" ", 1)[0]) from None
+            s = self._session_for(code)
+            qid = self._next_qid(s)
+            self.gate.block(qid)        # _finish 에 닿을 수 있는 어느 경로보다 먼저
+            self._qids[qid] = {"session": s.code, "t": time.time(), "final_t": None, "cancelled": False}
+            s.active, s.last_qid, s.t = qid, qid, time.time()
+            self._sessions.move_to_end(s.code)
+            sid = SID_PREFIX + s.code
+            t_recv = time.time()
+            key = claude_runner.cache_key(q)
+            try:
+                rec = svc._new_record(qid, sid, {"intent": q["intent"]}, q, key, SLOT, t_recv)
+                txt = f" 질문 {len(q['text'])}자" if q.get("text") else ""
+                if q.get("history"):
+                    txt += f" 이력 {len(q['history'])}턴"
+                svc._say(f"playground 질의 수신 {qid} {q['intent']}{txt}", pub=f"playground 질의 수신 {qid} {q['intent']}{txt}")
+                self._admit(qid, sid, q, key, t_recv, opts)
+            except Exception as e:
+                self._abort(qid, sid, q, key, t_recv, e)
+                raise PlaygroundError("internal") from e
+            self._reconcile()
+            return {"qid": qid, "session": s.code, "status": rec["status"],
+                    "queue": {"pending": svc.jobs.qsize(), "running": 1 if svc.current else 0},
+                    "ctx_label": ctx_label(q, sv), "tools": capabilities(svc)["tools"]}
+
+    def _abort(self, qid, sid, q, key, t_recv, exc) -> None:
+        """접수 도중 예외: 기록을 오류(internal)로 끝내 세션·대기 수가 풀리게 한다. 큐에는 넣지 않은 상태다.
+        `_finish` 마저 실패하면 기록만 직접 오류로 바꾼다(기록이 없으면 `_reconcile` 이 끝난 것으로 본다)."""
+        svc = self.svc
+        try:
+            svc._say(f"오류: playground 접수 실패 {qid} ({type(exc).__name__})", level="error")
+        except Exception:
+            pass
+        rec = svc._recs.get(qid)
+        if rec is not None and rec.get("status") not in FINAL:    # 끝난 기록(마무리의 뒷부분에서 실패)은 덮지 않는다
+            try:
+                svc._finish(qid, sid, q["intent"], key, SLOT, t_recv, {"ok": False, "error": "internal"}, False,
+                            has_text="text" in q)
+            except Exception:
+                pass
+        if rec is not None and rec.get("status") not in FINAL:
+            rec.update(status="error", err="internal", t_done=time.time())
+        svc._nocache.discard(qid)
+        self._reconcile()
+
+    def _admit(self, qid, sid, q, key, t_recv, opts) -> None:
+        """`on_q` 의 캐시 판정·예산·큐 넣기와 같은 순서. 맥락 의존 질의는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다(36f 2.1 의 7)."""
+        svc, sv = self.svc, self.sv
+        ctx_dep = bool(q.get("history")) or bool(q.get("thread")) or \
+            (q["intent"] == "ask" and bool(q.get("state_index")))
+        if ctx_dep or not opts["cache_write"]:
+            svc._nocache.add(qid)       # _work 의 cache.put 이 이 집합을 본다
+        hit = None
+        read = not ctx_dep and opts["cache_read"]
+        if read:
+            hit = svc.cache.get(key, sig=sv.answer_sig(svc.cache_route, q), epoch=svc.cache_epoch)
+        has_text = "text" in q
+        if hit:
+            svc.stats["cache_hit"] += 1
+            res = sv.apply_locale({"ok": True, "lines": hit["lines"], "src": hit.get("src", ""),
+                                   "conf": hit.get("conf", "low"), "report": hit.get("report") or {},
+                                   "sources": hit.get("sources") or [], "refs": hit.get("refs") or [],
+                                   "entities_used": hit.get("entities_used") or {}},
+                                  q["locale"], svc.names.snapshot(), q.get("meta"))
+            res = svc._apply_local(res, q["locale"] == "koKR", q.get("meta"))
+            if q["locale"] == "koKR":
+                res = sv.autolink.apply(res, svc._log_quests("", q), {}, limit=sv.REFS_MAX, **svc._link_sources("", q))
+                res = svc._drop_ko_missing(res)
+            svc._finish(qid, sid, q["intent"], key, SLOT, t_recv, res, True, has_text=has_text)
+            return
+        if read:                        # 읽지 않은 질의는 대시보드 적중률에 넣지 않는다
+            svc.cache_misses += 1
+        if svc.daily_usd is not None and svc.costs.spent_today() >= svc.daily_usd:   # playground 도 같은 예산에 센다(P-16)
+            svc._finish(qid, sid, q["intent"], key, SLOT, t_recv, {"ok": False, "error": "daily_budget"}, False,
+                        has_text=has_text)
+            return
+        with svc._jobs_cv:
+            svc.jobs.put(sv.Job(qid, sid, q, key, SLOT, t_recv))
+            svc._jobs_cv.notify()
+
+    # ---------- 취소 ----------
+    def cancel(self, qid: str) -> dict:
+        """결과: skipped(시작 전, 호출하지 않음), suppressed(실행 중, 결과는 기록에만·캐시 쓰기 없음), finished, unknown.
+        실행 중인 실행기 자식은 끝나지 않는다(단일 실행 경로는 proc_holder 를 넘기지 않는다. 실제 종료는 묶음 G5)."""
+        svc = self.svc
+        with self._lock:
+            self._reconcile()
+            ent = self._qids.get(qid) if isinstance(qid, str) else None
+            if ent is None:
+                return {"qid": qid if isinstance(qid, str) else None, "result": "unknown"}
+            if ent["final_t"] is not None:
+                return {"qid": qid, "result": "finished"}
+            with svc.lock:              # 작업 스레드가 큐에서 꺼내는 것과 같은 잠금 안에서 판정한다
+                queued = any(getattr(j, "qid", None) == qid for j in list(svc.jobs.queue))
+                running = not queued and svc.current is not None and svc.current.qid == qid
+                if queued or running:
+                    svc.giveups.add(qid)
+                    svc._nocache.add(qid)
+            if not (queued or running):
+                self._reconcile()
+                return {"qid": qid, "result": "finished"}
+            ent["cancelled"] = True
+            if queued:                  # 시작 전 취소는 세션을 바로 푼다(작업 스레드가 꺼낼 때 건너뛴다)
+                s = self._sessions.get(ent["session"])
+                if s is not None and s.active == qid:
+                    s.active = None
+        svc._kill_active(qid)           # 빠른 답 병렬 경로만 해당한다
+        result = "skipped" if queued else "suppressed"
+        svc._say(f"playground 취소 {qid} ({result})", pub=f"playground 취소 {qid} ({result})")
+        return {"qid": qid, "result": result}
+
+    # ---------- 기다리기(헤드리스·시험) ----------
+    def wait(self, qid: str, timeout: float) -> dict | None:
+        """기록이 끝날 때까지 기다린다. 끝난 기록(원본) 또는 시간 초과면 None."""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            rec = self._record(qid)
+            if rec is not None and rec.get("status") in FINAL:
+                with self._lock:
+                    self._reconcile()
+                return rec
+            time.sleep(0.02)
+        return None
+
+
+# ---------------------------------------------------------------- 도구 표시
+TOOL_LABELS = {"wowdb": "웹 DB", "wowlocal": "로컬 DB", "wowwiki": "위키", "wowfstate": "내 정보", "wowgame": "게임 조회",
+               "web": "웹 검색"}
+NOT_ACCEPTED = "실행기가 이 도구를 받지 않습니다"
+LOCAL_FIRST_NOTE = "로컬 우선 모드: 로컬 자료로 충분한 질문에서는 뺍니다"
+
+
+def capabilities(svc) -> dict:
+    """지금 붙을 도구와 이유(docs/36f 2.8). 서비스 객체의 실제 값을 읽기만 한다."""
+    sv = _service_module(svc)
+    route, _, model = str(svc.cache_route).partition("|")
+    unset = getattr(sv, "ROUTE_UNSET", "-")
+    local_first = bool(getattr(claude_runner, "LOCAL_FIRST", False))
+
+    def tool(name, active, reason=""):
+        return {"name": name, "label": TOOL_LABELS[name], "active": bool(active), "reason": "" if active else reason}
+
+    cb = svc.wowdb_cb.snapshot()
+    if not svc._pass_wowdb:
+        wowdb = tool("wowdb", False, NOT_ACCEPTED)
+    elif cb.get("state") == "open":
+        wowdb = tool("wowdb", False, "응답이 없어 이번 질의에서 뺍니다")
+    else:
+        wowdb = tool("wowdb", True)
+        wowdb["reason"] = LOCAL_FIRST_NOTE if local_first else ""
+    if svc.local_mcp and svc._pass_local:
+        wowlocal = tool("wowlocal", True)
+    elif svc.local_mcp:
+        wowlocal = tool("wowlocal", False, NOT_ACCEPTED)
+    elif svc.local is None:
+        wowlocal = tool("wowlocal", False, "데이터 팩이 풀리지 않았습니다(wask install)")
+    else:
+        wowlocal = tool("wowlocal", False, "로컬 DB 도구를 띄울 수 없습니다")
+    if svc.wiki_mcp and svc._pass_wiki:
+        wowwiki = tool("wowwiki", True)
+    elif svc.wiki_mcp:
+        wowwiki = tool("wowwiki", False, NOT_ACCEPTED)
+    else:
+        wowwiki = tool("wowwiki", False, "위키 폴더가 없습니다")
+    web = tool("web", True)
+    web["reason"] = LOCAL_FIRST_NOTE if local_first else ""
+    age = None if svc.last_frame_t is None else time.time() - svc.last_frame_t
+    return {"executor": {"route_id": None if route in ("", unset) else route,
+                         "model": None if model in ("", unset) else model,
+                         "fake": route == getattr(sv, "FAKE_ROUTE_ID", "fake")},
+            "game": {"connected": age is not None and age <= sv.GAME_CONNECTED_SEC},
+            "tools": [wowdb, wowlocal, wowwiki,
+                      tool("wowfstate", False, "playground 에는 플레이어 프로필이 없습니다"),
+                      tool("wowgame", False, "playground 에서는 게임 API 를 부르지 않습니다"),
+                      web],
+            "grounding": {"active": svc.lexicon is not None,
+                          "reason": "" if svc.lexicon is not None else "로컬 DB 가 없어 근거 검증이 꺼져 있습니다"},
+            "limits": {"text_max": TEXT_MAX, "pending_per_session": PENDING_PER_SESSION,
+                       "pending_total": PENDING_TOTAL}}
+
+
+# ---------------------------------------------------------------- 설치
+def install(svc) -> Entrance:
+    """`svc.slots` 를 SlotGate 로 감싸고 입구를 `svc.playground` 에 둔다. 두 번 불러도 한 번만 감싼다."""
+    pg = getattr(svc, "playground", None)
+    if isinstance(pg, Entrance):
+        return pg
+    gate = svc.slots if isinstance(svc.slots, SlotGate) else SlotGate(svc.slots)
+    svc.slots = gate
+    pg = Entrance(svc, gate)
+    svc.playground = pg
+    return pg
+
+
+# ---------------------------------------------------------------- 헤드리스 입구
+def result_row(rec: dict) -> dict:
+    """기록 → 한 줄 결과. 필드 이름은 bench/eval_run 결과 행과 맞춘다(lines, conf, calls, tool_counts, ms, cost_usd …)."""
+    return {"qid": rec.get("qid"), "intent": rec.get("intent"), "question": rec.get("question", ""),
+            "context": rec.get("context", ""), "status": rec.get("status"), "ok": rec.get("status") == "done",
+            "error": rec.get("err") or None, "lines": list(rec.get("lines") or []), "conf": rec.get("conf"),
+            "conf_demoted": bool(rec.get("demoted")), "headline": rec.get("headline", ""),
+            "cached": bool(rec.get("cached")),
+            "sources": [{"title": s.get("title"), "url": s.get("url")} for s in rec.get("sources") or []
+                        if isinstance(s, dict)],
+            "calls": [c.get("name") for c in rec.get("calls") or [] if isinstance(c, dict)],
+            "tool_counts": dict(rec.get("tools") or {}), "marks": dict(rec.get("marks") or {}),
+            "timing": rec.get("timing"), "ms": rec.get("ms"), "cost_usd": rec.get("cost_usd"),
+            "cost_unknown": bool(rec.get("cost_unknown")), "cost_estimated": bool(rec.get("cost_estimated")),
+            "local_only": rec.get("local_only"), "plan": rec.get("plan")}
+
+
+def runner_ask_fn(model: str, hard_cap: int, budget: float | None = None):
+    """실제 실행기(`claude_runner.ask`)를 서비스가 넘기는 인자 이름으로 받는 함수. `service._serve` 의 래퍼와 같은 규칙."""
+    # `service._serve` 안의 ask_fn 래퍼와 같은 코드를 따로 둔다(중복). 묶음 G6 에서 연결 계층의 실행기 하나로 합친다
+    import inspect
+    runner_kw = set(inspect.signature(claude_runner.ask).parameters)
+
+    def ask_fn(q, on_event=None, state_mcp=None, game_mcp=None, tier="deep", proc_holder=None, timeout=None,
+               local_mcp=None, wowdb=True, wiki_mcp=None, evidence=None, on_lines=None):
+        t = timeout or hard_cap
+        if on_event is None and (proc_holder is not None or tier == "deep"):
+            on_event = lambda _ev: None  # noqa: E731
+        extra = {}
+        if on_lines is not None and "on_lines" in runner_kw:
+            extra["on_lines"] = on_lines
+        if evidence is not None:
+            for name in ("evidence", "evidence_digest", "digest"):
+                if name in runner_kw:
+                    extra[name] = evidence
+                    break
+        return claude_runner.ask(q, model=model, budget=budget, timeout=int(t), on_event=on_event,
+                                 state_mcp=state_mcp, game_mcp=game_mcp, tier=tier, proc_holder=proc_holder,
+                                 local_mcp=local_mcp, wowdb=wowdb, wiki_mcp=wiki_mcp, **extra)
+    return ask_fn
+
+
+def parse_ctx(s: str | None) -> dict:
+    """`race=Orc,faction=Horde,class=WARRIOR,level=20,zone=…` → dict. 레벨·경험치는 정수로."""
+    out = {}
+    for part in (s or "").split(","):
+        if not part.strip():
+            continue
+        k, sep, v = part.partition("=")
+        if not sep:
+            raise ValueError(f"--ctx 항목은 키=값: {part.strip()[:20]}")
+        k, v = k.strip(), v.strip()
+        out[k] = int(v) if k in ("level", "xp") and v.lstrip("-").isdigit() else v
+    return out
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="python -m wask.playground",
+                                 description="playground 헤드리스 입구: 애드온·게임·대시보드 없이 질의 한 건을 서비스 전체 경로로 처리한다",
+                                 allow_abbrev=False)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--repo", default=None, help="개발 체크아웃의 저장소 루트(기본은 서비스와 같다)")
+    common.add_argument("--resource-dir", default=None, help="설치 환경 배치의 읽기 자원 폴더")
+    common.add_argument("--data-dir", default=None, help="쓰기 데이터 폴더(이름 사전·페르소나를 읽는다)")
+    common.add_argument("--variant", default=None, help="prod | dev")
+    common.add_argument("--no-local", action="store_true", help="로컬 DB(wowlocal) 끔")
+    common.add_argument("--fake", action="store_true", help="가짜 실행기(모델 호출 없음)")
+    common.add_argument("--fake-delay", type=float, default=0.5)
+    common.add_argument("--model", default=claude_runner.MODEL)
+    common.add_argument("--timeout", type=int, default=180, help="깊은 답 하드 상한 초")
+    ask = sub.add_parser("ask", parents=[common], help="질의 한 건")
+    ask.add_argument("text", nargs="?", default="")
+    ask.add_argument("--intent", choices=INTENTS, default="ask")
+    ask.add_argument("--ctx", default="", help="가정 캐릭터와 메타: race=Orc,faction=Horde,class=WARRIOR,level=20,zone=…")
+    ask.add_argument("--cache-read", action="store_true")
+    ask.add_argument("--cache-write", action="store_true")
+    ask.add_argument("--no-persona", action="store_true")
+    ask.add_argument("--daily-usd", type=float, default=None)
+    ask.add_argument("--json", action="store_true", help="결과를 JSON 한 줄로")
+    sub.add_parser("capabilities", parents=[common], help="지금 붙을 도구와 이유(JSON)")
+    return ap
+
+
+def build_service(a, log=lambda _m: None):
+    """헤드리스용 서비스 객체. 게임 폴더·슬롯·프로필·게임 API 통로·스레드 메모리 없음.
+    답 캐시·비용·질의 기록은 메모리에만 둔다(서비스와 같은 파일을 동시에 쓰지 않는다. 단일 실행 락을 잡지 않는다).
+    `wask.service` 를 가져오는 곳은 이 함수 하나다(헤드리스 진입점 전용, test_wask_package 의 예외). 서비스 프로세스는 이 함수를 부르지 않는다."""
+    import wask.service as sv
+    import wask.wask_paths as wask_paths
+    import wask.persona as persona_mod
+    paths = wask_paths.Paths.from_options(repo=a.repo or str(sv.REPO), resource_dir=a.resource_dir,
+                                          data_dir=a.data_dir, variant=a.variant)
+    wask_paths.activate(paths)
+    if a.fake:
+        ask_fn = sv.make_fake_ask(a.fake_delay, long=False)
+    else:
+        ask_fn = runner_ask_fn(a.model, a.timeout)
+    local, local_cfg = None, None
+    if not a.no_local:
+        import wask.localdb as localdb
+        local = localdb.LocalDb.open(paths.db_path)
+        if local is not None and wask_paths.mcp_available("local_mcp"):
+            local_cfg = sv.local_mcp_config(paths, paths.db_path)
+    import wask.wowdb as wowdb
+    resolver = wowdb.Resolver(client=wowdb.OfflineClient() if a.fake else None, cache=wowdb.EntityCache(None),
+                              local=local)
+    no_slots = paths.write_root / "playground-no-slots"      # 만들지 않는 폴더: 차단을 빠져나간 쓰기는 SlotError 로 끝난다
+    svc = sv.AskService(paths.write_root / "playground-no-game", sv.SlotStore(no_slots, variant=paths.variant),
+                        sv.Cache(None), sv.CostLog(None), ask_fn=ask_fn, daily_usd=getattr(a, "daily_usd", None),
+                        log=log, names=sv.NamesKo(paths.names_ko), resolver=resolver, local=local,
+                        local_mcp=local_cfg, wiki_mcp=sv.wiki_mcp_config(paths),
+                        lexicon=sv.load_lexicon(paths.db_path) if local is not None else None,
+                        persona=persona_mod.PersonaStore(paths.persona),
+                        deep_timeout=a.timeout,
+                        route_id=sv.FAKE_ROUTE_ID if a.fake else sv.ClaudeCliExecutor.route_id, model=a.model)
+    install(svc)
+    return svc
+
+
+def main(argv=None, out=None) -> int:
+    out = out or sys.stdout
+    a = build_parser().parse_args(argv)
+    import wask.wask_paths as wask_paths
+    try:
+        svc = build_service(a)
+    except ValueError as e:
+        print(f"[playground] 오류: {e}", file=out)
+        return 2
+    try:
+        if a.cmd == "capabilities":
+            print(json.dumps(capabilities(svc), ensure_ascii=False), file=out)
+            return 0
+        try:
+            ctx = parse_ctx(a.ctx)
+        except ValueError as e:
+            print(f"[playground] 오류: {e}", file=out)
+            return 2
+        req = {"intent": a.intent, "ctx": ctx,
+               "options": {"cache_read": a.cache_read, "cache_write": a.cache_write, "persona": not a.no_persona,
+                           "followup": False}}
+        if a.intent == "ask":
+            req["text"] = a.text
+        svc.start()
+        try:
+            r = svc.playground.submit(req)
+        except PlaygroundError as e:
+            print(json.dumps(e.as_dict(), ensure_ascii=False) if a.json else f"[playground] {e.message}", file=out)
+            return 2
+        rec = svc.playground.wait(r["qid"], a.timeout + 30)
+        if rec is None:
+            svc.playground.cancel(r["qid"])
+            print(json.dumps({"qid": r["qid"], "error": "timeout"}) if a.json else "[playground] 시간 초과", file=out)
+            return 1
+        row = result_row(rec)
+        if a.json:
+            print(json.dumps(row, ensure_ascii=False), file=out)
+        else:
+            print(f"{row['qid']} {row['status']} conf={row['conf']} {row['ms']}ms 도구 {sum(row['tool_counts'].values())}회"
+                  + (f" 오류={row['error']}" if row["error"] else ""), file=out)
+            print(r["ctx_label"], file=out)
+            for ln in row["lines"]:
+                print(f"- {ln}", file=out)
+        return 0 if row["ok"] else 1
+    finally:
+        svc.stop()
+        wask_paths.activate(None)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
