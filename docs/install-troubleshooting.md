@@ -34,10 +34,10 @@ CurseForge 단계를 건너뛰어도 된다. 그러면 `wask install`이 패키�
 
 1. `Wow.exe`가 실행 중이면 멈춘다.
 2. AddOns 폴더를 찾는다. 순서는 `--game-root`, 이전 설치가 기록한 값, 환경 변수 `WOWF_GAME_ROOT`, 기본 경로다. 드라이브를 뒤지거나 레지스트리를 읽지 않는다. 경로 끝은 `Interface\AddOns`여야 한다. 못 찾으면 오류로 끝나며 `--game-root`를 쓰라고 안내한다(경로를 물어보지 않는다).
-3. 할 일을 보여 주고 `[y/N]`로 묻는다. 문구는 "`<경로>` 에 연결 N개를 만듭니다. 파일은 복사하지 않습니다. 계속할까요?"이고 N은 만들 연결 수다(CurseForge가 애드온을 이미 깔았으면 256, 아니면 257).
+3. 할 일을 보여 주고 `[y/N]`로 묻는다. 문구는 "`<AddOns 폴더>` 에 연결 N개를 만듭니다. 파일은 복사하지 않습니다. 계속할까요?"이고 N은 새로 만들 연결 수다(처음이면 257, CurseForge가 애드온을 이미 깔았으면 256). `y`, `yes`, `예`만 승인으로 보고 입력이 없으면 중단한다.
 4. 데이터를 `%LOCALAPPDATA%\wask`에 풀고 슬롯 256개를 만든다.
 5. AddOns에 연결(Windows junction)을 만든다. 같은 대상이면 건너뛰고, 다른 폴더나 연결이 있으면 아무것도 만들지 않고 이름과 대상을 보이며 멈춘다(덮어쓰지 않는다).
-6. 만든 연결은 `%LOCALAPPDATA%\wask\addon-links.json`에 기록한다.
+6. 만든 연결은 `%LOCALAPPDATA%\wask\addon-links.json`에 기록한다. `wask uninstall`은 이 기록에 있는 연결만 지운다.
 
 | 옵션 | 하는 일 |
 |---|---|
@@ -51,7 +51,7 @@ CurseForge 단계를 건너뛰어도 된다. 그러면 `wask install`이 패키�
 
 ## 4. `wask uninstall` 상세
 
-게임을 끈 상태에서 실행한다. `addon-links.json`에 적힌 이름 가운데, 지금도 그 연결이 기록한 대상을 가리키는 것만 지운다. 같은 이름이어도 다른 곳을 가리키는 연결, 연결이 아닌 폴더(CurseForge로 설치한 `WowAsk` 포함), 기록에 없는 이름은 건드리지 않는다. 패키지 폴더와 사용자 데이터 폴더(`%LOCALAPPDATA%\wask`의 데이터와 슬롯)도 지우지 않으므로 필요 없으면 직접 지운다. `--dry-run`, `--game-root`, `--yes`를 받는다.
+게임을 끈 상태에서 실행한다. `addon-links.json`에 적힌 이름 가운데, 지금도 그 연결이 기록한 대상을 가리키는 것만 지운다. 같은 이름이어도 다른 곳을 가리키는 연결, 연결이 아닌 폴더(CurseForge로 설치한 `WowAsk` 포함), 기록에 없는 이름은 건드리지 않는다. 패키지 폴더와 사용자 데이터 폴더(`%LOCALAPPDATA%\wask`의 데이터와 슬롯)도 지우지 않으므로 필요 없으면 직접 지운다. 삭제 전에 "연결 A개를 지웁니다(원본 폴더는 그대로). 계속할까요? [y/N]"를 묻는다. `--dry-run`, `--game-root`, `--yes`를 받는다. 기록이 없으면 지울 것이 없다고 알리고 끝난다(종료 코드 0). 종료 코드는 0이 정상·기록 없음, 1이 취소·실패·기록 손상, 2가 게임 실행 중이거나 AddOns 폴더 문제다.
 
 순서는 `wask uninstall`, `uv tool uninstall wow-ask`, 그리고 CurseForge에서 애드온 제거다. `wask uninstall`을 먼저 실행하지 않고 프로그램만 지우면 AddOns에 대상이 없는 연결이 남는다 `[시험 docs/36c 6.1]`. 그런 연결은 `wask doctor`가 끊긴 것으로 알려 준다. 이미 프로그램을 지웠다면 `wask`가 없으므로 AddOns의 `WowAsk`와 `WowAskSlot001`~`256` 연결을 탐색기에서 직접 지운다(연결만 지우면 원본은 남는다 `[미검증]`).
 
@@ -60,7 +60,7 @@ CurseForge 단계를 건너뛰어도 된다. 그러면 `wask install`이 패키�
 `wask serve`는 서비스(`WowAskService`)를 시작한다. 게임을 하는 동안 켜 두어야 하고, 꺼져 있으면 질문을 보내도 답이 오지 않는다.
 
 - 대시보드 주소는 시작할 때 `대시보드: http://127.0.0.1:<포트>/` 줄로 출력되고 `wask doctor`에도 나온다. 포트는 18000부터 비어 있는 첫 포트를 쓰므로 실행마다 바뀌는 것이 정상이다. 고정 포트는 없다.
-- `--game-root "<경로>"`: 게임 폴더가 기본 경로가 아닐 때. 서비스는 `Logs\General.log`를 읽는 데 쓴다.
+- `--game-root "<경로>"`: 게임 폴더가 기본 경로가 아닐 때. 서비스는 `Logs\General.log`를 읽는 데 쓴다. `wask serve`는 `wask install`이 저장한 게임 폴더를 읽지 않으므로, `wask install --game-root`로 설치했다면 `wask serve`에도 같은 옵션을 붙인다(환경 변수 `WOWF_GAME_ROOT`로 정해 둘 수도 있다).
 - `--no-claude --fake-delay 3`: `claude` 없이 가짜 응답으로 연결만 확인한다.
 - `--daily-usd`: 하루 비용 상한.
 - 나머지 옵션은 `wask serve --help`로 본다. 서비스 옵션 전체 설명은 [`tools/wowf_ask/README.md`](../tools/wowf_ask/README.md)에 있다.
@@ -79,7 +79,7 @@ CurseForge 단계를 건너뛰어도 된다. 그러면 `wask install`이 패키�
 | 서비스는 떴는데 답이 오지 않고 오류가 난다 | 새 PowerShell에서 `claude`를 실행해 구독 로그인이 되어 있는지 본다. 연결만 확인하려면 `wask serve --no-claude --fake-delay 3` |
 | CurseForge에서 `WowAsk`를 찾지 못한다 | 건너뛰고 `wask install`을 실행하면 패키지의 애드온이 연결된다(2절) |
 | 설치는 됐는데 `wask`가 실행되지 않고 Windows 보안 알림이 뜬다 | Smart App Control이나 보안 제품이 uv의 서명 없는 시작 파일과 Python을 막는 경우가 보고되어 있다(uv 이슈 #22869, #7324). 확인은 Windows 보안 > 앱 및 브라우저 컨트롤 > 스마트 앱 컨트롤. 우회로는 python.org의 공식 설치판 Python을 깔고 uv가 그 Python을 쓰게 해서 다시 설치하는 것이다. uv의 정확한 옵션과 이 PC에서의 실제 차단 여부는 확인하지 않았다 `[미검증]`. 스마트 앱 컨트롤을 끄라고 안내하지 않는다(docs/36c 12절) |
-| `wask doctor`가 끊긴 연결을 알린다 | 프로그램을 먼저 지우고 연결이 남은 경우다. 4절의 직접 지우기를 따른다 |
+| `wask doctor`가 끊긴 연결을 알린다 | 프로그램이 남아 있으면 게임을 끄고 `wask install`로 다시 연결하거나 `wask uninstall`로 걷어낸다. 프로그램을 이미 지웠다면 4절의 직접 지우기를 따른다. "연결 기록" 점검이 기록 없음을 알리면 그 연결은 `wask uninstall`이 지우지 못한다 |
 | 대시보드 주소를 모르겠다 | `wask doctor`가 보여 준다. 포트는 실행마다 바뀐다 |
 
 `wask doctor`는 읽기만 하며 문제마다 고치는 명령을 보여 준다. 출력에 사용자 폴더 경로가 들어 있을 수 있으니 다른 곳에 붙여 넣기 전에 확인한다.

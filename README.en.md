@@ -94,6 +94,7 @@ If you work from a repository checkout, see [`CONTRIBUTING.md`](CONTRIBUTING.md)
    wask serve
    ```
    `wask install` asks for confirmation before it creates links in AddOns; answer `y`.  
+   If the game folder is not at the default path, add `--game-root "<path>"` to both `wask install` and `wask serve`.  
    After the first install, fully restart the client and open the window with `/wask` in the world. Keep the service running while you play.  
    The dashboard address is printed when the service starts and is also shown by `wask doctor` (the port is the first free port from 18000, so it changing between runs is normal).
 4. **Uninstall.** With the game closed, run `wask uninstall` first, then `uv tool uninstall wow-ask`. Remove the addon in CurseForge.

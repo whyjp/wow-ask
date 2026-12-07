@@ -95,11 +95,11 @@
    "cmd": "wask serve",
    "ko": {
     "title": "7. 서비스 실행",
-    "desc": "게임을 하는 동안 켜 둡니다. 대시보드 주소는 서비스를 시작할 때 출력되고 wask doctor 로도 봅니다(포트는 실행마다 바뀌는 것이 정상입니다)."
+    "desc": "게임을 하는 동안 켜 둡니다. 대시보드 주소는 서비스를 시작할 때 출력되고 wask doctor 로도 봅니다(포트는 실행마다 바뀌는 것이 정상입니다). 게임 폴더가 기본 경로가 아니면 끝에 --game-root <경로> 를 붙입니다."
    },
    "en": {
     "title": "7. Run the service",
-    "desc": "Keep it running while you play. The dashboard address is printed when the service starts and is also shown by wask doctor (the port changing between runs is normal)."
+    "desc": "Keep it running while you play. The dashboard address is printed when the service starts and is also shown by wask doctor (the port changing between runs is normal). If the game folder is not the default, append --game-root <path>."
    }
   },
   {
