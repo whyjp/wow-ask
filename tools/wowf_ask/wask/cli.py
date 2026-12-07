@@ -472,7 +472,7 @@ def cmd_install(a) -> int:
             return 130
     state = "skipped"
     if not getattr(a, "no_start", False):
-        forward = ["--game-root", str(Path(addons).parent.parent)]          # 서비스가 읽을 게임 폴더는 연결한 AddOns 의 게임 폴더다
+        forward = ["--game-root", str(wask_paths.game_root_of_addons(addons))]          # 서비스가 읽을 게임 폴더는 연결한 AddOns 의 게임 폴더다
         for flag, val in (("--resource-dir", a.resource_dir), ("--data-dir", a.data_dir), ("--variant", a.variant)):
             if val:
                 forward += [flag, str(val)]

@@ -84,6 +84,11 @@ DATA_VERSION_LEN = 12                              # 데이터 버전 = 풀린 D
 
 
 # ---------------------------------------------------------------- 게임 폴더(36c 5.3)
+def game_root_of_addons(addons) -> Path:
+    """AddOns 폴더(`<게임 폴더>/Interface/AddOns`)에서 게임 폴더(설치가 서비스에 `--game-root` 로 넘기는 값)."""
+    return Path(addons).parent.parent
+
+
 def resolve_game_root(explicit: str | os.PathLike | None = None, saved: str | os.PathLike | None = None,
                       environ=None) -> str:
     """게임 클라이언트 루트. 명시한 값 → 설정에 저장된 값(설치 때 확인한 것, 설정 파일은 P4) → 환경 변수 WOWF_GAME_ROOT → 기본 경로.
