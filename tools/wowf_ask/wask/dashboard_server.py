@@ -1,7 +1,10 @@
 """WowAsk 로컬 대시보드 서버 (docs/12 2·3절). 표준 라이브러리(http.server)만.
 
-읽기 전용 GET과, 페르소나 설정 하나(`/api/persona` 의 PUT·DELETE)만 제공한다. 127.0.0.1에만 바인딩하고, Host 헤더가 127.0.0.1:<port>/localhost:<port>가
-아니면 421(DNS 리바인딩 방어). 정적 파일은 두 폴더에서만 서빙한다(없으면 404): 화면 코드와 로고는 tools/wowf_ask/dashboard/,
+읽기 GET 과, 쓰기 세 가지(`/api/persona` 의 PUT·DELETE, `/api/settings` 의 PUT)를 제공한다. 127.0.0.1에만 바인딩하고, Host 헤더가
+127.0.0.1:<port>/localhost:<port>가 아니면 모든 메서드에서 421(DNS 리바인딩 방어). 쓰기는 docs/22 5.2 의 W1~W7 을 모두 통과해야 한다
+(`wask.write_guard`): POST/PUT/DELETE 만, 자기 출처의 Origin 필수, Sec-Fetch-Site 가 있으면 same-origin, `GET /api/csrf` 로 받은
+`X-Wowf-Token` 필수, Content-Type application/json 과 본문 상한, 속도 제한, 모든 쓰기를 감사 로그에 기록(`wask.audit_log`).
+CORS 응답 헤더는 어디에도 보내지 않는다. 정적 파일은 두 폴더에서만 서빙한다(없으면 404): 화면 코드와 로고는 tools/wowf_ask/dashboard/,
 CSS(`*.css`)와 그것이 가리키는 에셋·글꼴(`assets/`, `assets/fonts/`)은 저장소의 와스크 CSS 원천 css/ (docs/35). 복사본을 두지 않는다.
 
 `svc`는 다음을 제공하면 된다: state(), list_queries(limit), get_query(qid), bus(EventBus).
@@ -19,6 +22,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import wask.wask_paths as wask_paths
+import wask.write_guard as write_guard
+from wask.audit_log import code_of, new_req_id
+from wask.settings_store import Invalid, RevConflict, SaveFailed
 
 HERE = Path(__file__).resolve().parent
 _DEV = wask_paths.Paths.dev()          # 기본값은 개발 체크아웃 배치. 서비스는 start(static_dir=, css_dir=) 로 Paths 의 값을 넘긴다
@@ -34,6 +40,14 @@ _PID_RE = re.compile(r"^[0-9a-f]{8}$")
 from wask.memory import TID_RE as _TID_RE  # noqa: E402  대화 식별자(스레드 코드 또는 default)
 _CAT_RE = re.compile(r"^[a-z_]{1,20}$")
 PERSONA_BODY_MAX = 1024   # PUT 본문 상한(바이트). 호칭 12자 + 말투 40자는 JSON 으로도 이보다 훨씬 작다
+SETTINGS_BODY_MAX = write_guard.BODY_MAX
+# 쓰기 경로 표(W1): 경로 → 메서드 → (감사 action, 본문 종류, 본문 상한). 여기에 없는 경로·메서드는 405. 상태를 바꾸는 요청은 이 표로만 들어온다.
+# DELETE 는 이미 있던 `/api/persona` 초기화 하나뿐이다(같은 W2~W7 을 통과한다). 새 쓰기 경로는 POST 나 PUT 으로 만든다.
+WRITE_ROUTES = {
+    "/api/persona": {"PUT": ("persona_put", "json", PERSONA_BODY_MAX), "DELETE": ("persona_delete", "none", 0)},
+    "/api/settings": {"PUT": ("settings_put", "json", SETTINGS_BODY_MAX)},
+}
+AUDIT_LIST_DEFAULT = 50
 SSE_SNAPSHOT = 30
 STATE_EVERY = 5.0
 KEEPALIVE_EVERY = 15.0
@@ -72,8 +86,11 @@ class DashboardServer(ThreadingHTTPServer):
     def __init__(self, svc, port: int = 8765, static_dir: Path | None = None, css_dir: Path | None = None, clock=time.monotonic,
                  keepalive_s: float = KEEPALIVE_EVERY, state_s: float = STATE_EVERY, tick: float = TICK,
                  icons_dir: Path | None = None, fetcher=default_fetcher, icon_fetch: bool = True,
-                 icon_store=None, local=None, sock=None):
+                 icon_store=None, local=None, sock=None, settings=None, audit=None,
+                 rate_global: tuple = write_guard.RATE_GLOBAL, rate_clock=time.monotonic):
         self.svc = svc
+        self.settings = settings    # SettingsStore. 없으면 /api/settings 는 404
+        self.audit = audit          # AuditLog. 없으면 쓰기 감사를 남기지 않고 /api/audit 는 404
         self.static_dir = Path(static_dir) if static_dir else STATIC_DIR
         self.css_dir = Path(css_dir) if css_dir else CSS_DIR
         self.clock = clock          # 시간 주입(테스트에서 keepalive 검증)
@@ -102,6 +119,7 @@ class DashboardServer(ThreadingHTTPServer):
             self.server_activate()
         self.port = self.server_address[1]
         self.allowed_hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
+        self.guard = write_guard.WriteGuard(self.allowed_hosts, rate_global=rate_global, clock=rate_clock)   # 토큰은 이 서버 객체의 수명 동안만
 
     def handle_error(self, request, client_address):
         import sys
@@ -148,68 +166,123 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps({"error": msg}).encode(), "application/json; charset=utf-8", extra=extra)
 
     def _host_ok(self) -> bool:
-        return (self.headers.get("Host") or "").strip().lower() in self.server.allowed_hosts
+        return self.server.guard.host_ok(self.headers.get("Host"))
 
     # ---------- 메서드 ----------
+    def _allow(self, path: str) -> str:
+        return ", ".join(["GET", *WRITE_ROUTES.get(path, {})])
+
     def _not_allowed(self):
         if not self._host_ok():
             return self._error(421, "misdirected request")
-        allow = "GET, PUT, DELETE" if urlsplit(self.path).path == "/api/persona" else "GET"
-        self._error(405, "method not allowed", {"Allow": allow})
+        self._error(405, "method not allowed", {"Allow": self._allow(urlsplit(self.path).path)})
 
-    do_POST = do_PATCH = do_OPTIONS = do_HEAD = do_TRACE = do_CONNECT = _not_allowed
+    do_PATCH = do_OPTIONS = do_HEAD = do_TRACE = do_CONNECT = _not_allowed
 
-    # ---------- 페르소나 쓰기 (docs/11 38절) ----------
-    def _origin_ok(self) -> bool:
-        """브라우저가 보낸 Origin 은 이 서버 자신이어야 한다(다른 사이트에서 오는 쓰기를 막는다). 헤더가 없으면(CLI, 시험) 통과."""
-        o = (self.headers.get("Origin") or "").strip().lower()
-        return not o or o in {f"http://{h}" for h in self.server.allowed_hosts}
-
+    # ---------- 쓰기 (docs/22 5.2 W1~W7) ----------
     def _reject_unread(self, code: int, msg: str, extra: dict | None = None):
         self.close_connection = True       # 본문을 읽지 않았으니 같은 연결을 이어 쓰지 않는다
         self._error(code, msg, {"Connection": "close", **(extra or {})})
 
-    def _persona_write(self, method: str):
+    def _deny(self, action: str, req_id: str, status: int, code: str, message: str, extra: dict | None = None):
+        """본문을 읽기 전의 거부. 감사에 남기고(`result` 는 코드뿐) 연결을 닫는다."""
+        self._audit(action, code, req_id)
+        self.close_connection = True
+        self._send(status, json.dumps({"error": code, "message": message}, ensure_ascii=False).encode("utf-8"),
+                   "application/json; charset=utf-8", extra={"Connection": "close", **(extra or {})})
+
+    def _audit(self, action: str, result: str, req_id: str, **kw):
+        if self.server.audit is not None:
+            self.server.audit.record(action, result, req_id=req_id, **kw)
+
+    def _available(self, action: str) -> bool:
+        if action.startswith("persona_"):
+            return hasattr(self.server.svc, action)
+        return self.server.settings is not None
+
+    def _write(self):
+        """POST/PUT/DELETE 한 요청. 순서: Host(W2) → 경로·메서드(W1) → Origin(W3) → Sec-Fetch-Site(W4) → 토큰(W5) →
+        본문 형식·크기(W6) → 속도(W7, 인증을 통과한 요청만 센다) → 실행 → 감사."""
+        method = self.command
         if not self._host_ok():
             return self._reject_unread(421, "misdirected request")
-        if urlsplit(self.path).path != "/api/persona" or urlsplit(self.path).query:
-            return self._reject_unread(405, "method not allowed", {"Allow": "GET"})
-        svc = self.server.svc
-        if not hasattr(svc, "persona_put"):
+        u = urlsplit(self.path)
+        route = WRITE_ROUTES.get(u.path, {}).get(method)
+        if route is None or u.query:
+            return self._reject_unread(405, "method not allowed", {"Allow": self._allow(u.path)})
+        action, kind, max_body = route
+        if not self._available(action):
             return self._reject_unread(404, "not found")
-        if not self._origin_ok():
-            return self._reject_unread(403, "forbidden origin")
+        req_id = new_req_id()
+        g = self.server.guard
+        rej = g.check_write(self.headers)
+        if rej:
+            return self._deny(action, req_id, rej.status, rej.code, rej.message)
         if self.headers.get("Transfer-Encoding"):      # chunked 본문은 길이를 미리 알 수 없어 받지 않는다
-            return self._reject_unread(400, "transfer-encoding not supported")
+            return self._deny(action, req_id, 400, "transfer_encoding", "분할 전송 본문은 받지 않습니다.")
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
-            return self._reject_unread(400, "bad content-length")
-        if method == "DELETE":
+            return self._deny(action, req_id, 400, "bad_length", "Content-Length 가 올바르지 않습니다.")
+        if n < 0:
+            return self._deny(action, req_id, 400, "bad_length", "Content-Length 가 올바르지 않습니다.")
+        if kind == "none":
             if n:
-                return self._reject_unread(400, "no body expected")
-            code, out = svc.persona_delete()
-            return self._json(code, out)
-        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
-            return self._reject_unread(415, "application/json required")
-        if n <= 0:
-            return self._reject_unread(411, "content-length required")
-        if n > PERSONA_BODY_MAX:
-            return self._reject_unread(413, "body too large")
-        try:
-            body = json.loads(self.rfile.read(n).decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
-            return self._error(400, "bad json")
-        if not isinstance(body, dict) or set(body) - {"name", "style"}:
-            return self._error(400, "bad body")
-        code, out = svc.persona_put(body.get("name"), body.get("style"))
+                return self._deny(action, req_id, 400, "no_body_expected", "본문이 없어야 하는 요청입니다.")
+        else:
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                return self._deny(action, req_id, 415, "unsupported_media_type", "application/json 이 필요합니다.")
+            if n <= 0:
+                return self._deny(action, req_id, 411, "length_required", "본문 길이가 필요합니다.")
+            if n > min(max_body, write_guard.BODY_MAX):
+                return self._deny(action, req_id, 413, "body_too_large", "본문이 너무 큽니다.")
+        rej = g.check_rate(action)
+        if rej:
+            return self._deny(action, req_id, rej.status, rej.code, rej.message, {"Retry-After": str(rej.retry_after)})
+        body = None
+        if kind == "json":
+            try:
+                body = json.loads(self.rfile.read(n).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                self._audit(action, "bad_json", req_id)
+                return self._error(400, "bad json")
+        code, out, extra = getattr(self, f"_w_{action}")(body)
+        result = "ok" if 200 <= code < 300 else code_of(out.get("error", f"http_{code}"))
+        self._audit(action, result, req_id, **extra)
         return self._json(code, out)
 
-    def do_PUT(self):
-        self._persona_write("PUT")
+    do_POST = do_PUT = do_DELETE = _write
 
-    def do_DELETE(self):
-        self._persona_write("DELETE")
+    def _w_persona_put(self, body):
+        if not isinstance(body, dict) or set(body) - {"name", "style"}:
+            return 400, {"error": "bad body"}, {}
+        code, out = self.server.svc.persona_put(body.get("name"), body.get("style"))
+        return code, out, ({"changed_keys": sorted(body)} if code == 200 else {})
+
+    def _w_persona_delete(self, _body):
+        code, out = self.server.svc.persona_delete()
+        return code, out, ({"changed_keys": ["name", "style"]} if code == 200 else {})
+
+    def _w_settings_put(self, body):
+        store = self.server.settings
+        try:
+            doc, changed = store.put(body)
+        except RevConflict as e:
+            return 409, {"error": "rev_conflict", "message": "다른 곳에서 설정이 바뀌었습니다. 다시 불러오세요.", "rev": e.current}, {"rev": e.current}
+        except Invalid as e:
+            return 422, {"error": "invalid", "message": "설정 값이 올바르지 않습니다.", "field": e.field, "reason": e.reason}, {}
+        except SaveFailed:
+            return 500, {"error": "settings_save_failed", "message": "설정을 저장하지 못했습니다."}, {}
+        return 200, doc, {"rev": doc["rev"], "changed_keys": changed}
+
+    # ---------- 토큰, 설정, 감사 읽기 ----------
+    def _csrf(self):
+        """`GET /api/csrf`: Sec-Fetch-Site same-origin 인 요청에만 이 서버 객체의 토큰을 준다(W5)."""
+        rej = self.server.guard.check_csrf_fetch(self.headers)
+        if rej:
+            return self._send(rej.status, json.dumps({"error": rej.code, "message": rej.message}, ensure_ascii=False).encode("utf-8"),
+                              "application/json; charset=utf-8")
+        return self._json(200, {"schema": 1, "token": self.server.guard.token})
 
     def do_GET(self):
         if not self._host_ok():
@@ -223,6 +296,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._static(unquote(path[len("/static/"):]))
             if path == "/api/state":
                 return self._json(200, self.server.svc.state())
+            if path == "/api/csrf":
+                return self._csrf()
+            if path == "/api/settings":
+                st = self.server.settings
+                return self._json(200, st.snapshot()) if st is not None else self._error(404, "not found")
+            if path == "/api/audit":
+                au = self.server.audit
+                if au is None:
+                    return self._error(404, "not found")
+                try:
+                    limit = int((parse_qs(u.query).get("limit") or [str(AUDIT_LIST_DEFAULT)])[0])
+                except ValueError:
+                    limit = AUDIT_LIST_DEFAULT
+                return self._json(200, au.tail(limit))
             if path == "/api/collect/status":   # 계약 27: 제목 수집 진행 상황(읽기 전용, 제목 내용은 없다)
                 fn = getattr(self.server.svc, "collect_status", None)
                 return self._json(200, fn() if fn else {"state": "off", "enabled": False})

@@ -2900,12 +2900,33 @@
     mark('persona');
   }
   function psSetNote(text, kind) { PS.note = text || ''; PS.noteKind = kind || ''; mark('persona'); }
+  // 쓰기 요청(docs/22 5.2 W5): 서비스가 기동마다 만드는 토큰을 GET /api/csrf 로 받아 X-Wowf-Token 헤더에 싣는다. 토큰은 메모리에만 둔다.
+  // 서비스를 다시 띄우면 토큰이 바뀌므로, 토큰 거부(403 bad_token)를 받으면 한 번만 새로 받아 다시 보낸다.
+  let csrfToken = '';
+  async function csrf(refresh) {
+    if (refresh || !csrfToken) {
+      const r = await fetch('/api/csrf', { cache: 'no-store' });
+      const d = r.ok ? await r.json().catch(() => null) : null;
+      csrfToken = (d && typeof d.token === 'string') ? d.token : '';
+    }
+    return csrfToken;
+  }
+  async function writeFetch(url, init) {
+    let r;
+    for (let i = 0; i < 2; i++) {
+      r = await fetch(url, { ...init, headers: { ...(init.headers || {}), 'X-Wowf-Token': await csrf(i > 0) } });
+      if (r.status !== 403 || i) break;
+      const d = await r.clone().json().catch(() => null);
+      if (!d || d.error !== 'bad_token') break;
+    }
+    return r;
+  }
   async function psSend(method, payload) {
     PS.busy = true; mark('persona');
     try {
       const init = { method, cache: 'no-store' };
       if (payload) { init.headers = { 'Content-Type': 'application/json' }; init.body = JSON.stringify(payload); }
-      const r = await fetch('/api/persona', init);
+      const r = await writeFetch('/api/persona', init);
       const d = await r.json().catch(() => ({}));
       if (r.ok) {
         PS.saved = d.persona || {};

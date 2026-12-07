@@ -20,8 +20,8 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - 진행 이벤트(`on_event`): `{type:"init"|"tool_use"|"tool_result"|"text"|"thinking"|"result", ...}`. 화면에는 **단계**만 보여 준다: `접수`(queued) → `조사 중`(첫 `tool_use`부터, 도구별 호출 횟수 버튼: `웹 DB ×3`, `웹 문서 읽기 ×2`, 도구 키는 한국어 이름으로 바꿔 보이고 원래 키는 `title` 에만 둔다) → `답변 작성 중`(`tool_use` 이름이 `StructuredOutput`) → `완료`/`오류`. `tool_result`, `text`, `thinking` 내용은 화면에 보내지 않는다(횟수 카운트만 선택).
 - 캐시 적중 시에도 저장된 `report`, `sources`를 그대로 보여 준다(캐시 엔트리에 포함해서 저장).
 
-## 2. HTTP API (GET, 쓰기는 `/api/persona` 하나)
-주소는 서비스를 시작할 때 출력된다(`대시보드: http://127.0.0.1:<포트>/`). 포트는 FE 전용이고 기본(`--dashboard-port auto`)은 18000 부터 1씩 올리며 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대)라 실행마다 바뀐다(docs/36c 14.8). 옵션 `--dashboard-port auto|N`(N>0 고정, 0 은 임시 포트), `--no-dashboard`. **127.0.0.1에만 바인딩**하고 `Host` 헤더가 `127.0.0.1:<port>` 또는 `localhost:<port>`가 아니면 421로 거부한다(DNS 리바인딩 방어). `/api/persona` 의 PUT·DELETE(docs/11 38절)만 쓰기를 받고(Origin 은 서버 자신이어야 한다), 그 밖의 POST·PATCH 등은 405 다.
+## 2. HTTP API (읽기 GET, 쓰기는 `/api/persona`·`/api/settings` 두 경로)
+주소는 서비스를 시작할 때 출력된다(`대시보드: http://127.0.0.1:<포트>/`). 포트는 FE 전용이고 기본(`--dashboard-port auto`)은 18000 부터 1씩 올리며 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대)라 실행마다 바뀐다(docs/36c 14.8). 옵션 `--dashboard-port auto|N`(N>0 고정, 0 은 임시 포트), `--no-dashboard`. **127.0.0.1에만 바인딩**하고 `Host` 헤더가 `127.0.0.1:<port>` 또는 `localhost:<port>`가 아니면 421로 거부한다(DNS 리바인딩 방어). 쓰기를 받는 경로는 `/api/persona`(PUT, DELETE, docs/11 38절)와 `/api/settings`(PUT) 둘이고, 모두 아래 2.5 의 조건(W1~W7)을 통과해야 한다. 그 밖의 경로의 POST·PUT·DELETE·PATCH·OPTIONS·HEAD·TRACE 는 405(`Allow: GET`)다.
 
 | 경로 | 내용 |
 |---|---|
@@ -37,6 +37,9 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 | `/api/profiles`, `/api/profile/<pid>[/<카테고리>?limit=]` | 플레이어 프로필 목록, 프로필, 카테고리 기록(`pid` 는 8자리 16진, docs/11 17.7) |
 | `/api/threads`, `/api/thread/<tid>[/prompt-preview]` | 대화 메모리 목록, 대화 하나, 다음 프롬프트 미리보기(docs/11 26절) |
 | `/api/persona` | GET 은 호칭·말투와 글자 수 한도, PUT `{name, style}` 은 저장, DELETE 는 초기화(docs/11 38절) |
+| `/api/csrf` | 쓰기 요청에 싣는 토큰 `{schema, token}`(2.5). `Sec-Fetch-Site: same-origin` 이 아니면 403 |
+| `/api/settings` | GET 은 설정 문서(`schema`, `rev`, `updated_at`, `default_provider`, `tiers`, `fallback`, `limits`, `ack`), PUT 은 저장(2.5). 설정 저장소가 없는 실행에서는 404 |
+| `/api/audit?limit=` | 쓰기 감사 로그의 최근 항목 배열(오래된 것부터, 기본 50, 최대 200, 2.5). 감사 로그가 없는 실행에서는 404 |
 | `/api/collect/status` | 퀘스트 제목 수집 진행 상황(제목 내용 없음, docs/11 27절) |
 
 ### 2.1 질의 요약
@@ -146,6 +149,28 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 ## 5. 테스트
 - 서버 `test_dashboard.py`(unittest, 실제 `ThreadingHTTPServer`를 임시 포트로): `/api/state`, `/api/queries`, `/api/query/<qid>`, 404/405/421, 정적 경로 탈출 차단, 헤더(CSP 등), SSE(연결 시 스냅샷, 질의 흐름의 `query`/`stage`/`answer`/`log`, keepalive는 시간 주입으로), 느린 클라이언트 큐 상한, `log`에 질문 텍스트가 없는지, `--keep-history` 꺼짐 기본.
 - 화면: `dev_mock.py`로 서버를 띄우고(정적 + 가짜 API/SSE, 사냥터/성장/자유 질문 샘플 report, 오류, low 신뢰도, 캐시 적중 포함) Playwright로 각 view 를 확인한다. 보기를 바꿔도 틀의 위치가 변하지 않는지는 `check_layout_stability.py` 가 본다(데스크톱 폭만). 스크린샷은 repo에 두지 않는다. 콘솔 오류 0(파비콘 404 제외)과 `innerHTML` 미사용은 grep으로 확인한다.
+
+## 2.5 쓰기 요청의 보안 조건 (docs/22 5.2 W1~W7)
+쓰기 경로는 표 한 곳(`dashboard_server.WRITE_ROUTES`)에 있고, 요청은 아래 순서로 판정한다. 본문을 읽기 전의 거부는 연결을 닫는다(`Connection: close`). 판정 코드는 `wask/write_guard.py`, 응답에는 CORS 헤더(`Access-Control-*`)가 어디에도 없다.
+
+| 순서 | 조건 | 어기면 |
+|---|---|---|
+| W2 | `Host` 가 `127.0.0.1:<포트>` 또는 `localhost:<포트>`(모든 메서드, GET 포함) | 421 |
+| W1 | 경로·메서드가 쓰기 표에 있어야 한다. 쓰기 표는 `/api/persona` PUT·DELETE, `/api/settings` PUT. 쿼리 문자열이 붙으면 거부. `OPTIONS`·`HEAD`·`TRACE`·`PATCH`·`CONNECT` 는 어디서나 | 405(`Allow`) |
+| W3 | `Origin` 이 정확히 하나이고 `http://127.0.0.1:<포트>` 또는 `http://localhost:<포트>` 와 글자 그대로 같다. 없음, `null`, 포트 없음, `https`, 끝 `/`, 둘 이상은 모두 거부 | 403 `forbidden_origin` |
+| W4 | `Sec-Fetch-Site` 가 있으면 `same-origin` 하나뿐. 없으면 통과(브라우저가 아닌 클라이언트) | 403 `forbidden_fetch_site` |
+| W5 | `X-Wowf-Token` 이 정확히 하나이고 서버 토큰과 같다(상수 시간 비교). 토큰은 서버 객체 하나당 `secrets.token_urlsafe(32)`(256비트)이고 메모리에만 있다. 재시작하면 바뀐다 | 403 `bad_token` |
+| 본문 | `Transfer-Encoding` 이 있으면 거부. `Content-Length` 가 숫자가 아니거나 음수면 거부 | 400 `transfer_encoding`, `bad_length` |
+| W6 | PUT 은 `Content-Type: application/json`(매개변수 허용), `Content-Length` 필수, 본문 16KB 이하(`/api/persona` 는 1024바이트). DELETE 는 본문이 없어야 한다 | 415 `unsupported_media_type`, 411 `length_required`, 413 `body_too_large`, 400 `no_body_expected` |
+| W7 | 인증을 통과한 쓰기 요청을 전역 분당 60회로 센다 `[추정]`(거부된 요청은 세지 않는다). 경로별 규칙은 `check_rate(키, (횟수, 초))` 로 붙인다 | 429 `rate_limited` + `Retry-After` |
+| 형식 | 본문이 JSON 이 아니면 400. 이후는 각 경로의 검사 | 400 |
+
+오류 본문은 `{"error": "<코드>", "message": "<한국어 한 줄>"}` 이고 요청 값을 되풀이하지 않는다(`/api/persona` 의 기존 거부 코드는 docs/11 38절 그대로).
+
+- **토큰 받기.** `GET /api/csrf` 는 `Sec-Fetch-Site: same-origin` 이 정확히 하나일 때만 `{"schema": 1, "token": "…"}` 를 준다(`Cache-Control: no-store`). 헤더가 없거나 다른 값이면 403 이다(주소창에서 직접 열면 `none` 이라 거부된다). 브라우저는 이 헤더를 페이지 스크립트가 바꿀 수 없다. 대시보드(`app.js` 의 `writeFetch`)는 첫 쓰기 때 토큰을 받아 메모리에만 두고, 403 `bad_token` 을 받으면(서비스를 다시 띄워 토큰이 바뀐 경우) 한 번만 새로 받아 다시 보낸다. 브라우저는 같은 출처의 PUT·DELETE 에 `Origin` 을 자동으로 붙인다.
+- **`PUT /api/settings`.** 본문은 설정 문서와 `rev`(필수). 현재 `rev` 와 다르면 409 `rev_conflict`(응답에 현재 `rev`), 값이 틀리면 422 `invalid`(`field`, `reason` 만, 받은 값 없음), 저장하지 못하면 500 `settings_save_failed`(기존 값 유지). 성공하면 200 과 저장된 문서(`rev` 1 증가, `updated_at` 은 서버가 정한다). 문서의 검사는 `wask/settings_store.py` 의 머리말과 같다: `default_provider` 는 `claude`·`codex`·`gemini`, `tiers.deep|salvage|verify` 는 `{provider, model}` 또는 `{same_as_deep: true}`(salvage·verify), `fallback.enabled` 는 `false` 만, `limits` 는 숫자 또는 `null`, `ack` 는 바꿀 수 없고, 알 수 없는 최상위 키는 저장된 값과 같을 때만 받으며 보내지 않으면 유지한다. 제공자·모델이 실제로 쓸 수 있는지, 고지 동의, 기본 제공자 자격, CLI 옵션 고정은 이 경로가 판단하지 않는다(제공자 계층).
+- **감사 로그.** 경로가 정해진 모든 쓰기 요청(성공과 거부, 속도 제한 포함)을 `ask/audit.jsonl` 에 한 줄씩 남긴다: `ts`, `req_id`, `action`(`persona_put`, `persona_delete`, `settings_put`), `result`(`ok` 또는 오류 코드), `rev`(설정), `changed_keys`(바뀐 키 이름만, `tiers.deep` 꼴). 값, 헤더, 토큰은 기록하지 않는다. 필드는 정규식으로 걸러 받는다. 파일이 1MiB 를 넘으면 `.1` 로 옮기고, 시작할 때와 옮길 때 90일 `[추정]` 보다 오래된 줄을 지운다.
+- 시험: `test_write_security.py` 가 `testdata/security_cases.json`(메서드·헤더 조합과 기대 상태 코드)을 세 쓰기 경로에 모두 적용하고, 속도 제한·토큰·설정 저장소(원자적 쓰기, 쓰다 죽기, `rev` 경합)·감사 로그·`app.js` 의 쓰기 경로를 확인한다.
 
 ## 2.4 질의 ID와 리포트
 - **질의 ID** = 요약·상세의 `qid` = `<스레드 코드>-<일련번호>`(예: `K7R4XQ-003`, 코드 6~7자, 형식·알파벳·발번은 docs/11 28절). 애드온이 Q 로 보낸 `qid` 그대로이고, 질의 기록·비용 기록·로그도 같은 값이다. 대시보드 질문 상세 머리와 이력 표 시각 칸에 `ID …` 버튼으로 보이고, 누르면 복사된다. 스레드 코드는 기본 색, 일련번호는 보조 색으로 나눠 같은 대화의 질의를 묶어 보기 쉽게 한다(`qidParts`, `.qid-code`/`.qid-seq`). 게임 답변창 말풍선 아래 줄(`신뢰도 · … · ID K7R4XQ-003`)과 오류 말풍선 아래 줄(`ID K7R4XQ-003`)에도 같은 ID가 나온다. 대화 식별자(`/api/thread/<tid>` 의 `tid`)는 질의 ID 앞의 스레드 코드와 같다.

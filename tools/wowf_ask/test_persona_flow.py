@@ -185,6 +185,10 @@ class Env:
         c.putheader("Host", f"127.0.0.1:{self.port}" if host is None else host)
         data = raw if raw is not None else (json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None)
         hdr = {"Content-Type": "application/json", **(headers or {})} if data is not None else dict(headers or {})
+        if method in ("PUT", "POST", "DELETE"):       # 대시보드가 보내는 쓰기 요청의 정상 헤더(쓰기 보안 W3~W5). 값을 None 으로 주면 뺀다
+            for k, v in (("Origin", f"http://127.0.0.1:{self.port}"), ("Sec-Fetch-Site", "same-origin"),
+                         ("X-Wowf-Token", self.srv.guard.token)):
+                hdr.setdefault(k, v)
         for k, v in hdr.items():
             if v is not None:
                 c.putheader(k, v)

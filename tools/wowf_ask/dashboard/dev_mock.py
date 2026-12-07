@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import wask.persona as persona_mod  # noqa: E402  (페르소나 설정 화면 개발용 메모리 저장소)
 
 PERSONA_STORE = persona_mod.PersonaStore(None)
+MOCK_TOKEN = "dev-mock-token"             # 개발용 고정 토큰(실서버는 기동마다 새로 만든다)
 
 HERE = Path(__file__).resolve().parent
 CSS = HERE.parents[2] / "css"   # 와스크 CSS 원천(실서버 dashboard_server.CSS_DIR 과 같은 폴더)
@@ -1081,6 +1082,8 @@ class Handler(BaseHTTPRequestHandler):
         """페르소나 설정 화면 개발용: 실제 검수 모듈(persona.py)을 메모리 저장소로 쓴다."""
         if self.path != "/api/persona":
             return self._send(405, b"method not allowed", "text/plain")
+        if self.headers.get("X-Wowf-Token") != MOCK_TOKEN:      # 실서버와 같은 흐름: GET /api/csrf 로 받은 토큰을 헤더에 싣는다
+            return self._json({"error": "bad_token", "message": "요청 토큰이 없거나 맞지 않습니다. 페이지를 새로 고치세요."}, 403)
         if self.command == "DELETE":
             PERSONA_STORE.clear()
             return self._json(PERSONA_STORE.view())
@@ -1148,6 +1151,8 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 2:
                 return self._json(prompt_preview(t))
             return self._json({**thread_summary(t), **t})   # 상세의 turns 는 목록(요약의 turns 는 개수)
+        if p == "/api/csrf":
+            return self._json({"schema": 1, "token": MOCK_TOKEN})
         if p == "/api/persona":
             return self._json(PERSONA_STORE.view())
         if p == "/api/profiles":

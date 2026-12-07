@@ -396,6 +396,9 @@ EPOCH_EXCLUDED = {
     "wask/npc_names.py": "NPC 이름 수집(개발 전용)",
     "wask/report.py": "디버깅 리포트",
     "wask/dashboard_server.py": "대시보드",
+    "wask/write_guard.py": "대시보드 쓰기 요청의 보안 판정(W1~W7, docs/22 5.2). 답 경로가 import 하지 않는다",
+    "wask/settings_store.py": "설정 파일 settings.json 저장소(docs/22 4.2). 질의 경로가 아직 읽지 않는다",
+    "wask/audit_log.py": "쓰기 API 감사 로그 audit.jsonl(docs/22 4.7). 답 경로가 import 하지 않는다",
     "wask/iconstore.py": "아이콘 저장소(대시보드)",
     "wask/iconstore_blp.py": "아이콘 변환(대시보드)",
     "persona_cases.py": "시험 자료",
@@ -3875,9 +3878,12 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
     server = None
     if not a.no_dashboard:
         import wask.dashboard_server as dashboard_server
+        from wask.audit_log import AuditLog
+        from wask.settings_store import SettingsStore
         try:
             server = dashboard_server.start(svc, sock=dash_sock, icons_dir=paths.icons_dir, icon_fetch=not a.no_icon_fetch,
-                                            static_dir=paths.dashboard_dir, css_dir=paths.css_dir)
+                                            static_dir=paths.dashboard_dir, css_dir=paths.css_dir,
+                                            settings=SettingsStore(paths.settings), audit=AuditLog(paths.audit))
             svc.dashboard_port = server.server_address[1]
             print(f"[ask] 대시보드: {service_info.url_for(svc.dashboard_port)} (FE 전용 포트, 실행마다 바뀔 수 있다)")
         except OSError as e:

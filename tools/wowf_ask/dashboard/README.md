@@ -162,8 +162,8 @@ python -X utf8 -m wask serve --fake --fake-mix --dashboard-port 8765 --game-root
 ## 오류 문구
 `err` 코드는 한국어로 풀어 보인다: `giveup`(취소됨), `timeout`, `budget`/`error_max_budget_usd`(요청당 예산), `daily_budget`, `bad_query`, `claude CLI not found`. 모르는 코드는 원문 코드를 그대로 붙여 보인다.
 
-## 페르소나 API (쓰기 가능한 유일한 경로)
-이 서버는 읽기 전용이지만 `/api/persona` 만 쓰기를 받는다. 계약과 검수 규칙은 `docs/11-mvp-contract.md` 38절(기본 어투는 37절).
+## 페르소나 API (쓰기 경로 둘 중 하나)
+이 서버의 쓰기는 `/api/persona`(PUT, DELETE)와 `/api/settings`(PUT)뿐이다. 쓰기 요청의 공통 조건(Origin, `X-Wowf-Token`, 속도 제한, 감사 로그)은 `docs/12-dashboard-contract.md` 2.5. 대시보드는 `app.js` 의 `writeFetch` 로 `GET /api/csrf` 의 토큰을 받아 헤더에 싣는다(`dev_mock.py` 도 같은 흐름이다). 계약과 검수 규칙은 `docs/11-mvp-contract.md` 38절(기본 어투는 37절).
 
 | 메서드 | 동작 | 응답 |
 |---|---|---|
@@ -174,5 +174,5 @@ python -X utf8 -m wask serve --fake --fake-mix --dashboard-port 8765 --game-root
 - 검수는 서버가 한 곳(`persona.py`)에서 규칙으로 한다. 화면의 `maxlength` 는 편의일 뿐이고 API 를 직접 불러도 같은 검사를 거친다.
 - 저장 파일을 쓰지 못하면(권한, 다른 프로그램이 파일을 열어 둠) 500 `{"error": "persona_save_failed", "code": "save", "message"}` 이고 기존 값은 그대로다(`DELETE` 도 같다).
 - `Transfer-Encoding`(chunked) 요청은 400 으로 거부하고 연결을 닫는다.
-- 본문은 `application/json`, 1024바이트 이하(넘으면 413, 형식이 다르면 415). `Origin` 헤더가 있으면 이 서버 자신이어야 한다(아니면 403). `Host` 검사(421)는 그대로다.
-- 다른 경로의 PUT, DELETE, POST 는 405 이다(`Allow: GET`).
+- 본문은 `application/json`, 1024바이트 이하(넘으면 413, 형식이 다르면 415). `Origin` 이 이 서버 자신이 아니거나 없으면 403, `X-Wowf-Token` 이 없거나 틀리면 403 이다. `Host` 검사(421)는 그대로다.
+- 이 경로의 POST 와 다른 경로의 PUT, DELETE, POST 는 405 이다(`Allow` 에 허용 메서드).

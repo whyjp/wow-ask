@@ -55,7 +55,7 @@ Google Antigravity Terms §6(요약 안의 조각): 허용은 "unmodified Antigr
 | 2.3·S5: Claude 로그인이 로컬 콜백만으로 끝나는지 `[미검증]` | 코드 붙여넣기 단계가 있을 수 있다. 터미널에서 하는 흐름이 맞다 |
 | 2.2 (b): OpenAI 는 파트너 승인이 필요하고 개인 로컬 앱이 대상인지 `[미검증]` | SIWC 가 "open-source and locally hosted apps" 를 대상으로 동적 등록을 제공한다 |
 | docs/21 D3: Codex 셸을 끄는 방법이 없음 | config 참조에 `features.shell_tool` 이 있다. exec 에서의 적용은 `[미검증]` |
-| 5.1: 대시보드는 GET 전용 | `/api/persona` 의 PUT·DELETE 가 있다. Origin 은 헤더가 있을 때만 검사한다 `[관찰 dashboard_server.py:3, 143-162]` |
+| 5.1: 대시보드는 GET 전용 | `/api/persona` 의 PUT·DELETE 와 `/api/settings` 의 PUT 이 있고 모두 W1~W7 을 통과해야 한다(`Origin` 이 없으면 403). `[관찰 dashboard_server.py, write_guard.py]` |
 
 ## 2. Route 매니페스트
 
@@ -385,7 +385,7 @@ Route 마다 기본값이 다르므로(2절) 흐름도 둘이다.
 - 문안 버전이 바뀌면 다음 실행 전에 다시 동의·고지를 보인다. 동의를 철회하면 Route 를 끄고 vault 레코드를 지운다 `[설계 판단]`.
 - 끄는 방식은 설정 기본값을 끔으로 둔 새 버전 배포로 확정됐고(C32 ii) 고지 문구의 범위(C32 iii)는 열려 있다.
 
-쓰기 API(설정 저장, 터미널 열기, 실험 경로 켜기, 연결·해제)는 docs/22 5.2 의 W1~W7 을 적용한 뒤에만 연다(36의 C11, 2026-12-06 권고대로 확정). W1~W7 은 정상적인 로그인 버튼 사용을 막지 않는다(단 W7 의 `login/start` 제공자당 분당 3회 속도 제한 `[추정]` 은 적용된다). 대시보드는 `GET /api/csrf` 의 토큰(`X-Wowf-Token`)과 같은 출처 `Origin` 으로 쓰기 요청을 보내 통과하고, 거부되는 것은 주로 외부 출처의 요청이다. W7 의 기기 코드 읽기 항목은 터미널 로그인 설계에서는 대상이 없다.
+쓰기 API(설정 저장, 터미널 열기, 실험 경로 켜기, 연결·해제)는 docs/22 5.2 의 W1~W7 을 적용한 뒤에만 연다(36의 C11, 2026-12-06 권고대로 확정). W1~W7 과 `PUT /api/settings`, 설정 저장소, 감사 로그는 구현돼 있다(P5 5a, docs/12 2.5). 터미널 열기, 연결·해제 경로는 아직 없고 같은 조건표(`WRITE_ROUTES`)에 한 줄씩 더해 연다. W1~W7 은 정상적인 로그인 버튼 사용을 막지 않는다(단 W7 의 `login/start` 제공자당 분당 3회 속도 제한 `[추정]` 은 적용된다). 대시보드는 `GET /api/csrf` 의 토큰(`X-Wowf-Token`)과 같은 출처 `Origin` 으로 쓰기 요청을 보내 통과하고, 거부되는 것은 주로 외부 출처의 요청이다. W7 의 기기 코드 읽기 항목은 터미널 로그인 설계에서는 대상이 없다.
 
 ## 13. Claude 실험 경로: 설계와 근거
 
@@ -460,5 +460,5 @@ docs/22 의 제공자 화면, 등급별 모델 지정, 설정 스키마, API 표
 | `POST …/login/start` 가 기기 코드를 중계하고 `GET …/login/{id}` 가 코드와 주소를 돌려준다 | `POST …/login/terminal` 이 터미널 창을 열 뿐이다. 코드와 주소를 돌려주는 응답이 없다. 실험 경로는 `POST …/connect`(시스템 브라우저를 연다)와 `POST …/disconnect` |
 | 상태 필드 `auth.mode`, `auth.state` | 같음. 값에 `unknown`(확인 안 됨, `agy`)과 `policy_blocked` 추가. Route 단위로 돌려준다 |
 | `data/ask/settings.json` | `%LOCALAPPDATA%\wask\ask\settings.json`(36c 5.2절). `ack` 에 `experimental.<route>`(켜기 동의)와 `research.read_creds`(자격 증명 읽기 동의, 12절) 추가, `routes.disabled` 추가 |
-| 쓰기 보안 W1~W7 | 그대로. 이미 있는 `/api/persona` 쓰기에도 같은 조건을 적용한다 |
+| 쓰기 보안 W1~W7 | 그대로. `/api/persona` 쓰기에도 같은 조건이 적용돼 있다(P5 5a) |
 | 모델 목록은 저장소의 정적 표 | 같음. Route 별 기본 모델과 단가를 같은 표에 둔다 |

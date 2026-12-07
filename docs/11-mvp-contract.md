@@ -1499,7 +1499,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 - 요청 크기: `PUT` 본문 1024바이트 상한(넘으면 413, 연결을 닫는다), `application/json` 만(415), 원문 200자 상한. `Transfer-Encoding`(chunked)이 붙은 요청은 길이를 미리 알 수 없어 400 으로 거부하고 연결을 닫는다.
 
 ### 38.5 대시보드 API
-`GET /api/persona`, `PUT /api/persona`(`{"name","style"}`), `DELETE /api/persona`. 응답 모양과 오류 코드는 `tools/wowf_ask/dashboard/README.md`. 거부는 400 `{"error": "persona_rejected", "code", "field", "message"}`, 저장 실패는 500 `{"error": "persona_save_failed", "code": "save", "message"}`(`DELETE` 도 같다). 쓰기는 이 경로 하나뿐이고 나머지 경로의 PUT/DELETE/POST 는 405 다. `Origin` 이 있으면 서버 자신이어야 하고(403), `Host` 검사(421)는 그대로다. 화면은 `?view=persona`: 입력칸 두 개(호칭, 말투/성격), 글자 수 카운터, `maxlength`(서버가 준 한도), 저장하기·초기화하기 버튼, 거부 사유 문구.
+`GET /api/persona`, `PUT /api/persona`(`{"name","style"}`), `DELETE /api/persona`. 응답 모양과 오류 코드는 `tools/wowf_ask/dashboard/README.md`. 거부는 400 `{"error": "persona_rejected", "code", "field", "message"}`, 저장 실패는 500 `{"error": "persona_save_failed", "code": "save", "message"}`(`DELETE` 도 같다). 쓰기는 이 경로와 `/api/settings`(PUT)뿐이고 나머지 경로의 PUT/DELETE/POST 는 405 다. 쓰기 요청은 `Host`(421), `Origin`(없거나 서버 자신이 아니면 403), `Sec-Fetch-Site`, `GET /api/csrf` 의 토큰(`X-Wowf-Token`, 없거나 틀리면 403), 속도 제한(429)을 통과해야 하고 감사 로그에 남는다(docs/12 2.5). 화면은 `?view=persona`: 입력칸 두 개(호칭, 말투/성격), 글자 수 카운터, `maxlength`(서버가 준 한도), 저장하기·초기화하기 버튼, 거부 사유 문구.
 
 ### 38.6 애드온 쪽(저장·전송 함수와 거울)
 `dev/WowAsk/Core/Meta.lua` 끝에 있다. 입력 화면은 `UI/Persona.lua` 가 `U.buildPersonaTab(parent)` 로 설정 탭(36절)에 꽂는다(38.9).

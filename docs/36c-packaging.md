@@ -503,7 +503,8 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 단일 실행 락 | `lock` | `data/ask/service.lock`(`--data-dir` 를 주면 그 폴더의 `service.lock`) | `service.lock`(쓰기 루트 바로 아래). 14.8 |
 | wowf.io 질문별 조회 캐시 `[이 표에 없던 항목, 코드를 읽어 보탰다]` | `wowf_io_cache` | `data/cache/wowf_io/` | `cache\wowf_io\` |
 | 수집(개발 전용): 요청·상태 파일, 사이드카 | `collect_dir`, `collected_dir` | `data/ask/collect/`, `data/db/collected/` | **없음(`None`)**. 서비스는 제목 수집과 NPC 이름 수집을 붙이지 않는다 |
-| 설정, 감사 로그, 창 저장소, 창 크기·위치, 로그, vault | 아직 없음 | 없음 | P4·P5 가 만든다(`ask\settings.json`, `audit.jsonl`, `webview\`, `window.json`, `logs\`, `vault\`) |
+| 설정, 감사 로그(쓰기 API, docs/12 2.5) | `settings`, `audit` | `data/ask/settings.json`, `audit.jsonl`(`audit.jsonl.1` 은 옮겨 둔 이전 파일) | `ask\settings.json`, `ask\audit.jsonl` |
+| 창 저장소, 창 크기·위치, 로그, vault | 아직 없음 | 없음 | P4·P5 가 만든다(`webview\`, `window.json`, `logs\`, `vault\`) |
 
 - 샌드박스는 하네스(`wask/claude_runner.py`)가 `RunRequest.workdir` 에 `sandbox_dir()` 를 담아 실행기에 준다. 실행기(`wask/executors/`)는 경로 계층을 import 하지 않는다(P1 경계). 실행기의 마지막 기본값(`workdir` 없이 부를 때)은 개발 위치와 같은 값이다.
 - `local_mcp` 자식은 캐시 위치가 개발 기본(이 체크아웃의 `data/cache/wowf_io`)과 다를 때 `--wowf-io-cache <폴더>` 를 받는다. 설치 환경 배치에서는 항상 붙고, 개발 배치에서는 `--repo` 가 이 체크아웃과 다르거나 `--data-dir` 를 줬을 때 붙는다(`Paths.wowf_io_args`). 환경 변수가 MCP 자식에게 닿는다고 가정하지 않고 인자로 준다.

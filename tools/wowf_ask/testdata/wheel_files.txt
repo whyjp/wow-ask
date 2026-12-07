@@ -10,6 +10,7 @@ wask/app.py
 wask/app_lock.py
 wask/app_window.py
 wask/attribution.py
+wask/audit_log.py
 wask/autolink.py
 wask/categories.py
 wask/circuit.py
@@ -120,6 +121,7 @@ wask/rpc_bridge.py
 wask/service.py
 wask/service_control.py
 wask/service_info.py
+wask/settings_store.py
 wask/shortcuts.py
 wask/single_instance.py
 wask/slots.py
@@ -139,6 +141,7 @@ wask/wowdb.py
 wask/wowdb_proxy_mcp.py
 wask/wowdb_tools.json
 wask/wowf_io.py
+wask/write_guard.py
 wask/xp_estimate.py
 wask/zone_xp.py
 wow_ask-<버전>.dist-info/METADATA

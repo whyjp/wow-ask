@@ -293,6 +293,8 @@ class Paths:
     cache: Path
     costs: Path
     persona: Path
+    settings: Path                     # 설정 저장소 settings.json(wask.settings_store)
+    audit: Path                        # 쓰기 API 감사 로그 audit.jsonl(wask.audit_log)
     rpc_dir: Path
     rpc_cache: Path
     profiles_dir: Path
@@ -404,7 +406,7 @@ class Paths:
             return Paths(mode="dev", variant=variant, base_dir=Path(data_dir), **read, **w)
         ask = r / "data" / "ask"
         write = dict(
-            write_root=r, ask_dir=ask, cache=ask / "cache.json", costs=ask / "costs.jsonl", persona=ask / "persona.json",
+            write_root=r, ask_dir=ask, cache=ask / "cache.json", costs=ask / "costs.jsonl", persona=ask / "persona.json", settings=ask / "settings.json", audit=ask / "audit.jsonl",
             rpc_dir=ask / "rpc", rpc_cache=ask / "rpc_cache.json", profiles_dir=ask / "profiles", threads_dir=ask / "threads",
             entities_cache=ask / "entities_cache.json", names_ko=ask / "names_ko.json", history=ask / "history.jsonl",
             queries=ask / "queries.jsonl", icons_dir=ask / "icons",
@@ -446,7 +448,7 @@ class Paths:
 def _user_write_layout(root: Path) -> dict:
     ask = root / "ask"
     return dict(
-        write_root=root, ask_dir=ask, cache=ask / "cache.json", costs=ask / "costs.jsonl", persona=ask / "persona.json",
+        write_root=root, ask_dir=ask, cache=ask / "cache.json", costs=ask / "costs.jsonl", persona=ask / "persona.json", settings=ask / "settings.json", audit=ask / "audit.jsonl",
         rpc_dir=ask / "rpc", rpc_cache=ask / "rpc_cache.json", profiles_dir=ask / "profiles", threads_dir=ask / "threads",
         entities_cache=ask / "entities_cache.json", names_ko=ask / "names_ko.json", history=ask / "history.jsonl",
         queries=ask / "queries.jsonl", icons_dir=ask / "icons", slots_root=root / "slots", sandbox_dir=root / "sandbox",

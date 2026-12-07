@@ -30,7 +30,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
   `tools/`, `dev/`, `site/`의 `.py`, `.lua`, `.js`, `.ps1`, `.html`, `.json`, `.toml`에서 `analytics`, `telemetry`, `sentry`, `posthog`, `mixpanel`, `amplitude`, `gtag`, `crash report`, `beacon`, `check for update`, `phone home`, `tracking`을 검색했고 해당하는 코드가 없었습니다 `[관찰]`.
 - 서비스의 비테스트 코드는 HTTP에 `urllib`만 쓰고, 위 표의 호스트 외에는 요청하지 않습니다 `[관찰]`.
 - 서버 소켓은 대시보드 하나뿐이고 `127.0.0.1`에만 열립니다(18000 부터 비어 있는 첫 포트, 실행마다 바뀝니다). Host 헤더가 `127.0.0.1:<포트>`나 `localhost:<포트>`가 아니면 거부합니다.
-  쓰기는 페르소나 설정 하나뿐이고 외부 글꼴과 스크립트를 쓰지 않습니다.
+  쓰기는 페르소나 설정과 서비스 설정(`ask/settings.json`) 둘뿐이고, 같은 화면에서 보낸 요청(출처와 요청마다 받는 토큰 확인)만 받습니다. 외부 글꼴과 스크립트를 쓰지 않습니다.
 - 애드온은 채팅 전송 API(`SendChatMessage`, `C_ChatInfo`, `SendAddonMessage`)를 쓰지 않습니다.
   서비스로 가는 길은 게임 폴더의 `Logs\General.log`에 질문 프레임을 쓰고 서비스가 읽는 방식이고, 답은 슬롯 애드온 파일로 돌려받습니다.
 - 랜딩 페이지(`site/`)는 정적 페이지이고 `fetch`, `XMLHttpRequest`, 분석 스크립트가 없습니다. 배포 전 `tools/publish_pages.py`가 이를 검사합니다.
@@ -49,6 +49,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
   가방은 아이템 번호와 개수, 소지금은 금액만, 화폐는 화폐 번호와 이름과 수량을 담습니다.
 - 내 PC에 남는 것은 모두 `data/ask/` 아래입니다: 대화(기본 30일, 최대 15개), 플레이어 상태(180일), 질의 기록 `queries.jsonl`(질문 원문 포함, 서비스는 최근 200건을 읽고, 줄이 400개를 넘을 때 최근 200건으로 줄이므로 파일에는 최대 400건 안팎이 남을 수 있습니다), 비용 기록, 캐시.
   게임 폴더의 `Logs\General.log`에 질문 프레임이 평문으로 남을 수 있고, 와스크는 이 파일을 지우지 않습니다.
+- 설정 파일 `ask/settings.json` 에는 제공자 이름, 모델 이름, 한도 숫자만 있고 비밀이 없습니다. 감사 로그 `ask/audit.jsonl` 은 쓰기 요청마다 시각, 동작 이름, 결과 코드, 바뀐 항목의 이름만 남기고(값과 질문, 토큰은 남기지 않습니다) 90일이 지난 줄을 지웁니다. 둘 다 내 PC 밖으로 나가지 않습니다.
 - 지우는 길: `--forget PID|all`, `--forget-thread TID`, `--no-query-records`, `--no-retention`, `--retention-days`, `--thread-memory disk|ram|off`, `--keep-history`(기본 꺼짐).
 
 ## 4. 알려진 한계

@@ -12,7 +12,7 @@ import wask.wask_paths as wp  # noqa: E402
 
 REPO = HERE.parent.parent
 READ_FIELDS = ("code_dir", "dashboard_dir", "css_dir", "wiki_dir", "addon_dir", "api_dir", "catalog", "db_path")
-WRITE_FIELDS = ("write_root", "ask_dir", "cache", "costs", "persona", "rpc_dir", "rpc_cache", "profiles_dir", "threads_dir",
+WRITE_FIELDS = ("write_root", "ask_dir", "cache", "costs", "persona", "settings", "audit", "rpc_dir", "rpc_cache", "profiles_dir", "threads_dir",
                 "entities_cache", "names_ko", "history", "queries", "icons_dir", "slots_root", "sandbox_dir", "wowf_io_cache")
 
 

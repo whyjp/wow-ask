@@ -295,13 +295,13 @@ service(agent_loop) ──> 질의 접수 시 SettingsStore 스냅샷 → regist
 
 ### 4.7 감사 로그
 
-`data/ask/audit.jsonl`에 한 줄 JSON: `ts`, `req_id`, `action`(`settings_put`, `login_start`, `login_cancel`, `check`, `breaker_open`), `provider`, `result`(`ok`/오류 코드), `rev`(설정 변경 시), `changed_keys`(키 이름만, 값 없음). 비밀, 코드, URL, 출력 원문, 이메일은 넣지 않는다. 보관은 90일 `[추정, 결정 S10과 함께]`이며 `retention.py` 규칙에 편입한다 `[관찰: 모듈 존재]`. 원격 저장소에 올리지 않는다(`data/`는 git 제외).
+`data/ask/audit.jsonl`에 한 줄 JSON: `ts`, `req_id`, `action`(`settings_put`, `login_start`, `login_cancel`, `check`, `breaker_open`), `provider`, `result`(`ok`/오류 코드), `rev`(설정 변경 시), `changed_keys`(키 이름만, 값 없음). 비밀, 코드, URL, 출력 원문, 이메일은 넣지 않는다. 보관은 90일 `[추정, 결정 S10과 함께]`이고 `audit_log.py` 가 직접 맡는다(시작할 때와 파일을 옮길 때 지우고, 1MiB 를 넘으면 `.1` 로 옮긴다. `retention.py` 의 범주에는 넣지 않았다 `[설계 판단]`: `/api/state` 의 `retention.deleted` 모양을 바꾸지 않으려는 것). 필드는 정규식으로 걸러 받으므로 값이 들어갈 자리가 없다. 원격 저장소에 올리지 않는다(`data/`는 git 제외).
 
 ## 5. 쓰기 API 보안과 OS 추상화
 
 ### 5.1 현황
 
-대시보드는 GET 전용이고 POST 등은 Host 검사 뒤 405다 `[관찰 dashboard_server.py]`. 쓰기 API 도입은 이 성질을 바꾸므로 보안 계층이 선행한다.
+대시보드의 쓰기 경로는 `/api/persona`(PUT, DELETE)와 `/api/settings`(PUT)이고, 모두 아래 W1~W7 을 통과해야 한다. 그 밖의 경로의 POST 등은 Host 검사 뒤 405다. 구현된 모양과 응답 코드는 `docs/12-dashboard-contract.md` 2.5, 시험은 `tools/wowf_ask/test_write_security.py` 와 `tools/wowf_ask/testdata/security_cases.json` 이다 `[관찰 dashboard_server.py, write_guard.py]`.
 
 ### 5.2 쓰기 API 보안 7조건 (LR 5.3)
 
