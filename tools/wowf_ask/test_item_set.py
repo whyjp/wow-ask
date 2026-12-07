@@ -46,18 +46,18 @@ class ItemSet(unittest.TestCase):
 
     def test_by_set_id_and_reverse(self):
         srv = LM.LocalServer(self.db)
-        st = srv._item_set(1, 1)
+        st = srv._item_sets(1, 1)[0]
         self.assertEqual((st["name_ko"], [p["id"] for p in st["pieces"]]), ("검투사", [1, 2, 999]))
         self.assertTrue(st["pieces"][2]["missing"])                                  # 우리 DB 에 없는 구성품은 표시만
         self.assertNotIn("icon_file_id", st["pieces"][0])
         self.assertEqual([(b["pieces"], b["effect_ko"]) for b in st["bonuses"]], [(2, "공포 효과 8% 감소"), (3, "전투력 +20")])
         self.assertEqual([x["id"] for x in srv._item_sets(2, None)], [1, 3])          # item_set_id 가 비어도 구성품 목록으로, 여러 세트 모두
-        self.assertIsNone(srv._item_set(3, None))
-        self.assertEqual(srv._item_set(1, None)["id"], 1)                           # '%1%' 가 [11] 에 걸려도 정확히 거른다
+        self.assertEqual(srv._item_sets(3, None), [])
+        self.assertEqual(srv._item_sets(1, None)[0]["id"], 1)                           # '%1%' 가 [11] 에 걸려도 정확히 거른다
         self.assertEqual([x["id"] for x in srv._item_sets(11, 3)], [3, 2])           # 아이템의 세트 ID 가 앞
 
     def test_unresolved_and_missing_effects(self):
-        st = LM.LocalServer(self.db)._item_set(2, 3)
+        st = LM.LocalServer(self.db)._item_sets(2, 3)[0]
         b = {x["spell_id"]: x for x in st["bonuses"]}
         self.assertEqual(b[102]["effect_note"], LM.LocalServer.SET_EFFECT_UNRESOLVED)
         self.assertNotIn("effect_ko", b[102])                                       # 템플릿 문자열을 내보내지 않는다

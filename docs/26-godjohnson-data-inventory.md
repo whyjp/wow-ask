@@ -1,8 +1,8 @@
 # 26. 갓존슨 애드온 데이터 인벤토리와 취합 검증 설계
 
-작성 2026-12-03. 상태: 조사·설계. 승인된 부분 구현 완료(2026-12-03): 1절 후보 ①②③, 5절 교차 검증(`value_conflicts`, `build check`). 결과는 `docs/14` 18~20절. ④ `ItemExtendedCost`는 받아 고정만 했다(73,567 B, 1,101행, sha256 `935925ea…`). `[관찰]` 이 표는 비용 구성(아이템 987행, 화폐 91행 중 상인의 호의 3402가 45행, 골드 9행, 평판·투기장 요구 0행)만 있고 **어느 상품에 붙는지는 없다**. 상품과 비용의 연결은 서버 상점 표(NPCVendor.ExtendedCost)라 클라이언트로는 판매처 비용을 채울 수 없다. 변환은 하지 않았다.
+작성 2026-12-03. 상태: 1절 후보 ①②③과 5절 교차 검증(`value_conflicts`, `build check`)은 구현했다. 결과는 `docs/14` 18~20절. ④ `ItemExtendedCost`는 받아 고정만 했다(73,567 B, 1,101행, sha256 `935925ea…`). `[관찰]` 이 표는 비용 구성(아이템 987행, 화폐 91행 중 상인의 호의 3402가 45행, 골드 9행, 평판·투기장 요구 0행)만 있고 **어느 상품에 붙는지는 없다**. 상품과 비용의 연결은 서버 상점 표(NPCVendor.ExtendedCost)라 클라이언트로는 판매처 비용을 채울 수 없다. 변환은 하지 않는다.
 표기: `[관찰]` 이 PC에서 확인, `[추정]` 관찰에서 끌어낸 판단, `[미검증]` 확인하지 않음.
-관련 문서: `docs/03`(갓존슨 스위트 구조), `docs/24`(원격 대 로컬 공백), `docs/14` 18~19절(아이템 속성, override 정책).
+관련 문서: `docs/03`(갓존슨 스위트 구조), `docs/results/data-source-wowdb.md`(원격 wowdb 이용 조건), `docs/14` 18~19절(아이템 속성, override 정책).
 
 ## 0. 요약
 
@@ -77,12 +77,12 @@
 |---|---|---|
 | A. 우리가 이미 쓰는 1차 원천의 변환본 | wago DB2(70425~71037), QuestieDB(옛 커밋), wowsims | 갓존슨 사본을 쓰지 않고 원천에서 다시 만든다. 사본은 교차 검증 입력으로만 쓴다(5절). 그래도 파일을 repo에 넣지 않는다 |
 | B. 오픈 라이선스 제3자 원천 | What's Training(MIT), pfQuest(MIT), Atlas(GPL-2.0), OpenMap(MIT) | 원 프로젝트에서 고정 커밋으로 받는다(wowsims와 같은 방식). 갓존슨의 변환본은 쓰지 않는다 |
-| C. 웹 사이트에서 옮긴 사실 | Wowhead 툴팁·지도, wowf.io, daybreakforever datamine, eternadex, wow-professions | 쓰지 않는다(`docs/24`의 약관 판단과 같음). 섞인 파일은 통째로 제외한다 |
+| C. 웹 사이트에서 옮긴 사실 | Wowhead 툴팁·지도, wowf.io, daybreakforever datamine, eternadex, wow-professions | 쓰지 않는다(약관 판단은 `docs/results/data-source-wowdb.md`와 같음). 섞인 파일은 통째로 제외한다 |
 | D. 갓존슨 고유 작성(안내 문장, 관찰 좌표, 길들이기 관찰) | `CookingDirections205`의 길안내, `ClassQuest*Guide434`, HunterPet 관찰 | 본체 라이선스 문구 "GPL-3.0 (original code)"가 데이터·문장에도 적용되는지는 `[미검증]`. Leatrix 방식으로 **로컬 전용 어댑터, 추출 결과는 `data/`(git 제외)**에 두고 저작자 표기를 단다. 배포 확대는 저작자 확인 뒤에 한다 |
 
-## 3. 파서 설계 (로컬 전용, 구현은 승인 뒤)
+## 3. 파서 설계 (로컬 전용)
 
-- 위치: `tools/wowf_db/godjohnson.py`(새 파일). `leatrix.py`와 같은 구조로 만든다: 설치본 찾기(`--game-root`), 읽기 전용, 결과는 `data/db/collected/godjohnson_extract.json`(git 제외). repo에는 코드와 시험용 합성 표본만 넣는다.
+- 위치: `tools/wowf_db/godjohnson.py`. `leatrix.py`와 같은 구조다: 설치본 찾기(`--game-root`), 읽기 전용, 결과는 `data/db/collected/godjohnson_extract.json`(git 제외). repo에는 코드와 시험용 합성 표본만 넣는다.
 - Lua는 실행하지 않는다. 대상 표는 모두 `C.<이름><번호>={...}` 또는 `local x={...}` 리터럴이다 `[관찰]`. `api_catalog._Parser`로 표 하나씩만 읽고, 이름 참조나 호출이 섞인 항목은 버린 뒤 건수를 보고한다(`openmap.py` 방식).
 - 고정: TOC 버전과 파일별 SHA-256을 추출 파일 머리에 기록한다. 버전이 바뀌면 비교 리포트에 "원천 변경"으로 표시한다(빌드는 막지 않는다).
 - 1차 대상(분류 A, D만): `ItemCatalogData315`(검증용), `BiSItemFacts315`(검증용), `CookingDirections205`·`FishingDirections205`(D, 로컬 전용), `MapServiceNPCData`의 QuestieDB 분(검증용). 분류 C가 섞인 파일은 읽지 않는다.
@@ -154,14 +154,6 @@
 4. 규칙의 비교 건수가 `min_compared` 미만이거나 직전 빌드 대비 20% 넘게 줄어듦(직전 값은 `meta.validation_report`에서 읽음).
 5. derived/community 불일치는 실패가 아니다. 다만 불일치율이 직전 빌드 대비 두 배를 넘으면 경고를 강조한다.
 
-## 6. 질문 (웹 조사 필요, team-lead 경유 Aside)
-
-1. What's Training(MIT)의 공개 저장소 위치와 포에버 1.60.1용 직업 기술 훈련 비용 데이터의 최신 판, 라이선스 파일 위치는?
-2. 갓존슨 통합 애드온(CurseForge "godjohnson-portrait-border")의 배포 페이지가 데이터 파일과 작성 안내 문장의 라이선스를 코드와 같은 GPL-3.0으로 밝히는가?
-3. WoW Forever에서 주간 퀘스트로 운영되는 퀘스트 목록이 공식 공지나 공개 데이터로 정리돼 있는가(클라이언트 플래그에는 없음)?
-4. `ItemExtendedCost` 표가 wago.tools 포에버 빌드 1.60.1.71139에 있는가? 행 수와 CSV 크기는?
-
-## 7. 하지 않은 것
+## 6. 하지 않은 것
 - 갓존슨 파일 내용을 repo나 `data/`에 저장하지 않았다(비교는 메모리에서만 했다). 이 문서에 옮긴 것은 파일 이름, 원천 이름, 건수, 비교 결과 숫자다.
 - WTF, SavedVariables, 계정·캐릭터 정보는 읽지 않았다.
-- 웹 조사는 하지 않았다(6절 질문으로 넘김).

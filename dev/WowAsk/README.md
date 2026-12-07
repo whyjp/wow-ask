@@ -44,14 +44,14 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - **화면**: 대화를 바꾸면 말풍선 영역을 다시 그린다. 다른 대화의 말풍선 프레임은 숨겨 두었다가 돌아올 때 다시 쓰고, 지워진 메시지 것만 버린다. 스크롤 위치는 대화별로 기억한다(맨 아래였으면 맨 아래).
 - **저장**: `WowAskDB.global`(대화 설정 `sendTid`, `memory`, `schema=10`, 저장 형식 버전 `msgIdV`, 최근 코드 `msgCodes`), `threads[tid] = {id, title, created, updated, unread, auto, tn, mseq, turns = {{q, lines, refs, conf, src, ts, qid, cut}} ≤10}`(`tid`: 스레드 코드, `mseq`: 마지막 일련번호, 턴의 `qid`: 그 답의 질의 ID, 계약 28절), `order`(최근 사용 순, LRU: 그 대화에서 질문하거나 대화를 열면 맨 앞), `activeTid`. 기존 설정 키(`state`, `size`, `pos2` …)와 `chars[pid]` 는 제자리 유지. 상수는 `Chat/Chat.lua` 한 곳. 상한: 스레드 `A.THREAD_MAX`=15개(최근 사용한 15개만 유지; 새 대화로 16개째가 되면 가장 오래 사용하지 않은 대화를 지우고 알림 한 줄 + `THREAD del`, 활성 대화와 진행 중 질의의 대화는 지우지 않는다. 서비스 쪽 같은 값은 `tools/wowf_ask/wask/memory.py` 의 `THREADS_MAX` 이고 `test_memory.py` 가 두 값이 같은지 확인한다), **화면 표시용** 턴 `A.THREAD_TURNS_SHOWN`=10개(영속 저장 턴 수, 사용자 지정이 없어 기존값; 11번째 질문이 생기면 가장 오래된 턴 삭제, 화면에서도. 모델로 보내는 이전 대화 4턴과 무관), 턴의 답 줄 합 3KB(넘으면 잘라 저장하고 끝에 `…`, `cut=true`), refs 8, 스레드 40KB, 전체 400KB. 시간 초과 폴백·중간 답·오류는 턴으로 저장하지 않는다. 복원된 답은 저장된 refs 만큼 링크, 없으면 평문.
 - **저장 형식 버전**: `global.msgIdV` 가 다르면 대화 기록(`threads`, `order`, `activeTid`, `chat`)을 옮기지 않고 버린다. 설정은 유지한다(`Chat/MsgId.lua` `A.MsgIdStoreCheck`, 계약 28.2).
-- **대화 지우기 제거**: 제목 줄의 `대화 지우기` 버튼과 `/wfa clear`(`A.ResetChat`, `A.ChatClear`)는 없앴다. 대화는 스레드 단위이므로 좌측 패널의 `삭제`(확인 팝업)이 그 역할을 하고, 서비스에는 `THREAD del`로 알린다. 빈 스레드에서 새 채팅은 기존 규칙(`새 채팅입니다`)대로다. **모든 대화 삭제**(계약 24.6): 좌측 패널 맨 아래 고정 버튼 `모든 대화 삭제`. 내용 있는 대화가 하나도 없으면 회색(툴팁 `삭제할 대화가 없습니다`). 누르면 개별 삭제와 같은 확인 팝업(`정말 지울까요? 대화 N개를 모두 삭제합니다.` + `설정, 페르소나, 기억 탭 정보는 그대로 둡니다.`, 질의 중이면 `진행 중인 질문은 취소됩니다.`, 버튼 `모두 삭제`/`취소`)이 뜨고, `모두 삭제`를 누르면 진행 중 질의를 취소(GIVEUP)한 뒤 스레드마다 `THREAD del` 을 보내고(`대화 구분 전송`이 켜져 있을 때만 보내며, 그때만 서비스의 스레드 파일도 지워진다) 빈 새 대화 하나로 시작한다. N 은 내용 있는 대화 수(빈 새 채팅은 세지 않음), 알림 `대화 N개를 삭제했습니다.` 팝업 높이는 문구 높이(`GetStringHeight`)에 맞추고, 재지 못하면 줄마다 두 줄로 접힌다고 보고 잡는다. 대화 목록의 대화만 지우고 설정(`global`), 페르소나, `chars`(기억 탭), 창 위치·크기, 접힘 상태는 그대로다. `/wfa clearall` 은 확인 없이 같은 동작(내용 있는 대화가 없으면 알림 `삭제할 대화가 없습니다`).
+- **대화 지우기**: 제목 줄의 `대화 지우기` 버튼과 `/wfa clear` 는 없다. 대화는 스레드 단위이므로 좌측 패널의 `삭제`(확인 팝업)가 그 역할을 하고, 서비스에는 `THREAD del`로 알린다. 빈 스레드에서 새 채팅은 기존 규칙(`새 채팅입니다`)대로다. **모든 대화 삭제**(계약 24.6): 좌측 패널 맨 아래 고정 버튼 `모든 대화 삭제`. 내용 있는 대화가 하나도 없으면 회색(툴팁 `삭제할 대화가 없습니다`). 누르면 개별 삭제와 같은 확인 팝업(`정말 지울까요? 대화 N개를 모두 삭제합니다.` + `설정, 페르소나, 기억 탭 정보는 그대로 둡니다.`, 질의 중이면 `진행 중인 질문은 취소됩니다.`, 버튼 `모두 삭제`/`취소`)이 뜨고, `모두 삭제`를 누르면 진행 중 질의를 취소(GIVEUP)한 뒤 스레드마다 `THREAD del` 을 보내고(`대화 구분 전송`이 켜져 있을 때만 보내며, 그때만 서비스의 스레드 파일도 지워진다) 빈 새 대화 하나로 시작한다. N 은 내용 있는 대화 수(빈 새 채팅은 세지 않음), 알림 `대화 N개를 삭제했습니다.` 팝업 높이는 문구 높이(`GetStringHeight`)에 맞추고, 재지 못하면 줄마다 두 줄로 접힌다고 보고 잡는다. 대화 목록의 대화만 지우고 설정(`global`), 페르소나, `chars`(기억 탭), 창 위치·크기, 접힘 상태는 그대로다. `/wfa clearall` 은 확인 없이 같은 동작(내용 있는 대화가 없으면 알림 `삭제할 대화가 없습니다`).
 - **설정(설정 창 기억 탭)**: `대화 기억`(기본 켜짐; 끄면 Q 에 `nomem=1`) + 안내 `켜면 같은 대화의 최근 4턴(질문은 앞 200자, 답은 앞 400자까지 자른 원문)과 더 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 언급된 대상 목록, 답하지 못한 질문이 답변 생성을 위해 전송되고, 대화는 최근 사용한 15개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.`, `대화 구분 전송`(기본 켜짐; 끄면 Q 에 tid/tn 을 넣지 않고 THREAD 를 보내지 않으며 RESET 은 빈 payload).
 - 이전 대화 본문은 Q 로 보내지 않는다. 서비스가 이 PC 의 스레드 메모리(L1)에서 최근 4턴을 조립한다(26.1~26.2). 애드온은 미리보기에 `이전 대화 N턴 포함`(대화 기억 켜짐, N = min(그 대화의 저장 턴 수, `A.HIST_SEND_MAX`=4)) 또는 `대화 기억 끔` 을 보인다.
 - 답 레코드(또는 answers 항목)에 선택 필드 `noted`(문자열 또는 문자열 목록)가 있으면 답 말풍선 아래 메타 줄에 `기억함: …`(120자). 없으면 아무것도 하지 않는다.
 - **프레임**(백엔드가 맞출 형식):
   - `Q`: 기존 필드 뒤 `turn` 다음에 `tid=<8hex>`, `tn=<그 대화의 누적 질문 번호, 1부터>`, (대화 기억 끔) `nomem=1`. tid 가 없으면 백엔드는 `tid="default"`.
   - `THREAD`: `op=new;tid=<8hex>` / `op=del;tid=<8hex>` / `op=ren;tid=<8hex>;title=<≤24자, 이스케이프>`. pump 없음, 미리보기 대상 아님. 첫 실행과 이전 때는 `new` 를 보내지 않는다(백엔드는 처음 보는 tid 의 Q 에서 스레드를 만든다).
-  - `RESET`: 애드온은 더 이상 보내지 않는다(대화 지우기 제거). 서비스 쪽 처리는 호환을 위해 둔다.
+  - `RESET`: 애드온은 보내지 않는다. 서비스 쪽 처리는 호환을 위해 둔다.
 
 ## v11.0 활동 기반 타임아웃 (계약 25.4) — 새 Lua 파일 없음
 - 고정 60초 GIVEUP 폐지. 우리 qid 레코드의 `status`, `hb`, `progress.n`, `steps`(개수·마지막), `facts` 개수, `answers` 개수, `el` 중 하나라도 이전에 읽은 값과 다르면 무활동 타이머 리셋. 질의 시작부터(또는 마지막 활동부터) **25초** 무활동이면: 답이 없으면 오류 말풍선 `백엔드 응답이 없습니다(서비스 확인 필요)` + `GIVEUP reason=idle`, 이미 답이 있으면 답을 두고 마침(`백엔드 응답이 없어 지금까지의 답으로 마쳤습니다`, `GIVEUP idle`). **절대 300초**에는 `GIVEUP timeout`. 취소는 언제나 가능.
@@ -85,7 +85,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 
 | 구분 | 위치 | 내용 |
 |---|---|---|
-| 진영 기본 | `Theme.BASE.Alliance` / `.Horde` | Alliance = 종족 색 도입 전 값 그대로(얼라 공통 = 이 값), Horde = 오그리마 불꽃(바탕 `#0e0a07`, 제목 줄 `#98390c`→`#451606`, 틀 `#f0a468` `#c4672c` `#8a3f18`, 제목 `#ff9a3c`, 버튼 `#a1390d`→`#5e1d06`. 지정 `#a93c0e` 는 기본 금색 글자 `#ffd100` 대비가 4.3 이라 4.63 이 되게 조금 어둡게 했다) |
+| 진영 기본 | `Theme.BASE.Alliance` / `.Horde` | Alliance = 얼라 공통 값, Horde = 오그리마 불꽃(바탕 `#0e0a07`, 제목 줄 `#98390c`→`#451606`, 틀 `#f0a468` `#c4672c` `#8a3f18`, 제목 `#ff9a3c`, 버튼 `#a1390d`→`#5e1d06`. 지정 `#a93c0e` 는 기본 금색 글자 `#ffd100` 대비가 4.3 이라 4.63 이 되게 조금 어둡게 했다) |
 | 종족 강조 | `Theme.RACE[raceFile]` | `accent`(제목 글자, 제목 줄 선, 본인 말풍선 테두리, 선택 항목 글자, 스크롤 썸, 크기 손잡이)와 `btnHi`/`btnLo`(버튼 평소/눌림). 선택 항목 배경은 강조색을 대화 영역 색에 25% 섞어 만든다 |
 | 의미 색 | `Theme.SEMANTIC` | 오류, 경고, 주의, 링크, 금·은·동, 머리말, 항목 표지, 참조 종류, 가림막, 완료 퀘스트 틴트. **종족과 상관없이 같다** |
 | 웹 매핑 | `Theme.CSS` | Lua 토큰 -> CSS 변수(`--gold`, `--title`, `--link`, `--btn-hi`, `--btn-lo`, `--accent` …) |
@@ -130,30 +130,12 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - **높이**: 줄 22. 창 높이에서 입력 줄·제목 줄을 뺀 만큼(최소 3줄)만 보이고 넘치면 휠로 넘긴다(`휠로 넘기기`). 기본 창 26줄, 최소 창 약 17줄.
 - **닫기**: 줄 선택, 바깥 클릭(창 전체를 덮는 투명 받이), 버튼 다시 누름, ESC(입력줄 포커스 중이면 입력줄 `OnEscapePressed` 가 팝업만 닫는다. 포커스가 없으면 팝업이 열린 동안만 메인 창을 `UISpecialFrames` 에서 빼서 ESC 한 번에 팝업만 닫고, 닫히면 다음 프레임에 되돌린다), 설정 창·삭제 확인 팝업 열림, 투명 모드 켜짐(버튼도 숨음), 창 닫힘.
 - 새 층 `picker`(DIALOG 46: 받이 +0, 팝업 +1, 줄 +2), 색은 `Theme` 토큰만(`panelBg`, `border`, `title`, `text`, `dim`, `accent`, `sel`, `SEMANTIC.questDiff`). 설정 탭 옵션은 없다(항상 표시).
-- TOC 에 `UI/QuestPicker.lua` 가 선언돼 있어 게임에서 `/reload` 만으로는 로드되지 않는다(클라이언트 재시작 필요). 파일이 로드되지 않아도 창은 만들어지고 `퀘스트` 버튼과 팝업만 빠진다(`Window.lua` 의 `qpCall`). 레벨·색·링크·백스페이스는 TOC 에 새 파일이 없어 `/reload` 로 반영된다.
+- `UI/QuestPicker.lua` 가 로드되지 않아도 창은 만들어지고 `퀘스트` 버튼과 팝업만 빠진다(`Window.lua` 의 `qpCall`).
 - 시험: `python -X utf8 dev/WowAsk/tests/run_tests.py --only quest_picker`, `--only quest_tag`(난이도 구간, 링크 문자열, 평문 변환, 정리 함수, 200자, 전송 글). 게임 안 동작(입력줄 포커스, 커서 위치 단위, ESC, 입력줄의 링크 그리기, 클라이언트의 링크 백스페이스)은 `[미검증: 게임 내 확인 전]`, 확인 항목은 계약 40.4절과 40.5절.
 
-## v13.16 설정 > 정보, 설치 탭 (계약 41절) — 새 파일 `Core/Info.lua`, `UI/InfoTab.lua`, `UI/GuideTab.lua`
-- 설치 탭과 `UI/GuideTab.lua`, `A.GUIDE_STEPS` 는 v13.17(계약 42절)에서 없앴다. 아래 설치 탭 항목은 그 전의 기록이다.
-- 설정 창 여섯째, 일곱째 탭(탭 7개). 열기: 탭 버튼, `/wask 설정 정보`, `/wask 설정 설치`(별칭 `info`, `install`, `guide`, `가이드`). 탭 버튼은 폭 70, 간격 4(12 + 7 x 70 + 6 x 4 = 526 <= 540 - 12)로 한 줄에 들어간다.
+## v13.16 설정 > 정보 탭, 기본 탭의 서비스 연결 (계약 41~42절) — `Core/Info.lua`, `UI/InfoTab.lua`
+- 설정 창 탭은 6개다(기본, 페르소나, 연동, 기억, 라이선스, 정보). 정보 탭 열기: 탭 버튼, `/wask 설정 정보`(별칭 `info`). `/wask 설정 설치` 는 알 수 없는 탭 안내가 된다.
 - **정보 탭**: 이름, 버전(`A.VERSION`), 개발자 이메일, GitHub 저장소, CurseForge. 값은 `Core/Info.lua` 의 `A.INFO` 한곳이다. 이메일과 주소는 읽기 전용 복사용 입력칸(눌러서 Ctrl+C, `UI/Kit.lua` 의 `K.lockEdit`/`K.setLocked`)이고, 주소가 http 로 시작하지 않으면 글자만 보인다(저장소는 `준비 중`, CurseForge 는 `아직 없음`). 저장소 주소는 `https://github.com/whyjp/wow-ask` 이고 CurseForge 주소는 `https://www.curseforge.com/wow/addons/wowask` 이다(`curseUrl`. 설치 안내 원천 `tools/site/install_steps.json` 의 addon 단계 `link.url` 과 같은 값이며 시험이 확인한다).
-- **설치 탭**: 맨 위에 서비스 연결 상태 3칸(연결 상태, 설치 경로, DB 경로), 아래에 설치·제거 안내 카드 17칸(uv는 선택, claude, Python, gh, 저장소 받기(`git clone`), 현재 설치 절차, 준비 중 항목 3개, 제거 2단계. 한 번에 4칸, 휠과 이전/다음). 설치 경로 칸 설명에 uninstall.ps1 을 먼저 실행하라는 안내와 스크린샷 주의가 있다. 자동 설치는 없고 글과 복사용 명령만 있다. 연결 상태는 새 신호 없이 질문과 제목 수집 확인(CP)에서 서비스 레코드를 읽었는지로 판정한다(`A.ServiceConn()`). 경로는 서비스가 슬롯 레코드(`ok`, `error`, `idle`, `collect`)에 실어 보내는 선택 필드 `ipath`, `dbpath` 이고 메모리에만 두며 저장하지 않는다. 경로 필드가 없는 구버전 서비스에는 `서비스를 갱신하면 표시됩니다.` 로 안내한다. 경로는 이 PC 밖으로 나가지 않는다(계약 41.5).
-- **준비 중 항목과 `docs/33` 의 연결**:
-
-| 설치 탭의 준비 중 항목 | `docs/33` 항목 | 지금 대신 되는 방법 |
-|---|---|---|
-| `uv tool install` 로 서비스 설치 | R2 패키징. `uv tool install wow-ask` 로 PyPI 에서 설치한다(카드는 아직 준비 중으로 표시한다) | 개발 체크아웃은 `tools\wowf_ask` 폴더에서 `python -X utf8 -m wask serve` |
-| `wask` 명령으로 실행 | R4 설치 명령(`wask install`: 게임 AddOns 에 연결 257개 만들기, `wask uninstall`, `wask doctor`, `wask serve`)은 있다(카드는 아직 준비 중으로 표시한다). R6 FE 창(`wask app`)은 없다 | `wask serve` 로 서비스를 실행한다 |
-| 바탕화면 바로가기(권장) | 없음. `wask install` 은 AddOns 연결만 만들고 바로가기는 만들지 않는다(`docs/36c` 8절 설계) | 서비스 실행 명령의 바로가기를 직접 만든다 |
-| 데이터 팩 내려받기 | R3 | `python -X utf8 tools\wowf_db\build.py build`(gh 필요) |
-
-- **TOC 가 바뀌었다**(`Core\Info.lua`, `UI\InfoTab.lua`, `UI\GuideTab.lua`)이므로 게임에서 `/reload` 만으로는 새 파일이 로드되지 않는다. 클라이언트를 완전히 다시 시작한다.
-- 인게임 동작은 확인하지 못했다(`[미검증: 게임 내 확인 전]`). 확인 항목은 계약 41.6절.
-
-## v13.17 설치 탭 폐지, 기본 탭의 서비스 연결 (계약 42절) — `UI/GuideTab.lua` 삭제, 새 Lua 파일 없음
-- 설정 창 탭은 6개다(기본, 페르소나, 연동, 기억, 라이선스, 정보).
-  `설치` 탭과 설치 단계 데이터는 애드온에 없다.
-  `/wask 설정 설치` 는 알 수 없는 탭 안내가 된다.
 - **기본 탭 맨 아래 `서비스 연결` 구역**(`UI/Settings.lua`, 구역 목록 `A.SettingsBasicSections` 의 `service`): 상태 글 한 줄(`연결됨. 마지막 응답: …`, `연결 안 됨. …`, `확인 중. …`, 판정은 v13.16 과 같은 `A.ServiceConn()`)과 `설치 방법` 버튼.
   버튼을 누르면 옆의 읽기 전용 입력칸(`K.lockEdit`)에 랜딩 페이지 주소(`A.INFO.landingUrl` = `https://whyjp.github.io/wow-ask/`)가 포커스와 전체 선택을 받은 채 나타나 Ctrl+C 로 복사한다(게임 안에서는 링크를 열거나 클립보드에 쓸 수 없다).
 - 서비스 응답 상태가 바뀔 때만 상태 글을 다시 쓴다(`A.RefreshServiceStatus`).
@@ -163,8 +145,6 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
   애드온도 읽지 않고 `A.state.svc` 에 두지 않으며, 슬롯을 읽을 때(`A.LoadSlot`) 전역 `WowAskSlotData` 의 모든 레코드에서 두 필드를 지워 `A.state.result` 에도 남지 않는다.
 - 설치와 제거 방법(준비물 uv·claude, CurseForge 애드온, `uv tool install wow-ask`·`wask install`, `와스크` 아이콘 실행, 제거 `wask uninstall`·`uv tool uninstall wow-ask`)은 랜딩 페이지 2절에 있다. 개발 체크아웃 설치는 저장소의 `CONTRIBUTING.md` 에 있다.
   원천은 `tools/site/install_steps.json` 이다.
-- TOC 에서 `UI\GuideTab.lua` 를 뺐다.
-  TOC 가 바뀌었으므로 `/reload` 가 아니라 클라이언트를 완전히 다시 시작한다(다시 시작하지 않으면 게임이 예전 TOC 로 없는 파일을 찾는다) `[미검증: 게임 내 확인 전]`.
 - 기본 탭 본문 높이 370(닫기 줄 포함), 설정 창 406.
   최소 창(520)에서 제목 줄 64 를 더해도 들어간다.
 - 인게임 확인 항목은 계약 42.5절이다(`[미검증: 게임 내 확인 전]`).
@@ -200,18 +180,18 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 | `WowAsk.toc` | Interface 16001, `SavedVariables: WowAskDB`, 모든 파일 선언 |
 | `Core/Core.lua` | 안전 접근, 시계, 이스케이프, `Emit`(WFA 프레임), `Pump`(14×3900), 타이머(C_Timer, 없으면 OnUpdate) |
 | `Core/BuildInfo.lua` | **생성 파일**(`python -X utf8 tools/gen_build_info.py`, 검사 `--check`). `A.BUILD` = TOC 와 적재 파일 내용 해시 앞 7자. 설정 > 정보 탭 버전 줄(`0.0.1 · 빌드 a1b2c3d`)과 HELLO `bld` 필드. 애드온 코드를 바꾸면 다시 만든다 |
-| `Core/Theme.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 색 표 한 곳(진영 기본 2 + 종족 강조 + 의미 색), 종족·진영 선택 규칙, 변경 알림(`A.Theme`) |
+| `Core/Theme.lua` | 색 표 한 곳(진영 기본 2 + 종족 강조 + 의미 색), 종족·진영 선택 규칙, 변경 알림(`A.Theme`) |
 | `Core/Meta.lua` | 질의 수집(`CollectQuery`), Q 필드 생성, 3500바이트 맞추기(`FitQuery`), 한국어 미리보기 |
-| `Core/Info.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 정보 탭 값 `A.INFO`(이름, 개발자, 저장소·CurseForge 주소, 기본 탭 `설치 방법` 버튼의 랜딩 페이지 주소 `landingUrl`)와 데이터 안내 `A.PRIVACY_NOTE`. 값을 바꿀 때 고치는 곳 |
+| `Core/Info.lua` | 정보 탭 값 `A.INFO`(이름, 개발자, 저장소·CurseForge 주소, 기본 탭 `설치 방법` 버튼의 랜딩 페이지 주소 `landingUrl`)와 데이터 안내 `A.PRIVACY_NOTE`. 값을 바꿀 때 고치는 곳 |
 | `Core/Integrations.lua` | 외부 애드온 연동 어댑터(`A.Integrations`). 갓존슨 어댑터: 지도 버튼 클릭 시 표준 웨이포인트 뒤에 `GJCompanion.NavigateMapLocation` 호출, `/wask gj`. Questie 어댑터(갓존슨이 없거나 꺼졌을 때): 퀘스트 버튼 클릭 시 `C_QuestLog.AddQuestWatch`, `/wask questie`. Leatrix Maps 는 감지만(`/wask leatrix [on|off]` 저장, 효과 없음). 설정 화면은 `UI/Settings.lua`. 계약은 `docs/31-godjohnson-integration.md` |
 | `Query/Query.lua` | 슬롯 API, 시작 시 슬롯 스캔, HELLO, 질의·적응형 폴링·GIVEUP, history/medianMs, reloadProbe |
 | `Chat/Chat.lua` | 대화 스레드(v10.0)와 메시지 모델(user/bot/pending/error), 스레드별 턴 10개 저장·복원 |
 | `Chat/Refs.lua` | 참조 토큰 `{s:ID}/{i:ID}/{q:ID}` 치환, 한글 이름 해석(비동기), NAMES 프레임, 이름 사전 |
-| `State/State.lua` | **v5.0 신규(TOC 추가 → 게임 재시작 필요)**. pid, 상태 카테고리 수집기(퀘스트 일지 읽기 `readQuestLog` 는 `A.QuestLogRecords` 로도 쓴다), STATE 프레임, 이벤트 버전, 접속 밀기, want, 비행 경로 누적 |
+| `State/State.lua` | pid, 상태 카테고리 수집기(퀘스트 일지 읽기 `readQuestLog` 는 `A.QuestLogRecords` 로도 쓴다), STATE 프레임, 이벤트 버전, 접속 밀기, want, 비행 경로 누적 |
 | `Query/RpcDeny.lua` | **생성 파일**(`python -X utf8 tools/wowf_ask/gen_rpc_deny.py`, 입력 `data/ask/api/deny_extra.json`). R10 대체 거부 목록(`WowAsk.RPC_DENY`). TOC에서 `Query/Rpc.lua` 앞 → 게임 재시작 필요 |
-| `Query/Rpc.lua` | **v6.0 신규(TOC 추가 → 게임 재시작 필요)**. 게임 API 프록시 실행기: 허용 규칙, `_G` 해석, 인자 검증, JSON 직렬화, RPC 프레임 |
+| `Query/Rpc.lua` | 게임 API 프록시 실행기: 허용 규칙, `_G` 해석, 인자 검증, JSON 직렬화, RPC 프레임 |
 | `UI/Kit.lua` | UI 공용 도구(`call`, `makeFrame`, `makeButton` …), 크기 상수, 색 표 `C`(값은 `Theme` 에서), 테마 변경 때 다시 칠하는 `skin`/`retheme`, `A.ui`/`A.ui.kit` |
-| `UI/Drag.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 창·아이콘 이동과 크기조절을 커서 델타로 직접 구현(`A.DragBegin/DragTick/DragEnd`), 화면 보정(`A.ClampPos`), `/wask dragdebug` |
+| `UI/Drag.lua` | 창·아이콘 이동과 크기조절을 커서 델타로 직접 구현(`A.DragBegin/DragTick/DragEnd`), 화면 보정(`A.ClampPos`), `/wask dragdebug` |
 | `UI/Window.lua` | 창 골격(헤더, 입력 줄, 상태 줄, 크기 조절), 레이아웃(`A.Layout`, `A.ChatRect`), `A.Refresh`, 열기·전송 핸들러 |
 | `UI/Bubbles.lua` | 말풍선 생성·측정·배치(`A.LayoutChat`), 진행 말풍선 |
 | `UI/Wrap.lua` | 답 줄 서식(v13.4): 항목·번호 표지 색, `[소제목]` 머리말 색과 위 간격, 금액 색, 들여쓰기 단계와 걸이식 줄바꿈(v13.2) |
@@ -220,10 +200,10 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 | `UI/Launcher.lua` | 실행 아이콘 |
 | `UI/Memory.lua` | 기억 탭 본문(`A.BuildMemoryTab(body)`, 설정 창이 만든 프레임에 채운다). 기억 탭은 설정 창의 탭으로만 열린다(제목 줄에 기억 버튼은 없다. 탭 버튼 또는 `/wask 설정 기억` = `A.ToggleSettings("memory")`) |
 | `UI/License.lua` | 라이선스 탭 본문(`A.BuildLicenseTab(body)`, 설정 창이 만든 프레임에 채운다). 한 번에 4항목, 휠과 이전/다음으로 넘김, 출처는 읽기 전용 입력칸(복사용). 항목은 `Core/LicenseData.lua`(생성 파일) |
-| `UI/InfoTab.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 정보 탭 본문(`U.buildInfoTab(parent)`), 읽기 전용 복사용 입력칸 |
+| `UI/InfoTab.lua` | 정보 탭 본문(`U.buildInfoTab(parent)`), 읽기 전용 복사용 입력칸 |
 | `UI/Ghost.lua` | 투명 모드(읽기 전용) |
 | `UI/Threads.lua` | 좌측 스레드 패널, 접기 탭, 삭제 확인 팝업, 이름 바꾸기 |
-| `UI/QuestPicker.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 입력 칸 왼쪽 `퀘스트` 버튼과 보유 퀘스트 팝업(지역 헤더별), 선택하면 입력줄 커서 위치에 퀘스트 링크 삽입(`A.QuestPickerName/Groups/Compose/Insert/Label`, `A.QuestDiffKey/QuestDiffColor/QuestLinkMake`, `A.OpenQuestPicker`) |
+| `UI/QuestPicker.lua` | 입력 칸 왼쪽 `퀘스트` 버튼과 보유 퀘스트 팝업(지역 헤더별), 선택하면 입력줄 커서 위치에 퀘스트 링크 삽입(`A.QuestPickerName/Groups/Compose/Insert/Label`, `A.QuestDiffKey/QuestDiffColor/QuestLinkMake`, `A.OpenQuestPicker`) |
 | `Core/Main.lua` | 이벤트, 슬래시 명령 |
 | `tests/` | lupa mock + 가짜 백엔드 + 시나리오 테스트 |
 
@@ -299,7 +279,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 - **택일 퀘스트**: 퀘스트 ref 의 `alt = { { id, lk?, ds? }, ... }`(같은 목표 판정은 `tools/wowf_db/quest_alts.py`). `A.CopyRefs`가 `A.questAlts`에 모아 상태 아이콘·툴팁·클릭이 로그에 있는 쪽을 따른다. 대화 기록 복원도 같은 경로다.
 - **자료 줄**: 렌더에서 `ds` 가 있는 이름(`ko` 또는 `lk`)이나 `dx` 가 있는 좌표를 쓰면 그 출처를 모아(`A.NoteSource`) 말풍선 메타 아래와 버튼 툴팁 끝에 `자료: <출처>` 한 줄을 붙인다. 처음 나온 순서의 고유 값을 `, ` 로 잇고 `A.SOURCE_LINE_MAX`(60자)에서 자른다. 출처 문자열은 서비스가 DB 필드로 만든 값 그대로다(계약 19.4 표).
 
-## v9.0 빠른 답 폐지, 진행 단계와 확인된 사실 (계약 22) — 새 Lua 파일 없음
+## v9.0 진행 단계와 확인된 사실 (계약 22) — 새 Lua 파일 없음
 - `status="part"`인데 `answers`가 없거나 비어 있으면 **진행 말풍선**(조회 중 말풍선 자리)을 같은 말풍선 그대로 갱신한다. 새 말풍선은 추가하지 않는다.
   - 첫 줄: `progress.label`(60자) + 점 애니메이션 + 경과 초. 상태 줄 알림에도 라벨을 띄운다.
   - 끝난 단계(`steps`, 최근 6개): 텍스처 체크 `|TInterface\Buttons\UI-CheckBox-Check:14:14|t`(갓존슨이 이 빌드에서 인라인으로 쓰는 경로, 이모지 없음).
@@ -310,7 +290,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
   - 갱신 때 스크롤은 맨 아래에 있었을 때만 따라 내려간다(강제 스크롤 없음).
   - 세부 출처 툴팁은 아직 없고 출처 종류만 표기한다.
 - answers가 없는 part도 part로 처리한다(4초 폴링, GIVEUP은 60초에서만). 진행만 있다가 60초가 되면 기존 시간 초과(오류 말풍선)다. 최종 `ok`가 오면 진행 말풍선을 같은 자리에서 답 말풍선으로 교체한다(라벨 없음).
-- `빠른 답` 라벨은 `tier=="fast"` 답이 실제로 올 때만 붙는다(예전 레코드, `--fast-answer`).
+- `빠른 답` 라벨은 `tier=="fast"` 답이 실제로 올 때만 붙는다.
 - **시간 초과 폴백**(`status="ok"`, `err="deep_timeout"`): 일반 답처럼 표시하되 말풍선 머리에 주황 `일부 확인된 사실만`을 붙이고, `WowAskDB.chat`에 저장하지 않는다(다음 질문 맥락 보호).
 - 구레코드 호환: `answers` 키가 없고 최상위 `lines`가 있을 때만 단일 답으로 본다.
 
@@ -336,7 +316,6 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 - **슬롯 경고**: 중간 답 폴링으로 질문당 최대 약 15슬롯을 더 쓰므로 `A.SLOT_WARN`을 8에서 24(약 두 질문분)로 올렸다.
 
 ## v6.0 게임 API 프록시 (계약 18.1, 18.2, 18.5)
-- **새 파일**: `Query/Rpc.lua`를 TOC(`State/State.lua` 다음, `UI/Kit.lua` 앞)에 추가했다. **클라이언트를 재시작해야 로드된다.**
 - **슬롯 풀 256**: `A.SLOT_COUNT = 256`(`WowAskSlot001..256`)이다. HELLO는 `slots=256`, 남은 슬롯 표시는 `N/256`이다. 소진·복구 문구는 그대로다.
 - **설정**: 설정 창 기억 탭의 `게임 API 호출 허용`(`WowAskDB.state.rpc`, 기본 켜짐)이다. 값이 없으면 켜짐이고, 사용자가 끈 값(`false`)이 저장돼 있으면 그 값을 쓴다(`A.RpcEnabled` = `rpc ~= false`). 켜져 있으면 Q에 `rpc=1`이 붙고, 미리보기에 `게임 API 호출 허용`이 나온다. 켜져 있어도 허용 규칙(`A.RpcAllowed`)을 통과한 읽기 전용 API만 실행한다. 식별 계통(공격대·전리품·소환·청원·누구·차단 목록 이름, 매크로, 채널, 툴팁 등)은 차단 접두, 조회 함수 이름의 식별 낱말(`ident_name`), 생성 목록 `RPC_DENY_IDENT`(`identity_field`)로, CVar는 허용 목록 `A.RPC_CVAR_ALLOW`로 거른다(계약 18.2, `tools/wowf_ask/API_RULES.md`). 목록 방식이라 새로 발견되는 식별 API가 통과할 수 있다 `[미검증]`. 켜져 있으면 폴링은 `A.RpcPollTimes()`(2, 5, 8, 11, 14초 뒤 일반 스케줄, 47회)를 쓴다. 꺼져 있으면 call 슬롯을 받아도 모두 `ok=0;err=denied`로 답하고 실행하지 않는다.
 - **허용 규칙**: `A.RpcAllowed(api, args, n)`. `tools/wowf_ask/wask/api_catalog.py`의 `is_allowed(full, entry=None, args)`를 같은 순서로 옮겼다.
@@ -367,7 +346,6 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
   - Lua 5.1은 pcall을 건너 yield할 수 없으므로, 코루틴 안에서는 수집기를 pcall 없이 부르고 에러는 `coroutine.resume`이 잡는다.
 
 ## v5.0 플레이어 상태 기억 (계약 17절)
-- **새 파일**: `State/State.lua` 하나를 TOC(`Chat/Refs.lua` 다음, `UI/Kit.lua` 앞)에 추가했다. 새 Lua 파일이므로 **클라이언트를 재시작해야 로드된다**.
 - **pid**: `UnitGUID("player")`를 FNV-1a 32비트로 해시한 8자리 16진수다. GUID, 이름, 서버는 보내지 않는다. GUID를 읽을 수 없으면(시크릿) pid 필드를 생략한다. `HELLO`, `Q`, `STATE`에 pid가 붙는다.
 - **캐릭터별 저장**: `WowAskDB.chars[pid] = { ver, sentAt, sentVer, taxi, recipes }`. 카테고리 켜짐 설정은 `WowAskDB.state.enabled`에 둔다.
 - **STATE 프레임**: `pid;cat;v;t;part=i/n;data`. `data`는 레코드를 `~`, 필드를 `,`로 잇고, 값 안의 `~`·`,`·제어문자는 공백으로 바꾼다.
@@ -473,7 +451,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
     - 갱신: 부모 없는 보조 프레임의 `OnUpdate`(드래그 중에만 걸고 끝나면 `nil`)가 매 프레임 `델타 = (현재 커서 - 시작 커서) / 유효 스케일`(프레임 좌표 단위)을 구해 이동은 `SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 시작 left + dx, 시작 bottom + dy)`, 크기조절은 `SetSize(w0 + dx, h0 - dy)`(`A.ClampSize` 로 최소 640x520/최대 90%, 화면 오른쪽·아래 끝을 넘지 않게)를 적용한다. 항상 시작 시점 기준 절대 델타라 오차가 쌓이지 않는다. 크기조절 중에는 앵커를 건드리지 않고 `A.OnResized`(재배치)만 부른다. 이동은 창 전체가 화면 안에 머물도록 `A.ClampPos` 로 보정하고, 엔진 `SetClampedToScreen` 은 쓰지 않는다(생성 때 켜지 않고 드래그 시작 때 끄며 끝나도 되돌리지 않는다. 엔진 클램프가 앵커와 어긋나 끼어드는 것이 원인 후보였다). 대신 창을 보일 때(`OnShow`)와 아이콘을 만들 때 `A.EnsureOnScreen` 이 화면 밖이면 안으로 옮긴다. Drag.lua 를 못 불러온 폴백 경로에서만 예전처럼 엔진 클램프를 켠다.
     - 종료: `OnMouseUp`, `OnDragStop`, 창 숨김(`OnHide`), 그리고 `OnUpdate` 에서 `IsMouseButtonDown("LeftButton")` 가 거짓이면 즉시(마우스 업을 놓쳐도 플래그가 고착되지 않는다. 이 API 가 없는 클라이언트에서는 자동 종료만 빠진다). 종료하면 저장 좌표는 마지막으로 직접 적용한 값(`GetLeft/GetBottom` 재조회로 덮어쓰지 않는다)이고, 크기조절의 앵커를 `BOTTOMLEFT` 로 되돌리고 위치를 `WowAskDB.pos = {x, y}`(`GetLeft/GetBottom`, BOTTOMLEFT 기준 프레임 단위), 크기를 `WowAskDB.size` 에 저장한다(움직이지 않았으면 저장하지 않는다). 복원 때는 현재 화면 크기로 `A.ClampPos` 보정해 해상도·UI 스케일이 바뀌어도 화면 밖에 걸리지 않는다.
     - 보장: 층(strata/level/Raise)과 `SetToplevel(false)` 는 그대로, 이동 중 `A.Layout`/`OnSizeChanged`/`A.Refresh` 는 창 앵커를 건드리지 않는다. 보호 프레임이 아니라 전투 중에도 동작한다. 투명 모드는 제목 줄 마우스만 남기므로 제목 줄 `OnMouseDown` 으로 이동한다. 실행 아이콘도 같은 헬퍼를 쓴다(`OnMouseDown` 에서 기준 커서를 잡고 엔진 `OnDragStart` 로 시작해 클릭과 구분; 종료 시 `pos2` 에 `GetPoint(1)` 로 저장).
-    - 폴백: `GetCursorPosition`/유효 스케일/사각형을 읽지 못하면 예전 방식(앵커를 `BOTTOMLEFT` 절대 좌표로 바꾼 뒤 `StartMoving`, 손잡이는 `StartSizing("BOTTOMRIGHT")`)으로 동작한다.
+    - 폴백: `GetCursorPosition`/유효 스케일/사각형을 읽지 못하면 엔진 방식(앵커를 `BOTTOMLEFT` 절대 좌표로 바꾼 뒤 `StartMoving`, 손잡이는 `StartSizing("BOTTOMRIGHT")`)으로 동작한다.
     - **`/wask dragdebug`**: 켜면(다시 입력하면 끔, `on`/`off` 지정 가능; 저장하지 않으므로 `/reload` 하면 꺼진다) 이동·크기조절 시작/끝과 드래그 중 0.1초 간격 샘플 5회가 채팅창에 `dragdebug [move 시작|move #1~#5|move 끝|size 시작|size #n|size 끝|… 폴백(…)] cursor=원시x,y uiEff=UIParent유효스케일 fEff=창유효스케일 fScale=창스케일 left= bottom= w= h= pt1=앵커/상대앵커 x,y ui=UIParent너비xUIParent높이` 한 줄씩 나온다. 샘플 줄은 끝에 `d=커서델타(프레임 단위) target=적용한 목표 좌표(이동: x,y / 크기: w,h)` 가 붙는다. 개인정보(캐릭터명·계정)는 출력하지 않는다. 모든 줄에 `clamped=`(엔진 `IsClampedToScreen`, 와스크 직접 구현 경로에서는 `false` 가 정상), `시작` 줄에는 시작한 핸들러 `by=bar|f|grip|launcher` 와 환경 값(`clampInsets=`, `physical=`, `uiScaleCVar=`, `screen=`; API 가 없으면 생략), 샘플 줄에는 `delta=`(실제 `GetLeft/GetBottom`(크기조절은 `GetWidth/GetHeight`) − 방금 적용한 target)과 `focus=`(마우스를 받는 프레임 이름)가 붙는다. 또 dragdebug 가 켜져 있는 동안은 와스크 드래그와 무관하게 왼쪽 버튼을 누를 때마다 `dragdebug [클릭] focus=… cursor=… win=left,bottom,w,h inWin=true|false` 한 줄이 나온다(누가 마우스를 받았는지 기록; 켜져 있을 때만 `OnUpdate` 를 건다). 증상이 재발하면 이 줄들을 붙여 넣는다. 해석은 세 갈래다: (1) 누를 때 `시작` 줄이 아예 안 나오면 마우스 이벤트가 제목 줄·창에 도달하지 않는 것(다른 프레임이 가로챔, 층·마우스 설정 문제; 좌표 문제 아님). 이때 `[클릭]` 줄의 `focus=` 가 와스크 프레임(`WowAskFrame` 등)이 아니면 그 프레임이 마우스를 받은 것이고, `inWin=true` 인데 와스크 프레임이 아니라면 창 위를 가린 다른 프레임이다. `focus=` 가 와스크 프레임인데 `시작` 줄이 없으면 핸들러가 안 불린 것, (2) `시작` 줄은 나오는데 샘플의 `left/bottom` 이 `target` 과 다르면 엔진 클램프나 다른 코드가 위치를 덮어쓰는 것, (3) `d` 가 실제 커서 이동과 안 맞거나 `uiEff`/`fEff` 가 예상(UI 스케일 0.7이면 0.700)과 다르면 스케일 문제. `시작` 줄의 `pt1` 은 앵커를 절대 좌표로 바꾸기 전의 원래 앵커다. **`UI/Drag.lua` 는 TOC 에 새로 추가된 파일이라 `/reload` 로는 로드되지 않고 클라이언트를 완전히 재시작해야 한다**(재시작 전에는 폴백 경로로 동작).
   - **창 크기 단계(소/중/대)**: 제목 줄 `설정` 버튼 바로 왼쪽(6px 간격)의 `크기: 중` 버튼을 누를 때마다 `소 -> 중 -> 대 -> 소` 순서로 바뀌고 바로 반영된다. 배율은 소 0.9, 중 1.0(기본), 대 1.25이며 `UI/Kit.lua` 의 `A.SCALE_STEPS` 표 한 곳에 있다. 배율 조정은 이 표만 바꾸면 된다. 구현은 메인 창 `WowAskFrame` 하나에 `SetScale` 을 거는 방식이다. 설정 창, 대화 목록, 삭제 확인 팝업, 가림막은 모두 이 창의 자식이라 같이 커지고, 실행 아이콘(UIParent 직속, `pos2` 는 아이콘 자신의 단위)은 제외한다. 저장값은 `WowAskDB.scaleStep`(`"s"` 또는 `"l"`, 중이면 없음, 그 밖의 값은 중으로 읽는다)이고 `/reload` 뒤에도 유지된다. 창을 만들 때 저장 크기·위치를 읽기 전에 배율을 먼저 적용하므로 `WowAskDB.pos/size`(프레임 단위)가 어긋나지 않는다. 단계를 바꾸면 크기 버튼의 오른쪽 끝(세로 가운데, `A.ScaleButtonAnchor()` 가 설정 버튼과 크기 버튼의 앵커·폭에서 계산)을 화면에서 제자리에 두고 앵커를 `BOTTOMLEFT` 로 다시 잡은 뒤 `A.ClampPos` 로 화면 안에 넣고 위치를 새 단위로 저장한다. `설정` 버튼이 크기 버튼 오른쪽에 있으므로 연달아 눌러도 커서가 `설정` 버튼으로 넘어가지 않는다. 확대(중→대)와 소→중은 버튼 안 어느 지점을 눌렀든 다음 클릭도 크기 버튼 위다. 대→소(0.72배)는 버튼 오른쪽 약 72% 구간만 크기 버튼에 남고 나머지는 왼쪽 빈 제목 줄로 간다. 한계: 화면 오른쪽 끝에 붙은 창을 키우면 화면 안 보정이 고정점보다 우선해 창이 안쪽으로 당겨지고 버튼 위치가 바뀐다. 이때 누르던 지점이 `설정` 버튼 위에 올 수 있다(오프라인 시험에서 확인한 계산 `[관찰]`, 코드로 보정하지 않는다). 최대 크기(`A.MaxSize`)는 UIParent 90% / 배율이다. 화면에 맞춰 줄이는 것은 표시만 하고 저장 크기(`size`)는 그대로 두며, 단계를 바꾸거나 다시 접속하면 저장 크기에서 다시 맞춘다(사용자가 손잡이로 바꾼 크기는 저장된다). 대에서 손잡이로 한 축만 바꿔도 화면에 맞춰 줄어 보이던 다른 축까지 그 값으로 저장된다. 저장을 막는 동안 오류가 나도 억제 상태는 반드시 풀린다. 드래그 중(직접 구현과 엔진 폴백 모두)에 바꾸면 드래그를 먼저 끝낸다. 이동·크기조절(`UI/Drag.lua`)은 프레임 유효 스케일을 이미 쓰므로 그대로 1:1 로 움직인다. 글꼴·종족 색 전환과는 서로 건드리지 않는다. 투명 모드 중에도 제목 줄 버튼이라 누를 수 있다. 배율 근거(픽셀 환산은 계산값이고 가독성은 인게임 확인 `[미검증]`): WoW UIParent 높이는 768 / UI 스케일 단위다(`docs/07-lua-external-ipc-research.md`, 이 모델은 `[미검증]`). 1080p·UI 스케일 0.7 이면 UIParent 약 1097 단위, 1단위 약 0.98px 이라 본문 16 은 중 약 15.7px, 대 약 19.7px, 보조 13 은 소 약 11.5px 다. 대의 최대 창 높이는 553 / UI 스케일 프레임 단위라 기본 높이 720 은 UI 스케일 약 0.77 이하에서 그대로 들어가고, 그보다 크면 대에서 표시 크기가 줄어든다. 1.5 는 UI 스케일 1.0 에서 최소 창(520 x 1.5 = 780)도 화면 90%(691)를 넘어 고르지 않았다. UI 스케일 0.7 에서는 1.5 의 최소 창(780)은 90%(987) 안에 들지만 기본 높이 720 x 1.5 = 1080 은 넘어 표시 크기가 줄어든다(계산). 소 0.9 가 UI 스케일 0.7 환경의 가독 하한인지는 인게임에서 확인할 `[미검증]` 이다. 갓존슨은 가방·은행·지도·상점 창에 `덜 노안 모드`와 `노안 모드`(최대 1.5, 화면에 맞춰 제한) 버튼을 따로 두고, 켜진 버튼을 다시 누르면 원래 크기로 돌아간다. 덜 노안 모드는 가방·은행에서 1.25(`ApplyBagZoom` 이 `ZoomFactor` 값을 그대로 씀)이고, 지도·상점 등은 원래 크기와 노안 모드 크기의 중간값 `(base+target)/2`(툴팁 "중간 크기로 확대합니다")라 1.25 는 근사다 `[관찰: GodJohnsonGoldBorder/BagQuickSettings.lua 491·1335행, MapQuickSettings.lua 770행]`. 와스크는 버튼 하나로 세 단계를 돈다. 계약 11.2.
   - 글꼴은 본문 16, 제목 18, 보조 13이다. 1080p·UI 스케일 0.70 이면 1단위가 약 0.98px 이라 본문은 약 15.7px 로 보인다(계산, `[미검증]`).

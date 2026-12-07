@@ -80,18 +80,42 @@ WAGO_TABLES: list[tuple[str, tuple[str, ...]]] = [
     ("Item", ("enUS",)),
     ("ContentTuning", ("enUS",)),                   # 던전 조율 레벨(LFGDungeons/MapDifficulty.ContentTuningID)
     ("MapDifficulty", ("enUS",)),                   # 인스턴스 지도 ↔ ContentTuningID, 입장 레벨 문구
-    ("ItemExtendedCost", ("enUS",)),
+    ("ItemExtendedCost", ("enUS",)),                # 명예·평판·화폐 비용 표(어느 상품에 붙는지는 서버 상점 표)
     ("TaxiNodes", ("enUS", "koKR")),                # 비행 지점(이름, 대륙 좌표, 진영별 탈것) → travel.py
-    ("TaxiPath", ("enUS",)),
+    ("TaxiPath", ("enUS",)),                        # 비행 경로(이웃, 비용) → travel.py
     ("Creature", ("koKR", "enUS")),                 # 클라이언트 NPC 이름(일부: 소환수·탈것 등). 빈 한국어 이름 채우기
-    ("GameObjects", ("koKR", "enUS")),
+    ("GameObjects", ("koKR", "enUS")),              # 클라이언트 고정 배치 오브젝트(표지판 등) 이름. 빈 한국어 이름 채우기
     ("ItemSet", ("koKR", "enUS")),                  # 아이템 세트 구성품과 이름
-    ("ItemSetSpell", ("enUS",)),                    # 세트 효과(필요 개수, 주문)              # 클라이언트 고정 배치 오브젝트(표지판 등) 이름. 빈 한국어 이름 채우기                        # 비행 경로(이웃, 비용) → travel.py                # 명예·평판·화폐 비용 표(어느 상품에 붙는지는 서버 상점 표)
+    ("ItemSetSpell", ("enUS",)),                    # 세트 효과(필요 개수, 주문)
 ]
 
 
 class WagoError(RuntimeError):
     pass
+
+
+def to_int(v):
+    """CSV 칸 → int. 정수로 읽히지 않으면 None(`3.0` 은 3)."""
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        try:
+            f = float(v)
+            return int(f) if f.is_integer() else None
+        except (TypeError, ValueError):
+            return None
+
+
+def to_float(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def nonblank(v):
+    """공백이 아닌 문자열만."""
+    return v if isinstance(v, str) and v.strip() else None
 
 
 def url_for(table: str, locale: str, build: str = WAGO_BUILD) -> str:

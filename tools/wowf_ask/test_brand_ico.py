@@ -8,7 +8,6 @@ python -X utf8 -m unittest tools/wowf_ask/test_brand_ico.py
 import importlib.util
 import io
 import struct
-import sys
 import unittest
 from pathlib import Path
 

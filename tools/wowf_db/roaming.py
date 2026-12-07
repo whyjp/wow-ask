@@ -9,7 +9,7 @@
 - 로밍 판정(야드 기준): 정리 뒤 점 >= ROAM_MIN_POINTS 이고 경로 bbox 대각선이 ROAM_MIN_YARDS 야드 이상.
   지도 %는 지도마다 크기가 달라(도시 1%는 수 야드, 야외는 수십 야드) 지도 경계(ui_map_bounds)로 야드로 환산한다.
   경계는 이동망 단계가 만들므로 build 의 transform 은 후보(지도 % ROAM_CANDIDATE_PCT 이상)만 roaming 에 넣고,
-  apply_yards 가 야드를 채워 임계 미만을 지운다. 지도 경계가 없는 지도는 옛 기준(ROAM_FALLBACK_PCT)을 쓴다.
+  apply_yards 가 야드를 채워 임계 미만을 지운다. 지도 경계가 없는 지도는 지도 % 기준(ROAM_FALLBACK_PCT)을 쓴다.
 """
 from __future__ import annotations
 
@@ -90,10 +90,6 @@ def yard_extent(pts, h: float, w: float) -> float:
     return math.hypot((x1 - x0) * h / 100, (y1 - y0) * w / 100)
 
 
-def yard_length(pts, h: float, w: float) -> float:
-    return sum(math.hypot((a[0] - b[0]) * h / 100, (a[1] - b[1]) * w / 100) for a, b in zip(pts, pts[1:]))
-
-
 def is_roaming_yards(pts, h: float, w: float) -> bool:
     return len(pts) >= ROAM_MIN_POINTS and yard_extent(pts, h, w) >= ROAM_MIN_YARDS
 
@@ -158,7 +154,7 @@ def analyze(pts, h: float, w: float, rep: list | None = None) -> dict:
 
 def apply_yards(db_path) -> dict:
     """roaming 후보에 야드(diag_yd, length_yd)를 채우고 임계 미만을 지운다. 여러 번 실행해도 같은 결과(지운 행은 후보에서 이미 빠짐).
-    지도 경계가 없는 지도는 지도 % 옛 기준(ROAM_FALLBACK_PCT)으로 거른다."""
+    지도 경계가 없는 지도는 지도 % 기준(ROAM_FALLBACK_PCT)으로 거른다."""
     import sqlite3
     con = sqlite3.connect(str(db_path))
     try:

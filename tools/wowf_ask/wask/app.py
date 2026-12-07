@@ -19,7 +19,6 @@ import sys
 import time
 import webbrowser
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Callable
 
 import wask.app_lock as app_lock

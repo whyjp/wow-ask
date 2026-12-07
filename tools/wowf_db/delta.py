@@ -28,6 +28,7 @@ if str(ASK_DIR) not in sys.path:
     sys.path.insert(0, str(ASK_DIR))
 
 from wask.api_catalog import LuaParseError, _Parser, _TOKEN_RE, _unescape  # noqa: E402  (재사용, 수정 금지)
+from luavals import at  # noqa: E402
 
 CORR = "src/corrections/Forever/"
 # 적용 순서대로. 값: 종류 -> 파일 목록(앞에서부터 적용)
@@ -48,8 +49,6 @@ DYNAMIC_QUEST_TRACES = (CORR + "traces/foreverQuestDynamicTraces.lua", ("questFi
 # legacy 계층에서 빈 값(`{}`)이 삭제로 읽히면 안 되는 필드. 클래식 영문 목표문을 지우는 항목이 있으나 포에버 기본 DB 의 목표문을 유지한다.
 LEGACY_KEEP_ON_EMPTY = ("objectivesText",)
 DELTA_FILES = [p for _n, per in LAYERS for ps in per.values() for p in ps] + [DYNAMIC_QUEST_TRACES[0]]
-# 보정 파일 안의 함수 이름 접두(키 표 이름): `questKeys.name` 의 questKeys
-KEY_TABLE = {"quest": "questKeys", "npc": "npcKeys", "object": "objectKeys", "item": "itemKeys"}
 
 # build.transform 이 읽는 필드(QuestieDB 키 이름)
 USED = {
@@ -470,20 +469,8 @@ def _apply_op(shape: str, cur, op: str, val):
     return cur
 
 
-def _at(row, idx: int):
-    """build.at 과 같은 규칙(1부터, 뒤쪽 nil 생략, nil 구멍이 있는 dict 행)."""
-    if isinstance(row, list) and 1 <= idx <= len(row):
-        return row[idx - 1]
-    if isinstance(row, dict):
-        if str(idx) in row:
-            return row[str(idx)]
-        arr = row.get("$array") or []
-        return arr[idx - 1] if 1 <= idx <= len(arr) else None
-    return None
-
-
 def _row_to_rec(row, idx: dict[str, int], names) -> dict:
-    return {n: _at(row, idx[n]) for n in names if n in idx and _at(row, idx[n]) is not None}
+    return {n: at(row, idx[n]) for n in names if n in idx and at(row, idx[n]) is not None}
 
 
 def _rec_to_row(rec: dict, idx: dict[str, int]) -> list:

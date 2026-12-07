@@ -358,7 +358,6 @@ def build(db: Db) -> list[dict]:
         add("npc", prof, q, mi, mn, ["wowlocal"], {"source": "auto", "kind": "npc", **n})
     for prof, q, qid, in_log in QUESTS:
         t = db.quest(qid)
-        p = json.loads(json.dumps(PROFILES[prof]))
         mi = []
         if "레벨" in q:
             mi.append(inc("level", f"{t['name']} 레벨 {t['level']}", lvl_re(t["level"])))

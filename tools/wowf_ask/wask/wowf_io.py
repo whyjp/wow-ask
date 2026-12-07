@@ -133,7 +133,7 @@ def extract(page: str) -> tuple[str | None, list[str], bool]:
     body = re.sub(r"</(?:td|th)>", " | ", body)
     body = re.sub(r"<br\s*/?>|</(?:tr|p|li|h[1-6]|dt|dd|section|table)>", "\n", body)
     body = re.sub(r"<[^>]+>", " ", body)
-    lines, seen = [], set()
+    lines = []
     for raw in html.unescape(body).split("\n"):
         s = re.sub(r"\s+", " ", raw.replace("\xa0", " ")).strip(" |")
         s = re.sub(r"(?:\s*\|\s*)+", " | ", s)

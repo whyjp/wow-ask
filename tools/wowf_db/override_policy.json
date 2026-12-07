@@ -323,7 +323,7 @@
       ],
       "audit": false,
       "audit_reason": "빈 칸 채움(또는 forever-db 채움 값의 출처 승격)이라 value_fills 에 행마다 남긴다(policy_id 이 규칙).",
-      "note": "사용자 결정(2026-12-05, docs/24 D2) 요지: 게임 클라이언트 캐시(creaturecache.wdb)를 읽는 방식은 개발 과정에서 학습 방식으로 쓴다. 배포 후에는 유지할 수 없는 방식이다."
+      "note": "사용자 결정(2026-12-05) 요지: 게임 클라이언트 캐시(creaturecache.wdb)를 읽는 방식은 개발 과정에서 학습 방식으로 쓴다. 배포 후에는 유지할 수 없는 방식이다."
     },
     {
       "id": "quest_reward_manual_link",

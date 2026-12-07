@@ -1,11 +1,9 @@
-# 05. 개발용 애드온 규약 (초안)
-
-상태: 아직 dev 애드온 없음. 아래는 이 PC에서 관찰한 사실에 기반한 **초안**이며 사용자와 협의해 확정한다.
+# 05. 개발용 애드온 규약
 
 ## 위치/배포
-- 소스: 이 repo `dev/<AddonName>/` (예정). 게임 폴더로는 **심볼릭 링크/정션 또는 복사 스크립트**로 연결 (`AddOns\<AddonName>`). 결정 필요: 링크 vs 복사 (`mklink /J` 는 관리자 불필요).
+- 소스: 이 repo `dev/<AddonName>/`(`dev/WowAsk`, 개발 전용 `dev/WowAskDevTools`). 게임 폴더로는 `tools/addon_deploy.py` 가 링크(Windows 는 정션, 관리자 불필요) 또는 복사로 `AddOns\<AddonName>` 에 놓는다(`docs/36c` 14절).
 - 폴더명 = TOC 파일명 (`<AddonName>/<AddonName>.toc`). CurseForge 매칭 패턴과 게임 모두 충족한다 (`02`).
-- 접두 `GodJohnson*` 사용 금지 (CurseForge 업데이트가 덮어쓸 수 있음). 예: `WowfDev*`.
+- 접두 `GodJohnson*` 사용 금지 (CurseForge 업데이트가 덮어쓸 수 있음).
 
 ## TOC `[관찰: 갓존슨 TOC 관례]`
 ```
@@ -16,7 +14,7 @@
 ## SavedVariables: <Addon>DB
 ## IconTexture: ...
 ```
-- `Interface` 는 현재 클라이언트 값 **16001** (갓존슨은 `16001,120105` 쉼표 다중 지정). 빌드 변화 시 재확인 (`06`).
+- `Interface` 는 현재 클라이언트 값 **16001** (갓존슨은 `16001,120105` 쉼표 다중 지정). 빌드가 바뀌면 다시 확인한다.
 - 한글 TOC/Lua 는 **UTF-8(BOM 없음 권장)**. 갓존슨 TOC도 UTF-8로 정상 읽힘(`utf-8-sig`).
 - LoadOnDemand 데이터 애드온 분리 패턴: 대용량 데이터는 `## LoadOnDemand: 1` + `## Dependencies: 본체`. 와스크 애드온은 데이터 애드온을 두지 않는다. 정적 데이터는 서비스 로컬 DB 에 있고 서비스가 슬롯 refs 에 채운다(계약 19.4). 데이터 애드온을 만들 일이 생기면 갓존슨 사례(`docs/03` 2-2절)에서 아래를 따른다.
 
@@ -30,7 +28,7 @@
 - 전역 네임스페이스 1개만 사용 (갓존슨: `GJCompanion`), 슬래시 명령은 `SLASH_<ID>1` 관례.
 
 ## 테스트/검증
-- 게임 내 `/reload`. 오류는 `Errors\` 덤프 및 `/gjerrors`(갓존슨 오류 포착). Lua 정적 검사: `luacheck` 도입 여부 결정 `[미검증]`.
+- 게임 내 `/reload`. 오류는 `Errors\` 덤프 및 `/gjerrors`(갓존슨 오류 포착). 오프라인 시험은 `python -X utf8 dev/WowAsk/tests/run_tests.py`(lupa 필요).
 - 변경 후 `python -X utf8 tools/scan_addons.py` 로 TOC 파일목록-디스크 일치(누락 0) 확인.
 
 ## 경로 (서비스·MCP 코드)

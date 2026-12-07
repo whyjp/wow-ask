@@ -1,6 +1,6 @@
 # 30. 데이터 출처, 현황, 갱신 절차
 
-로컬 DB(`data/db/local.sqlite`)를 다시 만들거나 새 출처를 붙일 때 이 문서를 먼저 본다. 기준은 2026-12-04 master 433e86e와, 같은 날 전체 빌드한 DB(`meta.generated_at` 2026-12-04T09:43:46)다.
+로컬 DB(`data/db/local.sqlite`)를 다시 만들거나 새 출처를 붙일 때 이 문서를 먼저 본다. 기준은 2026-12-04 시점의 코드와, 같은 날 전체 빌드한 DB(`meta.generated_at` 2026-12-04T09:43:46)다.
 
 표기는 세 가지다. `[관찰]`은 이 PC에서 명령이나 파일로 확인한 것, `[추정]`은 확인하지 않은 판단, `[미검증]`은 외부 확인이 필요한 것이다.
 
@@ -38,7 +38,7 @@
 | **위키 큐레이션 체인**(`wiki/`의 chain 블록) | `chains`, `chain_steps` | repo 안에 있다 | 우리 작성 |
 | **위키 포에버 차이 메모**(`wiki/`의 forever 블록, 첫 항목 국왕 알현 396) | `forever_notes`. 기반 데이터 값은 고치지 않고 도구 응답 맨 끝 `forever_note` 로 덧붙인다 | repo 안에 있다. 추가 절차는 `wiki/README.md` 의 포에버 차이 항목 작성법, 구조는 `docs/14` 35절 | 우리 작성. 사실만 자기 표현으로 정리하고 출처를 적는다. 새 데이터 원천을 추가하지 않는다 |
 | **QuestieDB 퀘스트 경험치**(`support/Forever/QuestXP/*.lua` 둘, 고정 sha 와 같은 저장소) | `quest_xp`(classic 위에 traces 를 덮음, 4,745행). 캐시만 있으면 `build --questxp` 로 표만 다시 만든다 | 전체 build 의 QuestieDB 단계에서 같이 받는다 | QuestieDB(GPLv3 의도, 혼합 기여 라이선스). 값은 클래식 기준과 플레이어 관찰 집계라 Forever 지급량과 같다는 확인은 없다 `[미검증]` |
-| **클라이언트 사이드카**(`data/db/collected/*.json`) | `quest_titles_ko.json` → `quest_titles_ko`(1,824행 `[관찰]`)와 델타 퀘스트 한국어 제목. `quest_lines_ko.json`은 수집기(`collect.py`)가 쓴다 | git 제외(로컬 수집물). 전체 build 끝에서 병합한다 | 게임에서 이 PC가 본 값. 배포하지 않는다 |
+| **클라이언트 사이드카**(`data/db/collected/*.json`) | `quest_titles_ko.json` → `quest_titles_ko`(1,824행 `[관찰]`)와 델타 퀘스트 한국어 제목. `quest_lines_ko.json`은 수집기(`collect.py`)가 쓴다 | git 제외(로컬 수집물). 전체 build 끝에서 병합한다 | 게임에서 이 PC가 본 값. 병합된 값은 데이터 팩에 그대로 들어간다(`docs/14` 41.5) |
 | **wowf.io**(비공식 팬 사이트, 질문별 소량 조회 `wowf_io_lookup`) | DB 에는 넣지 않는다. 깊은 답이 로컬 DB·위키 메모에 근거가 없을 때만 한 페이지를 읽고, 위키 `forever` 항목의 출처로 쓴다(예: 타기 교관 훈련비 90·900골드) | 허용 경로 목록, 2초 간격, 질문당 실제 요청 최대 2회, 성공 24시간·실패 10분 디스크 캐시(`data/cache/wowf_io/`) | 라이선스 고지 없음. 출처 표기 인용만, 대량 수집 금지(`NOTICE.md`) |
 | **탈것 비용**(감사 `docs/results/mount-cost-audit.md`) | 아이템 구매가는 wago `ItemSparse.BuyPrice` → `items.buy_price`. 타기 교관 훈련비는 로컬 원천에 없어 위키 메모 `riding-fee-forever`(`community`, 웹 자료 넷: Wowhead, 비공식센터, games.gg, wowf.io)로만 전달 | 위키 수정 뒤 `build --curated` | 각 출처 표기(`NOTICE.md`). 비공식센터는 CC BY-NC-ND 라 사실만 인용 |
 | **웹 조사 노트**(`docs/results/eval/sources/*.md`) | DB 에는 넣지 않는다. 문서와 응답 문구의 근거로만 쓴다(예: 평판 할인 확신도) | 문서 파일 | 출처 URL 은 노트 안에. 웹 조사는 Aside 에 맡긴다 |

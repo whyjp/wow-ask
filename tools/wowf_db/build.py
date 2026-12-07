@@ -39,6 +39,7 @@ for _p in (ASK_DIR, HERE):
 
 from wask.api_catalog import LuaParseError, _Parser, git_blob_sha  # noqa: E402  (재사용, 수정 금지)
 import wago as W  # noqa: E402
+from luavals import at  # noqa: E402
 import wago_transform as WT  # noqa: E402
 import spell_data as SPD  # noqa: E402
 import curated as CU  # noqa: E402
@@ -85,8 +86,6 @@ META_FILE = {k: f"src/meta/{k}Meta.lua" for k in KINDS}
 L10N_FILE = {"quest": "l10n/Forever/lookupQuests/koKR.lua", "npc": "l10n/Forever/lookupNpcs/koKR.lua",
              "item": "l10n/Forever/lookupItems/koKR.lua", "object": "l10n/Forever/lookupObjects/koKR.lua"}
 
-LICENSE_NOTE = ("QuestieDB: GPLv3 의도이나 Questie 에서 가져온 과거 기여분은 라이선스가 균일하지 않음"
-                "(LICENSE.md: when in doubt 'all rights reserved'). Questie 이름/로고 제외.")
 LICENSE_SHORT = "GPLv3 intent; mixed historic contributor licensing (see QuestieDB LICENSE.md)"
 
 
@@ -304,18 +303,6 @@ def fields_for(kind: str, data_src: str, meta_src: str) -> dict[str, int]:
     return data_keys
 
 
-def at(row, idx: int):
-    """1부터 세는 위치 값. 뒤쪽 nil 이 생략된 행도 안전하게."""
-    if isinstance(row, list) and 1 <= idx <= len(row):
-        return row[idx - 1]
-    if isinstance(row, dict):   # nil 구멍 때문에 키가 섞인 행(드묾)
-        if str(idx) in row:
-            return row[str(idx)]
-        arr = row.get("$array") or []
-        return arr[idx - 1] if 1 <= idx <= len(arr) else None
-    return None
-
-
 def _ids(v) -> list[int]:
     if isinstance(v, list):
         return [int(x) for x in v if isinstance(x, (int, float)) and not isinstance(x, bool)]
@@ -466,8 +453,7 @@ def transform(raw: dict, log=print) -> dict:
             l10n_over.append(("item", iid, "name_ko", "l10n_override", ko["item"][iid], name))
         ko["item"][iid] = name
     report["item_overrides_ko"] = len(overrides)
-    base_ids = {k: set(data[k]) for k in KINDS}
-    delta = DL.apply_layers(raw, data, fields, log)          # 델타 파일이 raw 에 없으면 빈 결과(기존 동작 그대로)
+    delta = DL.apply_layers(raw, data, fields, log)          # 델타 파일이 raw 에 없으면 빈 결과
     report["delta"] = delta["report"]
     origin_of, layers_of = delta["origin"], delta["layers"]
 

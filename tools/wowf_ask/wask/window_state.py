@@ -20,8 +20,6 @@ MINIMIZED_BELOW = -30000         # 최소화된 창의 좌표는 -32000 근처�
 MAX_ABS = 1_000_000              # 좌표·크기의 절댓값 상한(이보다 크거나 NaN·무한대면 값 오류로 보고 쓰지 않는다)
 MAX_FILE_BYTES = 64 * 1024       # window.json 은 이보다 클 리 없다(더 크면 읽지 않고 기본 크기)
 
-Bounds = "tuple[int, int, int, int]"      # (x, y, 너비, 높이): 모든 모니터를 합친 가상 화면
-
 
 def virtual_screen() -> "tuple | None":
     """모든 모니터를 합친 화면 영역 (x, y, 너비, 높이). Windows 가 아니거나 읽지 못하면 None(보정을 건너뛴다)."""

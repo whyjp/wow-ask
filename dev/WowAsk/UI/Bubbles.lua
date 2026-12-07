@@ -85,7 +85,7 @@ local function createBubble(m)
   call(b.body, "SetSpacing", 3)   -- 긴 번호 목록 가독성 (16.1)
   call(b.body, "SetJustifyV", "TOP")
   if m.role == "bot" and type(m.label) == "string" then
-    -- '빠른 답'(예전 레코드) / '자세히 확인한 결과' (작고 옅은 머리 라벨), '일부 확인된 사실만'(시간 초과 폴백, 주황)
+    -- '빠른 답' / '자세히 확인한 결과' (작고 옅은 머리 라벨), '일부 확인된 사실만'(시간 초과 폴백, 주황)
     b.label = makeText(fr, FONT_SMALL, m.partialFacts and "hot" or (m.salvaged and "salvage") or "dim")
     call(b.label, "SetText", L(m.label))   -- 라벨은 한국어 원문으로 저장된다(Query.lua)
   end

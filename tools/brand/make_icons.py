@@ -4,7 +4,8 @@
 - SVG 는 표준 라이브러리만으로 쓴다(항상 생성).
 - PNG/TGA/ICO 는 Pillow 가 있을 때만 만든다(4배 슈퍼샘플링 후 축소).
 출력: docs/brand/*.svg, docs/brand/*.png, dev/WowAsk/Media/*.tga, docs/brand/wask.ico(16~256 의 7크기, PNG 내장),
-      tools/wowf_ask/dashboard/wask-icon.svg, wask-icon-horde.svg, wask.ico (대시보드 정적 서빙용 사본. wheel 에 실려 `wask install` 의 바로가기 아이콘 원본이 된다)
+      tools/wowf_ask/dashboard/wask-icon.svg, wask-icon-horde.svg, wask.ico (대시보드 정적 서빙용 사본. wheel 에 실려 `wask install` 의 바로가기 아이콘 원본이 된다),
+      site/brand/wask-icon.svg, wask-icon-horde.svg (랜딩 사본. Pages 는 site/ 만 올리므로 사이트 안에 둔다)
 
 디자인: 말풍선(질문) 모양의 둥근 사각 배경 + 금색 W + 윗봉우리 위의 물음표.
 Blizzard 의 로고/에셋/폰트를 쓰지 않는 직접 그린 도형이다.
@@ -22,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BRAND = ROOT / "docs" / "brand"
 MEDIA = ROOT / "dev" / "WowAsk" / "Media"
 DASH = ROOT / "tools" / "wowf_ask" / "dashboard"
+SITE_BRAND = ROOT / "site" / "brand"
 
 # ---- 색 (docs/brand.md 와 같은 값) ----
 NAVY_TOP, NAVY_BOT = "#1d3470", "#0b1534"
@@ -43,7 +45,6 @@ Q_DOT = (128, 96, 7.5)
 Q_STROKE = 11
 
 # 워드마크 (viewBox 780x256, 글자는 둥근 선 글리프)
-LOGO_X = 292
 LOGO_STROKE = 21
 LETTERS = {
     "W": [("poly", [(300, 66), (336, 188), (372, 100), (408, 188), (444, 66)])],
@@ -277,6 +278,9 @@ def main():
     (BRAND / "wask-icon-horde.svg").write_text(svg_icon(HORDE), encoding="utf-8")
     shutil.copyfile(BRAND / "wask-icon.svg", DASH / "wask-icon.svg")
     shutil.copyfile(BRAND / "wask-icon-horde.svg", DASH / "wask-icon-horde.svg")
+    SITE_BRAND.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(BRAND / "wask-icon.svg", SITE_BRAND / "wask-icon.svg")
+    shutil.copyfile(BRAND / "wask-icon-horde.svg", SITE_BRAND / "wask-icon-horde.svg")
     print("svg: ok")
     try:
         from PIL import Image, ImageDraw

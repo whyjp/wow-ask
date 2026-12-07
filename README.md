@@ -49,7 +49,7 @@
 5. 애드온이 `LoadAddOn`으로 읽어 말풍선과 링크로 보여 줍니다.
 6. 긴 정리와 근거, 이력, 통계는 로컬 대시보드에서 봅니다. 트레이 메뉴의 `열기`로 엽니다(주소는 `wask doctor`에도 나옵니다. 포트는 18000 부터 비어 있는 첫 포트라 실행마다 바뀌는 것이 정상입니다).
 
-통신 방식의 근거와 측정은 [`docs/08`](docs/08-beyond-wow-ai-architecture.md)과 [`docs/html/wow-ipc-research.html`](docs/html/wow-ipc-research.html)에 있습니다.
+통신 방식의 근거와 측정은 [`docs/08`](docs/08-beyond-wow-ai-architecture.md)에 있습니다.
 
 ## 기능
 
@@ -179,7 +179,7 @@ CurseForge에서 `WowAsk`를 검색해 설치하고, 서비스는 uv로 설치�
 - **영문 지원.**  
   영문 클라이언트, 영문 화면, 영문 답변.  
   지금은 한국어 클라이언트만 지원합니다.
-- **다른 에이전트 지원.** Codex, Cursor, Grok([`docs/21`](docs/21-providers.md)).
+- **다른 에이전트 지원.** Codex, Gemini([`docs/21`](docs/21-providers.md)).
 - **전체 메모리 노트.** 위 [메모리 구조](#메모리-구조)의 설계됨 항목.
 - **행동 이력(시간순 이벤트 기록).**  
   준비 중입니다.  
@@ -252,7 +252,6 @@ CurseForge에서 `WowAsk`를 검색해 설치하고, 서비스는 uv로 설치�
 | [`docs/33-distribution-and-fe-shell.md`](docs/33-distribution-and-fe-shell.md) | 배포 방향(uv)과 화면 형태 |
 | [`docs/07`](docs/07-lua-external-ipc-research.md), [`docs/08`](docs/08-beyond-wow-ai-architecture.md) | 애드온과 외부 프로그램의 통신 연구, wow-ai 비교 |
 | [`docs/brand.md`](docs/brand.md) | 이름 표기, 로고, 색 |
-| [`docs/html/project-overview.html`](docs/html/project-overview.html) | 구조, 기능, 사례를 정리한 개요(저장소를 받아 브라우저로 엽니다) |
 | [`tools/wowf_ask/README.md`](tools/wowf_ask/README.md), [`dev/WowAsk/README.md`](dev/WowAsk/README.md) | 서비스 옵션, 애드온 동작 |
 | [`wiki/README.md`](wiki/README.md) | LLM 위키 규칙 |
 

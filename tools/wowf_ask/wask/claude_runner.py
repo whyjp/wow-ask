@@ -19,7 +19,6 @@ import os
 import re
 import subprocess
 import sys
-import threading
 from pathlib import Path
 
 import wask.wask_paths as wask_paths
@@ -132,10 +131,10 @@ MODEL = "haiku"
 # 환경변수 WOWF_WOWDB_MCP 로 바꿀 수 있다. 리다이렉트 왕복을 줄이려고 이동한 주소를 직접 쓴다.
 WOWDB_URL = os.environ.get("WOWF_WOWDB_MCP", "https://azeroth.wiki/api/mcp")
 # 기본은 로컬 stdio 프록시(wask/wowdb_proxy_mcp.py): CLI 기동 때 원격 접속을 기다리지 않고 도구 호출 때만 원격에 간다.
-# WOWF_WOWDB_PROXY=0 이면 예전처럼 CLI 가 원격 HTTP MCP 에 직접 붙는다(되돌리기, 지연 비교용)
+# WOWF_WOWDB_PROXY=0 이면 CLI 가 원격 HTTP MCP 에 직접 붙는다(지연 비교용)
 WOWDB_PROXY = os.environ.get("WOWF_WOWDB_PROXY", "1") != "0"
 WOWDB_PROXY_SCRIPT = wask_paths.HERE / "wowdb_proxy_mcp.py"      # 프록시 모듈 파일(참고용. 자식은 `python -m wask.wowdb_proxy_mcp` 로 뜬다)
-# 프롬프트 상수와 조립 함수는 prompts.py 로 옮겼고 여기서 다시 내보낸다(기존 import 경로 유지)
+# 프롬프트 상수와 조립 함수는 prompts.py 에 있고 여기서 다시 내보낸다
 from wask.prompts import (  # noqa: F401
     MCP_NAME,
     MCP_TOOLS,

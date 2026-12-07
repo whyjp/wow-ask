@@ -58,10 +58,6 @@ class PackError(RuntimeError):
     pass
 
 
-def sha256_bytes(b: bytes) -> str:
-    return hashlib.sha256(b).hexdigest()
-
-
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -250,7 +246,7 @@ def manifest_problems(man) -> list[str]:
 
 
 def check_pack(pack_dir: Path, licenses_dir: Path, lock_path: Path, db_path: Path | None = None) -> tuple[bool, list[str]]:
-    """팩 일관성 검사. DB 가 있으면 팩이 그 DB 와 같은지도 본다(DB 가 팩 이후 바뀌었으면 실패: 기존 check 의 불일치 처리와 같다)."""
+    """팩 일관성 검사. DB 가 있으면 팩이 그 DB 와 같은지도 본다(DB 가 팩 이후 바뀌었으면 실패)."""
     pack_dir = Path(pack_dir)
     msgs: list[str] = []
     mpath, ppath = pack_dir / MANIFEST_NAME, pack_dir / PACK_NAME

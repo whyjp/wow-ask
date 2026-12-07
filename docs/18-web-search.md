@@ -3,7 +3,7 @@
 ## 문서 정보
 
 - 작성: 2026-12-03 (검색 시스템 연구 "W")
-- 성격: 조사와 설계 문서다. 코드는 바꾸지 않았다.
+- 성격: 조사와 설계 문서다. 1~4단계는 구현하지 않았다(`--settings` 훅, `wowweb` MCP, 외부 검색 API, 위키 편입 파이프라인이 코드에 없다). 1.1절의 현황은 지금 코드와 같다.
 - 부속 자료
   - 실측: [results/web-search/benchmark.md](results/web-search/benchmark.md)
   - 출처: [results/web-search/sources.md](results/web-search/sources.md)
@@ -48,10 +48,10 @@
 
 ### 1.1 구조 `[관찰]`
 
-- `claude_runner.build_cmd`(깊은 답)
+- `claude_runner.build_request`(깊은 답)가 허용 도구를 정하고 `executors/claude_cli.py`의 `build_argv`가 인자를 만든다
   - 설정: `--model haiku`, `--tools "WebSearch,WebFetch"`, `--allowedTools WebSearch WebFetch` + MCP 도구들, `--strict-mcp-config`, `--setting-sources ""`
-  - 빠른 답(`build_cmd_fast`)에는 웹이 없다.
-- 웹 정책(`DEEP_POLICY_PROMPT`, 계약 21절)
+  - 빠른 답(`build_cmd_fast`)과 로컬 전용 실행(`remote=False`)에는 웹이 없다.
+- 웹 정책(`prompts.DEEP_POLICY_PROMPT`, 계약 21절)
   - 위치·절차가 미확정이면 WebSearch를 최소 2번 한다.
     - 영어 `WoW Forever <영어 이름> location`과 변형을 같은 턴에 보낸다.
   - 이어서 상위 1~2개를 WebFetch로 연다.
@@ -164,7 +164,7 @@
 
 ### 4.1 (a) 현 도구 유지, 1단계: 프롬프트와 훅
 
-**프롬프트**(`DEEP_POLICY_PROMPT` 웹 문단 개정안, 문장 요지)
+**프롬프트**(`prompts.DEEP_POLICY_PROMPT` 웹 문단 개정안, 문장 요지)
 
 1. 검색어 작성
    - 고유명사는 wowlocal/wowdb 결과의 **영어 정식 이름**을 큰따옴표로 감싸 쓴다.
@@ -193,7 +193,7 @@
 
 **훅**(`--settings` JSON으로 주입, `--setting-sources ""`와 함께 동작 확인 `[관찰]`)
 
-- `PreToolUse` matcher `WebSearch|WebFetch`, 우리 Python 스크립트(stdlib).
+- `PreToolUse` matcher `WebSearch|WebFetch`, 우리 Python 스크립트.
   - **개인 정보 검사**: 서비스가 질의마다 임시 파일에 금지 토큰(캐릭터명, 길드, 서버, 계정)을 쓴다. 훅은 검색어와 URL에 그 토큰이 있으면 `deny`한다. 토큰 값은 로그에 남기지 않는다.
   - **도메인 정책**: WebFetch의 URL 호스트가 열람 금지 목록에 있으면 `deny`하고 사유("이 사이트는 자동 열람을 거부함, 다른 결과를 열 것")를 준다. 모델이 바로 다른 페이지를 고른다.
   - **WebSearch에 `blocked_domains` 강제**: `updatedInput`으로 넣는다. `allowed_domains`와 함께 쓸 수 없으므로, 모델이 `allowed_domains`를 이미 썼으면 그대로 둔다. `updatedInput`은 아직 시험하지 않았다 `[미검증]`.
@@ -240,7 +240,7 @@
    - `focus`가 있으면 300~500토큰 청크를 BM25로 고른다(한국어는 문자 2~3-gram, 필요하면 kiwipiepy).
    - 좌표 패턴(`/way`, `x, y`)과 표가 있는 청크는 가중한다.
 6. **판본 판정**: URL 경로(`/forever/`, `wow-forever`, `classic`, `season-of-discovery`), 본문 표기("WoW Forever", "Season of Discovery", "Classic Era"), wiki.gg 절 제목을 보고 정한다. 결과는 `edition: forever|sod|classic_era|classic|retail|mixed|unknown`과 근거 문자열이다.
-7. **캐시**(SQLite, `%LOCALAPPDATA%\wowf_ask\webcache.sqlite`, 저장소 밖)
+7. **캐시**(SQLite, `%LOCALAPPDATA%\wask\webcache.sqlite`, 저장소 밖)
    - URL 본문 TTL 7일, 검색 결과 TTL 1~3일.
    - 외부 API 결과의 저장 기간은 그 약관을 따른다. 예를 들어 Brave라면 "일시 보관"에 맞춰 짧게 잡는다.
 8. **근거 검증 연동**
@@ -305,9 +305,9 @@
 
 | 단계 | 내용 | 변경 범위 | 선행 조건 |
 |---|---|---|---|
-| 1 | 4.1 프롬프트 개정, 훅(개인 정보, 열람 금지 도메인, 기록), 도메인 목록 초안 | `claude_runner.py` 프롬프트와 `--settings`, 훅 스크립트 1개 | 없음 |
-| 2 | `wowweb` MCP `web_read` + 캐시 + robots + 판본 판정. 근거 검증 `src: web`에 원문 단락. 위키 편입 후보 기록(자동 편입은 안 함) | 새 `tools/wowf_ask/web_mcp.py`, 러너 MCP 구성, `grounding.build_corpus` | 1단계 평가. 의존성(trafilatura) 설치 승인 |
-| 3 | `web_search`(외부 API 1개 + RRF + 도메인 가중) + 비동기 선행 검색 | `web_mcp.py`, 서비스 선행 검색 훅 | **키 발급과 비용 승인**, 약관 재확인 |
+| 1 | 4.1 프롬프트 개정, 훅(개인 정보, 열람 금지 도메인, 기록), 도메인 목록 초안 | `prompts.py`의 `DEEP_POLICY_PROMPT`, `executors/claude_cli.py`의 `--settings`, 훅 스크립트 1개 | 없음 |
+| 2 | `wowweb` MCP `web_read` + 캐시 + robots + 판본 판정. 근거 검증 `src: web`에 원문 단락. 위키 편입 후보 기록(자동 편입은 안 함) | 새 `tools/wowf_ask/wask/web_mcp.py`, 러너 MCP 구성, `grounding.build_corpus` | 1단계 평가. 의존성(trafilatura) 설치 승인 |
+| 3 | `web_search`(외부 API 1개 + RRF + 도메인 가중) + 비동기 선행 검색 | `wask/web_mcp.py`, 서비스 선행 검색 훅 | **키 발급과 비용 승인**, 약관 재확인 |
 | 4 | 위키 편입 파이프라인: 웹으로 확인한 사실 → 후보 큐(대시보드) → 사용자 승인 → `wiki/guides/*.md`(status, 출처) → `curated.py check` | 대시보드, 위키 도구 | 2단계 기록 |
 
 ### 5.2 평가 방법
@@ -357,7 +357,7 @@
 2. **열람 금지와 허용 도메인 정책**
    - wowhead와 warcraft.wiki.gg의 본문 열람을 계속할지 결정한다(약관 회색지대 수용 여부).
    - 계속하지 않으면 제목과 링크만 쓰고 wowdb, 위키, inven으로 대체한다.
-3. **2단계 의존성**: trafilatura(+lxml) 설치와 저장소 밖 웹 캐시 파일(SQLite) 생성.
+3. **2단계 의존성**: trafilatura(+lxml)를 dependencies에 추가하고(기준은 `docs/33` 7.1) 저장소 밖에 웹 캐시 파일(SQLite)을 만든다.
 4. **3단계 외부 검색 API**
    - Tavily(1순위) 또는 Exa 키 발급을 승인한다.
    - 월 비용 상한을 정한다(무료 한도만 쓸지, $5~10/월을 허용할지).

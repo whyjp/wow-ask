@@ -35,10 +35,10 @@ class TestSpellData(unittest.TestCase):
 
     def test_tables_are_fetched_and_locked(self):
         names = {t for t, _ in W.WAGO_TABLES}
-        self.assertTrue(set(SPD.SPELL_TABLES) <= names)
+        self.assertTrue(set(SPD.REQ) <= names)
         lock = json.loads((self.dir / "SOURCES.lock.json").read_text(encoding="utf-8"))
         locked = {f["table"] for f in lock["wago"]["files"]}
-        self.assertTrue(set(SPD.SPELL_TABLES) <= locked)
+        self.assertTrue(set(SPD.REQ) <= locked)
 
     def test_numbers(self):
         s = self.spell(116)

@@ -1425,7 +1425,6 @@ end
 do
   local ok, f = A.CallG("CreateFrame", "Frame", A.GName("StateFrame"))
   if ok and f then
-    A.stateFrame = f
     local evs = { "TAXIMAP_OPENED", "TRADE_SKILL_SHOW", "UNIT_AURA", "PLAYER_REGEN_ENABLED", "ZONE_CHANGED_NEW_AREA", "NEW_WMO_CHUNK" }
     for e in pairs(A.STATE_EVENTS) do evs[#evs+1] = e end
     for _, e in ipairs(evs) do pcall(f.RegisterEvent, f, e) end

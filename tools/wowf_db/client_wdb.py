@@ -129,10 +129,6 @@ def addon_id_ok(k) -> str | None:
     return str(int(key))
 
 
-def name_status(name) -> str:
-    return clean_name(name)[0]
-
-
 def parse_creature_cache(data: bytes) -> dict:
     """반환: {"build", "locale", "records", "invalid", "no_hangul", "mixed", "names": {id: 이름}}. 머리말이 다르면 WdbError."""
     if len(data) < HEADER or data[:4] != b"BOMW":

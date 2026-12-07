@@ -9,11 +9,11 @@
   // 이 스크립트는 blocking="render" 라서 첫 그림 전에 속성이 정해진다(번쩍임 없음).
   // <html data-faction="alliance|horde" data-race="orc|…"> 두 속성은 서로 독립이다.
   //   data-faction: 항상 달린다. CSS 는 'horde' 만 정의한다(faction-horde.css). 'alliance' 와 속성 없음은 wow.css 그대로.
-  //   data-race: 종족을 알 때만 달린다(자동일 때). 종족별 CSS 는 후속 작업(feat/race-theme 병합 뒤)이 data-race 로 얹는다. 지금은 CSS 가 없다.
+  //   data-race: 종족을 알 때만 달린다(자동일 때). 종족별 CSS 는 아직 없고, 더하려면 data-race 선택자로 얹는다.
   // 값 우선순위(자동): 유저 캐릭터의 종족 -> 진영 -> 얼라이언스. 수동 선택(얼라이언스, 호드)이면 종족은 쓰지 않는다.
   // localStorage 에는 선택값과, 자동용으로 마지막에 본 진영·종족 토큰(캐릭터명 아님)만 둔다. 접근은 모두 try/catch.
   // @pure-start color  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM 을 쓰지 않는다. localStorage 는 lsGet/lsSet/lsDel 만 거친다)
-  const COLOR_CHOICES = [['auto', '자동'], ['horde', '호드'], ['alliance', '얼라이언스']];   // 화면의 테마 선택 순서. 종족별 선택 항목은 후속 작업에서 여기에 더한다
+  const COLOR_CHOICES = [['auto', '자동'], ['horde', '호드'], ['alliance', '얼라이언스']];   // 화면의 테마 선택 순서
   const COLOR_KEY = 'wowf-faction';             // 선택값 auto|alliance|horde
   const FACTION_SEEN_KEY = 'wowf-faction-seen'; // alliance|horde
   const RACE_SEEN_KEY = 'wowf-race-seen';       // raceFile 토큰을 소문자로(orc, nightelf, scourge …)
@@ -427,7 +427,7 @@
   }
   // 아이콘 자리: 크기가 고정된 상자. 로딩 중에도 자리를 차지하고, 실패하거나 아이콘이 없으면 종류 글자(기/퀘/템)
   const KIND_CHAR = { s: '기', q: '퀘', i: '템', g: '지' };
-  // 아이콘 주소: ip(wowdb 경로)가 있으면 ?p=(종류 무관, 기존 동작), 없으면 기술·아이템만 ic(아이콘 fileID) → ?f=,
+  // 아이콘 주소: ip(wowdb 경로)가 있으면 ?p=(종류 무관), 없으면 기술·아이템만 ic(아이콘 fileID) → ?f=,
   // 그것도 없으면 alt(?i=/?s=) 또는 없음. 퀘스트·NPC 는 ip 가 없으면 요청하지 않는다(CSS 기호 유지).
   const FID_MAX = 10000000;
   function validId(v) {
@@ -687,7 +687,7 @@
     const c = CONF[conf];
     return c ? chip(`${c.icon} ${c.label}`, `conf conf-${conf}`) : null;
   }
-  // v9: part 인데 빠른 답이 없으면 진행 갱신일 뿐이므로 '진행 중'으로 보인다
+  // part 인데 빠른 답이 없으면 진행 갱신일 뿐이므로 '진행 중'으로 보인다
   function statusChip(status, qid) {
     if (status === 'part' && qid && !answersOf(qid).some((a) => a.tier === 'fast')) status = 'running';
     const s = STATUS[status] || { label: status ? `상태 미상(${str(status)})` : '?', icon: '' };
@@ -764,7 +764,7 @@
     if (src.progress && typeof src.progress === 'object') { addStep(src.progress); pr.cur = src.progress; }
     if (src.stage !== undefined && src.label !== undefined) { addStep(src); pr.cur = src; }
     if (Array.isArray(src.steps)) pr.steps = src.steps.map(str);
-    // v11: 단계별 소요/한도. 키는 stage_limits 또는 stages 중 label 이 있는 항목(기존 stages 의 {name,t} 와 모양으로 구분)
+    // 단계별 소요/한도. 키는 stage_limits 또는 stages 중 label 이 있는 항목({name,t} 모양의 stages 와 구분)
     const lim = arr(src.stage_limits).length ? src.stage_limits : arr(src.stages).filter((x) => x && x.label !== undefined);
     if (lim.length) pr.limits = lim;
     // progress 이벤트의 stall 은 라벨(`wowdb 응답 대기 18초`), 요약의 stall 은 도구 이름
@@ -1414,7 +1414,7 @@
       const deepStart = X(runNodes.find((n) => n.tier === 'deep').t0);
       for (const i of toolRows) for (const c of rows[i].nodes) edge(deepStart, deepRow, X(c.t0), i, 'tool');
       if (inputs.pre) {
-        for (const [c, n] of preNodeOf) edge(X(n.t1), rowOf.get(n), X(inputs.pre.t0), llmRow, dataCls);
+        for (const n of preNodeOf.values()) edge(X(n.t1), rowOf.get(n), X(inputs.pre.t0), llmRow, dataCls);
       } else for (const i of preRows) edge(X(rows[i].nodes[0].t1), i, X(rows[i].nodes[0].t1), deepRow, 'pre');
       for (const [c, to] of inputs.tool) {
         if (to) edge(X(nodeOfCall.get(c).t1), rowOf.get(nodeOfCall.get(c)), X(to.t0), llmRow, dataCls);
@@ -1698,7 +1698,7 @@
   // 답 타임라인: [빠른 답 (8.2초)] → [자세한 답 (41.0초)]. 본문은 텍스트 노드로만.
   function answersTimeline(rec, ents) {
     const list = answersOf(rec.qid);
-    if (!list.some((a) => a.tier === 'fast')) return null;   // v9: 빠른 답이 없으면 진행 타임라인이 대신한다
+    if (!list.some((a) => a.tier === 'fast')) return null;   // 빠른 답이 없으면 진행 타임라인이 대신한다
     const finished = rec.status === 'done' || rec.status === 'error';
     let pending = Array.isArray(rec.tiers_pending) ? rec.tiers_pending.filter((t) => !list.some((a) => a.tier === t)) : [];
     if (!finished && rec.status === 'part' && !pending.length && !list.some((a) => a.tier === 'deep')) pending = ['deep'];
@@ -1780,7 +1780,7 @@
           on: { click: () => jumpToLine(card, line) },
         }, `${line + 1}번째 줄 보기`) : (line !== null ? ` (${line + 1}번째 줄)` : null)));
   }
-  // 같은 문장의 주장(엔티티, 좌표, 숫자 등)은 한 줄로 묶는다. 문장이 여러 주장을 가지면 항목이 같은 문장으로 여러 번 보이던 것을 막는다.
+  // 같은 문장의 주장(엔티티, 좌표, 숫자 등)은 한 줄로 묶는다. 한 문장이 여러 주장을 가져도 같은 문장이 항목으로 여러 번 보이지 않는다.
   // 묶음의 판정은 가장 나쁜 쪽(모순 > 근거 없음 > 근거 있음)이고, 주장 수와 각 주장의 대상은 칩과 툴팁으로 보인다.
   const VERDICT_ORDER = ['contradicted', 'unsupported', 'supported'];
   function groupVerdicts(list) {
@@ -2375,7 +2375,7 @@
       else if (!as.length && q.status === 'done' && !q.cached && num(q.ms) !== null) ttfa.push(q.ms);
     }
     const ttfaMedian = percentile(ttfa, 0.5);
-    // v9: 첫 확인된 사실까지, 깊은 답(자유 질문 최종 답) 시간, 시간 초과율
+    // 첫 확인된 사실까지, 깊은 답(자유 질문 최종 답) 시간, 시간 초과율
     const ttff = [];
     const deepMs = [];
     let askDone = 0;
@@ -3047,7 +3047,7 @@
         fetch('/api/queries?limit=50', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
       ]);
       if (Array.isArray(qs)) for (const q of qs) if (q && q.qid && !S.queries.has(q.qid)) S.queries.set(q.qid, q);
-      // 진영 색이 자동이면 가장 최근 끝난 질문의 상세(기존 읽기 전용 GET)에서 종족과 진영을 한 번 확인한다
+      // 진영 색이 자동이면 가장 최근 끝난 질문의 상세(읽기 전용 GET)에서 종족과 진영을 한 번 확인한다
       if (colorChoice() === 'auto' && Array.isArray(qs)) {
         const last = qs.find((q) => q && q.qid && q.status === 'done');
         if (last) colorFromLatest(last.qid);

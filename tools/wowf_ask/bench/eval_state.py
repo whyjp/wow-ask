@@ -61,7 +61,6 @@ class Resolver:
 
     def __init__(self, db: Path):
         self.db = Path(db)
-        self._servers: dict = {}
 
     def server(self, ctx: dict, profile: Path | None = None):
         import wask.local_mcp as L

@@ -8,7 +8,7 @@ claude -p 를 실제로 실행하므로 구독 사용량과 비용이 든다(실
     python -X utf8 tools/wowf_ask/bench/trace_latency.py --loose --tag loose         # 스키마 길이/개수 제한을 뺀 비교
 옵션: --local-only(웹과 wowdb 뺌), --no-prefetch, --env K=V, --flag --effort=low 같은 CLI 플래그, --text 질문, --sys-add 시스템 프롬프트 덧붙임.
 """
-import argparse, json, os, subprocess, sys, time
+import argparse, json, subprocess, sys, time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]

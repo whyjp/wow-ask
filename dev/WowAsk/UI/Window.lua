@@ -173,8 +173,7 @@ end
 ---------------------------------------------------------------------------
 -- 창 이동/크기조절: 엔진 StartMoving/StartSizing 대신 UI/Drag.lua 의 커서 델타 방식을 쓴다 (마우스 다운에서 시작, 업/드래그 정지/숨김/
 -- OnUpdate 의 버튼 상태 확인으로 종료). 제목 줄 bar 와 창 본체 f 와 grip 이 같은 핸들러를 공유한다. 층(strata/level/Raise)은 건드리지 않는다.
--- 엔진 API 로 커서/스케일/사각형을 읽지 못하면(A.DragBegin 이 false) 예전 방식(앵커 절대화 + StartMoving/StartSizing)으로 폴백한다.
--- Drag.lua 는 TOC 에 새로 추가된 파일이라 /reload 만으로는 로드되지 않는다(클라이언트 재시작 필요). 없으면 폴백 경로로 동작한다.
+-- 엔진 API 로 커서/스케일/사각형을 읽지 못하면(A.DragBegin 이 false) 엔진 방식(앵커 절대화 + StartMoving/StartSizing)으로 폴백한다.
 local function hasDrag() return type(A.DragBegin) == "function" and type(A.DragEnd) == "function" end
 
 local function saveRect(f, changed, l, b)
@@ -210,7 +209,7 @@ function A.DragStart(soft, who)
   if U.engineDrag then engineStop(f) end   -- 이전 폴백 이동의 정지 이벤트가 오지 않았어도 막히지 않게
   if hasDrag() and A.DragBegin(f, "move", saveRect, soft, nil, who or "f") then U.dragging = true; return end
   U.dragging, U.engineDrag = true, true
-  call(f, "SetClampedToScreen", true)   -- 폴백(엔진 이동)은 예전처럼 엔진 클램프를 쓴다
+  call(f, "SetClampedToScreen", true)   -- 폴백(엔진 이동)은 엔진 클램프를 쓴다
   normalizeAnchor(f)
   call(f, "StartMoving")
   if hasDrag() then A.DragDebugNote(L("move 폴백(StartMoving)"), f) end

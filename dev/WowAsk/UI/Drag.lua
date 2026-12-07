@@ -345,9 +345,6 @@ function A.DragOnGlobalMouse(event, button)
   elseif event == "GLOBAL_MOUSE_UP" then A.DragEnd() end
 end
 
--- 취소: 움직인 만큼 되돌리고(원래 위치/크기) 종료한다. 이동이 없었으면 일반 종료와 같다.
-function A.DragCancel() return A.DragEnd(true) end
-
 -- 종료 (이미 끝났으면 무시). 크기조절은 TOPLEFT 고정 앵커를 BOTTOMLEFT 로 되돌려 저장 형식을 하나로 유지한다.
 -- cancel = true 이면 이미 움직인 위치/크기를 원래대로 복원한다. 문턱 미달로 움직임이 시작되지 않았다면 복원할 것이 없다(위치 불변).
 function A.DragEnd(cancel)
@@ -375,8 +372,6 @@ function A.DragEnd(cancel)
     if not ok then A.ReportError(err) end
   end
 end
-
-function A.DragActive() return U.drag ~= nil end
 
 -- 엔진 클램프를 쓰지 않으므로 창/아이콘을 보일 때·만들 때 현재 화면 밖이면 안으로 옮긴다 (해상도/UI 스케일이 바뀐 뒤). 드래그 중에는 건드리지 않는다.
 function A.EnsureOnScreen(f)

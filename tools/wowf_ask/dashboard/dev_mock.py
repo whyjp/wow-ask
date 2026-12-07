@@ -115,7 +115,7 @@ LOW = {
     "sources": [{"title": "커뮤니티 게시글", "url": "http://forum.example.com/t/123"}],
     "tools": {"WebSearch": 3, "WebFetch": 1},
 }
-# v3.0 참조 토큰 샘플 (docs/11 13절). deadbeef 아이콘은 /api/icon 이 404 → 화면에서 숨김 확인용
+# 참조 토큰 샘플 (docs/11 13절). deadbeef 아이콘은 /api/icon 이 404 → 화면에서 숨김 확인용
 REFS = {
     "intent": "growth", "zone": "아라시 고원", "level": 26, "class": "MAGE", "conf": "high",
     "question": "", "context": "종족 Human, 진영 Alliance, 직업 MAGE, 레벨 26; 현재 위치 아라시 고원 (45.0, 46.0)",
@@ -152,7 +152,7 @@ REFS = {
     "sources": [{"title": "wowdb: Frostbolt", "url": "https://wowdb.wiki/spell/8406"}],
     "tools": {"wowdb.search": 2, "wowdb.get_entity": 3},
 }
-# v4.0 긴 답변 샘플 (docs/11 16.1, 16.2, 16.5): 14줄 번호 목록, NPC 참조 g(지역 한글 있음/없음), hp 있음/없음/악성
+# 긴 답변 샘플 (docs/11 16.1, 16.2, 16.5): 14줄 번호 목록, NPC 참조 g(지역 한글 있음/없음), hp 있음/없음/악성
 LONG_LINES = [
     "지금 할 일: 레벨 12 사냥꾼, 엘윈 숲에서 서부 몰락지대로 넘어갈 준비가 됐습니다.",
     "[퀘스트] 받을 것과 보고할 것을 먼저 정리합니다.",
@@ -233,7 +233,7 @@ LONG_Q = dict(QUEST_DONE, question=("브릴 근처에서 할 퀘스트를 순서
               report=dict(QUEST_DONE["report"], title="브릴 주변 퀘스트 순서"))
 RESTORED_NOQ = dict(QUEST_DONE, question="", report=None, restored=True, has_text=True)
 GIVEUP = dict(ERR, err="giveup", tools={}, lines=[], intent="growth", zone="엘윈 숲", level=11)
-# v8.0 1Q-N답 샘플 (docs/11 20절). "tiers" 가 있으면 run_multi 로 fast/deep 를 흉내 낸다.
+# 1Q-N답 샘플 (docs/11 20절). "tiers" 가 있으면 run_multi 로 fast/deep 를 흉내 낸다.
 # sec: 이 목업에서 그 답이 나오는 시각(접수 후 초). deep 의 timeout=True 면 deep 시간 초과(빠른 답 유지).
 _FD_BASE = {"intent": "ask", "zone": "엘윈 숲", "level": 12, "class": "HUNTER", "cached": False,
             "question": "엘윈 숲에서 지금 뭘 하면 좋아?",
@@ -261,7 +261,7 @@ MULTI_F = dict(_FD_BASE, question="포에버 서버 전용 이벤트 있어?", c
                tiers=[dict(_FAST, sec=3.5, conf="low", lines=["빠른 답: 포에버 전용 이벤트 자료는 확인하지 못했습니다.",
                                                              "인게임 공지 채널을 확인하세요."]),
                       dict(_DEEP, sec=11.0, timeout=True)])
-# v9.0 진행 단계와 확인된 사실 샘플 (docs/11 22절). "prog" 가 있으면 run_prog 로 흉내 낸다.
+# 진행 단계와 확인된 사실 샘플 (docs/11 22절). "prog" 가 있으면 run_prog 로 흉내 낸다.
 # prog: [(접수 후 초, stage, label, [새 사실...])]. 사실은 도구 결과 템플릿 줄(모델 문장 아님).
 _PROG_BASE = {"intent": "ask", "zone": "어둠의 해안", "level": 18, "class": "DRUID", "cached": False,
               "question": "아우버다인 어디야?",
@@ -344,7 +344,7 @@ GR_ALL = _gr([
 HUNT["grounding"], HUNT["evidence_index"] = GR_CONTRA
 LONG["grounding"], LONG["evidence_index"] = GR_UNSUP
 PROG_OK["grounding"], PROG_OK["evidence_index"] = GR_ALL
-# v11.0 활동 기반 타임아웃과 단계별 멈춤 감지 (docs/11 25절). "steps_lim" 가 있으면 run_stall 로 흉내 낸다.
+# 활동 기반 타임아웃과 단계별 멈춤 감지 (docs/11 25절). "steps_lim" 가 있으면 run_stall 로 흉내 낸다.
 # 단계: (stage, label, tool 또는 None, 걸린 초, 한도 초 또는 None, 멈춤 여부)
 _ST_BASE = dict(_PROG_BASE, question="어둠의 해안 다음 퀘스트 순서 알려줘", sources=[], tools={"wowlocal.quest": 1, "wowdb.search": 1})
 STALL_SALV = dict(_ST_BASE, conf="mid", salvaged=True, entities=_PROG_ENTS,
@@ -666,7 +666,7 @@ class Mock:
         self.attach_grounding(r, sample)
         self.misses += 1
 
-    # ---------- v9.0 진행 단계와 확인된 사실 (docs/11 22절)
+    # ---------- 진행 단계와 확인된 사실 (docs/11 22절)
     def apply_progress(self, r, sec, stage, label, new_facts):
         ms = int(sec * 1000)
         if r["progress"]:
@@ -713,7 +713,7 @@ class Mock:
             self.apply_progress(r, sec * scale, stage, label, facts)
         self.finish_prog(r, sample, t0 + sample["final_s"] * scale)
 
-    # ---------- v11.0 멈춤 감지와 salvage (docs/11 25절)
+    # ---------- 멈춤 감지와 salvage (docs/11 25절)
     def stall_stats(self):
         tools = {}
         with self.lock:

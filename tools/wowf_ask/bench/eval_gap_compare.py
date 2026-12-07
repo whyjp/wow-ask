@@ -1,6 +1,6 @@
 """세트 판이 다른 두 expected_gap 표기로 같은 채점 결과(scores.json)의 avoidable_remote 를 다시 센다(모델·claude 호출 없음).
 
-    python -X utf8 tools/wowf_ask/bench/eval_gap_compare.py --old-set OLD.json --new-set NEW.json TAG... [--out docs/results/eval/avoidable-recount.md]
+    python -X utf8 tools/wowf_ask/bench/eval_gap_compare.py --old-set OLD.json --new-set NEW.json TAG... [--out OUT.md]
 
 채점기(eval_speed.process_metrics)는 건드리지 않는다: avoidable 은 `remote_total > 0 and expected_gap in AVOIDABLE_GAPS` 이고
 remote_total 은 scores.json 행에 이미 있으므로 gap 라벨만 바꿔 다시 센다.

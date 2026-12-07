@@ -2,6 +2,7 @@
 
     python -X utf8 -m unittest discover -s tools/wowf_db -p "test_pack.py"
 """
+import hashlib
 import json
 import lzma
 import shutil
@@ -62,7 +63,7 @@ class TestPack(PackBase):
         man = self.pack()
         raw = self.db.read_bytes()
         self.assertEqual(lzma.decompress((self.out / PK.PACK_NAME).read_bytes()), raw)
-        self.assertEqual(man["db"]["sha256"], PK.sha256_bytes(raw))
+        self.assertEqual(man["db"]["sha256"], hashlib.sha256(raw).hexdigest())
         self.assertEqual((self.out / PK.PACK_NAME).read_bytes(), lzma.compress(raw, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, preset=6))   # 선언한 설정 그대로 압축했다
         self.assertEqual(man["db"]["bytes"], len(raw))
         self.assertEqual(man["pack"]["sha256"], PK.sha256_file(self.out / PK.PACK_NAME))

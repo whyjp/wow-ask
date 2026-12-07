@@ -167,7 +167,6 @@ local function lookup(id)
   if not okt then return nil, "empty" end
   return cleanNpcName(t)
 end
-D.NpcNameLookup = lookup   -- 시험·probe 용
 
 ---------------------------------------------------------------------------
 -- 프레임 (NAMES 와 QS 재사용)

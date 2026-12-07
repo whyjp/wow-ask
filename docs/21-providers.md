@@ -1,9 +1,9 @@
-# 21. 다중 에이전트 백엔드(Codex, Cursor, Grok) 확장 설계 (조사·설계, 미구현)
+# 21. 다중 에이전트 백엔드(Codex, Cursor, Grok) 확장 설계 (조사·설계)
 
-> **안내(2026-12-05)**: 제공자 범위(Claude, Codex, Gemini), 실행기 인터페이스, 단계 계획은 [36-public-beta-plan](36-public-beta-plan.md)이 대체한다. 이 문서에서 바뀌는 문장의 목록은 36의 8.1절에 있다.
+> **안내**: 제공자 범위(Claude, Codex, Gemini), 실행기 인터페이스, 단계 계획은 [36-public-beta-plan](36-public-beta-plan.md)과 [36a](36a-harness-executor.md)가 대체한다. 4.9 의 1단계(인터페이스 분리)는 36a 로 구현돼 `wask/executors/` 에 있다. `providers/`, `agent_loop.py`, `toolnames.py`, `pricing.py`, `--provider` 옵션과 Codex·Grok·xAI 어댑터는 설계안이고 코드에 없다. 이 문서에서 바뀌는 문장의 목록은 36의 8.1절에 있다.
 
 ## 문서 정보
-- 작성: 2026-12-03, 설계자 X. 상태: **설계안**. 코드 변경 없음.
+- 작성: 2026-12-03, 설계자 X. 상태: **설계안**(1단계만 36a 로 구현).
 - 사용자 요구 원문: "확장 기능으로 codex, cursor, grok 으로 접근 가능하도록 확장성을 고려하여 합니다".
 - 근거 자료:
   - CLI/API 사양과 출처, 이 PC 설치 상태: [results/providers/cli-survey.md](results/providers/cli-survey.md)
@@ -27,8 +27,8 @@
 | xAI API 자체 루프 | 우리 코드 | 프로세스 안 디스패치(원격 MCP는 HTTP 전용이라 안 씀) | 완전(우리가 준 함수만) | `text.format` json_schema `[문헌]` | 우리가 만든다 |
 | Cursor CLI(레거시) | `[미검증]` | `[미검증]` | `[미검증]` | 없음 `[미검증]` | `[미검증]`, 문서 소멸 |
 
-4. 설계 핵심: 러너를 **프로바이더 무관 공통부(`agent_loop`) + 프로바이더 어댑터**로 나눈다. 어댑터는 원시 출력을 **정규 이벤트**(`tool_start`, `tool_end`, `text`, `partial`, `final` …)로 바꾸고, 도구 이름을 지금 문자열(`mcp__<server>__<tool>`, `WebSearch`)로 맞춘다. 그러면 워치독, 진행 단계, 확인된 사실, grounding, salvage, 서킷 브레이커, conf 강등이 바뀌지 않는다.
-5. 권장 순서: **1단계 리팩터링(동작 불변) → 2단계 Codex(먼저 유료 스모크 1회로 코드 모드 이벤트 확인) → 3단계 Grok Build CLI → 4단계 xAI API 자체 루프**. Cursor 레거시 어댑터는 만들지 않는다.
+4. 설계 핵심: 러너를 **하네스 공통부(`harness_run.py` 등) + 실행기 어댑터(`executors/`)**로 나눈다. 어댑터는 원시 출력을 **정규 이벤트**(`tool_start`, `tool_end`, `text`, `partial`, `final` …)로 바꾸고, 도구 이름을 지금 문자열(`mcp__<server>__<tool>`, `WebSearch`)로 맞춘다. 그러면 워치독, 진행 단계, 확인된 사실, grounding, salvage, 서킷 브레이커, conf 강등이 바뀌지 않는다.
+5. 순서: **1단계 리팩터링(동작 불변, 구현됨) → 2단계 Codex(먼저 유료 스모크 1회로 코드 모드 이벤트 확인) → 3단계 Grok Build CLI → 4단계 xAI API 자체 루프**. 36 의 범위는 Claude, Codex, Gemini 이고 Grok·xAI 는 범위 밖이다. Cursor 레거시 어댑터는 만들지 않는다.
 
 ## 1. 범위와 해석
 
@@ -56,91 +56,44 @@
 
 ## 3. 현재 구조와 결합 지점 `[관찰]`
 
-- 진입점 `claude_runner.ask(q, …, tier)` → 스트리밍이면 `ask_stream`. `service.py`의 `ask_fn` 래퍼가 `claude_runner.ask`를 감싸며, 서비스는 `_accepts(self.ask_fn, "state_mcp" | "tier" | "wowdb" | …)`로 **시그니처를 조사**해 기능을 켠다. `claude_runner`의 헬퍼(`validate_query`, `cache_key`, `clean_report`, `TOKEN_RE`, `finalize_refs`, `build_evidence_digest`, `meta_lines`)도 직접 가져다 쓴다.
-- 원시 Claude 형식에 기대는 곳은 넷이다(자세히는 event-mapping 1절): `watchdog.Watchdog.on_raw`, `ask_stream` 본문 루프(이름·입력·본문·harvest 라우팅·`tool_counts`·wowdb 기록), `stream_event` → `PartialFields`(lines 선전달), `parse_output`(`structured_output`, `total_cost_usd`).
-- `test_claude_runner.py`는 `cr.build_cmd(...)`가 돌려준 **claude argv 문자열**(`--system-prompt`, `--allowedTools`, `--mcp-config`, `--json-schema` 위치)을 직접 검사한다. 그래서 `build_cmd`는 1단계 뒤에도 같은 리스트를 돌려줘야 한다.
+- 진입점 `claude_runner.ask(q, …, tier)` → 스트리밍이면 `ask_stream`(파사드). `ask_stream` 은 `build_request` 가 만든 `RunRequest` 를 `ClaudeCliExecutor` 에 넘기고 정규 이벤트를 `harness_run.RunCollector` 로 모은다. `service.py`의 `ask_fn` 래퍼가 `claude_runner.ask`를 감싸고, 서비스는 `_accepts(self.ask_fn, "state_mcp" | "tier" | "wowdb" | …)`로 **시그니처를 조사**해 기능을 켠다. `claude_runner` 의 헬퍼(`cache_sig`, `clean_name`, `TOKEN_RE` 등)도 서비스가 직접 가져다 쓴다.
+- 원시 Claude 형식은 `executors/claude_cli.py` 의 `RawEventParser`(원시 줄 → 정규 이벤트)와 `watchdog.Watchdog.on_raw`(원시 줄 호환 입구) 안에 있다. 나머지 하네스는 정규 이벤트(`Watchdog.on_event`, `RunCollector`)만 본다.
+- `build_cmd` 는 `executors/claude_cli.build_argv` 가 만든 claude argv(`--system-prompt`, `--allowedTools`, `--mcp-config`, `--json-schema` 위치)를 돌려주고, `test_claude_runner.py` 와 `test_argv_golden.py` 가 그 문자열을 직접 검사한다.
 - 도구 이름 접두가 `watchdog`, `progress._stage_of`, `grounding.TOOL_SRC`, `prefetch`, `_DIGEST_SKIP`, `GAME_RESULT_TOOLS`, 서킷 브레이커에 박혀 있다.
 - 비용: `CostLog`와 `daily_usd`는 `res["meta"]["total_cost_usd"]`만 본다.
 
 ## 4. 추상화 설계 (A)
 
-### 4.1 패키지 구조 (제안)
+### 4.1 패키지 구조
+
+구현된 구조는 36a 의 경계 1이다.
 
 ```
-tools/wowf_ask/
-  claude_runner.py        # 파사드: 공개 함수·상수·시그니처 유지. ask()/ask_stream()은 agent_loop 로 위임
-  agent_loop.py           # 프로바이더 무관 공통부: 사전 조회 주입, 워치독, 정규 이벤트 소비, harvest, tool_events,
-                          #   tool_counts, wowdb 기록, lines 선전달, salvage 입력, 결과 조립(parse/demote_conf)
-  prompts.py              # (선택) SYSTEM_PROMPT 등 프롬프트·스키마 상수. claude_runner 가 다시 내보낸다
-  providers/
-    __init__.py           # get_provider(name) 레지스트리, 기본 "claude"
-    base.py               # AgentRequest, Capabilities, CanonicalEvent, AgentProvider 프로토콜
-    claude.py             # 현재 build_cmd/stream-json 파서 이전
-    codex.py              # codex exec --json
-    grok_cli.py           # grok -p --output-format streaming-messages-json (Claude 파서 재사용 시도)
-    xai_api.py            # Responses API + 함수 호출 루프 + 프로세스 안 MCP 디스패치
-    toolnames.py          # 정규 이름 ↔ 프로바이더 이름 변환
-    pricing.py            # 모델별 토큰 단가(USD/1M), 문서 링크와 확인 날짜를 같이 둔다
+tools/wowf_ask/wask/
+  claude_runner.py        # 파사드: 질의 검증, 프롬프트 조립, build_request / build_cmd*, ask() / ask_stream(), 기존 이름 재내보내기
+  harness_run.py          # RunCollector(정규 이벤트로 증거·도구 수·부분 필드 수집), StallWatch(워치독을 보고 취소)
+  harness_events.py       # 정규 이벤트 → 대시보드 이벤트 파생
+  prompts.py              # 시스템 프롬프트, 스키마, MCP 도구 이름 상수
+  executors/
+    base.py               # RunRequest, McpServer, CancelToken, RunResult, Capabilities, Executor 프로토콜, 정규 이벤트 목록
+    claude_cli.py         # ClaudeCliExecutor, RawEventParser, build_argv, claude_env
 ```
+
+Codex·Grok CLI·xAI API 어댑터(`codex.py`, `grok_cli.py`, `xai_api.py`)와 도구 이름 변환(`toolnames.py`), 단가표(`pricing.py`)는 설계안이다.
 
 ### 4.2 인터페이스
 
-최상위 경계는 `build_command`/`parse_event`가 아니라 **`run(request, on_event) -> RunResult`**다. CLI 프로바이더와 HTTP 루프 프로바이더가 모두 이 모양을 지킬 수 있기 때문이다. CLI 프로바이더는 공통 베이스(`CliProvider`)에서 `build_command` + `parse_line`만 구현한다.
+최상위 경계는 `build_command`/`parse_event`가 아니라 **`Executor.run(req, emit, cancel) -> RunResult`**다. CLI 어댑터와 HTTP 루프 어댑터가 모두 이 모양을 지킬 수 있기 때문이다. 계약은 `wask/executors/base.py` 에 있고 설계 근거는 36a 3·6절이다.
 
-```python
-@dataclass(frozen=True)
-class Capabilities:
-    mcp_stdio: bool              # 우리 stdio 서버를 직접 띄울 수 있다
-    mcp_http: bool               # 원격 http MCP(wowdb)를 직접 붙일 수 있다
-    structured_output: bool      # 스키마 강제
-    schema_dialect: str          # "claude" | "openai_strict" | "xai" | "none"
-    streaming_tool_events: bool  # 도구 시작/결과 이벤트가 개별로 온다
-    partial_messages: bool       # 최종 답 생성 중 증분이 온다(모델 멈춤 판정, lines 선전달)
-    tool_allowlist: bool         # 허용 목록으로 내장 도구까지 막을 수 있다
-    hard_isolation: bool         # 셸·파일 도구가 모델에게 아예 보이지 않는다
-    cost_report: str             # "usd" | "tokens" | "none"
-    web_search: str              # "client"(본문 있음) | "server"(본문 없음/요약) | "none"
-    tool_result_bodies: bool     # tool_end 에 본문이 실린다(grounding·salvage 증거)
-
-@dataclass
-class McpServer:                 # 지금의 {"command","args"} 구성 + 이름
-    name: str; command: str; args: list[str]; transport: str = "stdio"; url: str | None = None
-
-@dataclass
-class AgentRequest:
-    prompt: str                  # build_prompt + 사전 조회 블록(프로바이더 무관)
-    system: str                  # deep_system_prompt(...) / FAST / SALVAGE / VERIFY
-    tools: list[str]             # 정규 이름 허용 목록(MCP_TOOLS, LOCAL_TOOLS …, "WebSearch", "WebFetch")
-    mcp_servers: list[McpServer]
-    schema: dict | None          # SCHEMA / FAST_SCHEMA / SALVAGE_SCHEMA / VERIFY_SCHEMA
-    model: str | None            # None 이면 프로바이더 기본
-    tier: str                    # deep | fast | salvage | verify
-    budget_usd: float | None
-    max_turns: int | None
-    workdir: Path                # sandbox_dir()
-    env: dict                    # claude_env() 상당 + 프로바이더 키(환경 변수에서만)
-
-class AgentProvider(Protocol):
-    name: str
-    caps: Capabilities
-    def run(self, req: AgentRequest, on_event: Callable[[dict], None], *,
-            proc_holder: list | None = None, popen=subprocess.Popen) -> "RunResult": ...
-
-@dataclass
-class RunResult:
-    ok: bool; error: str | None
-    data: dict | None            # 스키마 답(파싱 완료) — 없으면 text
-    text: str | None
-    usage: dict | None; cost_usd: float | None; ms: int | None; turns: int | None
-```
-
-- `on_event`는 **정규 이벤트**(event-mapping 2절)만 받는다. `agent_loop`가 이것으로 워치독(`Watchdog.on_event`), harvest, `tool_events`, `tc`, wowdb 기록, `PartialFields`를 돌리고, 대시보드용 이벤트(지금 `normalize_events` 모양)를 **파생**해 서비스 `on_event`로 넘긴다.
-- 워치독 kill은 `agent_loop`가 `RunHandle.cancel()`로 한다. CLI 프로바이더는 프로세스 트리를 끝내고(Windows: Job Object 또는 `taskkill /T /F` `[미검증]`, Codex는 `codex-code-mode-host`, MCP 서버 자식이 있다), HTTP 루프는 스트림을 닫는다.
+- `RunRequest`: `system`, `prompt`, `tools`(정규 이름 허용 목록), `mcp_servers`(`McpServer`), `schema`, `model`, `tier`(deep | fast | salvage | verify | judge), `max_turns`, `budget_usd`, `hard_cap_s`, `tool_timeout_s`, `workdir`.
+- `Capabilities`(7개): `owns_tool_loop`, `structured`, `partial`, `tool_events`, `web`, `hard_isolation`, `cost`. 하네스가 실제로 분기하는 것만 남겼고 11개 필드 초안과의 대응은 36a 6절에 있다.
+- `emit` 은 **정규 이벤트**(`session`, `tool_start`, `tool_end`, `text`, `thinking`, `partial`, `heartbeat`, `final`, `schema_reject`, `mark`)만 받는다. `RunCollector` 가 이것으로 워치독, harvest, `tool_events`, 도구 수, wowdb 기록, `PartialFields` 를 돌리고, `harness_events` 가 대시보드용 이벤트(`normalize_events` 모양)를 **파생**한다.
+- 워치독 종료는 `CancelToken.cancel(reason)` 로 하고 어댑터가 듣는다. CLI 어댑터는 프로세스 트리를 끝낸다(Windows `taskkill /T /F`, `kill_tree`). Codex 는 `codex-code-mode-host` 와 MCP 서버 자식이 있어 트리 종료 확인이 필요하고, HTTP 루프는 스트림을 닫는다.
 
 ### 4.3 도구 이름 매핑
 
 - **정규 이름 = 지금 문자열**: `mcp__<server>__<tool>`, `WebSearch`, `WebFetch`, `StructuredOutput`(Claude 전용, 소비 측에서 제외), `prefetch.<정규 이름>`.
-- 변환은 `providers/toolnames.py` 한 곳: Codex `mcp_tool_call{server, tool}` → `mcp__{server}__{tool}`, 내장 `web_search` → `WebSearch`, `command_execution` → `codex.shell`(위반 신호), `file_change` → `codex.patch`. Grok CLI는 `toolName` 형식을 실측 후 확정. xAI 루프는 함수 이름을 `wowlocal__local_place`로 내보내고(`^[a-zA-Z0-9_-]{1,64}$` 계열 제약 대비 `[미검증]`) 돌아오면 `mcp__` 접두를 붙인다.
+- 변환은 어댑터 경계에서 한 번만 한다(설계안 `toolnames.py`): Codex `mcp_tool_call{server, tool}` → `mcp__{server}__{tool}`, 내장 `web_search` → `WebSearch`, `command_execution` → `codex.shell`(위반 신호), `file_change` → `codex.patch`. Grok CLI는 `toolName` 형식을 실측 후 확정. xAI 루프는 함수 이름을 `wowlocal__local_place`로 내보내고(`^[a-zA-Z0-9_-]{1,64}$` 계열 제약 대비 `[미검증]`) 돌아오면 `mcp__` 접두를 붙인다.
 - 허용 목록 변환: 정규 목록 → Codex는 서버별 `enabled_tools=[…]`, Grok CLI는 `--tools`/`--deny`, xAI는 함수 정의 목록.
 
 ### 4.4 시스템 프롬프트 주입
@@ -161,12 +114,12 @@ class RunResult:
   - `openai_strict`(Codex `--output-schema` `[미검증: strict 여부]`): 모든 속성을 `required`로 올리고 선택 필드(`src`, `report`, `sources`, `rq`, 내부 선택 필드)를 `["<type>", "null"]` 유니온으로 바꾼다. 미지원 키워드가 400을 내면 `maxLength/maxItems`를 지우고 서버 후처리(`clamp_lines`, `clean_report`, `clean_sources`, `rq` 120자 자르기)에 맡긴다. 파싱 후 `null` 필드를 지운다.
   - `xai`: `text.format` json_schema. 빈 `enum`, 배열형 `items` 금지만 확인(현재 스키마는 해당 없음).
   - `none`: 시스템 프롬프트 끝에 "JSON 한 개만 출력" 규칙과 스키마 요약을 붙이고, 최종 텍스트에서 첫 `{`…균형 `}`를 추출해 `jsonschema` 없이 지금의 `parse_output` 정리 함수로 검증. 실패하면 **1회 재시도**(같은 세션 후속 질문 또는 salvage tier로 "아래 답을 스키마 JSON으로만 다시 써라"). 그래도 실패면 `{"ok": False, "error": "bad_output"}` → 서비스 기존 폴백(확인된 사실).
-- 결과 해석은 공통 `parse_structured(data, tier)`(지금 `parse_output`의 정리 부분)로 통일한다. `parse_output(stdout)`은 Claude 파사드로 남긴다(테스트 호환).
+- 결과 해석은 공통 `parse_structured(data, tier)`(설계안. 지금은 `claude_runner.parse_output`)로 통일한다.
 - `lines` 선전달: `partial_messages`가 있고 증분이 **스키마 JSON 텍스트**이면 `PartialFields.feed`에 그대로 공급한다(Claude는 `input_json_delta`, xAI·Codex는 텍스트 증분). 없으면 기능을 끈다(최종 답만).
 
 ### 4.6 워치독과 salvage
 
-- `Watchdog`에 `on_event(canon)`을 추가하고 `on_raw(ev)`는 Claude 어댑터 결과를 `on_event`로 넘기는 호환 함수로 둔다(`test_watchdog.py` 유지).
+- `Watchdog.on_event(canon)` 이 정규 이벤트를 받고 `on_raw(ev)` 는 원시 줄 호환 입구다(`test_watchdog.py`).
 - 한도는 능력 기반으로 조정한다:
   - `partial_messages=False`: `_model` 한도를 25초 → 60초(옵션)로 늘린다. 증분이 없는 긴 최종 생성을 멈춤으로 오판하지 않게 한다.
   - `streaming_tool_events=False`(Codex 코드 모드에서 MCP 호출이 `exec` 한 덩어리로만 보이는 경우): 도구별 한도 대신 `exec` 묶음 하나에 가장 큰 한도(25초)를 적용하고, 진행 단계는 "자료 확인"으로만 표시한다.
@@ -188,26 +141,11 @@ class RunResult:
 - Codex를 ChatGPT 구독 로그인으로 쓰면 USD가 의미 없다. 이때는 토큰 합계를 `meta.tokens`에 남기고 일일 한도는 토큰 기준 옵션(`--daily-tokens`)으로 둔다(사용자 결정 D2).
 - 단가표에는 문서 URL과 확인 날짜를 같이 적고, 단가가 없는 모델로는 실행을 거부한다(비용 0 집계 방지).
 
-### 4.9 리팩터링 영향 범위 (1단계, 동작 불변)
+### 4.9 1단계: 인터페이스 분리 (동작 불변, 구현됨)
 
-| 파일 | 함수·부분 | 변경 |
-|---|---|---|
-| `claude_runner.py` | `ask`, `ask_stream` | 본문을 `agent_loop.run_tier(...)`로 옮기고 같은 시그니처로 위임. 기본 `provider="claude"` 인자 추가(서비스 `_accepts` 조사에 영향 없음) |
-| `claude_runner.py` | `build_cmd`, `build_cmd_fast`, `build_cmd_salvage`, `build_verify_cmd`, `mcp_config`, `claude_env` | `providers/claude.py`로 이동하고 파사드에서 다시 내보낸다. **반환 argv 동일**(테스트가 문자열 검사) |
-| `claude_runner.py` | `normalize_events` | Claude 원시 → 정규 이벤트 → 대시보드 이벤트의 합성으로 다시 구현. 출력 동일 |
-| `claude_runner.py` | 본문 루프의 harvest 라우팅, `tool_events`, `tc`, `wd_started/wd_calls`, `bodies` | `agent_loop`로 이동, 입력을 정규 이벤트로 |
-| `claude_runner.py` | `stream_event` 분기, `PartialFields` | `PartialFields`는 그대로, 공급은 `partial` 정규 이벤트에서 |
-| `claude_runner.py` | `parse_output`, `verify_answers` | 정리 부분을 `parse_structured`로 분리, `parse_output`은 래퍼로 유지 |
-| `watchdog.py` | `Watchdog.on_raw` | `on_event(canon)` 추가, `on_raw`는 호환 래퍼 |
-| `service.py` | 변경 없음(1단계) | 2단계에서 `--provider`, `--provider-model`, `--salvage-provider` 옵션과 `ask_fn` 전달 |
-| `eval_grounding.py`, `eval_place_knowledge.py` | 변경 없음(1단계) | 2단계에서 `--provider` |
-| 테스트 | 기존 전부 그대로 통과가 수용 기준 | 새 `test_providers_claude.py`: 녹화한 stream-json 픽스처 → 정규 이벤트 → 대시보드 이벤트가 지금 `normalize_events`와 같음을 검사 |
+1단계는 36a 의 S0~S6 으로 구현됐다. `claude_runner.py` 는 파사드로 남고 `build_cmd`, `build_cmd_fast`, `build_cmd_salvage`, `build_verify_cmd`, `parse_output`, `normalize_events` 를 같은 이름으로 내보낸다. 새 시험은 `test_executor_claude.py`, `test_executor_run.py`, `test_executor_boundary.py`, `test_argv_golden.py`, `test_rawloop_golden.py` 다.
 
-비스트리밍 경로와 주입 지점:
-- `ask(on_event=None)`의 `runner=subprocess.run` 분기와 `verify_answers(runner=…)`는 `provider.run(req, on_event=무시 함수)`로 합친다(이벤트를 버리는 스트리밍 호출). Claude 프로바이더만 1단계에서 기존 `subprocess.run` + `--output-format json` 경로를 그대로 유지해 테스트가 넘기는 가짜 `runner`가 계속 통한다.
-- 테스트 주입 지점 `popen`, `runner`, `clock`, `proc_holder`, `watch_poll`은 파사드 시그니처에 그대로 남기고 `agent_loop`·프로바이더까지 전달한다.
-
-1단계 수용 기준: 기존 단위 테스트 100% 통과, `eval_grounding.py --rescore` 결과 동일, 서비스 `--fake` 경로 동일, 실제 `claude` 1문항 스모크에서 이벤트 순서·필드 동일(유료, 사용자 승인 시).
+시험 주입 지점 `popen`, `runner`, `clock`, `proc_holder`, `watch_poll` 은 파사드 시그니처에 남고 실행기 생성자로 전달된다(36a).
 
 ## 5. 격리와 안전
 
@@ -221,6 +159,8 @@ class RunResult:
 | 세션 기록 안 남김 | `--no-session-persistence` | `--ephemeral` | `[미검증]` | 해당 없음 |
 | 자동 업데이트 끔 | | `[미검증]` | `--no-auto-update` | |
 
+36b 는 Codex 설정 참조에 `features.shell_tool` 이 있다고 본다. `exec` 에서 이것이 먹는지는 2a 관문에서 확인한다 `[미검증]`.
+
 Codex의 남은 위험: read-only 샌드박스는 **읽기를 막지 않는다** `[문헌: 모드 이름과 설명, Windows 동작 미검증]`. 셸 도구가 실제로 살아 있다면(위 표, `[미검증]`) 모델이 코드 모드에서 셸을 불러 디스크(예: `WTF`, 프로필, 키 파일)를 읽어 OpenAI로 보낼 수 있다. 완화: (1) 프롬프트 주입 경로가 `[질문]`, 웹 결과, 위키 본문이므로 내장 웹 검색을 끈다, (2) 실행 사용자 권한 축소는 이 PC 구조상 어렵다, (3) 위반 이벤트 감지 시 그 질의 결과를 버리고 프로바이더를 자동으로 끈다(서킷 브레이커와 같은 방식). 이 위험을 받아들일지는 사용자 결정 D3.
 
 ### 5.2 프롬프트 주입과 외부 도구 접근
@@ -231,20 +171,14 @@ Codex의 남은 위험: read-only 샌드박스는 **읽기를 막지 않는다**
 
 ### 5.3 API 키 관리
 
-- 키는 **환경 변수에서만** 읽는다: `CODEX_API_KEY`(또는 Codex 저장 로그인), `XAI_API_KEY`. 저장소·`data/`·설정 파일·명령줄 인자에 쓰지 않는다(명령줄은 프로세스 목록에 보인다).
-- 자식 프로세스 환경은 허용 목록으로 만든다: 그 프로바이더에 필요한 키만 넘기고 다른 회사 키는 지운다. MCP 서버 자식에게는 키를 넘기지 않는다(Codex `env`/`env_vars`, Grok `env`를 비워 둔다).
-- 대시보드·로그·`history.jsonl`·오류 메시지에 키가 섞이지 않게 `stderr` 요약(지금 200자)에서 `sk-…`, `xai-…`, `Bearer …` 꼴을 가린다.
-- `.gitignore`에 이미 `data/`가 있다. 프로바이더별 임시 설정 파일(`model_instructions_file`, 스키마 파일)은 `%LOCALAPPDATA%\wowf_ask\` 아래에 질의마다 만들고 지운다.
+- API 키 경로는 도입하지 않는다(구독 로그인 전용: D2, 36 C21). 키 입력 UI와 `CODEX_API_KEY`·`XAI_API_KEY` 사용은 없다.
+- 자식 프로세스 환경은 허용 목록으로 만든다: 그 제공자에 필요한 변수만 넘기고 다른 회사의 키 변수는 지운다. MCP 서버 자식에게는 인증 값을 넘기지 않는다. 지금 `claude_env` 는 `os.environ` 전체 복사에 `MCP_TOOL_TIMEOUT` 만 더하므로 허용 목록은 구현 전이다(docs/22 I6).
+- 대시보드·로그·`history.jsonl`·오류 메시지에 키가 섞이지 않게 `stderr` 요약(200자)에서 `sk-…`, `xai-…`, `Bearer …` 꼴을 가린다(설계안).
+- `.gitignore`에 이미 `data/`가 있다. 제공자별 임시 설정 파일(`model_instructions_file`, 스키마 파일)은 쓰기 폴더(`wask_paths`, 설치 환경은 `%LOCALAPPDATA%\wask\`) 아래에 질의마다 만들고 지운다.
 
-### 5.4 외부 전송 고지 초안 (`docs/11` 9.7에 추가할 문안, 이 문서에서는 제안만)
+### 5.4 외부 전송 고지
 
-> **9.8 백엔드 선택에 따른 전송처 (v13.0 초안)**
-> 서비스 옵션 `--provider`로 고른 회사의 API로만 9.5~9.7의 정보가 전송된다. 기본은 `claude`(Anthropic)이며, 다른 값은 **사용자가 명시적으로 고른 경우에만** 쓰인다. 한 질의는 한 회사로만 간다(salvage·정정 단계도 같은 회사. `--salvage-provider`를 따로 주면 그 회사로도 간다).
-> - `claude`: Anthropic API(`claude -p`).
-> - `codex`: OpenAI(`codex exec`). ChatGPT 계정 로그인이면 그 계정의 사용 기록에 남을 수 있다. 내장 웹 검색은 끈다.
-> - `grok`: xAI(Grok Build CLI `grok -p`).
-> - `xai`: xAI API(`api.x.ai`).
-> 전송 범위(캐릭터 메타, 질문, 이전 대화 4턴, 도구로 조회한 저장 상태·게임 API 결과)는 회사와 무관하게 같다. 회사별 데이터 보존·학습 정책은 각 회사 약관을 따른다(아래 링크 목록은 구현 시 확정).
+문안은 36d 7절(`9.8-v2` 공통 고지와 제공자별 덧붙임)이 정한다. 채택 전이라 `docs/11` 에는 9.7 까지만 있다. 원칙은 다음과 같다. 9.5~9.7의 정보는 사용자가 고른 제공자 한 곳으로만 전송되고, 한 질의는 한 회사로만 간다(salvage·정정 단계도 같은 회사. 다른 회사를 지정하면 그 회사로도 간다).
 
 ## 6. 품질·안전 동등성 평가
 
@@ -387,7 +321,7 @@ Grok Build는 `.cursor/mcp.json`, `.mcp.json`, `~/.claude.json`도 읽으므로(
 
 | 프로바이더 | 난이도 | 가치 | 주요 미지수 | 순서 |
 |---|---|---|---|---|
-| (1단계) 인터페이스 분리 | 중 | 높음(모든 확장의 전제) | 없음(동작 불변) | 1 |
+| (1단계) 인터페이스 분리 | 중 | 높음(모든 확장의 전제) | 없음(동작 불변) | 1(구현됨) |
 | Codex CLI | 중 | 높음(이미 설치·로그인, stdio MCP, 스키마, 이벤트 문서화) | 코드 모드에서 `mcp_tool_call` 개별 발생, `--output-schema` strict 제약, 셸 미차단, 구독 로그인 약관 | 2 |
 | Grok Build CLI(= Cursor CLI 후계) | 중~하 | 중(Claude 와이어 형식이면 파서 재사용) | 설치 필요, `--json-schema` 문서화, MCP 이름 형식, Windows 샌드박스 없음, 다른 클라이언트 설정 흡수 | 3 |
 | xAI API 자체 루프 | 중~상 | 중(완전 격리, 단가 투명) | SSE 이벤트 형식, 루프 구현·테스트 비용, wowdb(HTTP MCP) 클라이언트 | 4 |
@@ -395,13 +329,13 @@ Grok Build는 `.cursor/mcp.json`, `.mcp.json`, `~/.claude.json`도 읽으므로(
 | (B) 연결 안내 | 하 | 중(개발 생산성) | Cursor IDE 설정 형식 재확인 | 1단계와 병행 가능 |
 
 ### 8.1 단계
-1. **1단계 리팩터링**(4.9): `providers/base.py`, `providers/claude.py`, `agent_loop.py`, `Watchdog.on_event`. 기존 테스트 전부 통과, `--rescore` 동일.
+1. **1단계 리팩터링**(구현됨, 4.9): `executors/base.py`, `executors/claude_cli.py`, `harness_run.py`, `Watchdog.on_event`. 기존 테스트 전부 통과, `--rescore` 동일.
 2. **2단계 Codex**:
    - 2a 관문(사용자 승인, 유료 1~3회): `codex exec --json`으로 wowlocal 1개 도구를 쓰는 질문 1개 → `mcp_tool_call` item이 호출마다 오는지, `result.content` 본문이 오는지, `--output-schema`가 우리 `SCHEMA` 변환본을 받는지, `model_instructions_file`이 exec에서도 먹는지, 승인 대기 없이 MCP가 실행되는지, `command_execution`이 0인지 확인. **하나라도 실패하면 2단계를 중단하고 결과를 기록**한다.
    - 2b 어댑터·스키마 변환·가격표·위반 감지 구현, 녹화 픽스처 단위 테스트.
    - 2c 평가 74문항 × 2회, 6.2 기준 판정.
-3. **3단계 Grok Build CLI**: 설치(사용자 승인), `streaming-messages-json` 픽스처 녹화 → Claude 파서 재사용 가능성 판정 → 어댑터 → 평가.
-4. **4단계 xAI API 루프**: Responses 스트리밍 + 함수 호출 + `prefetch`가 쓰는 프로세스 안 `handle(tools/call)` 디스패치 재사용 + `text.format` 스키마 → 평가.
+3. **3단계 Grok Build CLI**(36 범위 밖): 설치(사용자 승인), `streaming-messages-json` 픽스처 녹화 → Claude 파서 재사용 가능성 판정 → 어댑터 → 평가.
+4. **4단계 xAI API 루프**(36 범위 밖): Responses 스트리밍 + 함수 호출 + `prefetch`가 쓰는 프로세스 안 `handle(tools/call)` 디스패치 재사용 + `text.format` 스키마 → 평가.
 5. 각 단계 뒤 `docs/11`에 9.8 고지와 `--provider` 계약을 추가(사용자 승인).
 
 ## 9. 위험
@@ -414,7 +348,7 @@ Grok Build는 `.cursor/mcp.json`, `.mcp.json`, `~/.claude.json`도 읽으므로(
 | Cursor CLI 제품 소멸·이관 | "cursor" 요구 충족 방식 변경 | Grok Build 어댑터 + IDE 연결 안내로 대체(사용자 결정 D1) |
 | 서버 측 웹 검색은 본문이 없음 | grounding 근거 비율 하락, 검증 불가 사실 유입 | 비 Claude 프로바이더는 내장 웹 끔, `wowweb` MCP 대기 |
 | 비용 보고가 토큰뿐이거나 구독 기반 | 일일 한도 무력화 | 가격표 필수, 단가 없는 모델 거부, 토큰 한도 옵션 |
-| 구독 로그인(ChatGPT, Grok 브라우저 로그인)을 상시 백엔드로 쓰는 것의 약관 적합성 | 계정 제재 | 약관 확인 전에는 API 키 경로만 운영 권장, 사용자 결정 D2 |
+| 구독 로그인(ChatGPT, Grok 브라우저 로그인)을 상시 백엔드로 쓰는 것의 약관 적합성 | 계정 제재 | 구독 로그인 전용(D2 확정). 약관 위험과 대응은 docs/22 |
 | 기본 프롬프트·도구 오버헤드(Codex 스킬·multi-agent 블록 약 8KB 잔존) | 지연·비용 증가, 지시 충돌 | 비활성화 방법 조사, 평가에서 지연 기준 확인 |
 | Windows 프로세스 트리 종료 | 워치독 kill 뒤 고아 프로세스(MCP 서버, code-mode-host) | Job Object 또는 `taskkill /T`, 단위 테스트에 가짜 자식 프로세스 |
 | 모델마다 근거 규칙 준수가 다름 | 오답 증가 | 6.2 기준 미달이면 "사용 가능" 표시 안 함 |
@@ -434,7 +368,7 @@ Grok Build는 `.cursor/mcp.json`, `.mcp.json`, `~/.claude.json`도 읽으므로(
 
 | ID | 질문 | 제안 |
 |---|---|---|
-| D1 | "cursor" 요구를 Grok Build CLI 어댑터 + Cursor IDE 연결 안내로 대신해도 되는가. `--provider cursor`는 어떻게 처리하나 | 예(레거시 `cursor-agent`는 문서 소멸). `--provider cursor`는 `grok`의 별칭으로 받아 시작 로그에 "Cursor CLI는 Grok Build로 이관됨, grok CLI로 실행" 한 줄을 남긴다 |
+| D1 | "cursor" 요구를 Grok Build CLI 어댑터 + Cursor IDE 연결 안내로 대신해도 되는가. `--provider cursor`는 어떻게 처리하나 | 예(레거시 `cursor-agent`는 문서 소멸). 36 이 Grok·Cursor 를 범위 밖으로 뒀고 `--provider` 옵션은 코드에 없다 |
 | D2 | Codex·Grok 인증: 저장된 구독 로그인 재사용 vs 전용 API 키(`CODEX_API_KEY`, `XAI_API_KEY`) | **확정(사용자 2026-12-03)**: 개인용 로컬 앱이며 타인에게 서버로 제공하지 않으므로 API 키 없이 구독 로그인만 쓴다. 약관 위험과 대응은 docs/22 |
 | D3 | Codex에서 셸을 끄는 방법을 못 찾은 상태(read-only 샌드박스, 읽기 가능)를 받아들이는가 | 위반 감지·자동 차단 조건으로 실험만 허용, 기본 백엔드로는 쓰지 않음 |
 | D4 | 비 Claude 프로바이더에서 내장 웹 검색을 끄는가 | 끔(grounding 근거 유지). `wowweb` 구현 후 재검토 |

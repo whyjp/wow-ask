@@ -853,7 +853,7 @@ def doctor_checks(a) -> list:
     elif live is not None:
         _check(out, "대시보드 포트", OK, f"{live.get('url') or '대시보드 꺼짐'} ({paths.service_name} 의 FE 전용 포트. 실행마다 바뀌는 것이 정상이다)")
     else:
-        _check(out, "대시보드 포트", OK, f"서비스가 떠 있지 않음. 시작하면 18000 부터(18000번대가 모두 점유되면 19000번대) 비어 있는 첫 포트를 쓰고, 주소는 시작 로그와 이 점검에 나온다")
+        _check(out, "대시보드 포트", OK, "서비스가 떠 있지 않음. 시작하면 18000 부터(18000번대가 모두 점유되면 19000번대) 비어 있는 첫 포트를 쓰고, 주소는 시작 로그와 이 점검에 나온다")
     exe = shutil.which("claude")
     _check(out, "Claude CLI", OK if exe else WARN, exe or "PATH 에 없음", None if exe else "Claude Code CLI 를 설치하고 로그인하세요")
     return out

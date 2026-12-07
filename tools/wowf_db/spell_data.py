@@ -19,10 +19,7 @@ from pathlib import Path
 import spell_desc as SD
 import wago as W
 
-# 이 단계가 받는 wago 테이블(전부 enUS). wago.WAGO_TABLES 에도 들어 있다.
-SPELL_TABLES = ("SpellDuration", "SpellRange", "SpellRadius", "SpellCastTimes", "SpellCooldowns", "SpellPower",
-                "SpellAuraOptions", "SpellTargetRestrictions", "SpellCategories", "SpellCategory",
-                "SpellDescriptionVariables", "SpellXDescriptionVariables", "SpellProcsPerMinute")
+# 이 단계가 받는 wago 테이블(전부 enUS)과 읽는 열. 테이블은 wago.WAGO_TABLES 에도 들어 있다.
 REQ = {
     "SpellDuration": ["ID", "Duration", "MaxDuration"],
     "SpellRange": ["ID", "RangeMin_0", "RangeMin_1", "RangeMax_0", "RangeMax_1"],
@@ -69,26 +66,7 @@ CREATE TABLE spell_effects(spell_id INTEGER NOT NULL, idx INTEGER NOT NULL, effe
   trigger_spell INTEGER, misc_value INTEGER, bonus_coefficient REAL, PRIMARY KEY(spell_id, idx));
 """
 
-def _int(v):
-    try:
-        return int(v)
-    except (TypeError, ValueError):
-        try:
-            x = float(v)
-            return int(x) if x.is_integer() else None
-        except (TypeError, ValueError):
-            return None
-
-
-def _flt(v):
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return None
-
-
-def _s(v):
-    return v if isinstance(v, str) and v.strip() else None
+_int, _flt, _s = W.to_int, W.to_float, W.nonblank
 
 
 def _diff0(rows):
@@ -240,7 +218,7 @@ def apply(raw_dir: Path, db_path: Path, build: str = W.WAGO_BUILD, log=print) ->
                 con.execute(f"ALTER TABLE spells ADD COLUMN {col} {typ}")
         ids = [r[0] for r in con.execute("SELECT id FROM spells")]
         kinds, aura_kinds = Counter(), Counter()
-        n_desc = n_var = n_full = n_part_tokens = n_aura_var = n_aura_full = 0
+        n_desc = n_var = n_full = n_aura_var = n_aura_full = 0
         notes = Counter()
         upd = []
         for sid in ids:
@@ -255,7 +233,6 @@ def apply(raw_dir: Path, db_path: Path, build: str = W.WAGO_BUILD, log=print) ->
                     if d.ok:
                         n_full += 1
                 kinds.update(set(d.unresolved))
-                n_part_tokens += len(d.unresolved)
                 notes.update(d.notes)
             if a is not None:
                 aura_kinds.update(set(a.unresolved))

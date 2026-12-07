@@ -63,7 +63,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 - 질의 뒤에 약 50KB 패딩(pump)을 붙여 약 20ms 안에 도착시킨다.
 - 답은 1회용 LoD 슬롯 256개의 `Data.lua`를 다시 써서 `LoadAddOn`으로 읽는다.
 
-근거와 측정은 [`docs/08`](docs/08-beyond-wow-ai-architecture.md), 요약은 [`docs/html/wow-ipc-research.html`](docs/html/wow-ipc-research.html)에 있다.
+근거와 측정은 [`docs/08`](docs/08-beyond-wow-ai-architecture.md)에 있다.
 
 서비스 옵션과 가짜 응답으로 확인하는 방법(`wask serve --no-claude --fake-delay 3`)은 [`tools/wowf_ask/README.md`](tools/wowf_ask/README.md), 애드온 동작은 [`dev/WowAsk/README.md`](dev/WowAsk/README.md)에 있다.
 

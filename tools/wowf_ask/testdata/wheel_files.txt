@@ -60,13 +60,8 @@ wask/resources/css/assets/fonts/WantedSans-ExtraBold.subset.woff2
 wask/resources/css/assets/fonts/WantedSans-Regular.subset.woff2
 wask/resources/css/assets/ic-check.svg
 wask/resources/css/assets/ic-chev.svg
-wask/resources/css/assets/ic-console.svg
 wask/resources/css/assets/ic-copy.svg
-wask/resources/css/assets/ic-cross.svg
-wask/resources/css/assets/ic-dash.svg
 wask/resources/css/assets/ic-dot.svg
-wask/resources/css/assets/ic-hourglass.svg
-wask/resources/css/assets/ic-memory.svg
 wask/resources/css/assets/ic-npc-bank.svg
 wask/resources/css/assets/ic-npc-boss.svg
 wask/resources/css/assets/ic-npc-flight.svg
@@ -74,10 +69,6 @@ wask/resources/css/assets/ic-npc-inn.svg
 wask/resources/css/assets/ic-npc-trainer.svg
 wask/resources/css/assets/ic-npc-vendor.svg
 wask/resources/css/assets/ic-npc.svg
-wask/resources/css/assets/ic-pin.svg
-wask/resources/css/assets/ic-queries.svg
-wask/resources/css/assets/ic-report.svg
-wask/resources/css/assets/ic-stats.svg
 wask/resources/css/assets/ic-warn.svg
 wask/resources/css/assets/tex-leather.svg
 wask/resources/css/assets/tex-parchment.svg

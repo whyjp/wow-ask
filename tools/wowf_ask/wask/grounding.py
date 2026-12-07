@@ -20,7 +20,6 @@ import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERDICTS = ("supported", "unsupported", "contradicted", "unverifiable", "opinion", "general")
 FACTIONS = ("Alliance", "Horde")
 FACTION_WORDS = {"호드": "Horde", "얼라이언스": "Alliance", "얼라": "Alliance"}
 TOKEN_RE = re.compile(r"\{([siqgm]):([^{}|\n]{1,60})\}")
