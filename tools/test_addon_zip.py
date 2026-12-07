@@ -247,6 +247,8 @@ class UploadPlanTest(unittest.TestCase):
         self.assertEqual(cu.release_type("v0.0.1-alpha"), "alpha")
         self.assertEqual(cu.release_type(None), "alpha")
         self.assertEqual(cu.release_type(""), "alpha")
+        self.assertEqual(cu.release_type("v0.0.1-rc1"), "alpha")
+        self.assertEqual(cu.release_type("v0.0.1-rc1-beta"), "alpha")
 
     def test_plan_dry_run(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get("WASK_TEST_TMP") or None) as d:
