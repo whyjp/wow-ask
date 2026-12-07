@@ -526,7 +526,7 @@ class ProvidersViewTest(unittest.TestCase):
         # 가드: 모델 선택 보기와 새 창 보기에서는 보내지 않고, /api/providers 실패는 건너뛴다
         guard = self.app.split("async function guardSetup()", 1)[1].split("async function bootstrap()", 1)[0]
         self.assertIn("VIEW === 'providers' || window.opener", guard)
-        self.assertIn("if (!r.ok) return;", guard)
+        self.assertIn("ok: r.ok", guard)                                       # 실패 응답은 판정 쪽(guardTarget)이 건너뛴다
         self.assertIn("location.replace(", guard)
 
     def test_every_status_state_badge_and_error_code_has_screen_text(self):
