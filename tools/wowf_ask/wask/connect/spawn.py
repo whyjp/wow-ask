@@ -92,6 +92,8 @@ class ChildSpawner:
                     self._refuse(REFUSE_MISSING)
                 if not loc.query_ok:
                     self._refuse(REFUSE_UNSUPPORTED)
+            elif cli_locate.vendor_via_launcher(cmd):        # cmd /c claude, wt claude, powershell -c "claude …", node …/claude-code/cli.js
+                self._refuse(REFUSE_MISSING)
         elif isinstance(cmd, (str, bytes, os.PathLike)) and cli_locate.vendor_in_command(os.fsdecode(cmd)):
             self._refuse(REFUSE_MISSING)
         if os.name == "nt" and isinstance(cmd, (list, tuple)) and len(subprocess.list2cmdline([os.fsdecode(a) for a in cmd])) >= CMDLINE_LIMIT:

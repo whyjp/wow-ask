@@ -13,6 +13,7 @@ import subprocess
 
 VENDOR_NAMES = frozenset({"claude", "codex", "agy", "gemini"})
 LAUNCHERS = frozenset({"cmd", "wt", "powershell", "pwsh", "start", "bash", "sh", "env", "wsl"})   # 다른 프로그램을 인자로 실행하는 것들
+INTERPRETERS = frozenset({"node", "nodejs", "npx", "bun", "deno"})       # 스크립트 경로로 CLI 를 실행하는 런타임
 _EXTS = (".exe", ".cmd", ".bat", ".com", ".ps1")
 
 VIOLATIONS: list = []
@@ -26,8 +27,9 @@ def _stem(token: str) -> str:
     base = re.split(r"[\\/]", token.strip().strip('"').strip("'"))[-1].lower()
     for ext in _EXTS:
         if base.endswith(ext):
-            return base[: -len(ext)]
-    return base
+            base = base[: -len(ext)]
+            break
+    return re.sub(r"~\d+$", "", base)        # 8.3 짧은 이름(claude~1)
 
 
 def _tokens(args) -> list:
@@ -53,6 +55,16 @@ def is_vendor_cli(args) -> str | None:
         for t in toks[1:]:
             if _stem(t) in VENDOR_NAMES:
                 return _stem(t)
+            for piece in re.findall(r'"[^"]*"|\S+', t):          # powershell -c "claude -p x" 처럼 한 토큰 안의 명령
+                if _stem(piece.strip('"')) in VENDOR_NAMES:
+                    return _stem(piece.strip('"'))
+    elif first in INTERPRETERS:
+        for t in toks[1:]:
+            for seg in re.split(r"[\\/]", t.strip('"')):
+                low = re.sub(r"~\d+$", "", seg.lower())
+                for name in VENDOR_NAMES:
+                    if low.startswith(name):
+                        return name
     return None
 
 
@@ -75,6 +87,8 @@ def install() -> None:
     def guarded_init(self, *a, **k):
         args = a[0] if a else k.get("args")
         hit = is_vendor_cli(args)
+        if not hit and k.get("executable"):           # executable= 은 args[0] 과 달리 실제로 실행되는 파일을 정한다
+            hit = is_vendor_cli([os.fsdecode(k["executable"])])
         if hit:
             _refuse(hit, "Popen")
         return orig_init(self, *a, **k)

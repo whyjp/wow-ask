@@ -819,21 +819,31 @@ class UnsupportedInstallTest(unittest.TestCase):
         self.assertEqual(Boom.made, [])
 
     def test_status_still_works_and_carries_the_reason(self):
+        @dataclasses.dataclass(frozen=True)
+        class StatusWithNotes(RouteStatus):          # 이 브랜치의 RouteStatus 에는 notes 가 없으므로 B1 의 모양(notes 필드)을 흉내 낸다
+            notes: tuple = ()
+
         class Stub:
             def probe(self, located, args, timeout=None):
                 if args == ("--version",):
                     return spawn.Probe(0, "2.1.337 (Claude Code)")
                 return spawn.Probe(0, json.dumps({"authMethod": "claude.ai"}))
-        loc = cli_locate.CliLocator(environ={}, custom="C:/n/claude.cmd", is_file=lambda p: True)
-        ctx = AuthContext(clock=lambda: 1000.0, environ={}, locate=loc, spawn=Stub())
-        a = claude_cli_auth.ClaudeCliAuth(ctx)
-        self.assertTrue(loc.inspect(Stub().probe).unsupported_install)
-        s = a.status()
-        self.assertEqual(s.state, "logged_in")                          # 상태·로그인은 래퍼로도 된다
-        if "notes" in getattr(RouteStatus, "__dataclass_fields__", {}):
-            self.assertIn("cli_unsupported_install", s.notes)
-        ok = cli_locate.CliLocator(environ={}, custom="C:/n/claude.exe", is_file=lambda p: True)
-        self.assertFalse(ok.inspect(Stub().probe).unsupported_install)
+
+        def status_of(custom):
+            loc = cli_locate.CliLocator(environ={}, custom=custom, is_file=lambda p: True)
+            ctx = AuthContext(clock=lambda: 1000.0, environ={}, locate=loc, spawn=Stub())
+            return claude_cli_auth.ClaudeCliAuth(ctx).status(), loc
+        with mock.patch.object(claude_cli_auth, "RouteStatus", StatusWithNotes):
+            for wrapper in ("C:/n/claude.cmd", "C:/n/claude.BAT", "C:/n/claude"):
+                s, loc = status_of(wrapper)
+                self.assertEqual(s.state, "logged_in", wrapper)              # 상태·로그인은 래퍼로도 된다
+                self.assertIn("cli_unsupported_install", s.notes, wrapper)
+                self.assertTrue(loc.inspect(Stub().probe).unsupported_install)
+            s, loc = status_of("C:/n/claude.exe")
+            self.assertEqual((s.state, s.notes), ("logged_in", ()))
+            self.assertFalse(loc.inspect(Stub().probe).unsupported_install)
+        s, _ = status_of("C:/n/claude.cmd")                                  # notes 필드가 없는 모양에서도 상태는 같다
+        self.assertEqual(s.state, "logged_in")
 
 
 class VendorNameRefusalTest(unittest.TestCase):
@@ -862,6 +872,24 @@ class VendorNameRefusalTest(unittest.TestCase):
         sp.popen(["C:/real/claude.exe", "-p", "x"])                     # 찾은 그 파일은 된다
         sp.popen(["claude", "-p", "x"])
         self.assertEqual([m[0][0] for m in Boom.made], ["C:/real/claude.exe", "C:/real/claude.exe"])
+
+    def test_launcher_interpreter_and_short_name_forms_are_refused(self):
+        for sp in (spawn.ChildSpawner(None, environ={}, popen_cls=Boom), spawner_for("C:/real/claude.exe")[0]):
+            for cmd in (["cmd.exe", "/c", "claude", "-p", "x"], ["wt", "claude"], ["powershell", "-c", "claude -p x"],
+                        ["pwsh", "-Command", '& "C:\a b\claude.exe" auth status'], ["bash", "-c", "codex login"],
+                        ["node", "C:\n\node_modules\@anthropic-ai\claude-code\cli.js", "-p", "x"],
+                        ["npx", "claude-code"], ["claude~1.exe", "-p"], ["C:\PROGRA~1\CLAUDE~1.EXE", "-p"]):
+                with self.subTest(cmd=cmd):
+                    with self.assertRaises(spawn.SpawnRefused):
+                        sp.popen(cmd)
+                    self.assertEqual(sp.take_refusal(), "cli_missing")
+        self.assertEqual(Boom.made, [])
+
+    def test_launchers_without_a_vendor_and_the_ordinary_forms_still_run(self):
+        sp, loc = spawner_for("C:/real/claude.exe")
+        for cmd in (["cmd.exe", "/c", "dir"], ["powershell", "-c", "Get-Date"], ["node", "app.js"], ["python", "claude_runner.py"]):
+            sp.popen(cmd)
+        self.assertEqual(len(Boom.made), 4)
 
     def test_other_programs_are_untouched(self):
         sp, loc = spawner_for("C:/real/claude.exe")

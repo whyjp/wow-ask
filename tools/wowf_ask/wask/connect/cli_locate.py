@@ -31,6 +31,9 @@ class CliSpec:
 VENDOR_NAMES = frozenset({"claude", "codex", "agy", "gemini"})
 UNSUPPORTED_INSTALL = "cli_unsupported_install"     # 질의 경로가 쓸 수 없는 설치(.cmd·.bat·확장자 없음)
 _WRAPPER_EXTS = (".exe", ".cmd", ".bat", ".com", ".ps1")
+_SHORT_NAME = re.compile(r"~\d+$")
+LAUNCHERS = frozenset({"cmd", "wt", "powershell", "pwsh", "start", "bash", "sh", "env", "wsl"})   # 다른 프로그램을 인자로 실행하는 프로그램
+INTERPRETERS = frozenset({"node", "nodejs", "npx", "bun", "deno"})                                 # 스크립트 경로로 CLI 를 실행하는 런타임
 
 
 def exe_stem(token) -> str:
@@ -38,14 +41,42 @@ def exe_stem(token) -> str:
     base = re.split(r"[\\/]", str(token).strip().strip('"').strip("'"))[-1].lower()
     for ext in _WRAPPER_EXTS:
         if base.endswith(ext):
-            return base[: -len(ext)]
-    return base
+            base = base[: -len(ext)]
+            break
+    return _SHORT_NAME.sub("", base)        # `claude~1` 같은 8.3 짧은 이름은 원래 이름으로 본다
 
 
 def vendor_of(token) -> str | None:
     """파일 이름이 벤더 CLI(claude·codex·agy·gemini)이면 그 이름."""
     s = exe_stem(token)
     return s if s in VENDOR_NAMES else None
+
+
+def vendor_via_launcher(argv) -> str | None:
+    """목록 명령이 실행 도우미(cmd·wt·powershell…) 뒤에 벤더 CLI 를 싣거나, 런타임(node…)으로 벤더 CLI 스크립트(`…/claude-code/cli.js` 처럼
+    경로 조각이 벤더 이름으로 시작)를 실행하면 그 이름. 맨 앞 파일 이름이 벤더인 경우는 `vendor_of` 가 본다."""
+    toks = []
+    for a in argv:
+        try:
+            toks.append(os.fsdecode(a))
+        except TypeError:
+            toks.append(str(a))
+    if not toks:
+        return None
+    first = exe_stem(toks[0])
+    if first in LAUNCHERS:
+        for t in toks[1:]:
+            v = vendor_in_command(t)
+            if v:
+                return v
+    elif first in INTERPRETERS:
+        for t in toks[1:]:
+            for seg in re.split(r"[\\/]", t.strip('"')):
+                low = _SHORT_NAME.sub("", seg.lower())
+                for name in VENDOR_NAMES:
+                    if low.startswith(name):
+                        return name
+    return None
 
 
 def vendor_in_command(cmd) -> str | None:

@@ -19,8 +19,15 @@ class PredicateTest(unittest.TestCase):
                      'cmd.exe /d /c start "" cmd.exe /d /k ""C:\\a b\\claude.exe" auth login"', ["wt", "cmd.exe", "/k", "codex.exe"]):
             self.assertIsNotNone(testguard.is_vendor_cli(args), args)
 
+    def test_launcher_interpreter_and_short_name_forms(self):
+        for args in (["cmd.exe", "/c", "claude", "-p", "x"], ["wt", "claude"], ["powershell", "-c", "claude -p x"],
+                     ["pwsh", "-Command", '& "C:\\a b\\claude.exe" auth status'], ["node", "C:\\n\\node_modules\\@anthropic-ai\\claude-code\\cli.js"],
+                     ["npx", "claude-code"], ["claude~1.exe"], ["C:\\PROGRA~1\\CLAUDE~1.EXE", "-p"]):
+            self.assertIsNotNone(testguard.is_vendor_cli(args), args)
+
     def test_fake_cli_and_ordinary_commands_pass(self):
         for args in ([sys.executable, "fake_cli.py", "--scenario", "logged_in"], [sys.executable, "-c", "print('claude')"],
+                     ["cmd.exe", "/c", "dir"], ["powershell", "-c", "Get-Date"], ["node", "app.js"],
                      [sys.executable, "-m", "claude_runner"], ["git", "status"], ["python", "claude_runner.py"],
                      "python -c pass", [sys.executable, "testdata/fake_cli/fake_cli.py", "auth", "status"], [], ""):
             self.assertIsNone(testguard.is_vendor_cli(args), args)
@@ -40,6 +47,10 @@ class GuardTest(unittest.TestCase):
             with self.assertRaises(testguard.VendorCliBlocked):
                 subprocess.run(NOWHERE.format(name) + " auth status")
         self.assertEqual(len(testguard.VIOLATIONS), len(self.before) + 6)
+
+    def test_executable_keyword_is_checked(self):
+        with self.assertRaises(testguard.VendorCliBlocked):
+            subprocess.Popen(["harmless", "-p"], executable=NOWHERE.format("claude"))
 
     def test_subclass_of_popen_is_guarded_too(self):
         from wask.connect import jobobj
