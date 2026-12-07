@@ -3,6 +3,9 @@
 python -X utf8 -m unittest test_connect_cli   (tools/wowf_ask 폴더에서. 실제 claude 를 부르지 않는다: 모든 CLI 는 testdata/fake_cli/fake_cli.py)
 실제 터미널 창을 열지 않는다(열기 함수는 늘 가짜). 환경 변수 값은 가짜 센티널이고 어디에도 쓰지 않는다.
 """
+import testguard
+
+testguard.install()       # 실제 벤더 CLI 실행 시도를 막는다(단독 실행에서도)
 import dataclasses
 import json
 import os
