@@ -2,6 +2,7 @@
 @folder wask/resources/addon/WowAsk/ min=45 ext=.lua,.md,.tga,.toc,.ttf,.txt,.xml must=WowAsk.toc,Core/Info.lua,Core/BuildInfo.lua,Fonts/OFL.txt
 wask/__init__.py
 wask/__main__.py
+wask/addon_link.py
 wask/answer_clean.py
 wask/api_catalog.py
 wask/api_deny_ident.json

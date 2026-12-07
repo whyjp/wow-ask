@@ -349,9 +349,18 @@ class WheelInstallTest(unittest.TestCase):
         self.assertEqual((code, out.strip()), (0, f"wask {wask.__version__}"), err)
         port = free_port()
         common = ["--data-dir", str(self.user)]
-        code, out, err = self.run_wask("install", *common)
+        addons = self.game / "Interface" / "AddOns"
+        code, out, err = self.run_wask("install", *common, "--game-root", str(self.game), "--dry-run")
+        self.assertEqual((code, list(addons.iterdir())), (0, []), out + err)                 # --dry-run 은 게임 폴더에 쓰지 않는다
+        code, out, err = self.run_wask("install", *common, "--game-root", str(self.game), "--yes")
         self.assertEqual(code, 0, out + err)
         self.assertIn("로컬 DB: 풀었습니다", out)
+        self.assertEqual(len(list(addons.iterdir())), 257)                                    # WowAsk 1, 슬롯 256: junction
+        import wask.addon_link as al
+        pkg = al.link_target(addons / "WowAsk")
+        self.assertTrue((pkg / "WowAsk.toc").is_file())
+        self.assertTrue(al.same_path(pkg, self.venv / "Lib" / "site-packages" / "wask" / "resources" / "addon" / "WowAsk"))
+        self.assertTrue((addons / "WowAskSlot256" / "Data.lua").is_file())
         man = json.loads((REPO / "datapack" / "manifest.json").read_text(encoding="utf-8"))
         db = self.user / "db" / man["db"]["sha256"][:12] / "local.sqlite"
         self.assertEqual(db.stat().st_size, man["db"]["bytes"])
@@ -364,6 +373,8 @@ class WheelInstallTest(unittest.TestCase):
         api_man = json.loads((REPO / "datapack" / "api" / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(checks["게임 API 사전"]["state"], "ok", checks["게임 API 사전"])     # 사전이 wheel 에 실려 게임 API 호출이 켜진다
         self.assertIn(api_man["source"]["sha"][:12], checks["게임 API 사전"]["detail"])
+        self.assertEqual(checks["애드온 연결"]["state"], "ok", checks["애드온 연결"])
+        self.assertEqual(checks["연결 기록"]["state"], "ok", checks["연결 기록"])
         self.assertEqual(checks["대시보드 포트"]["state"], "ok")
         # serve --fake: 게임 로그에 질의 3건, 대시보드는 임의 포트
         sys.path.insert(0, str(HERE))
@@ -403,6 +414,12 @@ class WheelInstallTest(unittest.TestCase):
             self.assertGreater(http[path][1], 100)
         costs = [json.loads(x) for x in (self.user / "ask" / "costs.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(len(costs), 3)
+        # wask uninstall: 연결만 지우고 패키지 애드온 폴더와 슬롯·데이터는 남는다
+        code, out, err = self.run_wask("uninstall", *common, "--yes")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(list(addons.iterdir()), [])
+        self.assertTrue((pkg / "WowAsk.toc").is_file())
+        self.assertEqual(len(list((self.user / "slots").glob("WowAskSlot*/Data.lua"))), 256)
 
     def smoke(self, args: dict) -> dict:
         r = subprocess.run([str(self.py), "-I", "-c", SMOKE, json.dumps(args)], cwd=str(self.cwd), env=self.clean_env(),

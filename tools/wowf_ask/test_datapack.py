@@ -276,6 +276,7 @@ class CliTest(TmpCase):
         self.game = self.root / "game"
         (self.game / "Logs").mkdir(parents=True)
         (self.game / "Logs" / "General.log").write_text("", encoding="utf-8")
+        (self.game / "Interface" / "AddOns").mkdir(parents=True)
         self.cwd = self.root / "cwd"
         self.cwd.mkdir()
 
@@ -345,19 +346,38 @@ class CliTest(TmpCase):
         self.assertIn("usage: wask serve", text(a.stdout))
         self.assertIn("--resource-dir", text(a.stdout))
 
+    def install_args(self, res, *extra):
+        return ["install", "--resource-dir", str(res), "--data-dir", str(self.user), "--game-root", str(self.game), *extra]
+
     def test_install_unpacks_and_makes_slots(self):
         res = make_resource(self.root)
-        dry = run_cli(["install", "--resource-dir", str(res), "--data-dir", str(self.user), "--dry-run"])
+        (res / "addon" / "WowAsk").mkdir(parents=True)
+        addons = self.game / "Interface" / "AddOns"
+        dry = run_cli(self.install_args(res, "--dry-run"))
         self.assertEqual(dry.returncode, 0, text(dry.stderr))
         self.assertFalse(self.user.exists())                                   # --dry-run 은 아무것도 쓰지 않는다
-        r = run_cli(["install", "--resource-dir", str(res), "--data-dir", str(self.user)])
+        self.assertEqual(list(addons.iterdir()), [])
+        r = run_cli(self.install_args(res, "--yes"))
         out = text(r.stdout)
         self.assertEqual(r.returncode, 0, out + text(r.stderr))
         self.assertIn("로컬 DB: 풀었습니다", out)
         self.assertTrue(wp.Paths.installed(res, self.user).db_path.is_file())
         self.assertEqual(len(list((self.user / "slots").glob("WowAskSlot*/Data.lua"))), 256)
-        again = run_cli(["install", "--resource-dir", str(res), "--data-dir", str(self.user)])
+        self.assertEqual(len(list(addons.iterdir())), 257)                     # 연결 257개(WowAsk 1, 슬롯 256)
+        again = run_cli(self.install_args(res, "--yes"))
         self.assertIn("로컬 DB: 이미 있습니다", text(again.stdout))
+        self.assertIn("새로 0", text(again.stdout))
+        gone = run_cli(["uninstall", "--resource-dir", str(res), "--data-dir", str(self.user), "--yes"])    # 기록의 AddOns 폴더를 쓴다
+        self.assertEqual(gone.returncode, 0, text(gone.stdout) + text(gone.stderr))
+        self.assertEqual(list(addons.iterdir()), [])
+        self.assertEqual(len(list((self.user / "slots").glob("WowAskSlot*/Data.lua"))), 256)    # 데이터와 슬롯은 남는다
+
+    def test_install_without_a_game_folder_stops_before_writing(self):
+        res = make_resource(self.root)
+        r = run_cli(["install", "--resource-dir", str(res), "--data-dir", str(self.user), "--game-root", str(self.root / "nowhere"), "--yes"])
+        self.assertEqual(r.returncode, 2, text(r.stdout))
+        self.assertIn("AddOns 폴더를 찾지 못했습니다", text(r.stdout))
+        self.assertFalse(self.user.exists())
 
     def test_install_in_dev_checkout_explains_and_does_nothing(self):
         r = run_cli(["install", "--data-dir", str(self.user)])
@@ -377,14 +397,14 @@ class CliTest(TmpCase):
         self.assertEqual((c["로컬 DB"]["state"], c["로컬 DB"]["fix"]), ("warn", "wask install"))
         self.assertEqual(c["데이터 팩"]["state"], "ok")
         self.assertEqual(c["게임 API 사전"]["state"], "warn")                   # 이 가짜 읽기 자원에는 사전이 없다(없음은 경고)
-        run_cli(["install", "--resource-dir", str(res), "--data-dir", str(self.user)])
+        run_cli(self.install_args(res, "--yes"))
         code, c = self.doctor(res)
         self.assertEqual(code, 0)
         self.assertEqual((c["로컬 DB"]["state"], c["슬롯"]["state"]), ("ok", "ok"))
 
     def test_doctor_fails_on_corruption_and_schema(self):
         res = make_resource(self.root)
-        run_cli(["install", "--resource-dir", str(res), "--data-dir", str(self.user)])
+        run_cli(self.install_args(res, "--yes"))
         db = wp.Paths.installed(res, self.user).db_path
         b = bytearray(db.read_bytes())
         b[100] ^= 0xFF
@@ -401,9 +421,8 @@ class CliTest(TmpCase):
     def test_doctor_reads_the_addon_link_without_writing(self):
         res = make_resource(self.root)
         addons = self.game / "Interface" / "AddOns"
-        addons.mkdir(parents=True)
         code, c = self.doctor(res)
-        self.assertEqual(c["애드온 연결"]["state"], "warn")
+        self.assertEqual(c["애드온 연결"]["state"], "warn")                       # 연결 없음
         target = res / "addon" / "WowAsk"
         target.mkdir(parents=True)
         if sys.platform == "win32":
@@ -413,7 +432,8 @@ class CliTest(TmpCase):
             os.symlink(target, addons / "WowAsk")
         before = sorted(p.name for p in addons.iterdir())
         code, c = self.doctor(res)
-        self.assertEqual(c["애드온 연결"]["state"], "ok", c["애드온 연결"])
+        self.assertEqual(c["애드온 연결"]["state"], "warn", c["애드온 연결"])        # WowAsk 하나만 있다: 일부만 있는 경우(슬롯 연결은 wask install)
+        self.assertIn("연결 1/257", c["애드온 연결"]["detail"])
         shutil.rmtree(target)                                                 # 대상이 사라진 연결
         code, c = self.doctor(res)
         self.assertEqual((code, c["애드온 연결"]["state"]), (1, "fail"))
