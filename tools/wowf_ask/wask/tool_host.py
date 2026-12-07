@@ -30,8 +30,8 @@ from wask.executors.loop import ToolDef
 TOOL_TIMEOUT_S = 18.0
 TOOL_RESULT_MAX_CHARS = 60000
 TRUNC_MARK = "\n…(도구 결과가 길어 잘림)"
-CHILD_ENV_KEYS = ("SYSTEMROOT", "WINDIR", "PATH", "PATHEXT", "COMSPEC", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA",
-                  "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "PYTHONIOENCODING", "PYTHONUTF8")
+CHILD_ENV_KEYS = ("SYSTEMROOT", "WINDIR", "PATH", "PATHEXT", "COMSPEC", "TEMP", "TMP", "USERPROFILE", "HOMEDRIVE",
+                  "HOMEPATH", "PYTHONIOENCODING", "PYTHONUTF8")   # 쓰기 위치는 자식 인자로 받는다(사용자 데이터 폴더 변수는 넘기지 않는다)
 INIT_TIMEOUT_S = 15.0
 _INPROC_ENV_OK = {"PYTHONPATH"}     # 자식의 모듈 경로(프로세스 안에서는 이미 import 할 수 있다)
 _PROTOCOL = "2024-11-05"
