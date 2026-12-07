@@ -527,8 +527,9 @@ class WheelInstallTest(unittest.TestCase):
                 "--fake", "--fake-delay", "0", "--from-start", "--no-local", "--no-wowdb", "--no-collect", "--game-root", str(game),
                 "--dashboard-port", "0", "--max-seconds", "90"]
         pid = None
+        env = {**self.clean_env(), "WASK_NO_DIALOG": "1"}             # 서비스가 안 떠서 실패해도 사용자 화면에 메시지 상자를 띄우지 않는다
         try:
-            r = subprocess.run(args, cwd=str(self.cwd), env=self.clean_env(), capture_output=True, timeout=240)
+            r = subprocess.run(args, cwd=str(self.cwd), env=env, capture_output=True, timeout=240)
             out = r.stdout.decode("utf-8", "replace")
             self.assertEqual(r.returncode, 0, out + r.stderr.decode("utf-8", "replace"))
             info = json.loads((data / "service.json").read_text(encoding="utf-8"))
@@ -537,7 +538,7 @@ class WheelInstallTest(unittest.TestCase):
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
             with opener.open(info["url"], timeout=15) as resp:
                 self.assertEqual(resp.status, 200)
-            r2 = subprocess.run(args, cwd=str(self.cwd), env=self.clean_env(), capture_output=True, timeout=240)
+            r2 = subprocess.run(args, cwd=str(self.cwd), env=env, capture_output=True, timeout=240)
             self.assertEqual(r2.returncode, 0, r2.stdout.decode("utf-8", "replace"))
             self.assertEqual(json.loads((data / "service.json").read_text(encoding="utf-8"))["pid"], pid)      # 둘째 실행은 같은 서비스
             self.assertTrue((data / "logs" / "service.log").is_file())             # 설치 환경의 앱 폴더는 쓰기 루트 바로 아래

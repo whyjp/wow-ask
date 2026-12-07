@@ -5,7 +5,7 @@
 `window.open` 과 `target=_blank` 는 pywebview 의 기본 동작(기본 브라우저로 열기)에 맡기고 `OPEN_EXTERNAL_LINKS_IN_BROWSER` 는 건드리지 않는다
 (`False` 로 두면 대시보드 창 자체가 팝업 주소로 이동한다 `[관찰 P4-0]`). `app.js` 는 고치지 않는다(docs/33 D3).
 
-창을 쓸 수 없으면 `Unavailable` 을 낸다: 호출한 쪽(`app`)이 다음 폴백으로 간다.
+창을 쓸 수 없으면 `Unavailable` 을 낸다: 호출한 쪽(`app`)이 다음 폴백으로 간다. 창이 뜬 **뒤** 오류로 끝나면 `ShownError` 다(폴백하지 않는다).
 """
 from __future__ import annotations
 
@@ -18,6 +18,10 @@ import wask.window_state as window_state
 
 class Unavailable(Exception):
     """이 방식으로는 창을 열 수 없다(이유는 메시지). 호출한 쪽이 폴백으로 간다."""
+
+
+class ShownError(Exception):
+    """창이 표시된 뒤에 pywebview 가 오류로 끝났다(이미 사용자 화면에 창이 떴으므로 호출한 쪽은 다른 창으로 폴백하지 않는다)."""
 
 
 def import_webview():
@@ -68,6 +72,8 @@ def open_window(url: str, *, title: str, state_file: Path, storage_path: Path, i
     except Unavailable:
         raise
     except Exception as ex:   # noqa: BLE001  (pythonnet 불러오기 실패, WebViewException 등)
+        if shown:                                     # 창이 이미 떴으면 폴백은 같은 대시보드 창을 하나 더 연다
+            raise ShownError(f"창을 연 뒤 pywebview 가 오류로 끝났습니다({type(ex).__name__}: {ex})") from ex
         raise Unavailable(f"pywebview 창을 열지 못했습니다({type(ex).__name__}: {ex})") from ex
     if not shown:
         raise Unavailable("pywebview 가 창을 표시하지 않고 끝났습니다")

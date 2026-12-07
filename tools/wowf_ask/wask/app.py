@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -33,6 +34,9 @@ TITLES = {wask_paths.PROD: "와스크", wask_paths.DEV: "와스크 (dev)"}
 SERVICE_WAIT_S = 60.0            # 서비스가 준비될 때까지 기다리는 시간(첫 실행의 데이터 해제를 고려한다)
 POLL_S = 0.25
 EDGE_EARLY_EXIT_S = 3.0          # msedge 가 이 시간 안에 오류로 끝나면 실패로 본다
+# [미검증] 같은 --user-data-dir 의 Edge 가 이미 살아 있으면 새 msedge 는 기존 프로세스에 일을 넘기고 종료 코드 0 으로 바로 끝난다.
+# 그러면 아래 `_show` 는 창이 닫혔다고 보고 뮤텍스를 놓는데 창은 열려 있어, 다음 실행이 창을 하나 더 열 수 있다(Edge 폴백 경로에서만, 데이터 손실 없음).
+# 실제 Edge 로 확인하지 않았다.
 CHAINS = {"auto": ("webview", "edge", "browser"), "webview": ("webview",), "edge": ("edge",), "browser": ("browser",)}
 
 CREATE_NO_WINDOW = 0x08000000
@@ -42,8 +46,22 @@ CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
 
 
+ERROR_ACCESS_DENIED = 5          # CREATE_BREAKAWAY_FROM_JOB 을 job 이 허용하지 않을 때 CreateProcess 의 오류
+_URL_RE = re.compile(r"http://127\.0\.0\.1:([1-9][0-9]{0,4})/")
+
+
 class ServiceError(Exception):
     """서비스를 찾거나 시작하지 못했다(메시지는 사용자에게 보인다)."""
+
+
+def dashboard_url(info) -> str:
+    """`service.json` 의 대시보드 주소. `http://127.0.0.1:<포트>/` 만 허용한다(그 파일의 값이 msedge 인자와 브라우저 주소로 가기 전에 거른다)."""
+    url = info.get("url") if isinstance(info, dict) else None
+    m = _URL_RE.fullmatch(url) if isinstance(url, str) else None
+    if not m or int(m.group(1)) > 65535:
+        shown = repr(url)[:80]
+        raise ServiceError(f"service.json 의 대시보드 주소가 올바르지 않아 열지 않습니다(http://127.0.0.1:<포트>/ 만 엽니다): {shown}")
+    return url
 
 
 def title_for(variant: str) -> str:
@@ -62,7 +80,7 @@ def spawn_service(paths, forward=(), serve_args=(), *, popen=subprocess.Popen, e
     - `CREATE_NO_WINDOW`: 숨은 콘솔을 쥐므로 서비스가 띄우는 콘솔 자식(벤더 CLI, MCP)이 새 콘솔 창을 만들지 않고 숨은 콘솔을 물려받는다.
       `DETACHED_PROCESS` 는 콘솔이 없어서 그 자식마다 콘솔 창이 새로 뜨므로 쓰지 않는다 `[설계 판단]`.
     - `CREATE_NEW_PROCESS_GROUP`: 이 프로세스의 Ctrl+C 가 서비스에 가지 않는다. `CREATE_BREAKAWAY_FROM_JOB`: 부모가 job 에 묶여 있어도
-      부모가 끝날 때 같이 죽지 않게 한다(job 이 허용하지 않으면 플래그 없이 다시 시도한다).
+      부모가 끝날 때 같이 죽지 않게 한다(job 이 허용하지 않아 접근 거부(오류 5)가 나면 플래그 없이 다시 시도한다. 그 밖의 오류와 재시도의 실패는 `ServiceError`).
     - 표준 입출력은 명시한다: `stdin` 은 비움, `stdout`·`stderr` 는 `<로그 폴더>/service.log`. 작업 폴더는 앱 폴더(사용자 데이터 폴더)다."""
     log = paths.log_dir / "service.log"
     cwd = paths.shell_dir
@@ -79,9 +97,14 @@ def spawn_service(paths, forward=(), serve_args=(), *, popen=subprocess.Popen, e
         base = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         kw = dict(stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, cwd=str(cwd), env=env, close_fds=True)
         try:
-            return popen(cmd, creationflags=base | CREATE_BREAKAWAY_FROM_JOB, **kw)
-        except OSError:
-            return popen(cmd, creationflags=base, **kw)
+            try:
+                return popen(cmd, creationflags=base | CREATE_BREAKAWAY_FROM_JOB, **kw)
+            except OSError as ex:
+                if ERROR_ACCESS_DENIED not in (getattr(ex, "winerror", None), ex.errno):
+                    raise                                 # 파일 없음 같은 오류는 플래그와 무관하다: 다시 시도하지 않는다
+                return popen(cmd, creationflags=base, **kw)     # job 이 breakaway 를 막았다
+        except OSError as ex:
+            raise ServiceError(f"서비스를 시작하지 못했습니다({type(ex).__name__}: {ex}). 로그: {log}") from ex
     finally:
         fh.close()
 
@@ -181,6 +204,9 @@ def _show(url: str, paths, backend: str, title: str, deps: Deps) -> bool:
                 app_lock.write_info(info, deps.pid, "browser", url)
             deps.say(f"창을 닫았습니다({name})" if name != "browser" else "기본 브라우저로 열었습니다")
             return True
+        except app_window.ShownError as ex:           # 창이 이미 떴다: 폴백하면 같은 대시보드 창이 하나 더 열린다
+            deps.say(str(ex))
+            return True
         except app_window.Unavailable as ex:
             deps.say(f"{name} 방식을 쓸 수 없습니다: {ex}")
     return False
@@ -202,11 +228,10 @@ def run(paths, *, backend: str = "auto", wait_s: float = SERVICE_WAIT_S, forward
 
     if no_window:                                  # 서비스만 확인한다(진단용). 뮤텍스를 쥐지 않는다
         try:
-            info = d.ensure_service(paths, forward, serve_args, wait_s=wait_s)
+            print(dashboard_url(d.ensure_service(paths, forward, serve_args, wait_s=wait_s)))
         except ServiceError as ex:
             notify(title, str(ex))
             return EXIT_FAIL
-        print(info["url"])
         return EXIT_OK
 
     lock = d.acquire(app_lock.mutex_name(paths))
@@ -214,15 +239,16 @@ def run(paths, *, backend: str = "auto", wait_s: float = SERVICE_WAIT_S, forward
         d.say("이미 열린 창이 있어 앞으로 가져옵니다")
         if not d.activate(paths.app_info_file):
             d.say("기존 창을 찾지 못했습니다(시작 중이거나 창이 없는 상태일 수 있습니다)")
+            notify(title, f"이미 실행 중이거나 시작하는 중입니다. 잠시 뒤에도 창이 보이지 않으면 로그를 확인하세요: {paths.log_dir / 'app.log'}")
         return EXIT_OK
     try:
         app_lock.remove_info(paths.app_info_file)    # 이전 실행이 남긴 낡은 정보(pid 재사용)를 먼저 지운다
         try:
-            info = d.ensure_service(paths, forward, serve_args, wait_s=wait_s)
+            url = dashboard_url(d.ensure_service(paths, forward, serve_args, wait_s=wait_s))
         except ServiceError as ex:
             notify(title, str(ex))
             return EXIT_FAIL
-        url = info["url"] + open_path.lstrip("/")        # 트레이의 `로그인…` 이 `/?view=providers` 로 연다(이미 열린 창은 앞으로만 가져온다)
+        url = url + open_path.lstrip("/")                # 트레이의 `로그인…` 이 `/?view=providers` 로 연다(이미 열린 창은 앞으로만 가져온다)
         d.say(f"대시보드: {url}")
         if not _show(url, paths, backend, title, d):
             notify(title, "창을 열지 못했습니다. 주소를 브라우저에 직접 붙여 넣으세요: " + url)
@@ -233,11 +259,21 @@ def run(paths, *, backend: str = "auto", wait_s: float = SERVICE_WAIT_S, forward
         lock.release()
 
 
+NO_DIALOG_ENV = "WASK_NO_DIALOG"     # 비어 있지 않으면 메시지 상자를 띄우지 않고 로그에만 남긴다(자동 시험과 CI 용)
+
+
+def _message_box(title: str, text: str) -> None:
+    import ctypes
+    ctypes.windll.user32.MessageBoxW(None, text, title, 0x10)       # MB_ICONERROR
+
+
 def show_error(title: str, text: str) -> None:
-    """창 없는 실행(`waskw`)의 실패를 사용자에게 보인다(메시지 상자). 로그에도 남긴다. 상자를 못 띄워도 조용히 넘어간다."""
+    """창 없는 실행(`waskw`)의 실패를 사용자에게 보인다(메시지 상자). 로그에도 남긴다. 상자를 못 띄워도 조용히 넘어간다.
+    `WASK_NO_DIALOG` 가 있으면 상자 없이 로그에만 남긴다."""
     file_log.say(f"{title}: {text}")
+    if os.environ.get(NO_DIALOG_ENV):
+        return
     try:
-        import ctypes
-        ctypes.windll.user32.MessageBoxW(None, text, title, 0x10)       # MB_ICONERROR
+        _message_box(title, text)
     except (ImportError, AttributeError, OSError):
         pass

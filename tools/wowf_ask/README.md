@@ -26,7 +26,7 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 명령은 `tools/wowf_ask` 폴더에서 `python -X utf8 -m wask …`(설치한 환경에서는 `wask …`)로 실행한다. 코드 폴더가 모듈 경로에 있어야 `wask` 를 찾으므로 다른 폴더에서는 `PYTHONPATH` 에 이 폴더를 둔다. 버전 확인은 `python -m wask --version`. 패키지 안 모듈은 최상위 모듈을 import 하지 않는다(`test_wask_package`).
 
 ## `wask app`·`waskw` 구현 기준
-사용자 안내는 `waskw` 로 바로가기가 생기는 단계(P4a 병합) 뒤에 README 에 더한다. 지금은 구현 기준만 적는다(docs/36c 10·11절).
+사용자 안내는 P4b·P4c 병합 뒤에 README 에 더한다. 지금은 구현 기준만 적는다(docs/36c 10·11절).
 - `wask app`(콘솔)과 `waskw`(콘솔 창 없는 GUI 시작 파일, `wask.cli:main_gui`)는 같은 동작이다. 기본은 트레이 프로세스다: 트레이 뮤텍스(이미 있으면 창만 열거나 앞으로 가져오고 끝) → 서비스 확인·시작(`service.json`, 없으면 `wask serve` 를 `CREATE_NO_WINDOW` 분리 프로세스로) → 트레이 아이콘(메뉴 7항목) → 창은 `열기` 때 별도 프로세스(`wask app --window-only`)로. `종료` 는 창, 서비스(제어 파일 `control.json` 의 `stop`, 응하지 않으면 강제), 트레이 순서로 끝낸다. `pystray` 가 없으면 트레이 없이 창 프로세스만 돈다.
 - 창 프로세스(`--window-only`)의 흐름: 창 뮤텍스 → 서비스 확인·시작 → 창(pywebview → `msedge --app` → 기본 브라우저). 서비스는 창을 닫아도 계속 산다.
 - 옵션: `--resource-dir`, `--data-dir`, `--variant`, `--backend auto|webview|edge|browser`, `--no-window`(서비스만 확인하고 주소 출력), `--window-only`(트레이 없이 창만), `--open-path 경로`(주소 뒤에 붙일 경로), `--wait 초`, `-- 서비스 옵션`(시작할 `wask serve` 에 전달). 개발 체크아웃에서 시험할 때는 `--data-dir` 로 쓰기 폴더를 옮기고 `-- --fake --no-local --dashboard-port 0` 을 준다.

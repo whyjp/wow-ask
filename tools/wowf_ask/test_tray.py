@@ -67,6 +67,8 @@ def guard_real_world(case: unittest.TestCase) -> None:
     import types
     import webbrowser
     import wask.app as app
+    import wask.app_window as app_window
+    from test_app_shell import _blocked, _guarded_import_webview, _real_message_box_guard    # P4b 의 보호(상자 함수, pywebview, Edge, 브라우저, 서비스 분리 실행)를 그대로 쓴다
 
     def check():
         got, TOUCHED[:] = list(TOUCHED), []
@@ -75,6 +77,11 @@ def guard_real_world(case: unittest.TestCase) -> None:
     guard = types.ModuleType("pystray")
     guard.Icon, guard.Menu, guard.MenuItem = _GuardPystray.Icon, _GuardPystray.Menu, _GuardPystray.MenuItem
     for p in (mock.patch.object(app, "show_error", lambda t, x: TOUCHED.append(("메시지 상자", t, x))),
+              mock.patch.object(app, "_message_box", _real_message_box_guard), mock.patch.dict(os.environ, {app.NO_DIALOG_ENV: "1"}),
+              mock.patch.object(app_window, "import_webview", _guarded_import_webview),
+              mock.patch.dict(app.open_browser.__kwdefaults__, {"opener": _blocked("기본 브라우저")}),
+              mock.patch.dict(app.open_edge.__kwdefaults__, {"popen": _blocked("msedge 실행")}),
+              mock.patch.dict(app.spawn_service.__kwdefaults__, {"popen": _blocked("서비스 분리 실행")}),
               mock.patch.object(os, "startfile", lambda path, *a, **k: TOUCHED.append(("탐색기", str(path))), create=True),
               mock.patch.object(webbrowser, "open", lambda url, *a, **k: TOUCHED.append(("브라우저", url)) or True),
               mock.patch.dict(sys.modules, {"pystray": guard})):
@@ -1704,6 +1711,10 @@ class TrayProcessTest(TmpCase):
 
     def setUp(self):
         super().setUp()
+        import wask.app as app
+        patch = mock.patch.dict(app.spawn_service.__kwdefaults__, {"popen": subprocess.Popen})    # 이 시험만 `--fake` 서비스를 실제 분리 프로세스로 띄운다
+        patch.start()
+        self.addCleanup(patch.stop)
         self.data = self.td / "data"
         self.game = self.td / "game"
         (self.game / "Logs").mkdir(parents=True)

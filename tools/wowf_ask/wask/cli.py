@@ -73,13 +73,25 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--backend", choices=("auto", "webview", "edge", "browser"), default="auto",
                     help="창 방식(기본 auto: pywebview 창 → msedge --app 창 → 기본 브라우저 탭 순으로 되는 첫 번째)")
     ap.add_argument("--no-window", action="store_true", help="창을 열지 않고 서비스만 확인·시작해 대시보드 주소를 출력한다(진단용)")
-    ap.add_argument("--wait", type=float, default=None, metavar="초", help="서비스가 준비될 때까지 기다리는 시간(기본 60)")
+    ap.add_argument("--wait", type=_finite_seconds, default=None, metavar="초", help="서비스가 준비될 때까지 기다리는 시간(0 보다 큰 유한한 초, 기본 60)")
     ap.add_argument("--window-only", action="store_true",
                     help="트레이 없이 이 프로세스에서 창만 연다(트레이가 띄우는 창 프로세스. 기본 동작은 트레이 아이콘과 서비스를 시작하고 창을 별도 프로세스로 연다)")
     ap.add_argument("--open-path", default="", metavar="경로", help="창이 열 대시보드 경로(예: /?view=providers). 이미 열린 창이 있으면 앞으로만 가져온다")
     ap.add_argument("service_args", nargs=argparse.REMAINDER, metavar="-- 서비스 옵션",
                     help="`--` 뒤의 인자는 시작할 `wask serve` 에 그대로 전달한다(이미 떠 있는 서비스에는 영향이 없다)")
     return p
+
+
+def _finite_seconds(text: str) -> float:
+    """`--wait` 값: 유한한 양수 초만(nan 은 영원히 기다리고 음수·0 은 바로 시간 초과가 된다)."""
+    import math
+    try:
+        v = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"초 단위 숫자가 아닙니다: {text}") from None
+    if not math.isfinite(v) or v <= 0:
+        raise argparse.ArgumentTypeError(f"0 보다 큰 유한한 초를 주세요: {text}")
+    return v
 
 
 def _layout_options(p: argparse.ArgumentParser) -> None:

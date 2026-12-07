@@ -17,6 +17,8 @@ DEFAULT_SIZE = (1180, 820)       # 저장한 값이 없을 때의 창 크기(대
 MIN_SIZE = (640, 480)            # 이보다 작은 저장값은 쓰지 않는다
 MIN_VISIBLE = (120, 60)          # 창의 이만큼은 화면 안에 있어야 한다(제목 줄을 잡을 수 있게)
 MINIMIZED_BELOW = -30000         # 최소화된 창의 좌표는 -32000 근처다
+MAX_ABS = 1_000_000              # 좌표·크기의 절댓값 상한(이보다 크거나 NaN·무한대면 값 오류로 보고 쓰지 않는다)
+MAX_FILE_BYTES = 64 * 1024       # window.json 은 이보다 클 리 없다(더 크면 읽지 않고 기본 크기)
 
 Bounds = "tuple[int, int, int, int]"      # (x, y, 너비, 높이): 모든 모니터를 합친 가상 화면
 
@@ -35,7 +37,12 @@ def virtual_screen() -> "tuple | None":
 def _int(v) -> "int | None":
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         return None
-    return int(v)
+    try:
+        if abs(v) > MAX_ABS:                 # inf, 1e999, 아주 큰 정수
+            return None
+        return int(v)                        # NaN 은 비교가 거짓이라 여기서 ValueError 가 난다
+    except (ValueError, OverflowError):
+        return None
 
 
 def sanitize(raw, bounds: "tuple | None") -> "dict | None":
@@ -67,8 +74,12 @@ def sanitize(raw, bounds: "tuple | None") -> "dict | None":
 def load(path: Path, bounds: "tuple | None" = None) -> "dict | None":
     """`window.json` 에서 창 인자(`width`, `height`[, `x`, `y`]). 파일이 없거나 깨졌으면 None."""
     try:
-        d = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        with open(path, "rb") as fh:
+            raw = fh.read(MAX_FILE_BYTES + 1)
+        if len(raw) > MAX_FILE_BYTES:
+            return None
+        d = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError, RecursionError):      # 형식 오류, 깊은 중첩, 값 오류(NaN 은 읽히지만 sanitize 가 버린다)
         return None
     if isinstance(d, dict) and d.get("schema") not in (None, SCHEMA):
         return None
@@ -78,7 +89,10 @@ def load(path: Path, bounds: "tuple | None" = None) -> "dict | None":
 def save(path: Path, geom: dict) -> bool:
     """창 상태를 임시 파일 후 교체로 쓴다. 성공 여부를 돌려준다(실패해도 닫는 흐름을 막지 않는다)."""
     path = Path(path)
-    body = {"schema": SCHEMA, **{k: int(geom[k]) for k in ("x", "y", "width", "height") if geom.get(k) is not None}}
+    vals = {k: _int(geom.get(k)) for k in ("x", "y", "width", "height")}
+    if vals["width"] is None or vals["height"] is None:      # 크기를 못 쓰면 저장하지 않는다(NaN, 무한대, 범위 밖)
+        return False
+    body = {"schema": SCHEMA, **{k: v for k, v in vals.items() if v is not None}}
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
