@@ -90,8 +90,7 @@
 1. **준비물.** Windows, WoW Forever 클라이언트, Claude Code 구독 로그인, [uv](https://docs.astral.sh/uv/getting-started/installation/).  
    `claude`는 PowerShell에서 `irm https://claude.ai/install.ps1 | iex`로 설치하고 새 PowerShell에서 `claude`를 실행해 로그인합니다.  
    uv는 `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`로 설치합니다.
-2. **애드온.** CurseForge에서 `WowAsk`를 설치합니다(CurseForge 앱 또는 사이트).  
-   <!-- CF-PENDING -->승인 심사 중에는 검색되지 않을 수 있습니다. 그때는 이 단계를 건너뛰어도 3단계의 `wask install`이 애드온을 연결합니다.<!-- /CF-PENDING -->
+2. **애드온.** CurseForge에서 `WowAsk`를 설치합니다(CurseForge 앱 또는 사이트).
 3. **서비스.** 게임을 끈 상태에서 실행합니다.
    ```
    uv tool install wow-ask

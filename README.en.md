@@ -85,8 +85,7 @@ If you work from a repository checkout, see [`CONTRIBUTING.md`](CONTRIBUTING.md)
 1. **Requirements.** Windows, the WoW Forever client, a Claude Code subscription login, and [uv](https://docs.astral.sh/uv/getting-started/installation/).  
    Install `claude` in PowerShell with `irm https://claude.ai/install.ps1 | iex`, then run `claude` in a new PowerShell and log in.  
    Install uv with `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`.
-2. **Addon.** Install `WowAsk` from CurseForge (the CurseForge app or the website).  
-   <!-- CF-PENDING -->While it is under approval review it may not appear in search. In that case you can skip this step, and `wask install` in step 3 links the addon.<!-- /CF-PENDING -->
+2. **Addon.** Install `WowAsk` from CurseForge (the CurseForge app or the website).
 3. **Service.** Run these with the game closed.
    ```
    uv tool install wow-ask
