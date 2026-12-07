@@ -744,8 +744,12 @@ class InstallScriptsTest(unittest.TestCase):
         self.repo = self.td / "repo"
         (self.repo / "tools" / "wowf_ask").mkdir(parents=True)
         for f in ("install.ps1", "uninstall.ps1"):
-            shutil.copy2(HERE / f, self.repo / "tools" / "wowf_ask" / f)
-        shutil.copy2(TOOLS / "addon_deploy.py", self.repo / "tools" / "addon_deploy.py")
+            self.copy_script(f, "WowAskTestNoSuchProcess")
+        deploy = (TOOLS / "addon_deploy.py").read_bytes().decode("utf-8")
+        self.assertEqual(deploy.count('"IMAGENAME eq Wow.exe"'), 1)
+        self.assertEqual(deploy.count('b"Wow.exe" in'), 1)
+        (self.repo / "tools" / "addon_deploy.py").write_bytes(      # 게임 프로세스 이름만 바꾼 사본(이 PC 의 실제 Wow.exe 와 무관하게 같은 결과)
+            deploy.replace('"IMAGENAME eq Wow.exe"', '"IMAGENAME eq WowAskTestNoSuchProcess.exe"').replace('b"Wow.exe" in', 'b"WowAskTestNoSuchProcess.exe" in').encode("utf-8"))
         (self.repo / "tools" / "wowf_ask" / "wask").mkdir()
         for f in ("__init__.py", "slots.py", "wask_paths.py"):
             shutil.copy2(HERE / "wask" / f, self.repo / "tools" / "wowf_ask" / "wask" / f)
@@ -753,6 +757,22 @@ class InstallScriptsTest(unittest.TestCase):
         self.game = self.td / "game"
         self.addons = self.game / "Interface" / "AddOns"
         self.addons.mkdir(parents=True)
+
+    def copy_script(self, name, process):
+        """스크립트 사본의 게임 프로세스 이름만 바꾼다(PC 에서 실제 Wow.exe 가 켜져 있어도 시험이 같은 결과를 내도록). 나머지는 그대로다."""
+        src = (HERE / name).read_bytes().decode("utf-8")
+        self.assertEqual(src.count("Get-Process -Name 'Wow' "), 1, name)
+        dst = self.repo / "tools" / "wowf_ask" / name
+        dst.write_bytes(src.replace("Get-Process -Name 'Wow' ", f"Get-Process -Name '{process}' ").encode("utf-8"))
+
+    def test_scripts_stop_when_the_game_process_exists(self):
+        """게임 프로세스가 있으면 두 스크립트 모두 멈춘다(실행 중인 powershell 을 게임으로 본다)."""
+        for name in ("install.ps1", "uninstall.ps1"):
+            self.copy_script(name, "powershell")
+            r = self.ps(name)
+            self.assertNotEqual(r.returncode, 0, name)
+            self.assertIn("Wow.exe", r.stdout + r.stderr)
+        self.assertEqual(sorted(p.name for p in self.addons.iterdir()), [])
 
     def ps(self, script, *args):
         r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(self.repo / "tools" / "wowf_ask" / script),

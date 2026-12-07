@@ -51,11 +51,12 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--port", type=int, default=None,
                    help="이 포트가 비어 있는지 점검한다(기본: 떠 있는 서비스의 포트를 service.json 에서 읽는다. 포트는 18000 부터 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대)라 실행마다 바뀐다)")
     d.add_argument("--json", action="store_true", help="결과를 JSON 으로")
-    i = sub.add_parser("install", help="데이터를 사용자 데이터 폴더에 풀고 슬롯 256개를 만든 뒤 게임 AddOns 에 연결 257개를 만든다")
+    i = sub.add_parser("install", help="데이터를 사용자 데이터 폴더에 풀고 슬롯 256개를 만든 뒤 게임 AddOns 에 연결 257개를 만든다(다른 것이 있으면 덮어쓰지 않고 멈춘다. "
+                   "링크가 아닌 WowAsk 폴더에 WowAsk.toc 가 있으면 CurseForge 로 설치된 것으로 보고 그대로 두고 슬롯만 연결한다)")
     _layout_options(i)
     _game_options(i)
     i.add_argument("--dry-run", action="store_true", help="할 일만 보이고 게임 폴더와 데이터 폴더에 아무것도 쓰지 않는다")
-    u = sub.add_parser("uninstall", help="`wask install` 이 만든 게임 AddOns 의 연결만 제거한다(데이터와 슬롯은 지우지 않는다)")
+    u = sub.add_parser("uninstall", help="`wask install` 이 만든 게임 AddOns 의 연결만 제거한다(연결 기록에 있는 것만. 실제 폴더, 남의 연결, 데이터와 슬롯은 지우지 않는다)")
     _layout_options(u)
     _game_options(u)
     u.add_argument("--dry-run", action="store_true", help="할 일만 보이고 아무것도 지우지 않는다")

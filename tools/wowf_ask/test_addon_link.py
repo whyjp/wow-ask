@@ -395,6 +395,26 @@ class UninstallTest(Base):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.names(), ["WowAsk"])
 
+    def test_curseforge_folder_is_never_removed(self):
+        """CurseForge 로 설치된 실제 `WowAsk` 폴더는 uninstall 이 지우지 않는다(기록이 그 이름을 우리 연결이라고 적어 놓아도)."""
+        self.assertEqual(self.uninstall()[0], 0)                            # 먼저 우리 연결을 모두 걷는다
+        cf = self.addons / "WowAsk"
+        cf.mkdir()
+        (cf / "WowAsk.toc").write_text("## Title: cf\n", encoding="utf-8")
+        (cf / "WowAsk.lua").write_text("-- cf\n", encoding="utf-8")
+        self.assertEqual(self.install()[0], 0)
+        rc, out = self.uninstall()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.names(), ["WowAsk"])                          # 슬롯 연결만 사라졌다
+        self.assertTrue((cf / "WowAsk.toc").is_file() and (cf / "WowAsk.lua").is_file())
+        # 기록을 손으로 고쳐 WowAsk 를 우리 연결인 것처럼 적어도 같다
+        links = {"WowAsk": str(al.expected_target("WowAsk", self.paths))}
+        al.save_marker(al.marker_path(self.paths), self.addons, links, "prod", "0")
+        rc, out = self.uninstall()
+        self.assertEqual(rc, 0, out)
+        self.assertTrue((cf / "WowAsk.toc").is_file() and (cf / "WowAsk.lua").is_file())
+        self.assertIn("건드리지 않음 1", out)
+
     def test_boundary_a_tampered_marker_cannot_aim_the_removal(self):
         """기록의 대상이 이 설치의 애드온·슬롯 폴더가 아니면, 지금 연결이 그 대상을 가리켜도 지우지 않는다. 이름이 이 도구의 것이 아니면 경로로 쓰지 않는다."""
         foreign = self.root / "foreign"
