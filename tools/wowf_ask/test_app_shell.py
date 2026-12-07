@@ -314,6 +314,29 @@ class WindowStateValueErrorTest(TmpCase):
             with self.subTest(body=body):
                 self.assertIsNone(self.load_text(body))
 
+    def test_a_huge_file_is_not_read_whole(self):
+        f = self.td / "w.json"
+        f.write_bytes(b" " * (4 * window_state.MAX_FILE_BYTES))
+        reads = []
+        real_open = open
+
+        class Spy:
+            def __init__(self, fh):
+                self.fh = fh
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                self.fh.close()
+
+            def read(self, n=-1):
+                reads.append(n)
+                return self.fh.read(n)
+        with mock.patch("builtins.open", lambda *a, **k: Spy(real_open(*a, **k))):
+            self.assertIsNone(window_state.load(f, BOUNDS))
+        self.assertTrue(reads and all(0 <= n <= window_state.MAX_FILE_BYTES + 1 for n in reads), reads)
+
     def test_sanitize_never_raises_on_odd_values(self):
         nan, inf = float("nan"), float("inf")
         for raw in ({"width": nan, "height": nan}, {"width": inf, "height": 700}, {"width": 900, "height": 700, "x": nan, "y": nan},
