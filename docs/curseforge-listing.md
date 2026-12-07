@@ -3,7 +3,7 @@
 CurseForge 의 제목·요약·설명은 영어로 쓴다. 이 파일이 원본이고 Aside 가 프로젝트 화면에 옮긴다([37-curseforge-release](37-curseforge-release.md) 6절). 워크플로는 파일만 올리고 이 문안을 바꾸지 않는다.
 
 - 화면에 보이는 제품 이름은 브랜딩대로 "와스크"/"Wask" 이고, `WowAsk` 는 폴더·식별자·패키지 이름이다. 검색에 걸리도록 이름, 요약, 설명에 `WowAsk`, `Wask`, `Wow Ask`, `와스크` 를 모두 넣는다.
-- 문장 끝의 `[확정 전]` 은 서비스 설치 가이드와 PyPI 게시가 끝난 뒤 갱신하는 문장이다. 옮길 때 표지는 지운다.
+- 설명의 설치 문장은 서비스 설치 가이드 현재 상태(PyPI `wow-ask` 게시, AddOns 연결 자동화는 준비 중)를 그대로 적는다. 자동화가 되면 이 문장을 바꾼다.
 
 ## 확정 값 (2026-12-06, Aside 가 프로젝트에 저장)
 
@@ -30,7 +30,7 @@ WowAsk (Wask, 와스크): in-game AI chat for the WoW Forever Korean client. Ask
 
 WowAsk (Wask, 와스크) is an in-game chat window for players of the WoW Forever Korean client (koKR). It reads your class, level, location and active quests, and answers questions such as "what should I do next?" or "where is this NPC?" for your character as it is right now.
 
-**Important: this addon needs the Wask local service.** The addon only provides the chat window. Answers come from a small service that runs on your own PC. Without the service the addon cannot answer. Install guide: https://github.com/whyjp/wow-ask [확정 전: 설치 가이드·PyPI 게시 뒤 갱신]
+**Important: this addon needs the Wask local service.** The addon only provides the chat window. Answers come from a small service that runs on your own PC. Without the service the addon cannot answer. The service is the Python package `wow-ask` on PyPI (`uv tool install wow-ask`, command `wask`). In this public beta the setup is still developer-oriented: linking the slot folders into your AddOns folder is not automated yet, so follow the install guide: https://whyjp.github.io/wow-ask/ (source and details: https://github.com/whyjp/wow-ask). One-step setup is in preparation.
 
 **Features**
 - Answers that know your character: class, level, location, active quests and talent points.
@@ -43,7 +43,7 @@ WowAsk (Wask, 와스크) is an in-game chat window for players of the WoW Foreve
 **Requirements**
 - WoW Forever (Interface 16001). The Korean client (koKR) is the main target: answers are written in Korean.
 - Windows PC.
-- The Wask local service on your PC and an AI subscription login [확정 전: 설치 가이드·PyPI 게시 뒤 갱신]. The service talks to the addon only through files on your PC and serves its dashboard on localhost. There is no developer server.
+- The Wask local service on your PC (PyPI package `wow-ask`) and a Claude subscription login. The service talks to the addon only through files on your PC and serves its dashboard on localhost. There is no developer server.
 
 **Status:** public beta (alpha builds). Expect rough edges.
 
