@@ -48,8 +48,8 @@
    "group": 2,
    "state": "now",
    "cfPending": {
-    "ko": "승인 심사 중에는 검색되지 않을 수 있습니다. 그때는 이 단계를 건너뛰어도 6단계의 wask install 이 애드온을 연결합니다.",
-    "en": "While it is under approval review it may not appear in search. In that case you can skip this step, and wask install in step 6 links the addon."
+    "ko": "승인 심사 중에는 검색되지 않을 수 있습니다. 그때는 이 단계를 건너뛰어도 wask install 단계가 애드온을 연결합니다.",
+    "en": "While it is under approval review it may not appear in search. In that case you can skip this step, and the wask install step links the addon."
    },
    "ko": {
     "title": "4. CurseForge 에서 WowAsk 설치",
@@ -81,11 +81,11 @@
    "cmd": "wask install",
    "ko": {
     "title": "6. 연결 만들기 (게임을 끈 상태)",
-    "desc": "데이터를 풀고 게임 AddOns 폴더에 연결을 만듭니다(복사 없음). 만들기 전에 확인 질문을 하니 y 로 답합니다. 이미 다른 폴더나 연결이 있으면 덮어쓰지 않고 멈춥니다. 처음 설치한 뒤에는 게임 클라이언트를 완전히 다시 시작합니다. 게임 폴더가 기본 경로가 아니면 끝에 --game-root <경로> 를 붙입니다."
+    "desc": "데이터를 풀고 게임 AddOns 폴더에 연결을 만듭니다(복사 없음). 만들기 전에 확인 질문을 하니 y 로 답합니다. 이미 다른 폴더나 연결이 있으면 덮어쓰지 않고 멈춥니다. 설치 뒤에 게임을 시작합니다(이미 켜 둔 게임은 완전히 다시 시작합니다). 게임 폴더가 기본 경로가 아니면 끝에 --game-root <경로> 를 붙입니다."
    },
    "en": {
     "title": "6. Create the links (with the game closed)",
-    "desc": "Unpacks the data and creates links in the game's AddOns folder (no copying). It asks for confirmation before creating them, so answer y. If a different folder or link already exists, it stops without overwriting. After the first install, fully restart the game client. If the game folder is not the default, append --game-root <path>."
+    "desc": "Unpacks the data and creates links in the game's AddOns folder (no copying). It asks for confirmation before creating them, so answer y. If a different folder or link already exists, it stops without overwriting. Start the game after installing (restart a game that is already running). If the game folder is not the default, append --game-root <path>."
    }
   },
   {
@@ -95,11 +95,11 @@
    "cmd": "wask serve",
    "ko": {
     "title": "7. 서비스 실행",
-    "desc": "게임을 하는 동안 켜 둡니다. 대시보드 주소는 서비스를 시작할 때 출력되고 wask doctor 로도 봅니다(포트는 실행마다 바뀌는 것이 정상입니다). 게임 폴더가 기본 경로가 아니면 끝에 --game-root <경로> 를 붙입니다."
+    "desc": "게임을 하는 동안 켜 둡니다. 대시보드 주소는 서비스를 시작할 때 출력되고, 서비스가 떠 있는 동안 wask doctor 로도 봅니다(포트는 실행마다 바뀌는 것이 정상입니다). 게임 폴더가 기본 경로가 아니면 끝에 --game-root <경로> 를 붙입니다."
    },
    "en": {
     "title": "7. Run the service",
-    "desc": "Keep it running while you play. The dashboard address is printed when the service starts and is also shown by wask doctor (the port changing between runs is normal). If the game folder is not the default, append --game-root <path>."
+    "desc": "Keep it running while you play. The dashboard address is printed when the service starts and, while the service is running, is also shown by wask doctor (the port changing between runs is normal). If the game folder is not the default, append --game-root <path>."
    }
   },
   {

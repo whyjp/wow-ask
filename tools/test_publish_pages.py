@@ -681,8 +681,8 @@ class RealSiteCase(unittest.TestCase):
                 self.assertNotIn("cmd", s, "준비 중 단계에는 명령을 쓰지 않는다")
         for gone in ("repo", "python", "gh", "gh-login", "slots", "db", "link", "run", "uninstall", "remove"):
             self.assertNotIn(gone, [s["id"] for s in steps], "개발 체크아웃 절차는 CONTRIBUTING 으로 옮겼다")
-        # 승인 심사 안내는 addon 단계의 cfPending 한 곳이다(승인 뒤 이 필드만 지운다)
-        self.assertEqual([s["id"] for s in steps if "cfPending" in s], ["addon"])
+        # 승인 심사 안내는 addon 단계의 cfPending 한 곳이다(승인 뒤 이 필드를 지우면 없다)
+        self.assertIn([s["id"] for s in steps if "cfPending" in s], ([], ["addon"]))
 
     def test_install_steps_match_sources(self):
         """설치 명령은 공식 문서 원문과 README·CONTRIBUTING 의 명령을 따른다(개발 체크아웃 명령은 실제 스크립트로 확인한다)."""

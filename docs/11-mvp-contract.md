@@ -1809,11 +1809,10 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 ### 42.4 설치 단계의 원천
 
 - 설치·제거 단계(4묶음 10장: 준비물 uv·claude 설치·claude 로그인, 애드온 CurseForge, 서비스 `uv tool install wow-ask`·`wask install`·`wask serve`, 제거 `wask uninstall`·`uv tool uninstall wow-ask`·애드온 제거)의 원천은 `tools/site/install_steps.json` 이다. 개발 체크아웃 설치는 `CONTRIBUTING.md`, 요구 사항과 문제 해결은 `docs/install-troubleshooting.md` 에 있다.
-  단계마다 `id`, 묶음(`group`), 상태(`now`/`soon`), 명령(`cmd`, 선택), 언어별 제목과 설명(`ko`, `en`)이 있다.
+  단계마다 `id`, 묶음(`group`), 상태(`now`/`soon`), 명령(`cmd`, 선택), CurseForge 승인 심사 안내(`cfPending`, 선택, `ko`·`en` 쌍), 언어별 제목과 설명(`ko`, `en`)이 있다.
   `tools/build_site.py` 가 이 파일로 랜딩 2절을 만들고, `tools/publish_pages.py` 가 두 페이지의 명령과 제목, 단계 칸(`id="step-<id>"`)이 원천과 같은지 검사한다.
-- 제거 2단계 설명은 게임 안 경로 칸 대신 폴더 위치로 적는다: 서비스를 끄고 제거 1로 연결을 끊은 뒤 받은 `wow-ask` 폴더를 지운다.
-  로컬 DB(`local.sqlite`)는 그 폴더 안 `data\db` 에 있다(`tools/wowf_db/build.py` 의 `DB_PATH`, `service.py` 의 기본 DB 경로 `[관찰]`).
-  연결을 끊지 않고 폴더만 지우면 AddOns 에 끊긴 연결 257개가 남는다.
+- 제거 흐름은 `wask uninstall`(게임을 끈 상태, `wask install` 이 만든 연결만 지움) → `uv tool uninstall wow-ask` → CurseForge 에서 애드온 제거 순서다.
+  연결을 먼저 끊지 않고 프로그램만 지우면 AddOns 에 끊긴 연결이 남는다. 개발 체크아웃의 제거(`uninstall.ps1`, 폴더와 `data\db\local.sqlite` 삭제)는 `CONTRIBUTING.md` 에 있다.
 
 ### 42.5 시험과 인게임 확인
 

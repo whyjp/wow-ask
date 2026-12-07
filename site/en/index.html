@@ -196,7 +196,7 @@ One line in PowerShell.</p><div class="cmd"><pre tabindex="0"><code id="cmd-clau
   <p class="sub" style="margin-top:0">Install it from CurseForge.</p>
   <div class="flow flow-cmd">
     <div class="step" id="step-addon"><div class="who">Addon</div><h3>4. Install WowAsk from CurseForge</h3><p>Install WowAsk in the CurseForge app or on the website.</p><p class="note" id="cf-pending">While it is under approval review it may not appear in search.<br>
-In that case you can skip this step, and wask install in step 6 links the addon.</p></div>
+In that case you can skip this step, and the wask install step links the addon.</p></div>
   </div>
   <h3 class="h">Service</h3>
   <p class="sub" style="margin-top:0">Install once, with the game closed.<br>
@@ -207,10 +207,10 @@ If the wask command is not found, run uv tool update-shell and open a new PowerS
     <div class="step" id="step-wask-install"><div class="who">Service</div><h3>6. Create the links (with the game closed)</h3><p>Unpacks the data and creates links in the game's AddOns folder (no copying).<br>
 It asks for confirmation before creating them, so answer y.<br>
 If a different folder or link already exists, it stops without overwriting.<br>
-After the first install, fully restart the game client.<br>
+Start the game after installing (restart a game that is already running).<br>
 If the game folder is not the default, append --game-root &lt;path&gt;.</p><div class="cmd"><pre tabindex="0"><code id="cmd-wask-install">wask install</code></pre><button type="button" class="cmd-copy" data-for="cmd-wask-install" aria-label="Copy command: 6. Create the links (with the game closed)"></button></div></div>
     <div class="step" id="step-wask-serve"><div class="who">Service</div><h3>7. Run the service</h3><p>Keep it running while you play.<br>
-The dashboard address is printed when the service starts and is also shown by wask doctor (the port changing between runs is normal).<br>
+The dashboard address is printed when the service starts and, while the service is running, is also shown by wask doctor (the port changing between runs is normal).<br>
 If the game folder is not the default, append --game-root &lt;path&gt;.</p><div class="cmd"><pre tabindex="0"><code id="cmd-wask-serve">wask serve</code></pre><button type="button" class="cmd-copy" data-for="cmd-wask-serve" aria-label="Copy command: 7. Run the service"></button></div></div>
   </div>
   <h3 class="h">Uninstall</h3>
