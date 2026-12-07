@@ -1,0 +1,19 @@
+{
+  "default": {"version": "2.1.337", "auth_method": "claude.ai", "expires_days": 40, "status_exit": 0, "query": "ok"},
+  "logged_in": {},
+  "logged_out": {"auth_method": "none", "expires_days": null},
+  "expiring": {"expires_days": 2},
+  "expired": {"expires_days": -1},
+  "api_key": {"auth_method": "api_key", "expires_days": null},
+  "env_key": {"auth_from_env": true},
+  "version_low": {"version": "2.1.100"},
+  "version_high": {"version": "2.9.0"},
+  "rate_limit": {"query": "fail", "query_stderr": "usage limit reached"},
+  "auth_fail": {"auth_method": "none", "expires_days": null, "query": "fail", "query_stderr": "invalid credentials, run login"},
+  "status_garbage": {"status_raw": "not json at all someone@example.com C:\\Users\\SECRETNAME"},
+  "status_slow": {"status_sleep": 60},
+  "grandchild": {"query": "grandchild"},
+  "expires_epoch_s": {"expires_format": "epoch_s"},
+  "expires_epoch_ms": {"expires_format": "epoch_ms"},
+  "unknown_method": {"auth_method": "something_new"}
+}
