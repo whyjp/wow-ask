@@ -235,7 +235,7 @@ docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남
 | `codex.cli` | True | schema(`--output-schema`, strict 제약 `[미검증]`) | `[미검증]` | `[미검증]` 코드 모드에서 MCP 호출이 개별 이벤트로 오는지 | none(내장 웹 검색을 끈다) | False(셸 차단 여부 `[미검증]`) | tokens |
 | `gemini.agy` | True | schema(`--json-schema` `[인용]`) | `[미검증]` | `step_update` 이벤트 `[인용]`, 도구 단위인지 `[미검증]` | none `[설계 판단]` | False(읽기 전용 프리셋 없음 `[인용]`) | `usage` 필드 `[인용]`, USD `[미검증]` |
 | `openai.siwc`(실험) | False | schema `[추정]` | True `[추정]` | True(ToolLoop 가 낸다) | none | True(준 함수만 보인다) | tokens |
-| `claude.oauth.research`(실험) | False | schema `[추정]` | True `[추정]` | True | none | True | tokens |
+| `claude.oauth`(실험, 36e B3a·B3b) | False | schema `[추정]` | True `[추정]` | True | none | True | tokens |
 
 `McpServer.env`(stdio 서버가 받을 환경, 기본 비어 있음)는 능력 필드로 알리지 않고 계약으로 둔다 `[설계 판단]`: 어댑터는 stdio 서버를 띄울 때 이 값을 줘야 한다(Claude 어댑터는 설정 JSON 의 `"env"`). 하네스가 분기할 곳이 없어 필드를 더하지 않았고, `env` 를 전달하지 못하는 어댑터가 생기면 필드와 하네스의 분기를 함께 더한다(docs/36c 3.3.5).
 

@@ -20,14 +20,14 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - 진행 이벤트(`on_event`): `{type:"init"|"tool_use"|"tool_result"|"text"|"thinking"|"result", ...}`. 화면에는 **단계**만 보여 준다: `접수`(queued) → `조사 중`(첫 `tool_use`부터, 도구별 호출 횟수 버튼: `웹 DB ×3`, `웹 문서 읽기 ×2`, 도구 키는 한국어 이름으로 바꿔 보이고 원래 키는 `title` 에만 둔다) → `답변 작성 중`(`tool_use` 이름이 `StructuredOutput`) → `완료`/`오류`. `tool_result`, `text`, `thinking` 내용은 화면에 보내지 않는다(횟수 카운트만 선택).
 - 캐시 적중 시에도 저장된 `report`, `sources`를 그대로 보여 준다(캐시 엔트리에 포함해서 저장).
 
-## 2. HTTP API (읽기 GET, 쓰기는 `/api/persona`·`/api/settings` 두 경로)
+## 2. HTTP API (읽기 GET, 쓰기는 `/api/persona`·`/api/settings` 와 연결 계층 확장의 `/api/providers*`)
 주소는 서비스를 시작할 때 출력된다(`대시보드: http://127.0.0.1:<포트>/`). 포트는 FE 전용이고 기본(`--dashboard-port auto`)은 18000 부터 1씩 올리며 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대)라 실행마다 바뀐다(docs/36c 14.8). 옵션 `--dashboard-port auto|N`(N>0 고정, 0 은 임시 포트), `--no-dashboard`. **127.0.0.1에만 바인딩**하고 `Host` 헤더가 `127.0.0.1:<port>` 또는 `localhost:<port>`가 아니면 421로 거부한다(DNS 리바인딩 방어). 쓰기를 받는 경로는 `/api/persona`(PUT, DELETE, docs/11 38절)와 `/api/settings`(PUT) 둘이고, 모두 아래 2.5 의 조건(W1~W7)을 통과해야 한다. 그 밖의 경로의 POST·PUT·DELETE·PATCH·OPTIONS·HEAD·TRACE 는 405(`Allow: GET`)다.
 
 | 경로 | 내용 |
 |---|---|
 | `/` | `dashboard/index.html` |
 | `/static/app.js`, `/static/dashboard.css` 등 | 정적 파일(경로 탈출 금지). `*.css` 와 `assets/`, `assets/fonts/` 는 저장소 `css/` 에서, 나머지(`index.html`, `app.js`, 로고)는 `dashboard/` 에서 서빙한다(docs/35). 진영 색용 `faction-horde.css`, `wask-icon-horde.svg` 도 같은 규칙(4.5절) |
-| `/api/state` | `{version, service, variant, dashboard_port, started_at, uptime_s, session:{sid6, build, slots_total, last_hello_t}, queue:{running, pending}, cost:{today_usd, total_usd, count, unknown}, cache:{entries, hits, misses, stale_rejected}, log:{frames, pump_frames, last_frame_age_s}, game:{connected:bool, caps, addon_build}, paused}` 와 `tiers`, `grounding`, `stall`, `salvage`, `wowdb`, `local_db`, `memory`, `retention` 요약(`service.py` `state()`). `game.connected`는 최근 120초 안에 프레임이 있었는지 |
+| `/api/state` | `{version, service, variant, dashboard_port, started_at, uptime_s, session:{sid6, build, slots_total, last_hello_t}, queue:{running, pending}, cost:{today_usd, total_usd, count, unknown}, cache:{entries, hits, misses, stale_rejected}, log:{frames, pump_frames, last_frame_age_s}, game:{connected:bool, caps, addon_build}, paused}` 와 `tiers`, `grounding`, `stall`, `salvage`, `wowdb`, `local_db`, `memory`, `retention` 요약, 연결 계층이 있으면 `connect`(활성 경로·모델·`ready`·`setup` 요약, docs/36e 6.1)(`service.py` `state()`). `game.connected`는 최근 120초 안에 프레임이 있었는지 |
 | `/api/queries?limit=50` | 최신순 요약 배열(2.1) |
 | `/api/query/<qid>` | 상세 1건(2.2). 없으면 404 |
 | `/api/query/<ID>/report` | 질의 ID 하나로 보는 디버깅 리포트(2.4). `?format=md`(텍스트, `&full=1`이면 전부). 없으면 404, 형식이 틀리면 400 |
@@ -38,7 +38,8 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 | `/api/threads`, `/api/thread/<tid>[/prompt-preview]` | 대화 메모리 목록, 대화 하나, 다음 프롬프트 미리보기(docs/11 26절) |
 | `/api/persona` | GET 은 호칭·말투와 글자 수 한도, PUT `{name, style}` 은 저장, DELETE 는 초기화(docs/11 38절) |
 | `/api/csrf` | 쓰기 요청에 싣는 토큰 `{schema, token}`(2.5). `Sec-Fetch-Site: same-origin` 이 아니면 403 |
-| `/api/settings` | GET 은 설정 문서(`schema`, `rev`, `updated_at`, `default_provider`, `tiers`, `fallback`, `limits`, `ack`), PUT 은 저장(2.5). 설정 저장소가 없는 실행에서는 404 |
+| `/api/settings` | GET 은 설정 문서(`schema`, `rev`, `updated_at`, `default_provider`, `tiers`, `fallback`, `limits`, `ack`, `selection`), PUT 은 저장(2.5). `ack`·`selection` 은 서버가 정하는 키라 PUT 으로 바꿀 수 없다. 설정 저장소가 없는 실행에서는 404 |
+| `/api/providers`, `/api/providers/{id}/…` | 모델 선택·로그인·상태·고지 확인. `GET /api/providers` 는 활성 경로·경로별 모델·상태·고지를 한 번에 주고, 쓰기는 `POST /api/providers/select`, `POST /api/providers/{id}/{check,login,logout,ack}` 등이다. 연결 계층 확장(`wask/connect/api.py`)이 처리하며 경로·응답·오류 코드의 정본은 docs/36e 6.1. 연결 계층이 없는 실행에서는 404 |
 | `/api/audit?limit=` | 쓰기 감사 로그의 최근 항목 배열(오래된 것부터, 기본 50, 최대 200, 2.5). 감사 로그가 없는 실행에서는 404 |
 | `/api/collect/status` | 퀘스트 제목 수집 진행 상황(제목 내용 없음, docs/11 27절) |
 
@@ -98,8 +99,11 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 | `stats` | 탭 이름 `통계`. 오늘 비용, 질의 수, 캐시 적중률, 평균·p95 응답 시간, 의도별 건수, 슬롯 진행(`남음` 표시는 서버가 주는 값이 있을 때만). 간단한 막대/스파크라인(SVG, 직접 그림) |
 | `memory` | 탭 이름 `메모리`. 플레이어 상태(프로필 카테고리), 전체 메모리, 대화 메모리 세 탭. `?tab=state|notes|threads`. API 는 2절의 `/api/profile*`, `/api/thread*`(docs/11 17·26절) |
 | `persona` | 탭 이름 `페르소나`. 호칭·말투 설정(`/api/persona`, docs/11 38절). 격자에는 없고 단독 보기만 있다 |
+| `providers` | 탭 이름 `모델 선택`. 경로 카드 넷(Claude · 구독 로그인, Claude · 로컬 CLI, Gemini · agy, OpenAI · Codex), 경로별 모델, 상태, 로그인·로그아웃·상태 확인 버튼, 위험·외부 전송 고지 대화상자. 격자에는 없고 단독 보기만 있다. 서비스 첫 실행에는 가드가 이 보기로 보낸다(`?view=providers&from=setup`). `dashboard/providers.js` 가 `WaskDash.registerView` 로 등록한다(4.1 아래) |
 | (없음) | **대시보드**: `report`, `queries`, `console`, `stats`, `memory` 를 한 화면에 반응형 격자로. 각 패널 제목에 `새 창으로 열기` 버튼(`window.open(url, '_blank', 'popup,width=520,height=720')`) |
-- 상단 바에 게임 연결 상태(`game.connected`), 서버 시간, 진행 중 질의 수. SSE 끊김 시 자동 재연결과 "연결 끊김" 배지.
+- 상단 바에 게임 연결 상태(`game.connected`), 서버 시간, 진행 중 질의 수. SSE 끊김 시 자동 재연결과 "연결 끊김" 배지. `connect.ready=false` 이면 `모델 선택 필요` 배지(누르면 `providers` 보기)가 붙는다.
+- **보기 등록부.** `app.js` 가 `window.WaskDash = Object.freeze({registerView, writeFetch, onSse})` 를 노출하고(`createRegistry`, `makeWriteFetch`), 별도 파일의 보기는 `WaskDash.registerView('<id>', mount)` 로 등록한다. 보기 파일은 자기 `EventSource` 를 열지 않고 `onSse` 를 쓰며, 쓰기 요청은 `writeFetch` 가 토큰을 붙인다. 현재 등록하는 보기는 `providers` 하나다. `/api/playground*` 와 `playground` 보기는 없다(docs/36f 는 설계).
+- **첫 실행 가드.** `app.js` 의 `start()` 가 `bootstrap()` 앞에서 `guardSetup()` 을 부르고, `GET /api/providers` 의 `setup.needed` 가 참이면 `?view=providers&from=setup[&back=<보기>]` 로 옮긴다(docs/36e 5.2).
 ### 4.2 확장 최종 정리 카드(`report` 보기)
 위에서 아래로:
 1. **헤더**: `report.title`(없으면 의도에 따른 기본 제목), 버튼들(의도, 신뢰도 high/mid/low 색상, `캐시`, 비용, 소요 시간, 지역·레벨·직업).
@@ -160,12 +164,12 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - CLI: `python -X utf8 -m wask.report <ID> [--full] [--json] [--offline]`. 서비스(`--port`, 기본은 상태 파일 `service.json` 의 포트)에 먼저 묻고, 응답이 없으면 `data/ask/queries.jsonl`과 `costs.jsonl`을 읽는다.
 
 ## 2.5 쓰기 요청의 보안 조건 (docs/22 5.2 W1~W7)
-쓰기 경로는 표 한 곳(`dashboard_server.WRITE_ROUTES`)에 있고, 요청은 아래 순서로 판정한다. 본문을 읽기 전의 거부는 연결을 닫는다(`Connection: close`). 닫기 전에 선언된 본문(64KiB 이하)을 연결 전체 1초 마감 안에서 읽어 버려(한 바이트씩 천천히 보내도 마감을 넘기지 못한다), 클라이언트가 응답 대신 연결 끊김을 보지 않게 한다. 요청을 읽는 소켓에는 30초 제한이 있고, 본문을 약속한 길이만큼 보내지 않고 멈춘 연결은 감사에 `read_timeout` 으로 남기고 응답 없이 닫는다. 판정 코드는 `wask/write_guard.py`, 응답에는 CORS 헤더(`Access-Control-*`)가 어디에도 없다.
+쓰기 경로는 표 한 곳(`dashboard_server.WRITE_ROUTES`)과 확장 모듈 목록(`API_EXTENSIONS`, 현재 `[connect_api]`)에 있고, 요청은 아래 순서로 판정한다. 본문을 읽기 전의 거부는 연결을 닫는다(`Connection: close`). 닫기 전에 선언된 본문(64KiB 이하)을 연결 전체 1초 마감 안에서 읽어 버려(한 바이트씩 천천히 보내도 마감을 넘기지 못한다), 클라이언트가 응답 대신 연결 끊김을 보지 않게 한다. 요청을 읽는 소켓에는 30초 제한이 있고, 본문을 약속한 길이만큼 보내지 않고 멈춘 연결은 감사에 `read_timeout` 으로 남기고 응답 없이 닫는다. 판정 코드는 `wask/write_guard.py`, 응답에는 CORS 헤더(`Access-Control-*`)가 어디에도 없다.
 
 | 순서 | 조건 | 어기면 |
 |---|---|---|
 | W2 | `Host` 가 `127.0.0.1:<포트>` 또는 `localhost:<포트>`(모든 메서드, GET 포함) | 421 |
-| W1 | 경로·메서드가 쓰기 표에 있어야 한다. 쓰기 표는 `/api/persona` PUT·DELETE, `/api/settings` PUT. 쿼리 문자열이 붙으면 거부. `OPTIONS`·`HEAD`·`TRACE`·`PATCH`·`CONNECT` 는 어디서나 | 405(`Allow`) |
+| W1 | 경로·메서드가 쓰기 표에 있어야 한다. 쓰기 표는 `/api/persona` PUT·DELETE, `/api/settings` PUT 과 확장 모듈의 `write_route(path, method)` 가 돌려주는 경로(연결 계층의 `/api/providers*` POST). 쿼리 문자열이 붙으면 거부. `OPTIONS`·`HEAD`·`TRACE`·`PATCH`·`CONNECT` 는 어디서나 | 405(`Allow`) |
 | W3 | `Origin` 이 정확히 하나이고 `http://127.0.0.1:<포트>` 또는 `http://localhost:<포트>` 와 글자 그대로 같다. 없음, `null`, 포트 없음, `https`, 끝 `/`, 둘 이상은 모두 거부 | 403 `forbidden_origin` |
 | W4 | `Sec-Fetch-Site` 가 있으면 `same-origin` 하나뿐. 없으면 통과(브라우저가 아닌 클라이언트) | 403 `forbidden_fetch_site` |
 | W5 | `X-Wowf-Token` 이 정확히 하나이고 서버 토큰과 같다(상수 시간 비교). 토큰은 서버 객체 하나당 `secrets.token_urlsafe(32)`(256비트)이고 메모리에만 있다. 재시작하면 바뀐다 | 403 `bad_token` |
@@ -178,6 +182,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 
 - **토큰 받기.** `GET /api/csrf` 는 `Sec-Fetch-Site: same-origin` 이 정확히 하나일 때만 `{"schema": 1, "token": "…"}` 를 준다(`Cache-Control: no-store`). 헤더가 없거나 다른 값이면 403 이다(주소창에서 직접 열면 `none` 이라 거부된다). 브라우저는 이 헤더를 페이지 스크립트가 바꿀 수 없다. 대시보드(`app.js` 의 `writeFetch`)는 첫 쓰기 때 토큰을 받아 메모리에만 두고, 403 `bad_token` 을 받으면(서비스를 다시 띄워 토큰이 바뀐 경우) 한 번만 새로 받아 다시 보낸다. 브라우저는 같은 출처의 PUT·DELETE 에 `Origin` 을 자동으로 붙인다.
 - **`PUT /api/settings`.** 본문은 설정 문서와 `rev`(필수). 현재 `rev` 와 다르면 409 `rev_conflict`(응답에 현재 `rev`), 값이 틀리면 422 `invalid`(`field`, `reason` 만, 받은 값 없음), 저장하지 못하면 500 `settings_save_failed`(기존 값 유지). 성공하면 200 과 저장된 문서(`rev` 1 증가, `updated_at` 은 서버가 정한다). 문서의 검사는 `wask/settings_store.py` 의 머리말과 같다: `default_provider` 는 `claude`·`codex`·`gemini`, `tiers.deep|salvage|verify` 는 `{provider, model}` 또는 `{same_as_deep: true}`(salvage·verify), `fallback.enabled` 는 `false` 만, `limits` 는 숫자 또는 `null`, `ack` 는 바꿀 수 없고, 알 수 없는 최상위 키는 저장된 값과 같을 때만 받으며 보내지 않으면 유지한다. 제공자·모델이 실제로 쓸 수 있는지, 고지 동의, 기본 제공자 자격, CLI 옵션 고정은 이 경로가 판단하지 않는다(제공자 계층).
-- **감사 로그.** 경로가 정해진 모든 쓰기 요청(성공과 거부, 속도 제한 포함)을 `ask/audit.jsonl` 에 한 줄씩 남긴다: `ts`, `req_id`, `action`(`persona_put`, `persona_delete`, `settings_put`), `result`(`ok` 또는 오류 코드), `rev`(설정), `changed_keys`(바뀐 키 이름만, `tiers.deep` 꼴). 값, 헤더, 토큰은 기록하지 않는다. 필드는 정규식으로 걸러 받는다. 파일이 1MiB 를 넘으면 `.1` 로 옮긴다. 90일 `[추정]` 보다 오래된 줄은 시작할 때, 옮길 때(옮겨진 `.1` 포함), 마지막 정리 뒤 하루가 지난 뒤 처음 쓸 때 지운다. 인증을 통과한 요청은 모두 한 줄씩 남고, 인증 전 거부(W3~W5)는 (action, 코드)별로 60초 창의 첫 건만 남기고 나머지는 세어 창이 끝난 뒤 `count` 를 단 요약 한 줄로 남긴다(`GET /api/audit` 도 창이 끝난 묶음을 먼저 기록한다). 묶음 창이 끝나기 전에 서비스가 멈추면 그 창에서 센 건수의 요약 줄은 기록되지 않는다(첫 건의 한 줄만 남는다). 묶음 표는 64개 항목까지이고 가득 차면 요약을 먼저 쓰고 비운다.
-- **새 쓰기 경로를 더하는 법.** (1) `WRITE_ROUTES` 에 `경로 → 메서드 → (action, "json"|"none", 본문 상한)` 한 줄(새 경로는 POST 나 PUT). (2) `Handler._w_<action>(body)` 를 `(상태 코드, 응답 객체, 감사 추가 필드)` 로 돌려주게 만든다. W2~W7 과 감사는 `_write` 가 이미 해 주므로 경로 쪽에서 되풀이하지 않는다. 경로별 속도 제한은 `check_rate` 에 `(횟수, 초)` 를 넘기는 한 줄이다(제공자별 `login/start` 분당 3회 `[추정]` 같은 것). 설정 키는 `settings_store.SECTIONS` 에 `Section(기본값, 검사)` 한 줄을 더하면 되고 `schema` 를 올리지 않는다(옛 파일은 기본값으로 읽히고, 옛 코드는 새 키를 보존한다). 서버 안에서 설정을 바꿀 때는 `SettingsStore.patch({...})`(rev 를 받지 않고 현재 rev + 1)를 쓴다.
+- **감사 로그.** 경로가 정해진 모든 쓰기 요청(성공과 거부, 속도 제한 포함)을 `ask/audit.jsonl` 에 한 줄씩 남긴다: `ts`, `req_id`, `action`(`persona_put`, `persona_delete`, `settings_put`, `provider_select`, `provider_check`, `provider_login`, `provider_login_code`, `provider_login_cancel`, `provider_logout`, `provider_ack`), `result`(`ok` 또는 오류 코드), `rev`(설정), `changed_keys`(바뀐 키 이름만, `tiers.deep` 꼴), `provider`(연결 계층의 쓰기에서 Route id). 값, 헤더, 토큰은 기록하지 않는다. 필드는 정규식으로 걸러 받는다. 파일이 1MiB 를 넘으면 `.1` 로 옮긴다. 90일 `[추정]` 보다 오래된 줄은 시작할 때, 옮길 때(옮겨진 `.1` 포함), 마지막 정리 뒤 하루가 지난 뒤 처음 쓸 때 지운다. 인증을 통과한 요청은 모두 한 줄씩 남고, 인증 전 거부(W3~W5)는 (action, 코드)별로 60초 창의 첫 건만 남기고 나머지는 세어 창이 끝난 뒤 `count` 를 단 요약 한 줄로 남긴다(`GET /api/audit` 도 창이 끝난 묶음을 먼저 기록한다). 묶음 창이 끝나기 전에 서비스가 멈추면 그 창에서 센 건수의 요약 줄은 기록되지 않는다(첫 건의 한 줄만 남는다). 묶음 표는 64개 항목까지이고 가득 차면 요약을 먼저 쓰고 비운다.
+- **확장 모듈의 쓰기.** 확장 모듈은 `write_route(path, method)` 로 `(action, kind, max_body, rate_rule)` 4튜플(없으면 `None`)을 돌려주고 `handle(handler, method, path, body, req_id) -> bool` 로 처리한다. `rate_rule` 은 `None` 또는 `(횟수, 초, 속도 키)` 이고 속도 키가 없으면 `action` 으로 센다(Route 별 한도는 세 번째 값에 Route id 를 넣는다). `methods_for(path)`·`available(server)` 는 없어도 되는 선택 함수다. 확장 모듈이 없거나 `available` 이 거짓이면 감사 전에 404 다. W1~W7 판정이 끝난 뒤에만 `handle` 이 불리고 거부는 `_deny`, 처리 결과의 감사는 `handler.finish_write` 가 남긴다. `handle` 이 `False` 를 돌려주면 404 로 끝낸다.
+- **새 쓰기 경로를 더하는 법.** (확장 모듈이 아니라 서버 본체에 더할 때) (1) `WRITE_ROUTES` 에 `경로 → 메서드 → (action, "json"|"none", 본문 상한)` 한 줄(새 경로는 POST 나 PUT). (2) `Handler._w_<action>(body)` 를 `(상태 코드, 응답 객체, 감사 추가 필드)` 로 돌려주게 만든다. W2~W7 과 감사는 `_write` 가 이미 해 주므로 경로 쪽에서 되풀이하지 않는다. 경로별 속도 제한은 `check_rate` 에 `(횟수, 초)` 를 넘기는 한 줄이다(Route 별 `login` 분당 3회 `[추정]` 같은 것). 설정 키는 `settings_store.SECTIONS` 에 `Section(기본값, 검사)` 한 줄을 더하면 되고 `schema` 를 올리지 않는다(옛 파일은 기본값으로 읽히고, 옛 코드는 새 키를 보존한다). 서버 안에서 설정을 바꿀 때는 `SettingsStore.patch({...})`(rev 를 받지 않고 현재 rev + 1)를 쓴다.
 - 시험: `test_write_security.py` 가 `testdata/security_cases.json`(메서드·헤더 조합과 기대 상태 코드)을 세 쓰기 경로에 모두 적용하고, 속도 제한·토큰·설정 저장소(원자적 쓰기, 쓰다 죽기, `rev` 경합)·감사 로그·`app.js` 의 쓰기 경로를 확인한다.

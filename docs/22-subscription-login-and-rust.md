@@ -246,6 +246,8 @@ service(agent_loop) ──> 질의 접수 시 SettingsStore 스냅샷 → regist
 
 ### 4.3 API 표
 
+> **제공자·모델 선택·로그인 API 의 정본은 [36e](36e-default-login-impl.md) 6.1절이다.** 아래 `/api/providers*` 행은 설계 초안이며 경로·요청·응답·오류 코드가 구현과 다르다. 구현은 `GET /api/providers`(선택·모델·상태·고지를 한 번에), `POST /api/providers/select`, `POST /api/providers/{id}/{check,login,logout,ack}`, `GET /api/providers/{id}/login/{login_id}`, `POST …/login/{login_id}/{code,cancel}` 이다. 로그인은 CLI 경로가 터미널 창을 열어 202 `{kind:"terminal", command}` 로 답하고, `claude.oauth` 는 브라우저 로그인으로 `{kind:"browser", login_id, receive}` 를 돌려준다. 기본 제공자·모델 지정은 `selection` 설정이고 `PUT /api/settings` 가 아니라 `POST /api/providers/select` 가 쓴다. 이 절의 공통 규칙(JSON, `no-store`, CORS 없음, W1~W7 의 토큰·출처 조건)은 구현에도 그대로 적용된다.
+
 > **전송 중립**: 계약의 단위는 "작업(operation) + 요청·응답 JSON"이다. 아래 표의 메서드·경로는 **HTTP 바인딩**이고 표의 `토큰` 열과 `GET /api/csrf`는 그 바인딩에만 해당한다. 작업 이름은 경로에서 기계적으로 만든다(예: `providers.list`, `settings.put`, `login.start`).
 
 공통: JSON UTF-8, `Cache-Control: no-store`, CORS 헤더 없음, 응답에 `schema: 1`. 오류는 `{"error": "<code>", "message": "<한국어 한 줄>"}`. 응답 어디에도 CLI 원문, 이메일, 조직, 토큰, 키 값이 없다. 표의 "토큰"은 `X-Wowf-Token` 헤더 요구 여부다.
@@ -264,7 +266,7 @@ service(agent_loop) ──> 질의 접수 시 SettingsStore 스냅샷 → regist
 | `POST /api/providers/{id}/login/{login_id}/cancel` | 예 | 없음 | 200. 프로세스 트리 종료 후 `cancelled` |
 | `GET /api/audit?limit=` | 아니오 | `limit` ≤ 200 | 4.7 항목 배열 |
 
-로그아웃 API는 **만들지 않는다**. 로그아웃은 벤더 CLI의 일이고(터미널 안내), 쓰기 표면을 줄인다.
+로그아웃은 `POST /api/providers/{id}/logout` 이다. CLI 경로는 새 터미널 창에서 벤더 로그아웃 명령을 열 뿐 그 입출력을 읽지 않고, 와스크 쪽 토큰 보관은 `claude.oauth` 의 vault 삭제(36e 3.4)가 맡는다.
 
 ### 4.4 로그인 시작: 서브프로세스 수명과 출력 파싱
 
