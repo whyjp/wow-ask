@@ -128,8 +128,9 @@ class ServiceControlTest(TmpCase):
     def hostile_bodies(self):
         good = json.dumps({"schema": 1, "started": 3.0, "seq": 1, "cmd": "stop"})
         return {
-            "깊이 중첩(배열 20만 겹)": "[" * 200000,
-            "깊이 중첩(객체)": '{"a":' * 100000,
+            "깊이 중첩(배열 20만 겹, 64KB 초과)": "[" * 200000,
+            "깊이 중첩(배열 3만 겹, 64KB 이하라 파싱까지 간다)": "[" * 30000,
+            "깊이 중첩(객체 1만 겹, 64KB 이하)": '{"a":' * 10000,
             "64KB 를 넘는 파일": good + " " * (service_control.MAX_BYTES + 10),
             "수 MB 파일": "x" * (3 * 1024 * 1024),
             "JSON 아님": "not json",
@@ -337,7 +338,7 @@ class ServicePauseTest(unittest.TestCase):
         svc = self.e.svc
         path = self.e.tmp / "control.json"
         svc.control = service_control.Receiver(path, 9.0)
-        path.write_text("[" * 200000, encoding="utf-8")
+        path.write_text("[" * 30000, encoding="utf-8")                 # 64KB 이하라 실제로 파싱한다(RecursionError)
         t = threading.Thread(target=svc.run, daemon=True)
         t.start()
         time.sleep(0.8)
@@ -1258,7 +1259,7 @@ class ProcIdentityTest(TmpCase):
     def test_hostile_window_info_is_read_as_none(self):
         import wask.app_lock as app_lock
         path = self.td / "app.json"
-        for body in ("[" * 200000, "x" * (app_lock.INFO_MAX_BYTES + 5), "not json", "[]", '{"schema": 1, "pid": "7"}'):
+        for body in ("[" * 200000, "[" * 30000, '{"a":' * 10000, "x" * (app_lock.INFO_MAX_BYTES + 5), "not json", "[]", '{"schema": 1, "pid": "7"}'):
             path.write_text(body, encoding="utf-8")
             self.assertIsNone(app_lock.read_info(path), body[:20])
 
