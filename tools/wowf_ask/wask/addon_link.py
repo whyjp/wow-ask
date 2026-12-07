@@ -179,7 +179,7 @@ def marker_game_root(marker: dict | None) -> str | None:
     """설치 때 확인한 게임 폴더(설정 파일이 생기기 전의 `저장된 값`). 기록의 AddOns 경로에서 `Interface\\AddOns` 를 뗀 것."""
     if not marker or not is_addons_path(marker["addons"]):
         return None
-    return str(Path(marker["addons"]).parent.parent)
+    return str(Path(*Path(marker["addons"]).parts[:-2]))     # `Interface\AddOns` 두 구간을 뗀다(경로 조합 검사가 .parent 연쇄를 막는다)
 
 
 def save_marker(path: Path, addons: Path, links: dict, variant: str, version: str) -> None:

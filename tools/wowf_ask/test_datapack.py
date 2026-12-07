@@ -346,10 +346,21 @@ class CliTest(TmpCase):
         self.assertIn("usage: wask serve", text(a.stdout))
         self.assertIn("--resource-dir", text(a.stdout))
 
+    def need_game_off(self):
+        """`wask install` 은 실제 `tasklist` 로 Wow.exe 가 꺼져 있는지 본다. 이 PC 에서 게임이 실행 중이면 이 시험은 의미가 없어 건너뛴다."""
+        import wask.addon_link as al
+        try:
+            running = al.game_running()
+        except OSError:
+            running = False
+        if running:
+            self.skipTest("Wow.exe 가 실행 중이라 wask install 시험을 건너뜁니다(게임을 끄고 다시 돌린다)")
+
     def install_args(self, res, *extra):
         return ["install", "--resource-dir", str(res), "--data-dir", str(self.user), "--game-root", str(self.game), *extra]
 
     def test_install_unpacks_and_makes_slots(self):
+        self.need_game_off()
         res = make_resource(self.root)
         (res / "addon" / "WowAsk").mkdir(parents=True)
         addons = self.game / "Interface" / "AddOns"
@@ -373,6 +384,7 @@ class CliTest(TmpCase):
         self.assertEqual(len(list((self.user / "slots").glob("WowAskSlot*/Data.lua"))), 256)    # 데이터와 슬롯은 남는다
 
     def test_install_without_a_game_folder_stops_before_writing(self):
+        self.need_game_off()
         res = make_resource(self.root)
         r = run_cli(["install", "--resource-dir", str(res), "--data-dir", str(self.user), "--game-root", str(self.root / "nowhere"), "--yes"])
         self.assertEqual(r.returncode, 2, text(r.stdout))
@@ -391,6 +403,7 @@ class CliTest(TmpCase):
         return r.returncode, {c["name"]: c for c in json.loads(text(r.stdout))}
 
     def test_doctor_before_and_after_install(self):
+        self.need_game_off()
         res = make_resource(self.root)
         code, c = self.doctor(res)
         self.assertEqual(code, 0)                                              # 아직 풀지 않음은 경고(고치는 명령을 보인다)
@@ -403,6 +416,7 @@ class CliTest(TmpCase):
         self.assertEqual((c["로컬 DB"]["state"], c["슬롯"]["state"]), ("ok", "ok"))
 
     def test_doctor_fails_on_corruption_and_schema(self):
+        self.need_game_off()
         res = make_resource(self.root)
         run_cli(self.install_args(res, "--yes"))
         db = wp.Paths.installed(res, self.user).db_path

@@ -343,20 +343,34 @@ class WheelInstallTest(unittest.TestCase):
         r = subprocess.run([str(self.wask), *args], cwd=str(self.cwd), env=self.clean_env(), capture_output=True, timeout=timeout)
         return r.returncode, r.stdout.decode("utf-8"), r.stderr.decode("utf-8", "replace")
 
+    def run_wask_game(self, *args, timeout=300):
+        """`wask install`·`uninstall`(게임이 꺼져 있어야 하는 명령). 이 PC 에서 Wow.exe 가 실행 중이면 실제 `wask.exe` 대신 같은 진입점(`wask.cli.main`)을
+        설치 환경 인터프리터로 부르되 프로세스 확인(`addon_link.game_running`)만 꺼진 것으로 바꾼다. 나머지 경로(패키지 안 애드온 폴더로의 junction)는 같다."""
+        import wask.addon_link as al
+        try:
+            running = al.game_running()
+        except OSError:
+            running = False
+        if not running:
+            return self.run_wask(*args, timeout=timeout)
+        code = ("import sys, wask.addon_link as al, wask.cli as cli; al.game_running = lambda run=None: False; sys.exit(cli.main(sys.argv[1:]))")
+        r = subprocess.run([str(self.py), "-I", "-c", code, *args], cwd=str(self.cwd), env=self.clean_env(), capture_output=True, timeout=timeout)
+        return r.returncode, r.stdout.decode("utf-8"), r.stderr.decode("utf-8", "replace")
+
     def test_1_version_install_doctor_serve(self):
         """(1) 콘솔 명령 `wask`(utf8 모드 없이): --version, install(데이터 해제·슬롯), doctor, serve --fake 와 대시보드."""
         code, out, err = self.run_wask("--version")
         self.assertEqual((code, out.strip()), (0, f"wask {wask.__version__}"), err)
         port = free_port()
         common = ["--data-dir", str(self.user)]
+        import wask.addon_link as al
         addons = self.game / "Interface" / "AddOns"
-        code, out, err = self.run_wask("install", *common, "--game-root", str(self.game), "--dry-run")
+        code, out, err = self.run_wask_game("install", *common, "--game-root", str(self.game), "--dry-run")
         self.assertEqual((code, list(addons.iterdir())), (0, []), out + err)                 # --dry-run 은 게임 폴더에 쓰지 않는다
-        code, out, err = self.run_wask("install", *common, "--game-root", str(self.game), "--yes")
+        code, out, err = self.run_wask_game("install", *common, "--game-root", str(self.game), "--yes")
         self.assertEqual(code, 0, out + err)
         self.assertIn("로컬 DB: 풀었습니다", out)
         self.assertEqual(len(list(addons.iterdir())), 257)                                    # WowAsk 1, 슬롯 256: junction
-        import wask.addon_link as al
         pkg = al.link_target(addons / "WowAsk")
         self.assertTrue((pkg / "WowAsk.toc").is_file())
         self.assertTrue(al.same_path(pkg, self.venv / "Lib" / "site-packages" / "wask" / "resources" / "addon" / "WowAsk"))
@@ -415,7 +429,7 @@ class WheelInstallTest(unittest.TestCase):
         costs = [json.loads(x) for x in (self.user / "ask" / "costs.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(len(costs), 3)
         # wask uninstall: 연결만 지우고 패키지 애드온 폴더와 슬롯·데이터는 남는다
-        code, out, err = self.run_wask("uninstall", *common, "--yes")
+        code, out, err = self.run_wask_game("uninstall", *common, "--yes")
         self.assertEqual(code, 0, out + err)
         self.assertEqual(list(addons.iterdir()), [])
         self.assertTrue((pkg / "WowAsk.toc").is_file())
