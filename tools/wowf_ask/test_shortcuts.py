@@ -7,6 +7,7 @@
 
 python -X utf8 -m unittest tools/wowf_ask/test_shortcuts.py
 """
+import base64
 import contextlib
 import io
 import json
@@ -28,6 +29,7 @@ import wask.wask_paths as wp  # noqa: E402
 from test_addon_link import Base as LinkBase  # noqa: E402
 
 REAL = {n: getattr(sc, n) for n in ("known_folders", "read_targets", "create_lnks", "window_exe")}      # 주입하기 전의 진짜 함수
+REAL_PS = sc._ps
 ICO_BYTES = b"\x00\x00\x01\x00\x00\x00fake-ico"
 FAKE = b"FAKE-LNK\n"
 
@@ -351,6 +353,21 @@ class InstallShortcutTest(SBase):
         self.assertEqual(rc, 0, out)
         self.assertIn("아이콘", out)
         self.assertEqual(self.shell.created, [])
+
+    def test_icon_copy_never_writes_through_a_file_symlink(self):
+        self.user.mkdir()
+        real = self.root / "someone-elses.ico"
+        real.write_bytes(b"theirs")
+        try:
+            os.symlink(real, self.ico)
+        except (OSError, NotImplementedError):
+            self.skipTest("파일 심볼릭 링크를 만들 권한이 없다")
+        rc, out = self.install()
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(real.read_bytes(), b"theirs")                 # 링크 대상 파일을 덮어쓰지 않는다
+        self.assertTrue(self.ico.is_symlink())
+        self.assertEqual(self.shell.created, [])
+        self.assertEqual(len(self.names()), 257)                       # 연결은 끝나 있다
 
     def test_icon_copy_never_replaces_a_folder_and_updates_a_stale_copy(self):
         self.user.mkdir()
@@ -687,6 +704,32 @@ class UninstallFailureTest(SBase):
         self.assertEqual(rc, 0, out)
         self.assertFalse(self.desk_lnk.exists() or self.ico.exists())
         self.assertFalse(al.marker_path(self.paths).exists())
+
+
+class PowerShellInvocationTest(unittest.TestCase):
+    def test_the_command_line_is_minimal_and_has_no_bypass_options(self):
+        seen = {}
+
+        def fake_run(argv, **kw):
+            seen["argv"], seen["kw"] = argv, kw
+            return mock.Mock(returncode=0, stdout=b"=" + base64.b64encode("가".encode()) + bytes([10]), stderr=b"")
+        self.assertEqual(REAL_PS("folders", {"X": "1"}, run=fake_run), ["가"])
+        argv = seen["argv"]
+        self.assertTrue(argv[0].lower().endswith("powershell.exe") and os.path.isabs(argv[0]))      # PATH 에서 찾지 않는다
+        for opt in ("-NoProfile", "-NonInteractive", "-NoLogo"):
+            self.assertIn(opt, argv)
+        self.assertEqual(argv[-2], "-Command")
+        self.assertEqual(argv[-1], sc._SCRIPT)
+        self.assertEqual(len(argv), 6)
+        low = " ".join(argv).lower()
+        self.assertNotIn("executionpolicy", low)
+        self.assertNotIn("encodedcommand", low)
+        kw = seen["kw"]
+        self.assertEqual(kw["env"]["WASK_PS_MODE"], "folders")
+        self.assertEqual(kw["env"]["X"], "1")
+        self.assertEqual(kw["stdin"], subprocess.DEVNULL)
+        self.assertTrue(kw["creationflags"] & 0x08000000)                                          # 콘솔 창이 깜박이지 않는다
+        self.assertEqual(kw["timeout"], sc.PS_TIMEOUT)
 
 
 class PowerShellMissingTest(SBase):

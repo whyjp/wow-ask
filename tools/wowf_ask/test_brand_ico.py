@@ -17,6 +17,7 @@ REPO = HERE.parents[1]
 BRAND_ICO = REPO / "docs" / "brand" / "wask.ico"
 DASH_ICO = HERE / "dashboard" / "wask.ico"
 SIZES = (16, 24, 32, 48, 64, 128, 256)
+BYTES_VERIFIED_WITH_PILLOW = "13.0.0"       # 커밋된 파일과 바이트까지 같음을 확인한 Pillow 버전(다른 버전은 그림 비교만 한다)
 
 
 def load_generator():
@@ -91,7 +92,11 @@ class GeneratorMatchesCommittedTest(unittest.TestCase):
             self.assertEqual(a.size, b.size)
             diff = ImageChops.difference(a, b)
             self.assertIsNone(diff.getbbox(), f"{size}px 그림이 생성기 출력과 다르다(`python -X utf8 tools/brand/make_icons.py` 로 다시 만들어 커밋)")
-        self.assertEqual(gen.write_ico_bytes(fresh), DASH_ICO.read_bytes())          # Pillow 판이 같으면 파일 전체가 같다
+        # 컨테이너 구성(크기 목록, 비트 수)은 어느 Pillow 에서나 같다. 파일 전체 바이트는 PNG 압축(zlib)에 묶여 있어, 확인한 Pillow 에서만 비교한다
+        import PIL
+        self.assertEqual([(s, b) for s, b, _ in parse_ico(gen.write_ico_bytes(fresh))], [(s, b) for s, b, _ in parse_ico(DASH_ICO.read_bytes())])
+        if PIL.__version__ == BYTES_VERIFIED_WITH_PILLOW:
+            self.assertEqual(gen.write_ico_bytes(fresh), DASH_ICO.read_bytes())
 
 
 if __name__ == "__main__":

@@ -386,7 +386,7 @@ class CliTest(TmpCase):
     def test_install_without_a_game_folder_stops_before_writing(self):
         self.need_game_off()
         res = make_resource(self.root)
-        r = run_cli(["install", "--resource-dir", str(res), "--data-dir", str(self.user), "--game-root", str(self.root / "nowhere"), "--yes"])
+        r = run_cli(["install", "--resource-dir", str(res), "--data-dir", str(self.user), "--game-root", str(self.root / "nowhere"), "--yes", "--no-shortcuts"])
         self.assertEqual(r.returncode, 2, text(r.stdout))
         self.assertIn("AddOns 폴더를 찾지 못했습니다", text(r.stdout))
         self.assertFalse(self.user.exists())
