@@ -1,0 +1,763 @@
+# 36e. 기본 경로 로그인·모델 선택 구현 설계 (36 부록)
+
+## 문서 정보
+- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 6절 P5. 관련 부록: [36a](36a-harness-executor.md)(실행기 경계), [36b](36b-login.md)(로그인·자격 증명), [36c](36c-packaging.md) 10·11절(앱 창·트레이). 작성 2026-12-08. 상태: **설계. 코드·설정·`pyproject.toml` 변경 없음.**
+- 기준: main `b7b7e7a`(코드는 `a88c39d` 와 같다). P5a(쓰기 보안 W1~W7, `settings_store.py`, `audit_log.py`, `write_guard.py`)는 브랜치 `feat/p5a-write-security` 의 커밋 `366a9e2` 를 읽었고 아직 main 에 없다. 이 문서는 **P5a 병합 뒤에 구현을 시작한다**는 전제로 쓴다. 줄 번호는 이 기준이고 착수 때 맞춘다.
+- 소유 경계: 이 문서는 **제공자·모델 선택·로그인·첫 실행**을 소유한다. 애드온 없이 하네스를 단독 시험하는 debug playground 채팅 화면은 [36f](36f-playground.md)가 소유한다. 두 문서의 접점은 6.4절이다.
+- 표기: `[관찰]` 이 저장소 코드로 확인, `[인용]` 36b·36 이 이미 조사해 인용한 외부 사실(이 문서에서 웹을 다시 보지 않았다), `[추정]`, `[미검증]`, `[설계 판단]`. 약관에 관한 서술은 사실 정리와 필자 해석이며 법률 자문이 아니다.
+- Anthropic OAuth 의 주소, 클라이언트 식별자, scope, 헤더 값, 접두 문구는 **이 문서에 적지 않는다**(36b 13절 규칙). 구현 전에 확인할 항목은 10절 조정 목록에 "구현 전 확인"으로 적었다.
+
+## 0. 요약
+
+1. 선택지는 넷이다. Route id 는 `claude.oauth`, `claude.cli`, `gemini.agy`, `codex.cli` 다. 이 중 하나를 **활성 경로**로 고르고 경로마다 모델을 고른다.
+2. `claude.oauth` 는 앱 자신의 PKCE 브라우저 로그인으로 받은 토큰을 DPAPI vault 에 두고 Messages API 를 직접 부른다. 도구 루프는 실행기 계층의 `ToolLoop` 가 돌고, MCP 도구 5개는 프로세스 안에서 디스패치한다. 전송은 **표준 라이브러리 HTTP** 이고 `anthropic` 패키지는 넣지 않는다.
+3. `claude.cli`·`codex.cli`·`gemini.agy` 는 각 CLI 의 로그인 명령을 새 터미널 창에서 연다. 와스크는 그 입출력을 읽지 않는다(36b 5절).
+4. Codex·`agy` 는 유료 관문(36b 6.2·6.3)을 사용자가 라이브로 확인하기 전까지 `확인 전` 배지를 달고 **활성 경로로 고를 수 없다.** 시험은 36f playground 의 경로 지정으로 한다.
+5. 서비스가 처음 켜졌을 때 선택이 없거나 선택한 경로가 로그인돼 있지 않으면, 대시보드가 **모델 선택 뷰(`/?view=providers`)로 먼저 보낸다.** 트레이 `로그인…` 은 `모델 선택…` 으로 이름을 바꾸고 같은 뷰를 연다.
+6. 선택은 질의 **접수 시점의 스냅샷**으로 질의 경로에 반영된다. 답 캐시 서명의 `경로|모델` 도 그 스냅샷에서 나온다.
+7. 앵커(main `b7b7e7a` 의 현재 값): `SYSTEM_PROMPT` sha12 `62daab772287`, `EPOCH_SERVICE_NAMES` 본문 해시 `5cda3634d7f72b34`, `CACHE_SCHEMA` 2 는 그대로다. **답 캐시 epoch(DB·위키 제외 재료) `b7bbe499efce` 는 B1 의 실행기 주입 커밋 한 번에만 바뀐다**(2.8절, 조정 A-01 확정). 그 밖의 묶음은 epoch 재료 파일을 고치지 않는다.
+8. 구현은 B1(인터페이스 고정) 뒤 B2·B3a·B3b·B4 가 병렬이고, B5·B6 는 B2 뒤다. 36e 쪽에서 공유 파일(`service.py`, `dashboard_server.py`, `app.js`, `settings_store.py`, `EPOCH_EXCLUDED`, wheel 골든)을 고치는 묶음은 **B1 과 B4 뿐**이고, 36f 묶음과의 순서는 7.2절이다. 아침 시험은 통합 브랜치 `integ/p5-login` 으로 한다(7.3절).
+
+## 1. 범위와 전제
+
+### 1.1 이번 지시 (사용자, 2026-12-08, 요지)
+
+| # | 요구 |
+|---|---|
+| U1 | 기본 경로 로그인을 구현한다. Claude 는 OAuth 경로와 로컬 CLI(`claude -p`) 경로를 **둘 다** 구현한다 |
+| U2 | 서비스 첫 실행 때와 새 메뉴에서 모델을 고를 수 있다. 선택지: claude(oauth), claude(local), gemini(agy), openai(codex). 로그인은 각각 OAuth 로 한다(claude oauth 는 자체 PKCE 브라우저 로그인, 나머지는 각 CLI 의 자체 로그인을 터미널에서 연다) |
+| U3 | 라이브 로그인은 사용자가 아침에 직접 한다. 에이전트는 설계·구현·빌드까지 하고 가짜 CLI·모의 인증 서버로 시험한다 |
+| U4 | 첫 설치 뒤 FE 를 열 때 선택이나 로그인이 없으면 모델 선택(로그인) 뷰로 보낸다. 트레이 `로그인…` 도 같은 뷰를 연다 |
+| U5 | 애드온과 별개의 debug playground 채팅 화면(36f 소유). 36e 는 선택 결과를 질의 경로에 반영하는 방식과 상태 조회 API 를 정의한다 |
+| U6 | 멈추지 않고 진행한다. 결정이 필요한 곳은 기본값을 고르고 `[설계 판단]` 과 10절 조정 목록에 적는다 |
+| U7 | 여러 워크트리에서 병렬 구현한다. main 병합 뒤 충돌과 후작업이 최소가 되게 모듈 경계·파일 소유·API 계약을 정한다 |
+
+### 1.2 이미 결정된 것과의 관계
+
+- **(i) Claude OAuth 를 기본 경로의 선택지로 당긴다.** 36 결정 3·10 과 C11~C21 은 Claude OAuth 를 실험 경로(`claude.oauth.research`)로 두고 P6 의 6a·6b·6d 에서 만들도록 적는다. 이번 지시(U1·U2)는 이를 **P5 의 선택지**로 당긴다. 이 문서는 그 Route 를 `claude.oauth` 로 부르고, 36b 의 부품 설계(PKCE, vault, 갱신 coordinator, `ToolLoop`/`LoopExecutor`, 두 어댑터)는 그대로 쓴다.
+- **(ii) C21(API 키 경로를 도입하지 않는다)은 유지한다.** `claude.oauth` 가 쓰는 것은 사용자가 브라우저에서 로그인해 받은 구독 OAuth 토큰이고 API 키가 아니다. API 키 입력 UI 는 만들지 않는다. 36b 13절의 약관 위험과, 사용자가 확정한 설계 제약 둘(결정 10: 다른 앱의 자격 증명 읽기는 동의 뒤에만 하고 원문을 남기지 않는다, 첫 사용 때 위험을 고지한다)은 그대로 지킨다.
+- **(iii) 메모리 방침 "Claude SDK 구독 모드 미채택"은 이번 지시로 대체된다.** 사용자가 말한 "Claude SDK(OAuth)"는 구독 OAuth 토큰으로 Claude 를 직접 부르는 경로로 읽는다 `[설계 판단]`. 구현은 `anthropic` 패키지나 Agent SDK 가 아니라 표준 라이브러리 HTTP 다(3.5절, A-12).
+- 유지: Route 매니페스트는 코드 상수이고 설정은 고르기와 끄기만 한다(36b 2절). 자동 폴백 없음(36b 8절). 터미널 로그인, 상태 명령 허용 필드만 읽기, 인증 변수 제거, Job Object 정리(36b 5·7절). `openai.siwc` 는 이 문서의 범위가 아니다(P6 그대로).
+
+### 1.3 개정 대상 표
+
+36·36b 본문은 이 단계에서 고치지 않는다(병렬 작업의 병합 충돌을 피한다). 개정은 문서 묶음 B8(7절)이 한 번에 한다.
+
+| 문서·위치 | 지금 문장의 요지 | 개정 방향 |
+|---|---|---|
+| 36 0.1 결정 3, 0.3 단계 지도, 6절 P5·P6 표 | Claude OAuth 는 P6(6a·6b·6d) | `claude.oauth` 를 P5 에 넣는다. P6 에는 `openai.siwc` 와 다른 앱 자격 증명 읽기(B7)만 남는다 |
+| 36 7.3 Q21 | 로그인 방향 문장의 귀속이 열림 | 2026-12-08 지시로 "OAuth 는 선택지로 동작한다"가 확정됐다고 적는다(A-26) |
+| 36 3절 "실험 경로" 불릿 | `claude.oauth.research` 는 실험 경로 | `claude.oauth` 는 고를 수 있는 선택지이고 `실험` 배지를 단다 |
+| 36b 2절 Route 표 | `claude.oauth.research`, 정책 `experimental` | id `claude.oauth`, 정책 `experimental`, `selectable=True`(A-02, A-08) |
+| 36b 3절 Gate | 검사 시점 셋 | "선택 시점"을 더한다(2.4절) |
+| 36b 5절 로그아웃 행 | "기능을 만들지 않는다. 안내만" | CLI 경로는 터미널에서 벤더 로그아웃 명령을 연다(A-16) |
+| 36b 9.1 E5, 12절 첫 단락 | 실험 경로는 접힌 `실험 경로` 구역 | `claude.oauth` 는 위쪽 카드 넷 중 하나. `openai.siwc` 만 접힌 구역에 남는다 |
+| 36b 12절 공통 첫 불릿 | 실험 Route 는 기본 제공자로 지정할 수 없다 | `claude.oauth` 는 활성 경로로 고를 수 있다(위험 고지 확인 뒤, A-08). `openai.siwc` 는 그대로 |
+| 36b 15절 | 카드 Claude, Codex, Gemini | 카드 넷(5.3절), API 는 36e 6.1절 |
+| 36c 11.2 메뉴 | `로그인…`, 상태 줄에 로그인 상태 없음 | `모델 선택…`, 상태 줄에 선택 경로의 준비 여부(A-23) |
+| 22 4.3 API 표 | 제공자 API 초안 | 제공자 API 의 정본은 36e 6.1절 |
+| 12 대시보드 계약 | 보기 목록 | `providers` 보기와 확장 보기 로딩 규칙(5.6절) |
+| privacy | 외부 전송 | `claude.oauth` 의 토큰 보관 위치와 Anthropic 직접 호출(B3 범위) |
+| 36d 7절 고지 문안 | 실험 경로 동의 초안 | `claude.oauth` 선택 때의 위험 고지 문안(A-09) |
+| 메모리 `binary-ui-mac-sdk-direction` | Claude SDK 구독 모드 미채택 | 2026-12-08 지시로 대체(1.2 iii). 메모리 갱신은 지시자가 한다 |
+
+### 1.4 범위 밖
+
+- `openai.siwc`(P6 그대로). Gemini 직접 OAuth(C20, 만들지 않는다). API 키 경로(C21).
+- 다른 앱(Claude Code)의 자격 증명 읽기(C18b): 별도 묶음 B7 로 두고 아침 시험 범위에 넣지 않는다(A-25).
+- 모바일 화면. macOS 구현(인터페이스만 막지 않는다).
+- 라이브 로그인과 유료 호출. 사용자가 아침에 한다(U3, C27).
+
+## 2. 제공자 모델
+
+### 2.1 Route 넷
+
+| Route id | 제공자(`provider`) | 표시 이름 | 인증 | 실행기 | 답 캐시 경로 id | 정책 | 활성 선택 | 비고 |
+|---|---|---|---|---|---|---|---|---|
+| `claude.oauth` | `anthropic` | Claude · 구독 로그인(OAuth) | `oauth_pkce` | `LoopExecutor` + Messages 전송 | `claude_oauth.<어댑터 해시 8자>` | `experimental` | 가능(위험 고지 확인 뒤) | `실험` 배지. hard_isolation=True(준 도구만 보인다) |
+| `claude.cli` | `anthropic` | Claude · 로컬 CLI | `cli_owned` | `ClaudeCliExecutor`(현행) | `claude_cli`(현행 그대로) | `default` | 가능 | `권장` 배지(A-07) |
+| `gemini.agy` | `google` | Gemini · agy | `cli_owned` | `AgyCliExecutor` | `gemini_agy.<해시 8자>` | `default` | 관문 통과 뒤 | `확인 전` 배지. hard_isolation=False |
+| `codex.cli` | `openai` | OpenAI · Codex | `cli_owned` | `CodexCliExecutor` | `codex_cli.<해시 8자>` | `default` | 관문 통과 뒤 | `확인 전` 배지. hard_isolation=False |
+
+- 표시 순서는 사용자가 지시에 쓴 순서다(A-06). 36 C12 의 "Claude(기본) → Codex → Gemini" 와 다르다.
+- **실행기의 `route_id` 는 `claude_cli` 그대로 둔다** `[관찰 executors/claude_cli.py:539]`. 이 값이 답 캐시 서명 `경로|모델|…` 의 앞부분이라 이름을 바꾸면 모든 답 캐시가 무효가 된다. Route id(점 표기)는 매니페스트·설정·API 에서만 쓰고, Route 마다 `cache_id` 필드로 실행기 쪽 id 를 잇는다(A-02).
+- 새 경로의 `cache_id` 에 붙는 8자는 그 경로 어댑터 파일 바이트의 해시다(2.8절, A-03).
+- `ROUTE_SIG_FILES`: `claude.oauth` → `wask/executors/loop.py`, `wask/executors/anthropic_messages.py`, `wask/tool_host.py`, `wask/connect/oauth/adapters.py`. `codex.cli` → `wask/executors/codex_cli.py`. `gemini.agy` → `wask/executors/agy_cli.py`.
+
+매니페스트 스케치(코드 상수, `wask/connect/routes.py`):
+
+```python
+@dataclass(frozen=True)
+class Route:
+    id: str                 # "claude.cli"
+    provider: str           # "anthropic" | "openai" | "google". 고지와 "한 질의 한 회사" 의 단위
+    label: str
+    auth: str               # "cli_owned" | "oauth_pkce"
+    auth_impl: str          # 지연 import 경로 "wask.connect.claude_cli_auth:ClaudeCliAuth"
+    executor_impl: str      # "wask.executors.claude_cli:ClaudeCliExecutor"
+    cache_id: str           # "claude_cli". 새 경로는 runtime 이 ROUTE_SIG_FILES 해시를 붙인다
+    policy: str             # "default" | "experimental"
+    selectable: bool        # 활성 경로로 고를 수 있는가(관문 결과 반영)
+    settings_provider: str  # settings.default_provider 값: "claude" | "codex" | "gemini"
+    notice: str | None      # 선택 전에 확인을 받을 고지 종류: "risk" | "transfer" | None
+```
+
+`auth_impl`·`executor_impl` 를 문자열로 두는 이유: B1 이 네 Route 를 한 번에 적고, 각 묶음은 자기 모듈만 채운다. 매니페스트 파일을 묶음마다 고치지 않는다 `[설계 판단]`.
+
+### 2.2 상태와 준비 판정
+
+경로 상태(`status.state`) 값:
+
+| 값 | 뜻 | `cli_owned` 에서 | `oauth_pkce` 에서 |
+|---|---|---|---|
+| `not_installed` | 실행 파일 없음 | `CliLocator` 실패 | 해당 없음 |
+| `version_unsupported` | 최소 버전 미만 | `--version` 비교 | 해당 없음 |
+| `logged_out` | 로그인 없음 | 상태 명령 | vault 레코드 없음 |
+| `logging_in` | 로그인 진행 중 | 터미널을 연 뒤 다음 확인 전까지 | PKCE 흐름 진행 중 |
+| `logged_in` | 사용 가능 | 상태 명령 | 레코드 있음(access 만료는 자동 갱신) |
+| `expiring` | 만료 3일 전부터 | `loginExpiresAt` | refresh 만료 정보가 있으면 |
+| `expired` | 재로그인 필요 | 상태 명령 | 갱신이 `invalid_grant`(A-31) |
+| `unknown` | 확인 못 함 | 상태 명령 실패·파싱 실패·`agy`(상태 명령 없음) | 해당 없음 |
+| `policy_blocked` | Gate 차단 | 차단 스위치, `authMethod` 가 구독이 아님 | 차단 스위치, DPAPI 사용 불가 |
+
+준비 판정(`GET /api/providers` 의 `ready`, `setup`):
+
+- `setup.needed=true` 이고 `reason` 은 다음 순서로 첫 번째 해당 값이다: `no_selection`(설정에 `selection.route` 없음) → `notice_required`(선택 경로의 고지 확인 없음) → `not_installed` → `version_unsupported` → `policy_blocked` → `logged_out` → `expired`.
+- `unknown` 과 `expiring` 은 `setup.needed=false` 다. 카드에 안내만 보인다(`agy` 는 첫 질의 전까지 늘 `unknown` 이므로 막으면 영원히 막힌다).
+- `ready = not setup.needed`.
+
+`cli_owned` 상태는 저장하지 않는다(36b 4절). 메모리 캐시 TTL 300초이고, 서비스 시작 때 설치된 CLI 마다 상태 명령을 한 번 백그라운드로 돌린다(모델 호출 없음, `agy` 제외, A-21).
+
+### 2.3 오류 분류
+
+36b 8절의 분류를 그대로 쓰고 OAuth 로그인 쪽 셋을 더한다.
+
+| 분류 | 출처 | 질의 동작 | 화면 |
+|---|---|---|---|
+| `cli_missing`, `cli_version_unsupported`, `policy_blocked`, `unsupported_capability` | Gate | 실행 전 차단, salvage 없음 | 사유와 버튼(설치 안내, 모델 선택으로) |
+| `auth_required` | 실패 뒤 상태 재확인, oauth 의 401·`invalid_grant` | 서킷 즉시 열림, salvage 없음 | `다시 로그인` |
+| `rate_limited` | 구독 한도(문구 픽스처가 모일 때까지 oauth 의 429 만 확정) | 쿨다운, salvage 없음 | "구독 한도에 도달"과 시각 |
+| `entitlement_missing` | oauth 403 계열 `[미검증]` | 중단 | 사유 |
+| `isolation_violation` | 허용 밖 도구 이벤트(codex·agy) | 결과 폐기, Route 차단 | 경고 |
+| `stalled`, `timeout`, `bad_output`, `cancelled` | 하네스(현행) | 현행. `gemini.agy` 는 salvage 없이 폴백(A-18) | 현행 |
+| `transient_network` | oauth HTTP 연결 실패 | 첫 응답 전에만 1회 재시도 | |
+| `login_cancelled`, `login_timeout`, `login_state_mismatch` | PKCE 흐름 | 질의와 무관 | 로그인 카드 |
+
+- 질의 결과 dict 에 `error_kind` 를 더하는 것은 `connect/runtime.py` 의 ask 래퍼다. 서비스는 `error_kind ∈ {auth_required, rate_limited, policy_blocked, cli_missing, cli_version_unsupported}` 이면 salvage 를 건너뛴다(B1 이 `AskService._salvage` 첫머리에 한 줄, A-29).
+- 실패 뒤 상태 재확인: `cli_owned` 경로의 질의가 `no result`·`exit N` 으로 끝나면 상태 명령을 한 번(제공자당 10초에 1회 한도 안에서) 다시 돌린다. 로그아웃·만료면 `auth_required`, 로그인됨이면 그대로 "알 수 없는 실행 오류"다. Claude 의 경우 36b 6.1 의 "`--bare` 기본값 변경 의심"을 함께 기록한다.
+- 화면 문구는 `app.js` 의 `ERRORS` 표에 B4 가 한 번 더한다.
+
+### 2.4 Policy Gate
+
+36b 3절의 세 시점(로그인 전, 토큰 교환 전, 매 추론 전)에 **선택 시점**을 더한다. Gate 는 순수 함수(`connect/gate.py`)이고 시험은 표 하나다.
+
+| 시점 | 검사 | 실패 코드 |
+|---|---|---|
+| 선택 | Route 가 매니페스트에 있고 `selectable` 인가. 차단 스위치(`routes.disabled`, `WASK_DISABLE_ROUTES`). 고지 확인 기록(`ack.notice.<route>` 또는 `ack.transfer.<provider>`)의 문안 버전이 현재와 같은가. 모델이 그 Route 의 카탈로그에 있는가 | `not_eligible`, `policy_blocked`, `notice_required`, `invalid` |
+| 로그인 전 | 차단 스위치. CLI 면 설치·최소 버전. 환경의 인증 변수는 경고만(자식 환경에서 뺀다) | `policy_blocked`, `not_installed`, `version_unsupported` |
+| 토큰 교환 전(oauth) | `state`·경로·일회성, 교환 주소가 `Bind.token_url`, redirect URI 일치 | 교환하지 않고 폐기 |
+| 매 추론 전 | Route 켜짐, 고지 문안 버전, 인증 상태, 등급이 요구하는 능력, oauth 면 추론 주소가 `Bind.inference_origins` 안 | 2.3절 분류 |
+
+- playground(36f)의 경로 지정도 "매 추론 전" Gate 를 똑같이 지난다. `selectable=False`(관문 전)인 Route 는 playground 에서만 쓸 수 있고 활성 경로로는 고를 수 없다(A-17).
+
+### 2.5 모델 카탈로그와 등급
+
+`wask/connect/models.py` 의 정적 표다. CLI 에서 목록을 질의하지 않는다(22 4.3 유지).
+
+| Route | 등급 `class` | 표시 | 모델 id | 기본 |
+|---|---|---|---|---|
+| `claude.cli` | `fast` | 빠름 | `haiku` | 예(현행 `MODEL = "haiku"` `[관찰 claude_runner.py:129]`) |
+| `claude.cli` | `standard` | 표준 | `sonnet` | |
+| `claude.cli` | `deep` | 깊음 | `opus` | |
+| `claude.oauth` | `fast` | 빠름 | `claude-haiku-5-5` | 예(A-11) |
+| `claude.oauth` | `standard` | 표준 | `claude-sonnet-5-5` | |
+| `claude.oauth` | `deep` | 깊음 | `claude-opus-5-5` | |
+| `codex.cli` | `cli_default` | CLI 기본 모델 | `None`(`--model` 을 주지 않는다) | 예. 관문에서 목록을 정한다 `[미검증]` |
+| `gemini.agy` | `cli_default` | CLI 기본 모델 | `None` | 예. 관문에서 정한다 `[미검증]` |
+
+- 등급(`빠름/표준/깊음`)은 모델을 고르는 화면 라벨이다. 하네스의 tier(`deep`, `fast`, `salvage`, `verify`)와 다른 축이다. 지금처럼 **고른 모델 하나를 서비스가 부르는 모든 tier(deep, fast, salvage)에 쓴다**(현행 동작과 같다, A-10. verify 는 서비스가 부르지 않는다, A-35). P5a 설정의 `tiers`(tier 별 제공자·모델)는 이 문서의 화면이 쓰지 않는다. `tiers` 가 비어 있지 않으면 runtime 은 무시하고 카드에 "고급 설정의 tier 별 지정은 아직 반영하지 않습니다"를 보인다(A-10).
+- `claude-*-5-5` 세 id 가 구독 OAuth 토큰으로 Messages 에서 쓸 수 있는지는 `[미검증]`(아침 시험 항목). 단가는 `executors/claude_cli.PRICE_PER_MTOK` 에 이미 있다 `[관찰 claude_cli.py:430]`.
+
+### 2.6 설정 스키마
+
+P5a 의 `settings.json`(schema 1) `[관찰 366a9e2 settings_store.py]` 에 아래를 더한다. 스키마 번호는 올리지 않는다(알 수 없는 최상위 키 보존 규칙이 있어 이전 판과 공존한다).
+
+```json
+{
+  "schema": 1, "rev": 7, "updated_at": 1796300000,
+  "default_provider": "claude",
+  "selection": {"route": "claude.cli", "models": {"claude.cli": "haiku", "claude.oauth": "claude-haiku-5-5"}},
+  "tiers": {}, "fallback": {"enabled": false, "provider": null}, "limits": {"daily_usd": null, "daily_tokens": null},
+  "ack": {
+    "notice":   {"claude.oauth": {"version": "36e-risk-1", "at": 1796300000}},
+    "transfer": {"openai": {"version": "36d-7.2-1", "at": 1796300000}}
+  }
+}
+```
+
+- `selection.route`: Route id 또는 `null`. `selection.models`: Route id → 그 Route 카탈로그의 모델 id(경로를 바꿨다가 돌아와도 고른 모델을 기억한다).
+- `default_provider` 는 선택 API 가 `Route.settings_provider` 로 함께 쓴다(P5a 의 `KNOWN_PROVIDERS` 를 바꾸지 않는다).
+- `ack.notice.<route>`: 선택 전에 받는 위험 고지 확인(`claude.oauth`). `ack.transfer.<provider>`: Claude 가 아닌 회사로 질의가 간다는 외부 전송 고지(22 3.4, 36d 7절). 키 이름 규칙 `^[a-z]+(\.[a-z]+)?$`.
+- 비밀은 없다. 계정 핸들도 넣지 않는다(oauth 의 계정 핸들은 vault 레코드에만).
+
+`settings_store.py` 변경(B1, P5a 병합 뒤, 이 파일을 고치는 묶음은 B1 하나):
+
+| 위치 | 변경 |
+|---|---|
+| `KNOWN_KEYS`, `defaults()` | `"selection"` 추가, 기본값 `{"route": None, "models": {}}` |
+| `SettingsStore.__init__` | `validators: dict[str, Callable] | None` 인자. 키 이름 → 정규화 함수. 저장소는 connect 를 import 하지 않는다(서비스가 주입) |
+| `_validate_known` | `selection` 이 있으면 `validators["selection"]` 로 검사. 검증기가 없으면 저장된 값과 같을 때만 받는다 |
+| 새 메서드 `set_ack(group, key, version)` | `ack.<group>.<key> = {version, at}` 를 한 번의 원자적 쓰기로 넣고 `rev+1`. `put()` 의 "ack 는 읽기 전용" 규칙은 그대로 |
+| 새 메서드 `update(rev, changes)` | 선택 API 가 `selection` 과 `default_provider` 를 한 번에 바꾸는 얇은 래퍼(`put` 과 같은 검사와 rev 충돌) |
+
+`PUT /api/settings` 로는 `selection` 을 바꿀 수 없다(같은 값만 받는다). 선택은 `POST /api/providers/select` 한 길로만 바뀐다(A-30). Gate 의 선택 시점 검사를 한 곳에서 하기 위해서다.
+
+### 2.7 질의 경로 반영
+
+지금 `AskService` 는 `ask_fn` 과 `cache_route` 를 시작 때 한 번 정한다 `[관찰 service.py:1578, 1594, 3797, 3867]`. 실행 중에 선택을 바꾸려면 질의마다 스냅샷이 필요하다.
+
+```python
+# wask/connect/runtime.py (B1)
+@dataclass(frozen=True)
+class Resolved:
+    route: Route
+    model: str | None
+    cache_route: str            # service.cache_route(cache_id, model) 결과. 답 캐시 조회·저장에 그대로 쓴다
+    ask_fn: Callable            # claude_runner.ask 와 같은 키워드를 받는 함수(서비스의 _accepts 검사를 그대로 통과)
+    gate: GateResult
+
+class ConnectRuntime:
+    def __init__(self, settings, paths, *, clock=..., locate=..., spawn=...): ...
+    def resolve(self, route: str | None = None, model: str | None = None) -> Resolved: ...
+    def snapshot(self) -> Resolved: ...            # resolve() 를 활성 선택으로. 선택이 없으면 claude.cli(A-04)
+    def providers_view(self) -> dict: ...          # GET /api/providers 응답(캐시만 읽는다)
+    def state_summary(self) -> dict: ...           # /api/state 의 connect 요약
+```
+
+서비스 쪽 변경(B1, `service.py`, 모두 `EPOCH_SERVICE_NAMES` 밖):
+
+| 위치 | 변경 |
+|---|---|
+| `class Job` | 필드 `route: Resolved | None` |
+| `AskService.__init__` | `router: ConnectRuntime | None = None` 인자. 없으면 지금처럼 고정 `cache_route`·`ask_fn` 으로 만든 정적 `Resolved` 를 쓴다(기존 시험과 `--fake` 그대로) |
+| `AskService.on_q` | 캐시 조회 전에 `route = router.snapshot()` 을 잡고 `Job(..., route=route)`. 조회 서명은 `route.cache_route` |
+| `AskService._work`, `_tier_thread`, `_on_tier`, `_salvage` | `self.ask_fn(job.q, …)` → `job.route.ask_fn(job.q, …)`, `self.cache_route` → `job.route.cache_route`. 호출 순서와 조립은 바꾸지 않는다(`CACHE_SCHEMA` 주석의 조건) |
+| `AskService._salvage` 첫머리 | `error_kind` 가 salvage 금지 집합이면 바로 `None`(2.3절) |
+| `AskService.state` | `"connect": router.state_summary()`(`{route, ready, reason}`) |
+| `_serve` | `ConnectRuntime` 을 만들어 `AskService(router=…)` 와 `dashboard_server.start(connect=…)` 에 넘긴다. 지금 `_serve` 안의 `ask_fn` 클로저는 `connect/runtime.py` 의 `claude.cli` ask 함수로 옮긴다 |
+| `EPOCH_EXCLUDED` | 새 모듈 전부(6.2절 표)를 B1 이 한 번에 넣는다 |
+
+실행기 주입(B1, epoch 재료 파일을 고치는 **유일한 커밋**):
+
+| 파일 | 변경 |
+|---|---|
+| `claude_runner.py` `ask`, `ask_stream` | 키워드 `executor=None` 을 더한다. `None` 이면 지금처럼 `ClaudeCliExecutor(...)` 를 만든다. 넘어오면 그것을 쓴다 |
+| `claude_runner.py` `ask_stream` | `executor.caps.web == "none"` 이면 `req.tools` 에서 `WebSearch`·`WebFetch` 를 빼고 `req.system` **끝**에 `WEB_OFF_PROMPT` 를 붙인다(36a 6절). `caps.partial` 이 False 면 워치독 모델 멈춤 한도를 60초로 늘린다 |
+| `prompts.py` | 새 상수 `WEB_OFF_PROMPT`(접미, 바이트 고정). `SYSTEM_PROMPT` 는 그대로 |
+
+- 모델을 부르는 길이 `ask_fn` 하나뿐인지 확인했다 `[관찰 a88c39d]`: 서비스의 deep·fast·salvage 는 모두 `self.ask_fn(...)` 을 지나고(1822, 2598, 2844행), `claude_runner.verify_answers`·`build_verify_cmd`(verify tier)는 서비스·`memory.py`·`persona.py`·`wowdb.py` 어디에서도 부르지 않는다. 패키지 안에서 `claude` 실행 파일을 직접 찾는 곳은 `cli.py` 의 `wask doctor`(`shutil.which`, 모델 호출 없음)뿐이다. 그래서 질의별 스냅샷만으로 "한 질의는 한 회사"(36b 8절)가 지켜진다. 이후 서비스가 verify 를 부르게 되면 같은 `Resolved.ask_fn` 을 지나게 하고, 비 Claude 경로에서는 끈다(A-35).
+- 자식 환경(인증 변수 제거)과 Job Object 는 **이 커밋에 넣지 않는다.** `claude_runner.ask` 가 이미 받는 `popen`·`runner` 주입점으로 runtime 이 감싼 함수를 넘긴다(B2). `executors/claude_cli.py` 의 바이트는 바꾸지 않는다.
+- runtime 의 비 Claude 경로 ask 함수는 늘 스트리밍 경로(`on_event` 를 준다)로 부른다. 비스트리밍 `ask()` 분기(`runner=subprocess.run`)는 `claude.cli` 에만 남는다.
+- 새 실행기는 `RunResult.extras` 에 `timing`(dict)과 `estimate`(`cost_usd`, `turns`, `usage`)를 반드시 채운다. `ask_stream` 이 두 키를 읽는다 `[관찰 claude_runner.py:856]`.
+
+### 2.8 앵커와 답 캐시 영향
+
+| 앵커 | 값 | 이 설계에서 |
+|---|---|---|
+| `SYSTEM_PROMPT` sha12 | `62daab772287` | 그대로. 새 접미는 별도 상수 |
+| `EPOCH_SERVICE_NAMES` 본문 해시 | `5cda3634d7f72b34` | 그대로. B1 의 `service.py` 변경은 24개 이름 밖이다 |
+| `CACHE_SCHEMA` | 2 | 그대로. 서명 모양(`경로|모델|cache_sig`)과 호출 순서를 바꾸지 않는다 |
+| 답 캐시 epoch(DB·위키 제외 재료) | `b7bbe499efce` | **B1 의 실행기 주입 커밋에서 한 번 바뀐다.** `claude_runner.py`·`prompts.py` 가 `EPOCH_FILES` 에 있기 때문이다. 다른 모든 커밋에서는 그대로여야 한다(B1 이 새 값을 기록하고, 이후 묶음의 수용 기준에 그 값을 쓴다) |
+| `claude.cli` 서명 | `claude_cli|haiku|…` | 모델을 바꾸지 않는 한 그대로 |
+
+- epoch 를 지키는 대안은 `ask_stream` 을 새 모듈에 복제하는 것뿐인데, 하네스 로직을 두 벌로 만들어 결정 5 를 어긴다. 기각한다(A-01).
+- 새 경로의 어댑터 파일은 전역 `EPOCH_FILES` 에 넣지 않는다(넣으면 그 파일을 고칠 때마다 모든 경로의 캐시가 비워진다). 대신 그 Route 의 `cache_id` 에 `ROUTE_SIG_FILES` 바이트 해시 8자를 붙여, 어댑터가 바뀌면 그 경로의 답만 무효가 되게 한다(A-03). `EPOCH_EXCLUDED` 의 이유 칸에 "경로 서명 재료(ROUTE_SIG_FILES)"라고 적는다.
+- 경로를 바꾸면 다른 경로의 답 캐시는 쓰이지 않는다(서명이 다르다). 지우지는 않는다(TTL 로 사라진다).
+
+## 3. Claude OAuth 경로 (`claude.oauth`)
+
+### 3.1 구성 요소
+
+| 부품 | 파일 | 묶음 |
+|---|---|---|
+| PKCE 엔진(verifier, S256 challenge, state, 승인 주소 조립) | `wask/connect/oauth/pkce.py` | B3a |
+| 코드 받기: 루프백 리스너, 붙여넣기 | `wask/connect/oauth/receive.py` | B3a |
+| 어댑터 (가) 공식 등록 경로, (나) 사례와 같은 방식 | `wask/connect/oauth/adapters.py` | B3a(엔진 쪽), B3b(전송 쪽 헤더) |
+| vault(DPAPI 파일) | `wask/connect/oauth/vault.py` | B3a |
+| 갱신 coordinator | `wask/connect/oauth/refresh.py` | B3a |
+| 인증 공급자(상태, 로그인 시작·취소, 로그아웃) | `wask/connect/claude_oauth_auth.py` | B3a |
+| Messages 전송 계층 | `wask/executors/anthropic_messages.py` | B3b |
+| `ToolLoop`, `LoopExecutor` | `wask/executors/loop.py` | B3b |
+| 도구 호스트(MCP 서버 5개 프로세스 안 디스패치) | `wask/tool_host.py` | B3b |
+| 모의 인증 서버, 모의 Messages 서버 | `tools/wowf_ask/testdata/mock_oauth.py`, `mock_messages.py` | B3a, B3b |
+
+### 3.2 로그인 흐름
+
+1. FE `로그인` → `POST /api/providers/claude.oauth/login`. Gate(로그인 전): 차단 스위치, DPAPI 사용 가능, 위험 고지 확인(`ack.notice.claude.oauth`).
+2. `secrets` 로 `state`, verifier(43~128자)를 만들고 challenge 는 S256.
+3. 받기 방식은 어댑터가 정한다(A-13). **루프백**: `127.0.0.1` 의 빈 포트에 리스너를 먼저 띄운다(경로는 어댑터의 `Bind.redirect_path`, 한 번만 받고 5분 뒤 닫는다). **붙여넣기**: 리스너 없이 승인 뒤 화면에 나온 코드를 FE 입력 칸에 붙여 넣는다.
+4. 서버가 시스템 브라우저로 승인 주소를 연다(`webbrowser.open`, 앱 창에서 열지 않는다, 36b E4). 응답 202 `{kind:"browser", login_id, receive, expires_at}`.
+5. FE 는 `GET …/login/{login_id}` 를 2초 간격으로 읽는다. 상태: `awaiting_browser` → (`awaiting_code`) → `exchanging` → `succeeded` | `failed` | `cancelled` | `timeout`.
+6. 콜백(또는 붙여넣은 코드)의 `state`·경로·일회성을 검증하고 Gate(교환 전)를 통과하면 같은 redirect URI 와 verifier 로 토큰을 교환한다. 받은 scope 를 확인한다.
+7. vault 에 쓰고 verifier·코드·`state` 는 메모리에서 지운다(36b I7). 화면에는 불투명한 계정 핸들만 간다.
+8. 성공하면 상태 캐시를 `logged_in` 으로 바꾸고 SSE `state` 로 FE 에 알린다.
+
+- 취소: `POST …/login/{id}/cancel` 이 리스너를 닫고 흐름을 `cancelled` 로 끝낸다. 재시도는 새 `login` 호출이다(진행 중이면 409 `login_in_progress`, 이전 흐름을 취소하고 다시 부르면 된다).
+- 동시에 진행할 수 있는 흐름은 Route 당 하나다. 속도 제한 W7: `login` 은 Route 당 분당 3회.
+- 승인 주소, 토큰 주소, 클라이언트 식별자, scope 는 어댑터 상수다. 값은 이 문서에 적지 않고 구현 전에 확인한다(A-14, 구현 전 확인 K-01~K-04).
+
+### 3.3 vault
+
+- 36b 10.1 의 V2(DPAPI 사용자 범위로 암호화한 한 파일, C17 확정)를 그대로 쓴다. 위치는 `<쓰기 위치>/vault/<키 해시>.bin`(설치 환경 `%LOCALAPPDATA%\wask\vault\`, dev 변형은 `wask-dev`). `wask_paths.py` 는 고치지 않고 `paths.write_root / "vault"` 로 계산한다(P5a 가 고친 파일과의 충돌을 피한다).
+- 레코드 `{v, route, account, client_kind("a"|"b"), scope, access_token, refresh_token, expires_at, updated_at}`. 임시 파일에 쓰고 `os.replace`.
+- DPAPI 를 쓸 수 없으면 `policy_blocked` 이고 평문으로 내려가지 않는다.
+- 로그아웃(`POST …/logout`): 어댑터에 폐기 주소가 있으면 부르고(실패해도 계속), 그 Route 의 vault 레코드와 잠금 파일을 지운다. 결과 `{revoked: true|false|null, deleted: true}`. 다른 Route 의 레코드와 설정의 `selection`·`ack` 은 건드리지 않는다(A-15).
+- 마스킹(36b 10.4): 진단 로그 필드는 질의 ID, Route id, 지연, 오류 분류뿐. HTTP 헤더·본문, 콜백 쿼리, 코드는 기록하지 않는다. 로그 기록기의 패턴 마스킹은 기존 것을 쓴다.
+
+### 3.4 갱신 coordinator
+
+36b 10.2 그대로다: 만료 5분 전부터 갱신 대상, 프로세스 안 계정별 단일 실행, vault 옆 잠금 파일(`msvcrt.locking`)로 프로세스 사이 직렬화, 잠금 뒤 다시 읽기, 버전 비교 후 교체(CAS), `invalid_grant` 는 `expired` 로 보내고 되풀이하지 않는다. 추론 401 이면 한 번 갱신 후 재시도하고, 그래도 401 이면 `auth_required` 다.
+
+### 3.5 전송 계층: 표준 라이브러리로 한다
+
+docs/33 7.1 의 기준으로 `anthropic` 패키지를 평가했다.
+
+| 기준 | `anthropic` 패키지 | 표준 라이브러리(`http.client`, `json`, `ssl`) |
+|---|---|---|
+| 이유 | 요청 조립·재시도·스트림 파싱을 준다 | Messages 호출은 JSON POST 하나다. 어댑터 (나)는 헤더를 직접 다뤄야 해서 SDK 의 이점이 작다 |
+| Windows 설치 | 본체는 순수 Python. 따라오는 의존(`httpx`, `pydantic`·`pydantic-core`, `jiter`, `anyio`, `distro` 등)에 컴파일 휠이 섞인다 `[미검증: 버전별 휠]` | 추가 없음 |
+| 라이선스 | MIT 와 BSD·MIT 계열 `[미검증: 의존 전부]` | 해당 없음 |
+| 폴백 | 이 경로에만 필요해 지연 import 로 둘 수 있다 | 해당 없음 |
+| 크기·시작 시간 | `pydantic` import 비용이 서비스에 얹힌다 `[추정]` | 없음 |
+| 시험 | 모의 서버 주소로 바꿀 수 있다 | 모의 서버 주소로 바꾸기 쉽고 요청 바이트를 그대로 단언할 수 있다 |
+
+**권고: 표준 라이브러리.** 첫 구현은 **비스트리밍**(`stream:false`) 호출이다. 그래서 `claude.oauth` 의 `caps.partial=False` 이고 줄 먼저 쓰기는 꺼진다(워치독 모델 한도 60초). 스트리밍이 필요해지면 36b 9.2 대로 직접 SSE 파서를 쓰고, 불안정하면 `httpx` 를 7.1 기준으로 더한다(A-12).
+
+전송 계층의 책임:
+
+- `ModelTransport.create(messages, system, tools, model, max_tokens, tool_choice) -> ModelReply(content_blocks, stop_reason, usage)`.
+- 토큰 임대(갱신 coordinator), 401 처리, `Bind.inference_origins` 밖 주소 거부, 리다이렉트 미추종(36b E3).
+- 프롬프트 접두 캐시: 시스템 블록과 마지막 도구 정의에 캐시 표식을 단다 `[설계 판단]`. 적중률은 `usage` 의 캐시 토큰으로 관찰한다.
+- 어댑터 (나)가 요구하는 앞쪽 시스템 블록은 **전송 계층이 별도 블록으로** 앞에 둔다. `RunRequest.system` 바이트는 바꾸지 않는다(36a 9절 3항의 예외는 36b 13절 표에 이미 적혀 있다). 그 문구는 문서에 적지 않는다.
+- 예외 메시지는 분류 코드로 바꾼 뒤 기록한다.
+
+### 3.6 `ToolLoop`·`LoopExecutor`·도구 호스트
+
+- `LoopExecutor(Executor)`: `route_id="claude_oauth"`, `caps=Capabilities(owns_tool_loop=False, structured="schema", partial=False, tool_events=True, web="none", hard_isolation=True, cost="tokens")`. 생성자는 `transport`, `tool_host`, `clock` 을 받는다.
+- `ToolLoop.run(req, emit, cancel)`:
+  1. `tool_host.list_tools(req.mcp_servers)` 와 `req.tools` 의 교집합만 모델에 보인다(`WebSearch`·`WebFetch` 는 없다). 이름은 정규 이름 `mcp__<서버>__<도구>` 그대로다(36a 3.2).
+  2. 구조화 답은 `StructuredOutput` 이라는 도구(입력 스키마 = `req.schema`)로 받는다. 모델이 이 도구를 부르면 `mark(compose_start)` 를 내고 입력을 검증한다. 스키마 위반이면 `schema_reject` 를 내고 한 번 더 기회를 준다.
+  3. 도구 호출은 스레드(최대 4)로 병렬 실행하고 호출마다 `tool_start`·`tool_end(body_kind="full")` 를 낸다. 호출 한도는 `req.tool_timeout_s`.
+  4. `req.max_turns` 를 직접 집행하고 넘으면 `final(is_error=True, subtype="error_max_turns")`.
+  5. 매 턴 사이와 HTTP 대기 중에 `cancel` 을 확인한다. 취소면 `end="cancelled"`.
+  6. 종료 때 `final` 을 정확히 한 번 낸다. `cost_usd` 는 단가표(`executors.claude_cli.PRICE_PER_MTOK`, import 만 한다)로 환산한 추정값이고 `extras.estimate` 와 `timing` 을 채운다.
+- 경계 시험: `executors/loop.py`·`anthropic_messages.py` 의 import 목록에 하네스 모듈(`categories`, `grounding`, `prefetch`, `service`)과 MCP 서버 모듈이 없다(36 P6 기준, `test_executor_boundary` 확장).
+- 도구 호스트 `wask/tool_host.py`(실행기 밖, runtime 이 만들어 주입):
+  - `ToolHost` 프로토콜: `list_tools(servers) -> list[ToolDef]`, `call(name, args, timeout) -> (ok, body)`.
+  - `InProcessToolHost`: `McpServer` 설정(command·args·env)에서 서버 객체를 만들고 `handle({"method":"tools/call",…})` 를 부른다. `LocalServer`, `WikiServer`, `StateServer`, `GameServer`, `ProxyServer` 모두 `handle` 이 있다 `[관찰]`. 설정 인자에서 생성자 인자로 옮기는 방법은 B3b 의 첫 확인 항목이다(`prefetch._server` 는 앞의 셋만 만든다 `[관찰 36a 5절]`, `prefetch.py` 는 epoch 재료라 고치지 않고 같은 생성 방식을 `tool_host.py` 에 둔다).
+  - `StdioToolHost`: 프로세스 안 생성이 확인되지 않은 서버만, CLI 경로와 같은 command·args 로 stdio 자식을 띄워 JSON-RPC 로 부른다(B2 의 자식 환경·Job Object 를 쓴다). 기본은 프로세스 안이다(A-20).
+
+### 3.7 동의·고지의 FE 위치
+
+| 시점 | 화면 | 기록 |
+|---|---|---|
+| `claude.oauth` 카드에서 `이 경로 사용` 또는 `로그인` 을 처음 누를 때 | 대화상자: 이 경로가 하는 일(공식 CLI 를 거치지 않고 이 앱이 받은 토큰으로 직접 호출, 토큰은 이 PC 의 vault 에 보관), 약관 금지 문구와 집행 이력의 사실 요약, **당신의 구독 계정에 계정 조치(정지 등) 가능성**, 공식 CLI 경로(`claude.cli`)가 따로 있다는 점, 끄는 방법과 로그아웃 때 지워지는 것. 확인란 체크 뒤 `확인` | `POST /api/providers/claude.oauth/ack {group:"notice", version}` → `ack.notice.claude.oauth` |
+| Codex·Gemini 를 처음 고를 때 | 외부 전송 고지(36d 7절 공통 문안 + 제공자 덧붙임) | `ack.transfer.openai`, `ack.transfer.google` |
+| 고지 문안 버전이 바뀐 뒤 | 같은 대화상자를 다시 보인다 | 새 버전으로 기록 |
+
+- 문안 원천은 `wask/connect/notices.py` 의 상수(버전 문자열 포함)이고 `GET /api/providers` 의 `notices` 로 FE 에 간다. 범위는 36 7.3 Q6 의 권고(약관 금지 문구·집행 이력·계정 위험·자격 증명 읽기 범위)를 기본값으로 쓴다(A-09). 자격 증명 읽기 범위 문단은 B7 이 생길 때 넣는다.
+- 36b 12절은 첫 사용 고지를 "막지 않는 안내여도 된다"로 두었다. 이 설계는 `claude.oauth` 가 활성 경로가 될 수 있으므로 **선택·로그인 전에 확인 한 번**을 받는다(A-08). 질의마다 다시 묻지 않는다.
+
+### 3.8 다른 앱 자격 증명 읽기(B7, 아침 범위 밖)
+
+C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_creds`)가 없으면 읽지 않고, 읽은 원문은 로그·화면·설정·DB·캐시·이력에 남기지 않는다(확정 제약). B3 의 vault·전송 계층은 이 읽기 없이 완결된다.
+
+## 4. `claude.cli`, `codex.cli`, `gemini.agy`
+
+### 4.1 공통(B2 가 만들고 B5·B6 이 쓴다)
+
+| 부품 | 파일 | 내용 |
+|---|---|---|
+| 실행 파일 찾기·버전 | `wask/connect/cli_locate.py` | `shutil.which` → 알려진 설치 위치(36b 5절) → 설정의 사용자 지정 경로. `--version` 파싱, 최소 버전과 시험한 최고 버전(A-33) |
+| 자식 환경 | `wask/connect/child_env.py` | 36b 7절 (1) 인증 변수 거부 목록을 먼저 적용. (2) 최소 허용 목록은 CLI 마다 `--version`·상태 명령 성공을 시험으로 확인한 뒤 켠다. 환경에 있던 인증 변수는 **이름만** 카드 경고로 보낸다 |
+| Job Object | `wask/connect/jobobj.py` | 실행마다 job, `KILL_ON_JOB_CLOSE`, 취소는 `TerminateJobObject`, 실패 시 `taskkill /T /F` |
+| 생성 래퍼 | `wask/connect/spawn.py` | `popen`·`runner` 를 감싸 `env=child_env(...)` 로 바꾸고 job 에 넣는다. runtime 이 `claude_runner.ask(popen=…, runner=…)` 로 넘긴다(2.7절) |
+| 터미널 열기 | `wask/connect/terminal.py` | `wt.exe` 가 있으면 새 창, 없으면 `cmd.exe /c start "" cmd /k <명령>`. 명령은 매니페스트 상수뿐(사용자 입력이 들어가지 않는다). 자식 환경 적용, job 밖(`CREATE_BREAKAWAY_FROM_JOB`). 로그인 뒤 결과를 볼 수 있게 창을 남긴다(A-32) |
+| 상태 캐시 | `wask/connect/status.py` | TTL 300초, `check` 는 Route 당 10초에 1회, 실패 뒤 재확인 |
+
+### 4.2 `claude.cli` (B2)
+
+- 상태: `claude auth status` 의 종료 코드와 `authMethod`, `loginExpiresAt` 만 읽는다(36b 6.1 표 그대로). 나머지 출력은 즉시 버린다.
+- 로그인: `claude auth login`. 로그아웃: 벤더 로그아웃 명령(이름 `[미검증]`, K-05).
+- 실행: 지금의 argv 그대로(골든 불변). 바뀌는 것은 `popen`·`runner` 래퍼를 통한 환경과 job 뿐이다. `executors/claude_cli.py` 는 고치지 않는다.
+- 명령줄 길이 계측(R21): 하네스 조합별(`deep_system_prompt` 조합, 페르소나, 사전 조회 상한 6,000바이트, 대화 맥락)로 `build_cmd` 결과의 Windows 명령줄 길이를 재는 시험 스크립트를 만들고, 32,767자의 80%를 넘는 조합이 있으면 보고한다. stdin 전달로 바꾸는 일은 argv 골든과 epoch 를 바꾸므로 이 묶음에서 하지 않고 조정 목록에 올린다.
+
+### 4.3 `codex.cli` (B5), `gemini.agy` (B6)
+
+- 실행 인자, 상태 확인, 격리 판정은 36b 6.2·6.3 그대로다. 어댑터는 문서에 적힌 이벤트 형식으로 만든 **가짜 CLI** 로 시험한다.
+- `codex.cli`: 상태 `codex login status`(종료 코드와 "ChatGPT" 여부만, 파싱 실패는 `unknown`). 로그인 `codex login`. `command_execution`·`file_change` 이벤트가 오면 결과를 버리고 `isolation_violation` 으로 Route 를 차단한다.
+- `gemini.agy`: 상태 명령이 없어 `unknown` 으로 시작하고 질의 결과로 갱신한다. `연결 확인` 은 가장 짧은 `agy -p` 한 번이고 버튼에 "모델 호출 1회가 한도에서 차감됩니다"를 적는다(C13). 로그인은 터미널에서 `agy` 를 대화형으로 한 번 실행한다. `agy` 가 도구 루프를 소유하는 실행에만 쓰고, 이 Route 의 salvage 단발 호출은 끈다(Q3 권고, A-18). 허용 밖 도구 이벤트는 Codex 와 같다.
+
+### 4.4 관문 전 표시 규칙
+
+- `routes.py` 의 `GATE` 상수(Route → 통과한 CLI 버전 범위와 날짜)가 비어 있으면 그 Route 는 `selectable=False`, 배지 `확인 전`, 카드 설명 "유료 관문 확인 전입니다. 시험은 플레이그라운드에서 할 수 있습니다"다.
+- 로그인·로그아웃·`연결 확인` 은 관문과 무관하게 된다(아침 라이브 시험에 필요하다).
+- 사용자가 관문을 확인하면 B5·B6 의 후속 커밋이 `GATE` 의 자기 행만 고친다.
+
+## 5. 첫 실행·메뉴·FE
+
+### 5.1 첫 실행 상태 판정
+
+설치 직후 서비스가 처음 켜지면 `settings.json` 이 없거나 `selection.route` 가 `null` 이다. 이때:
+
+- 질의 경로는 `claude.cli` 를 암묵 기본으로 쓴다(지금 동작과 같고 답 캐시 서명도 같다, A-04). CLI 가 없으면 지금처럼 `claude CLI not found` 로 끝난다.
+- `GET /api/providers` 는 `setup={needed:true, reason:"no_selection"}` 를 준다.
+- 서비스 시작 때 설치된 CLI 의 상태 명령을 한 번 돌려 카드가 바로 상태를 보이게 한다(A-21).
+
+### 5.2 FE 가드
+
+`app.js` 의 `bootstrap()` 에서(B4):
+
+1. `/api/state` 와 함께 `/api/providers` 를 읽는다. 404 거나 실패면 가드를 건너뛴다(오래된 서비스, 목업에서 고리를 만들지 않는다).
+2. `setup.needed` 이고, 지금 보기가 `providers` 가 아니고, 새 창 보기(`popup`)가 아니고, 이번 세션에 `나중에` 를 누르지 않았으면 `location.replace('?view=providers&from=setup')`.
+3. `providers` 보기는 `from=setup` 이면 맨 위에 "처음 쓰기 전에 모델을 고르고 로그인하세요" 띠와 `나중에` 버튼을 보인다. `나중에` 는 `sessionStorage` 에 그 시점의 `rev` 를 적고 이전 보기(없으면 대시보드)로 돌아간다. 창을 닫았다 열면 다시 안내한다.
+4. 선택과 로그인이 끝나 `ready=true` 가 되면 띠가 "준비됐습니다"로 바뀌고 `대시보드로` 버튼을 보인다(자동 이동하지 않는다).
+5. 다른 보기에서는 `ready=false` 이면 상단 상태 줄에 `모델 선택 필요` 배지(누르면 `providers`)를 보인다. SSE `state` 의 `connect` 요약으로 갱신한다.
+
+### 5.3 모델 선택 뷰
+
+1280px, 라이트·다크 두 테마, 와스크 CSS 토큰. 모바일 폭은 보지 않는다.
+
+```
++------------------------------------------------------------------------------------------+
+| 와스크  [대시보드][질문 상세][콘솔][질문 이력][통계][메모리][페르소나][모델 선택][플레이그라운드] |
++------------------------------------------------------------------------------------------+
+| (처음 실행) 처음 쓰기 전에 모델을 고르고 로그인하세요.                         [나중에]  |
+| 질문과 맥락은 고른 회사로 전송됩니다. [전송 내용 보기]                                    |
++--------------------------------------------+---------------------------------------------+
+| (o) Claude · 구독 로그인(OAuth)  [실험]    | ( ) Claude · 로컬 CLI  [권장] [사용 중]     |
+| 상태: 로그아웃                             | 상태: 로그인됨 · 만료 41일 전 · v2.1.3xx    |
+| 이 앱이 브라우저 로그인으로 받은 토큰으로  | Claude Code CLI 를 실행합니다.              |
+| Claude 를 직접 부릅니다. [위험 안내 보기]  |                                             |
+| 모델: (o)빠름 ( )표준 ( )깊음              | 모델: (o)빠름 ( )표준 ( )깊음               |
+| [브라우저에서 로그인] [로그아웃]           | [터미널에서 로그인] [연결 확인] [로그아웃]  |
+|                         [이 경로 사용]     |                           [이 경로 사용]    |
++--------------------------------------------+---------------------------------------------+
+| ( ) Gemini · agy  [확인 전]                | ( ) OpenAI · Codex  [확인 전]               |
+| 상태: 확인 안 됨(첫 질문 뒤 표시)          | 상태: 설치 안 됨 · [설치 안내]              |
+| 유료 관문 확인 전입니다. 시험은 플레이그라 | 유료 관문 확인 전입니다.                    |
+| 운드에서 할 수 있습니다.                   |                                             |
+| 모델: CLI 기본                             | 모델: CLI 기본                              |
+| [터미널에서 로그인] [연결 확인(호출 1회)]  | [터미널에서 로그인] [연결 확인]             |
+|               [이 경로 사용](비활성)       |                [이 경로 사용](비활성)       |
++--------------------------------------------+---------------------------------------------+
+| 저장됨 · rev 7 · 마지막 기록: 경로 선택 성공                                              |
++------------------------------------------------------------------------------------------+
+```
+
+- 카드 넷은 2×2 격자다. `사용 중` 배지는 활성 경로에만 붙는다. 카드 전체가 `role="radio"` 묶음이고 화살표 키로 옮겨 다닌다. 버튼은 모두 키보드로 쓸 수 있다.
+- `이 경로 사용` 은 `POST /api/providers/select {route, model, rev}`. 고지가 필요하면 409 `notice_required` 를 받고 대화상자를 연 뒤 다시 보낸다. 409 `rev_conflict` 면 다시 읽고 알린다.
+- 모델 라디오를 바꾸면 그 카드가 활성 경로일 때만 바로 저장하고, 아니면 `이 경로 사용` 때 함께 저장한다.
+- 환경에 인증 변수가 있으면 해당 카드에 "환경 변수 `ANTHROPIC_API_KEY` 가 있어 실행 때 뺍니다"처럼 **이름만** 보인다.
+- 오류·진행 문구는 버튼 옆 한 줄(`aria-live="polite"`)이다.
+
+### 5.4 트레이 메뉴
+
+- `로그인…` 을 `모델 선택…` 으로 바꾼다(항목 수 7 은 그대로, 36 P4 수용 기준 (4)). 동작은 지금처럼 창을 `LOGIN_PATH = "/?view=providers"` 로 연다 `[관찰 tray_app.py:43, 182]`. 지금 이 주소가 대시보드 기본 화면으로 열리는 것은 `providers` 보기가 없어서이고 B4 가 보기를 더하면 해결된다.
+- 상태 줄에 `/api/state` 의 `connect` 요약을 붙인다: `서비스 실행 중 · 게임 연결됨 · 모델 선택 필요`(준비 안 됨일 때만). 36c 11.2 의 "로그인 상태를 넣지 않는다"를 바꾼다(A-23).
+- `test_tray.py` 의 메뉴 문자열 단언(840행 부근, 887행 부근)을 B4 가 고친다.
+- 창 열기 경로 `--open-path` 는 그대로다 `[관찰 app.py:270]`.
+
+### 5.5 로그인·취소·재시도·로그아웃
+
+| 경로 | 로그인 | 진행 표시 | 취소 | 재시도 | 로그아웃 |
+|---|---|---|---|---|---|
+| `claude.oauth` | 시스템 브라우저(3.2절) | 상태 폴링, 붙여넣기 칸 | `취소` 버튼 | `다시 시도`(새 흐름) | vault 레코드 삭제와 원격 폐기 시도 |
+| CLI 셋 | 새 터미널 창에서 벤더 명령 | "터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요". 상태를 `logging_in` 으로 두고 5초 간격으로 최대 5분 동안 상태 명령을 다시 돌린다(`agy` 는 안 한다) | 해당 없음(창을 닫는다) | `터미널에서 로그인` 다시 | 새 터미널 창에서 벤더 로그아웃 명령(A-16) |
+
+터미널을 열 수 없으면 501 `terminal_unavailable` 과 함께 `명령 복사` 를 보인다.
+
+### 5.6 FE 모듈 분리
+
+`app.js` 는 3,227줄 한 파일에 보기를 더하는 구조다 `[관찰]`. 보기를 새 파일로 나눈다.
+
+- 보기 등록부는 36f 4절의 설계를 그대로 쓴다: `app.js` 가 `window.WaskDash = Object.freeze({registerView, writeFetch, onSse})` 를 만들고, 보기 파일이 `WaskDash.registerView('<id>', mount)` 로 자신을 등록한다. 보기 파일은 자기 `EventSource` 를 열지 않고 `onSse` 를 쓴다. 도움 함수(`h` 등)는 보기 파일 안에 작게 둔다. 36e 와 36f 가 같은 등록부 하나를 쓴다(A-22).
+- 등록부 코드는 B4 와 36f G3 가운데 **먼저 통합되는 쪽이** 넣고, 나중 쪽은 그것을 그대로 쓴다. 두 묶음 모두 36f 4절의 같은 명세로 짠다.
+- B4 의 `app.js` 변경: `VIEWS`·`PANEL_TITLE` 에 `providers`(제목 "모델 선택") 한 줄씩, 5.2절 가드, `ERRORS` 의 새 분류 문구, 상단 `모델 선택 필요` 배지. G3 는 `playground` 한 줄씩을 더한다.
+- 새 파일: `dashboard/providers.js`(B4), `css/dashboard-providers.css`(B4). playground 는 `dashboard/playground.js`, `css/dashboard-playground.css`(36f). `index.html` 에는 각 묶음이 `<script src="/static/<이름>.js" defer>` 와 CSS 링크를 한 줄씩 더한다(인접 줄 충돌은 나중 묶음이 푼다).
+- 정적 서버는 이 이름들을 이미 받는다(`_STATIC_NAME`, `.js` 는 `dashboard/`, `.css` 는 `css/`) `[관찰 dashboard_server.py:32, 308-327]`.
+
+## 6. API, 설정, 모듈
+
+### 6.1 API 표
+
+공통: JSON UTF-8, `Cache-Control: no-store`, CORS 헤더 없음, 응답에 `schema: 1`. 오류는 `{"error": "<code>", "message": "<한국어 한 줄>"}`(P5a 형식). 응답 어디에도 CLI 원문, 이메일, 조직, 토큰, 승인 코드, 키 값이 없다. 쓰기(POST)는 모두 P5a 의 W1~W7(Host, 경로·메서드, Origin, Sec-Fetch-Site, `X-Wowf-Token`, 본문 형식·크기, 속도)을 지나고 감사 로그에 남는다. 감사 action 이름은 표의 마지막 열이다.
+
+| 메서드·경로 | W1~W7 | 요청 | 응답 | 오류 | 감사 action |
+|---|---|---|---|---|---|
+| `GET /api/providers` | 읽기(Host 만) | 없음 | `{schema, rev, selection:{route, model}, ready, setup:{needed, reason}, routes:[{id, provider, label, auth, policy, selectable, badges[], status:{state, version, expires_at, checked_at, env_keys[]}, gate:{passed, reason}, models:[{id, label, class, default}], login:{kind:"terminal"\|"browser", in_progress}, notice:{group, version, acked}}], notices:{<group.key>:{version, title, body}}}`. 서브프로세스를 띄우지 않는다 | | |
+| `POST /api/providers/select` | 전부. 속도 분당 10 | `{route, model\|null, rev}` | 200 `{selection, rev}` | 409 `rev_conflict`, 409 `not_eligible`, 409 `notice_required{route, group, version}`, 409 `policy_blocked`, 422 `invalid` | `provider_select` |
+| `POST /api/providers/{id}/check` | 전부. Route 당 10초 1회 | `{}` | 200 `{status}` | 404 `unknown_route`, 409 `not_installed`, 429 | `provider_check` |
+| `POST /api/providers/{id}/login` | 전부. Route 당 분당 3 | `{}` | 202 `{kind:"terminal", command}` 또는 `{kind:"browser", login_id, receive:"loopback"\|"paste", expires_at}` | 409 `not_installed`, 409 `login_in_progress`, 409 `notice_required`, 409 `policy_blocked`, 501 `terminal_unavailable{command}` | `provider_login` |
+| `GET /api/providers/{id}/login/{login_id}` | 읽기 | 없음 | `{state, error_code?}`(코드·주소 없음) | 404 | |
+| `POST /api/providers/{id}/login/{login_id}/code` | 전부 | `{code}`(붙여넣기 방식만, 길이 상한 1KB) | 200 `{state:"exchanging"}` | 409 `bad_state`, 422 `bad_code` | `provider_login_code`(값 없음) |
+| `POST /api/providers/{id}/login/{login_id}/cancel` | 전부 | `{}` | 200 `{state:"cancelled"}` | 404 | `provider_login_cancel` |
+| `POST /api/providers/{id}/logout` | 전부. Route 당 분당 3 | `{}` | oauth 200 `{revoked, deleted}`. CLI 202 `{kind:"terminal", command}` | 404, 501 `terminal_unavailable` | `provider_logout` |
+| `POST /api/providers/{id}/ack` | 전부 | `{group:"notice"\|"transfer", version}` | 200 `{ack}` | 422 `version_mismatch`(현재 문안 버전과 다름) | `provider_ack` |
+| `GET /api/state` | 읽기 | | 기존 + `connect:{route, ready, reason}` | | |
+
+- `command` 는 표시용 문자열이다(예: `claude auth login`). 서버는 이 값을 다시 받지 않는다.
+- `dashboard_server.py` 는 `/api/providers` 로 시작하는 경로를 `connect/api.py` 로 넘긴다. 쓰기 경로 판정은 P5a 의 `WRITE_ROUTES`(정확한 경로 표)에 **경로 해석 함수 한 곳**을 더해 `connect.api.write_route(path, method) -> (action, kind, max_body, rate_rule) | None` 을 함께 본다(B1). 이후 API 가 늘어도 `dashboard_server.py` 는 고치지 않는다.
+
+### 6.2 모듈·파일 표
+
+새 파일(B1 이 빈 틀과 `EPOCH_EXCLUDED`·wheel 골든 등록을 한 번에 한다. 표의 "채우는 묶음"이 내용을 쓴다):
+
+| 파일 | 책임 | 채우는 묶음 | 답 캐시 재료 |
+|---|---|---|---|
+| `wask/connect/__init__.py` | 패키지 표시 | B1 | 제외 |
+| `wask/connect/routes.py` | Route 매니페스트, `ROUTE_SIG_FILES`, `GATE` | B1(행 넷), B5·B6(`GATE` 자기 행) | 제외 |
+| `wask/connect/models.py` | 모델 카탈로그 | B1 | 제외(모델 id 는 서명에 들어간다) |
+| `wask/connect/gate.py` | Policy Gate 순수 함수 | B1 | 제외 |
+| `wask/connect/errors.py` | 오류 분류 상수와 매핑 | B1 | 제외 |
+| `wask/connect/status.py` | 상태 캐시, 재확인 | B1(틀), B2(CLI 연결) | 제외 |
+| `wask/connect/selection.py` | `selection` 검증기, 선택 적용 | B1 | 제외 |
+| `wask/connect/notices.py` | 고지 문안과 버전 | B1(틀), B3a·B5·B6(문안) | 제외 |
+| `wask/connect/runtime.py` | `ConnectRuntime`, `Resolved`, 경로별 ask 함수 | B1 | 제외 |
+| `wask/connect/api.py` | `/api/providers*` 처리 | B1 | 제외 |
+| `wask/connect/cli_locate.py`, `child_env.py`, `jobobj.py`, `spawn.py`, `terminal.py` | CLI 공통 | B2 | 제외 |
+| `wask/connect/claude_cli_auth.py` | `claude.cli` 상태·로그인 명령 | B2 | 제외 |
+| `wask/connect/oauth/__init__.py`, `pkce.py`, `receive.py`, `vault.py`, `refresh.py`, `adapters.py` | OAuth 엔진 | B3a | 제외(`adapters.py` 는 경로 서명 재료) |
+| `wask/connect/claude_oauth_auth.py` | `claude.oauth` 인증 공급자 | B3a | 제외 |
+| `wask/executors/anthropic_messages.py`, `wask/executors/loop.py` | 전송 계층, `ToolLoop`/`LoopExecutor` | B3b | 제외(경로 서명 재료) |
+| `wask/tool_host.py` | 도구 호스트 | B3b | 제외(경로 서명 재료) |
+| `wask/connect/codex_auth.py`, `wask/executors/codex_cli.py` | Codex | B5 | 제외(`codex_cli.py` 는 경로 서명 재료) |
+| `wask/connect/agy_auth.py`, `wask/executors/agy_cli.py` | `agy` | B6 | 제외(`agy_cli.py` 는 경로 서명 재료) |
+| `dashboard/providers.js`, `css/dashboard-providers.css` | 모델 선택 뷰 | B4 | 해당 없음 |
+
+고치는 기존 파일과 구역:
+
+| 파일 | 구역 | 묶음 |
+|---|---|---|
+| `claude_runner.py` | `ask`, `ask_stream` 의 `executor` 인자와 능력 적용 | B1(epoch 1회) |
+| `prompts.py` | `WEB_OFF_PROMPT` 상수 추가 | B1(같은 커밋) |
+| `service.py` | `Job`, `AskService.__init__`·`on_q`·`_work`·`_tier_thread`·`_on_tier`·`_salvage`·`state`, `_serve`, `EPOCH_EXCLUDED` | B1 |
+| `settings_store.py` | 2.6절 표 | B1 |
+| `dashboard_server.py` | `/api/providers*` 위임 한 곳, `start(connect=…)` | B1 |
+| `dashboard/app.js` | 5.6절(등록부는 B4·G3 중 먼저 통합되는 쪽, `VIEWS`·`PANEL_TITLE`·가드·`ERRORS`·배지) | B4 |
+| `dashboard/index.html` | `providers.js` 스크립트와 CSS 링크 한 줄씩 | B4 |
+| `tray_app.py`, `test_tray.py` | 메뉴 이름, 상태 줄 | B4 |
+| `dashboard/dev_mock.py` | `/api/providers*` 목업 | B4 |
+| `testdata/wheel_files.txt` | 새 파일 목록 | B1 |
+| `test_cache_route.py` | `DEV_DIRS` 에 `testdata` 를 더한다. 분류 시험(`package_modules`)은 `tools/wowf_ask` 아래 `.py` 를 모두 훑으므로 `testdata/fake_cli/fake_cli.py`, `testdata/mock_oauth.py`, `testdata/mock_messages.py` 가 분류 대상이 되기 때문이다 `[관찰 test_cache_route.py:161-175]`. 지금 `testdata/` 에는 `.py` 가 없다 | B1 |
+| `test_prompt_hashes.py` 골든 | `WEB_OFF_PROMPT` 추가 | B1 |
+
+### 6.3 의존 방향
+
+```
+dashboard_server ──▶ connect.api ──▶ connect.runtime ──▶ connect.{routes, models, gate, status, selection, notices}
+service ──▶ connect.runtime                              │
+                                                         ├─▶ connect.*_auth ──▶ connect.{cli_locate, terminal, child_env, oauth.*}
+                                                         ├─▶ claude_runner.ask(executor=…, popen=…, runner=…)   (하네스, 경계 1 위)
+                                                         ├─▶ executors.{claude_cli, codex_cli, agy_cli, loop}   (경계 1 아래)
+                                                         └─▶ tool_host ──▶ MCP 서버 모듈 5개
+executors.loop ──▶ executors.anthropic_messages ──▶ (토큰 임대 콜백만 받는다. connect 를 import 하지 않는다)
+settings_store  ◀── (검증기 주입) ── service
+```
+
+- `claude_runner`·`executors/*` 는 `connect` 를 import 하지 않는다(하네스는 실행기 계약만 안다, 실행기는 로그인 계층을 모른다, 36a 2절). 토큰은 runtime 이 `token_lease` 콜백으로 전송 계층에 준다.
+- `connect` 는 하네스 모듈(`categories`, `grounding`, `prefetch`)을 import 하지 않는다. `service` 도 import 하지 않는다(서명 함수 `cache_route` 는 runtime 이 인자로 받는다).
+
+### 6.4 36f(playground)와의 접점
+
+| 접점 | 36e 가 정한 것 | 36f 가 하는 것 |
+|---|---|---|
+| 보기 | `providers`(`?view=providers`, `providers.js`)는 36e. 등록부 `WaskDash.registerView` 는 36f 4절 명세 하나를 같이 쓴다 | `?view=playground`, `dashboard/playground.js`, `css/dashboard-playground.css`, `VIEWS`·`PANEL_TITLE` 한 줄씩, `index.html` 한 줄씩(G3) |
+| 가드 | `setup.needed` 면 `playground` 도 `providers` 로 보낸다 | `ready=false` 를 받으면 "모델 선택으로" 버튼 |
+| 상태 조회 | `GET /api/providers`(6.1절) | 그대로 읽는다. 쓰지 않는다 |
+| 선택 반영 | `ConnectRuntime.resolve(route=None, model=None) -> Resolved` 와 `Resolved.ask_fn` | 요청마다 resolve 한다. 경로 지정은 Gate 를 똑같이 지나고 `selectable=False` 경로도 허용된다 |
+| 답 캐시 | `Resolved.cache_route` 를 준다 | playground 답은 답 캐시에 쓰지 않는 것을 권고한다(36f 가 정한다) |
+| 서버 경로 | `/api/providers*` | `/api/playground/*` 전부(`ask`, `cancel`, `sessions`, `trace/<qid>`, `capabilities`)를 36f 의 `wask/playground.py` 가 처리한다. `dashboard_server.py` 의 `WRITE_ROUTES` 행 추가와 읽기 경로(G2, 약 15줄)는 B1 뒤에 병합한다 |
+| SSE | `/api/stream` 의 기존 이벤트와 `state` 의 `connect` 요약 | 이벤트 이름 `pg_trace` 하나만 더한다(G2). 보기 파일은 `onSse` 로 받는다 |
+| 설정 | `settings.json` 의 `selection`, `ack.notice`, `ack.transfer` | 설정 키를 쓰지 않는다. playground 토글은 요청 본문과 화면의 `localStorage`(`wowf-pg-*`) |
+| 질의별 경로 지정 | `resolve(route, model)` | G6 이 tap 래퍼의 Route 분기에서 부른다 |
+| 쓰기 보안 | P5a 의 `WRITE_ROUTES`·`write_guard` | 같은 조건을 쓴다 |
+| 새 파일 등록 | B1 이 36e 파일만 등록한다 | 36f 파일(`wask/playground.py`, CSS)은 36f 묶음이 `EPOCH_EXCLUDED`·wheel 골든에 넣는다(정렬된 자리) |
+
+## 7. 작업 묶음 분할
+
+### 7.1 분할표
+
+전제: **P5a 가 main 에 병합된 뒤 시작한다.** B1 이 인터페이스(파일 이름, `Resolved`, `Route`, API, 설정 키)를 먼저 고정하고 빈 틀을 main 에 넣으면 나머지는 서로 다른 파일만 고친다. 규모: S 1~2일, M 3~5일, L 1~2주(36 6절과 같다) `[추정]`.
+
+| 묶음 | 내용 | 선행 | 고치는 파일 | 수용 기준 | 시험 | 규모 | 병합 순서 | 충돌 위험 |
+|---|---|---|---|---|---|---|---|---|
+| **B1** 연결 계층 코어·인터페이스 고정 | Route 매니페스트, 모델 카탈로그, Gate, 오류 분류, 상태 캐시 틀, `selection` 검증, `ConnectRuntime`, `/api/providers*` 처리 틀(로그인·로그아웃은 `auth_impl` 호출만), 설정 저장소 확장, 서비스의 질의별 스냅샷, 실행기 주입과 능력 적용(epoch 1회), 새 파일 빈 틀과 등록 | P5a 병합 | 6.2 표의 B1 행 전부 | (1) 앵커 셋 불변(`62daab772287`, `5cda3634d7f72b34`, `CACHE_SCHEMA 2`). (2) epoch(DB·위키 제외)는 실행기 주입 커밋에서만 `b7bbe499efce` 에서 바뀌고, 새 값을 보고와 `docs/11` 45절 릴리스 메모에 적는다. (3) 선택 없음·`claude.cli`·`haiku` 의 답 서명이 지금과 같다. (4) 질의 도중 선택을 바꿔도 그 질의의 조회·저장 서명이 같다. (5) 가짜 실행기(`web="none"`)로 웹 도구가 빠지고 접미가 붙는다. (6) P5a 의 부정 시험 표가 새 쓰기 경로에도 통과. (7) 기존 시험 전부 통과, argv·원시 루프·파사드 골든 불변 | Gate 표, 설정 검증, runtime 스냅샷, `test_cache_route` 확장, API 부정 시험 | L | 1 | 낮음(다른 묶음 시작 전) |
+| **B2** `claude.cli` 상태·로그인·환경 | `cli_locate`, `child_env`(거부 목록), `jobobj`, `spawn`, `terminal`, `claude_cli_auth`, 실패 뒤 재확인, 명령줄 길이 계측 | B1 | B2 행 파일, 시험, `testdata/fake_cli/` | 가짜 CLI 시나리오 전부(8절), 자식 환경에 인증 변수 없음, 구성한 환경에서 `--version`·상태 명령 성공(가짜), 취소 뒤 자식 프로세스 0, 길이 계측 보고. `executors/claude_cli.py`·`claude_runner.py` 바이트 불변 | 8.1 | M | 2 | 낮음 |
+| **B3a** OAuth 엔진·vault·갱신 | PKCE, 받기(루프백·붙여넣기), 어댑터 틀 (가)(나), DPAPI vault, 갱신 coordinator, `claude_oauth_auth`, 고지 문안, 모의 인증 서버 | B1 | B3a 행 파일 | 36b T01·T02·T04·T05·T11(모의), 로그인 취소·시간 초과, 로그아웃 뒤 vault 파일 없음, 비밀 문자열이 vault 밖에 없음 | 8.3 | L | 4 | 낮음 |
+| **B3b** 전송·`ToolLoop`·도구 호스트 | Messages 전송(표준 라이브러리), `LoopExecutor`, `ToolHost`(프로세스 안, stdio 폴백), 모의 Messages 서버 | B1(B3a 와 병렬. 토큰은 콜백 가짜로 시험) | B3b 행 파일 | 모의 서버로 `--fake` 와 같은 모양의 결과, 도구 5개 디스패치, 구조화 답·스키마 거부·턴 상한·취소·401 갱신·429 분류, import 경계 | 8.3 | L | 5 | 낮음 |
+| **B4** FE 모델 선택 뷰·가드·트레이 | `app.js` 변경(5.6), `providers.js`, `dashboard-providers.css`, `index.html` 한 줄씩, `dev_mock.py`, 트레이 이름·상태 줄 | B1(API 계약) | B4 행 파일 | 두 테마 1280px 화면, 가드(고리 없음, `나중에`), 키보드 조작, 카드 넷 상태별 화면, 고지 대화상자, 트레이 메뉴 7항목 | 8.5 | M | 3 | 중간(`app.js`·`index.html` 은 36f G3 도 고친다. 7.2 규칙) |
+| **B5** Codex 어댑터 | `codex_auth`, `codex_cli` 실행기, 가짜 codex | B2 | B5 행 파일, `routes.py` 의 `GATE` 행(관문 뒤) | 가짜 CLI 로 상태·이벤트·격리 위반 폐기, `selectable=False` 동안 선택 거부 | 8.4 | L | 6 | 낮음 |
+| **B6** `agy` 어댑터 | `agy_auth`, `agy_cli` 실행기, 가짜 agy, salvage 끔 | B2 | B6 행 파일, `GATE` 행 | B5 와 같음 + `unknown` 에서 질의 결과로 상태 갱신, `연결 확인` 호출 1회 | 8.4 | L | 7 | 낮음 |
+| **B7** 다른 앱 자격 증명 읽기(C18b) | 동의 뒤 읽기, 원문 비보존 | B3a | `connect/oauth/import_creds.py`(새) | 동의 없으면 읽지 않음, 원문이 어디에도 없음 | 36b T07 | M | 9 | 낮음 |
+| **B8** 문서 개정 | 1.3절 표 전부 | B1~B4 병합 | `docs/36`, `36b`, `36c`, `22`, `12`, `privacy`, `36d` | 1.3절 각 행이 고쳐짐, 문서 시험 통과 | 문서 시험 | S | 8 | 문서만. 다른 묶음은 이 문서들을 고치지 않는다 |
+
+- 아침 라이브 시험에 필요한 최소 묶음은 B1, B2, B3a, B3b, B4 다. B5·B6 는 로그인·상태 시험(관문 전)까지 쓸 수 있다.
+- 36f 묶음(G0~G6)과의 순서는 7.2절 끝의 한 줄이다.
+
+### 7.2 공유 파일과 병합 규칙
+
+| 파일 | 고치는 묶음 | 구역 | 규칙 |
+|---|---|---|---|
+| `service.py` | 36e 는 B1 만. 36f 는 G1(`_serve`, `EPOCH_EXCLUDED`)·G4a·G5 | 2.7 표, 36f 6절 | B1 → G1 순. 36e 의 다른 묶음은 runtime·connect 안에서 해결한다 |
+| `dashboard_server.py` | B1, 36f G2 | B1: `/api/providers*` 위임과 경로 해석 함수. G2: `WRITE_ROUTES` 행과 `/api/playground/*` 읽기 경로 | G2 는 B1 뒤 |
+| `app.js`, `index.html` | B4, 36f G3 | 등록부(먼저 통합되는 쪽), `VIEWS`·`PANEL_TITLE` 한 줄씩, 스크립트·CSS 줄 | 나중 묶음이 인접 줄 충돌을 푼다 |
+| `settings_store.py` | B1 만 | 2.6 표 | |
+| `claude_runner.py`, `prompts.py`, `executors/claude_cli.py` 와 그 밖의 `EPOCH_FILES` | B1 의 주입 커밋만 | 2.7 표 | 이후 묶음의 수용 기준에 "epoch = B1 이 기록한 값" |
+| `EPOCH_EXCLUDED`, `testdata/wheel_files.txt` | B1(36e 파일 전부), 36f(자기 파일) | 정렬된 자리 | 계획에 없던 파일을 더한 묶음은 rebase 뒤 정렬된 자리에 넣는다 |
+| `routes.py` | B1, B5·B6 의 `GATE` 행 | 행 단위 | |
+| `dev_mock.py` | B4, 36f G3 | 서로 다른 함수 | G3 는 B4 뒤 |
+| 36·36b·36c·22·12 | B8 만 | 1.3 표 | |
+
+36e·36f 를 합친 병합 순서(한 줄): **G0(=P5a) → B1 → G1 → B2 → B4 → G2 → G3 → B3a → B3b → G4a → G6 → B5·B6 → B8 → B7**, G4b·G5 는 사용자 확인 뒤 별도 게이트. 각 묶음은 구현, 독립 검수, 병합 순서이고, 묶음 보고(`D:/work-github/tmp/<작업명>/REPORT.md`)에 HEAD 해시, 시험 수치, 앵커와 epoch 값, `[미검증]` 을 적는다(저장소 규칙).
+
+### 7.3 통합 브랜치 운용
+
+아침 라이브 시험에 필요한 B1, B2, B3a, B3b, B4 는 main 순차 병합으로는 시간 안에 끝나지 않는다. 그래서 통합 브랜치 `integ/p5-login` 을 둔다(지시자 결정 2026-12-08).
+
+1. `integ/p5-login` 은 P5a 가 들어간 main 에서 만든다. 워크트리는 `D:/worktrees/wow-f/integ-p5-login`.
+2. B1 을 먼저 구현·독립 검수하고 통합 브랜치에 병합한다. B1 이후의 묶음 브랜치는 통합 브랜치의 B1 병합 커밋에서 갈라져 병렬로 구현한다.
+3. 독립 검수를 통과한 묶음부터 차례로 통합 브랜치에 병합한다(위 한 줄의 순서를 따르되, 검수가 늦은 묶음이 뒤의 묶음을 막지 않게 서로 다른 파일만 고친 묶음은 순서를 바꿔도 된다). 병합마다 전체 시험과 앵커·epoch 확인을 돌린다.
+4. 사용자는 아침에 통합 브랜치 체크아웃으로 9절 체크리스트를 진행한다.
+5. **main 병합은 아침 라이브 시험 뒤 사용자 판단으로 한다.** 통합 브랜치는 그때 main 으로 fast-forward 또는 병합 커밋으로 들어가고, 실패한 묶음은 통합 브랜치에서 되돌린 뒤 따로 고친다.
+
+## 8. 시험 계획
+
+### 8.1 가짜 CLI (B2·B5·B6)
+
+`testdata/fake_cli/` 에 Python 스크립트 하나와 시나리오 JSON 을 둔다. `CliLocator` 의 사용자 지정 경로로 `[sys.executable, fake_cli.py, --scenario, <이름>]` 을 가리킨다(실제 CLI 를 찾지 않는다).
+
+| 시나리오 | 가짜 출력 | 기대 |
+|---|---|---|
+| `logged_out` | 상태 종료 코드 1, `authMethod:"none"` | `logged_out`, `setup.reason="logged_out"` |
+| `logged_in` | 종료 0, `claude.ai`, 만료 40일 뒤 | `logged_in`, 만료 표시 |
+| `expiring` | 만료 2일 뒤 | `expiring`, 강조, `ready=true` |
+| `expired` | 만료 지남 | `expired` |
+| `api_key` | `authMethod:"api_key"` | `policy_blocked` |
+| `env_key` | 부모 환경에 `ANTHROPIC_API_KEY` | 자식 환경에 없음, 카드에 이름만, 값은 어디에도 없음 |
+| `version_low` | `--version` 이 최소 미만 | `version_unsupported`, 실행 전 차단 |
+| `version_high` | 시험한 최고 초과 | 경고만, 실행 |
+| `rate_limit` | 질의 실패 + 상태 로그인됨 | "알 수 없는 실행 오류"(문구 픽스처가 모이기 전), salvage 함 |
+| `auth_fail` | 질의 실패 + 재확인 로그아웃 | `auth_required`, salvage 없음 |
+| `status_garbage` | 파싱 불가 | `unknown` |
+| `grandchild` | 손자 프로세스를 띄우고 멈춤 | 취소 뒤 프로세스 0(Job Object) |
+| `codex_shell` / `agy_shell` | 셸 실행 이벤트 | `isolation_violation`, 결과 폐기, Route 차단 |
+
+### 8.2 변이 시험
+
+- 인증 변수 거부 목록을 비우면 `env_key` 시험이 실패한다.
+- `Job.route` 대신 `self.cache_route` 를 쓰게 되돌리면 "질의 도중 선택 변경" 시험이 실패한다.
+- Gate 의 `notice_required` 검사를 빼면 선택 시험이 실패한다.
+- 변이 시험은 원본 워크트리가 아닌 사본 폴더에서 돌린다(저장소 규칙).
+
+### 8.3 모의 OAuth·Messages 서버 (B3a·B3b)
+
+- `mock_oauth.py`: `127.0.0.1` 임의 포트의 `http.server`. 토큰 교환(코드·verifier 검증), 갱신(회전, `invalid_grant`), 폐기. 승인 단계는 시험이 콜백 주소를 직접 불러 흉내 낸다(브라우저를 열지 않는다, `webbrowser.open` 은 주입한 가짜).
+- `mock_messages.py`: 대본(턴마다 응답 블록)을 받아 `tool_use` → `tool_result` 순환, `StructuredOutput` 호출, 스키마 위반, 401, 429, 500, 연결 끊김, 느린 응답(취소 시험)을 낸다. 리다이렉트를 주는 모드로 토큰이 다른 출처에 가지 않는지 본다(36b T05).
+- 동시성: 스레드 8개와 프로세스 2개가 같은 vault 를 동시에 갱신해도 회전이 한 번(36b T04).
+- 비밀 검사: 가짜 토큰 문자열로 전 구간을 돈 뒤 사용자 데이터 폴더 전체를 검색해 vault 파일 밖에 없음을 확인(36b T11).
+
+### 8.4 실행기 시험
+
+- 하네스 쪽은 가짜 실행기로 돈다(36a 2절 4항). 새 실행기는 녹화한 원시 출력(가짜 CLI, 모의 서버)으로 돈다.
+- `test_executor_boundary` 에 `loop.py`·`anthropic_messages.py`·`codex_cli.py`·`agy_cli.py` 를 더한다.
+
+### 8.5 FE 화면 시험 (B4)
+
+- `dev_mock.py` 에 `/api/providers*` 목업(시나리오 쿼리로 상태를 바꾼다)을 더하고 로컬 http 서버로 띄워 playwright 로 연다. `file:` 주소는 막혀 있으므로 쓰지 않는다.
+- 1280px, 라이트·다크, 테마 자동·호드·얼라이언스. 스크린숏은 임시 폴더(`D:/work-github/tmp/<작업명>/`)에 두고 저장소에 넣지 않는다.
+- 확인 항목: 가드 이동과 `나중에`, 고리 없음(목업 404 때), 카드 넷의 상태별 문구, 고지 대화상자의 확인란·버튼 활성, `rev_conflict` 처리, 키보드만으로 선택·로그인, `check_layout_stability.py` 통과. 모바일 폭은 보지 않는다.
+
+## 9. 사용자 아침 라이브 시험 체크리스트
+
+준비:
+
+- 개발 체크아웃에서 평소처럼 서비스를 띄우고(`tools/wowf_ask` 에서 `python -X utf8 -m wask serve`, 창은 `wask app` 또는 브라우저로 대시보드 주소) 대시보드를 연다.
+- 로그 위치: 서비스 로그는 `%LOCALAPPDATA%\wask\logs`(dev 변형 `wask-dev`), 쓰기 감사는 `<쓰기 위치>\ask\audit.jsonl`, 설정은 `<쓰기 위치>\ask\settings.json`.
+- **주의**: 브라우저 승인 화면과 터미널 창에는 코드·주소·계정 정보가 보인다. 화면 공유나 녹화를 끄고 하고, 코드·토큰을 대화나 이슈에 붙여 넣지 않는다. 로그에는 비밀이 남지 않아야 하므로 실패 보고에는 감사 줄과 오류 코드만 보낸다.
+
+| 단계 | 할 일 | 기대 화면 | 실패하면 볼 것 |
+|---|---|---|---|
+| 0 | 설정 파일이 없는 상태(새 dev 쓰기 위치)에서 대시보드를 연다 | 모델 선택 뷰로 이동, "처음 쓰기 전에…" 띠, 카드 넷 | 브라우저 콘솔, `GET /api/providers` 응답 |
+| 0b | 트레이 `모델 선택…` | 같은 뷰가 열린다 | 트레이 로그 |
+| C1 `claude.cli` | `터미널에서 로그인` → 터미널에서 로그인 완료 → `연결 확인` | `로그인됨`, 만료 표시 | 상태가 `unknown` 이면 CLI 버전(`claude --version`) |
+| C2 | `이 경로 사용`(빠름) → 게임 또는 playground 에서 질문 1개 | 답이 오고 질문 상세의 경로 표시가 `claude_cli` | 질문 상세의 오류 코드 |
+| O1 `claude.oauth` | `이 경로 사용` → 위험 고지 확인 → `브라우저에서 로그인` | 시스템 브라우저가 열림. 루프백이면 자동 완료, 붙여넣기면 코드 입력 칸 | 로그인 상태 `failed` 의 `error_code`, 감사 줄 `provider_login` |
+| O2 | 질문 1개(빠름), 이어서 표준 1개 | 답, 도구 호출이 질문 상세에 보임 | `auth_required`(401) → 모델 id·헤더 조건 확인 항목, `entitlement_missing` |
+| O3 | `로그아웃` | `로그아웃` 상태, vault 파일 없음(`<쓰기 위치>\vault`) | 감사 줄 `provider_logout` |
+| X1 Codex | (설치돼 있으면) `터미널에서 로그인` → `연결 확인` | `로그인됨`, 배지 `확인 전`, `이 경로 사용` 비활성 | `unknown` 이면 `codex login status` 출력 형식 |
+| X2 | playground 에서 Codex 경로를 지정해 질문 1~3개(유료 관문, 36b 6.2 항목) | 도구 이벤트가 보이고 셸 실행 이벤트 0 | `isolation_violation`, 이벤트 녹화 |
+| G1 Gemini | `터미널에서 로그인`(`agy` 대화형 실행) | 상태 `확인 안 됨` 유지(정상) | |
+| G2 | `연결 확인(호출 1회)` 또는 playground 질문 | `로그인됨` 으로 바뀜 | `authentication required` → 로그인 다시 |
+| 끝 | 결과를 조정 목록 A-17·A-18·K 항목에 적는다 | | |
+
+## 10. 조정·결정 후 조정 목록
+
+ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열린 결정), `K-<두 자리 번호>`(구현 전 확인할 외부 사실). 번호는 다시 매기지 않고 이어 붙인다. 구현 중 새로 생긴 항목은 다른 에이전트가 표 끝에 다음 번호로 더한다. 결정이 나면 "상태"를 `확정(날짜, 근거)` 로 바꾸고 "선택한 기본값"을 결정 내용으로 고친다.
+
+열 정의: **ID** / **내용**(무엇을 정해야 하나) / **선택한 기본값**(지금 구현이 따르는 것) / **바꿀 때 영향 범위**(파일·묶음·데이터) / **결정 필요 시점**(어느 묶음의 병합 전인가) / **상태**(`열림` 또는 `확정(…)`) / **출처**(36 의 Q·C 번호, 지시 번호).
+
+| ID | 내용 | 선택한 기본값 | 바꿀 때 영향 범위 | 결정 필요 시점 | 상태 | 출처 |
+|---|---|---|---|---|---|---|
+| A-01 | 답 캐시 epoch 가 실행기 주입 때문에 한 번 바뀌는 것을 받아들이는가 | B1 의 주입 커밋 한 번만 바뀐다(답 캐시가 한 번 비워진다). 복제 대안은 결정 5 위반이라 기각 | 받아들이지 않으면 비 Claude 경로 전부(B3b·B5·B6)를 만들 수 없다 | B1 병합 전 | 확정(2026-12-08, 지시자 결정): 받아들인다. B1 주입 커밋에서 epoch 한 번 변경, 릴리스 메모(`docs/11` 45절)에 적는다 | U1, 36a 8 |
+| A-02 | Route id 와 실행기 캐시 id | `claude.oauth`·`claude.cli`·`gemini.agy`·`codex.cli`, 실행기 id `claude_cli` 유지 | `claude_cli` 를 바꾸면 모든 답 캐시 무효 | B1 | 확정(2026-12-08, 지시자 기본값 승인) | 36b 2 |
+| A-03 | 새 경로 답 서명의 어댑터 해시 | `cache_id` 에 `ROUTE_SIG_FILES` 해시 8자 | 전역 `EPOCH_FILES` 로 넣으면 어댑터 수정 때 전 경로 캐시 무효 | B1 | 확정(2026-12-08, 지시자 기본값 승인) | 2.8 |
+| A-04 | 선택이 없을 때 질의 경로 | `claude.cli` 암묵 기본(현행 동작) | 질의 거부로 바꾸면 기존 사용자의 질문이 설정 전까지 실패 | B1 | 확정(2026-12-08, 지시자 기본값 승인) | U4 |
+| A-05 | 첫 실행 가드의 강도 | 이동 + 세션 동안 `나중에` 허용 | 강제로 바꾸면 고리·막힘 위험 | B4 | 열림 | U4 |
+| A-06 | 카드 순서 | 사용자 지시 순서(claude oauth, claude local, gemini, codex) | C12 순서로 바꾸면 `routes.py` 순서만 | B4 | 열림 | U2, C12 |
+| A-07 | `권장` 배지 | `claude.cli` 에 단다(36 Q21 의 읽기: 기본 안내는 CLI) | 문구만 | B4 | 열림 | Q21 |
+| A-08 | `claude.oauth` 를 활성 경로로 고를 수 있는가, 고지의 강도 | 고를 수 있다. 선택·로그인 전에 위험 고지 확인 한 번(36b 12 의 "막지 않는 안내"보다 강함) | 막지 않는 안내로 바꾸면 `notice_required` 코드 제거 | B1·B4 | 열림 | U2, 36b 12, 결정 10 |
+| A-09 | 위험 고지 범위 | 36 Q6 권고(약관 금지 문구·집행 이력·계정 위험, 자격 증명 읽기 범위는 B7 때) | `notices.py` 문안, 버전 올리면 재확인 | B3a 병합 전 | 열림 | Q6(C32 iii) |
+| A-10 | 모델 등급과 tier | `빠름/표준/깊음` 은 화면 라벨, 고른 모델 하나를 모든 tier 에, P5a `tiers` 는 화면에서 쓰지 않음 | tier 별 지정을 켜면 runtime·화면·설정 검증 확장 | B1 | 열림 | U2 |
+| A-11 | `claude.oauth` 기본 모델 | `claude-haiku-5-5`(현행 비용대) | 카탈로그 한 줄 | B1 | 열림 | |
+| A-12 | OAuth 전송 방식 | 표준 라이브러리, 비스트리밍 먼저, `anthropic` 패키지 미사용 | SDK 를 넣으면 docs/33 7.1 기록과 의존 추가 컨펌 | B3b | 열림 | 1.2 iii |
+| A-13 | OAuth 코드 받기 방식 | 루프백과 붙여넣기 둘 다 지원, 어댑터가 고른다 | 하나로 줄이면 `receive.py`·FE 입력 칸 | B3a | 열림 | 36b 13 표 |
+| A-14 | 어댑터 (나)의 값(식별자·헤더·접두·scope)의 출처와 위치 | 문서·로그에 쓰지 않고 `adapters.py` 한 모듈의 상수, 구현 전 확인(K-01~K-04) | 없음 | B3a 착수 전 | 열림 | 36b 13 |
+| A-15 | 로그아웃 때 지우는 범위 | 그 Route 의 vault 레코드와 잠금 파일, 원격 폐기 시도. 설정·동의 기록은 유지 | 동의까지 지우면 다음 로그인 때 고지 재확인 | B3a | 열림 | 36b 10.3 |
+| A-16 | CLI 경로 로그아웃 | 새 터미널에서 벤더 로그아웃 명령 | 안내만으로 바꾸면 `logout` API 가 `command` 만 돌려줌 | B2 | 열림 | 36b 5 |
+| A-17 | Codex·agy 관문 전 활성 선택 | 막는다. playground 경로 지정으로만 시험. 개발 스위치 없음 | 허용하면 `selectable` 규칙과 고지 | B5·B6 | 열림 | U2, C12 |
+| A-18 | `agy` 의 사용 범위 | CLI 가 루프를 소유하는 실행만, salvage 끔 | salvage 를 켜면 runtime 의 `agy` ask 함수 한 곳 | B6 병합 전 | 열림 | Q3(C14) |
+| A-19 | 관문 결과에 따른 기본 제공자 | 기본 제공자를 자동으로 정하지 않는다. 사용자가 고르고, 없으면 A-04 | 자동 추천을 넣으면 FE 문구 | B4 | 열림 | |
+| A-20 | 도구 호스트 방식 | 프로세스 안 디스패치, 생성이 확인되지 않은 서버만 stdio | 전부 stdio 로 하면 기동 시간 증가 | B3b | 열림 | 36a 5 |
+| A-21 | 시작 때 상태 확인 | 설치된 CLI 상태 명령 1회(모델 호출 없음, `agy` 제외) | 끄면 카드가 처음엔 `확인 안 됨` | B2 | 열림 | |
+| A-22 | FE 보기 분리 방식 | 36f 4절의 등록부 `WaskDash.registerView` 하나를 36e·36f 가 같이 쓴다. 보기 파일 `providers.js`·`playground.js` 와 `index.html` 한 줄씩. 등록부는 B4·G3 중 먼저 통합되는 쪽이 넣는다 | 동적 로딩으로 바꾸면 `index.html` 불변이지만 36f G3 설계를 고쳐야 한다 | B4·G3 착수 전 | 열림 | U7, 36f 4절 |
+| A-23 | 트레이 | `로그인…` → `모델 선택…`, 상태 줄에 준비 안 됨 표시 | 36c 11.2, `test_tray.py` | B4 | 열림 | U4 |
+| A-24 | 문서 개정 주체 | B8 한 묶음 | 묶음마다 하면 문서 충돌 | B8 | 열림 | U7 |
+| A-25 | C18b 의 시점 | B7 로 분리, 아침 범위 밖 | 앞당기면 B3a 와 동의 화면 | B7 | 열림 | C18b |
+| A-26 | 36 7.3 Q21 의 귀속 | 2026-12-08 지시가 "OAuth 는 선택지로 동작"을 정한 것으로 읽음 | 36 7.3, 36b 9.1 문장 | B8 | 열림 | Q21 |
+| A-27 | Q22(게시 계정의 두 답) | 36e 와 무관. 영향 없음 | 없음 | 해당 없음 | 열림(36e 밖) | Q22 |
+| A-28 | 구독 경로의 비용 표시 | 단가표 추정(`cost_estimated`), 일일 한도 그대로 적용 | 한도를 끄면 `CostLog` 분기 | B3b | 열림 | |
+| A-29 | salvage 건너뛰기 | `auth_required`·`rate_limited`·`policy_blocked`·`cli_missing`·`cli_version_unsupported` | 집합 한 줄 | B1 | 열림 | 36b 8 |
+| A-30 | 선택을 쓰는 길 | `POST /api/providers/select` 만, `PUT /api/settings` 로는 못 바꿈 | 열면 Gate 검사가 두 곳 | B1 | 열림 | |
+| A-31 | `claude.oauth` 의 `expired` 판정 | 갱신이 `invalid_grant` 일 때만 | access 만료를 따로 보이면 상태 값 추가 | B3a | 열림 | 36b 10.2 |
+| A-32 | 터미널 | `wt` 우선, 없으면 `cmd /k`, 창을 남김 | 닫히게 하면 결과를 못 봄 | B2 | 열림 | |
+| A-33 | CLI 최소·시험한 최고 버전 값 | B2 가 이 PC 의 실제 버전으로 채우고 `loginExpiresAt` 근거로 Claude 최소 2.1.318 | 값만 | B2 | 열림 | 36b 6.1 |
+| A-34 | 명령줄 길이가 80% 를 넘을 때 stdin 전달 | 이번 범위에서 하지 않고 계측만(바꾸면 argv 골든·epoch 이동) | `executors/claude_cli.py`, 골든 | 계측 결과 뒤 | 열림 | R21 |
+| A-35 | `ask_fn` 밖에서 모델을 부르는 길 | 지금은 없다(2.7절 관찰). verify tier 를 서비스가 부르게 되면 `Resolved.ask_fn` 을 지나게 하고 비 Claude 경로에서는 끈다. `wask doctor` 는 `claude` 만 찾으므로 B2 가 네 경로의 설치·버전 점검을 더한다 | 새 호출 지점이 생기면 그 묶음이 이 규칙을 따른다 | 해당 지점이 생길 때 | 열림 | 36b 8 |
+| A-36 | K-01~K-04 를 누가 언제 확인하는가 | 지시자가 맡긴 별도 조사 에이전트가 확인하고 결과를 B3a 구현 에이전트에게 직접 전한다. 값은 저장소 문서에 적지 않는다. 결과가 오기 전에는 B3a·B3b 가 모의 서버까지만 간다 | 결과가 늦으면 아침 O1·O2 라이브 시험을 할 수 없다 | B3a 착수 전 | 확정(담당 지정, 2026-12-08) | U3 |
+| K-01 | Anthropic OAuth 승인·토큰·폐기 주소 | 구현 전 확인 `[미검증]` | `adapters.py` | B3a 착수 전 | 조사 중 | 36b 13 |
+| K-02 | 클라이언트 식별자(어댑터 (가) 등록 정보, (나) 값) | 구현 전 확인 `[미검증]`. 저장소 문서에 적지 않는다 | `adapters.py` | B3a 착수 전 | 조사 중 | 36b 13 |
+| K-03 | scope 와 승인 뒤 코드 전달 방식(루프백·붙여넣기) | 구현 전 확인 `[미검증]` | `adapters.py`, `receive.py` | B3a 착수 전 | 조사 중 | 36b 13 |
+| K-04 | OAuth 토큰으로 Messages 를 부를 때 필요한 요청 조건과 쓸 수 있는 모델 id | 구현 전 확인 `[미검증]`, 아침 O2 에서 확인 | `anthropic_messages.py`, `models.py` | B3b 착수 전 | 조사 중 | 36b 13 |
+| K-05 | 벤더 로그아웃 명령 이름(claude, codex, agy) | 구현 전 확인 `[미검증]` | `*_auth.py` 상수 | B2·B5·B6 | 열림 | |
+| K-06 | `agy --help` 의 상태 하위 명령 | 설치 뒤 확인 `[미검증]` | `agy_auth.py` | B6 | 열림 | 36b 6.3 라 |
+
+## 11. 확인하지 못한 것
+
+- Anthropic OAuth 의 주소, 식별자, scope, 코드 전달 방식, 토큰으로 Messages 를 부르는 조건, 구독에서 쓸 수 있는 모델(K-01~K-04). 이 문서는 웹을 다시 보지 않았다.
+- `anthropic` 패키지 의존의 버전별 Windows 휠과 라이선스(3.5절 표).
+- 다섯 MCP 서버를 설정 인자에서 프로세스 안 객체로 만드는 방법(`GameServer`, `ProxyServer`).
+- 벤더 로그아웃 명령 이름, `codex login status` 출력 형식, `agy` 상태 명령, 한도 초과 출력(36b 8절).
+- `wt.exe` 가 없는 PC 에서 `cmd /k` 창의 동작, Job Object 밖으로 띄운 터미널이 서비스 종료 뒤에도 남는지.
+- B1 이 만든 뒤의 새 epoch 값(구현 때 기록).
+- 이 문서를 쓰면서 코드 시험을 돌리지 않았다. 코드 열람, P5a 브랜치 열람, 문서 시험만 했다.
