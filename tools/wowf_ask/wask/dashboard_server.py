@@ -1,6 +1,6 @@
 """WowAsk 로컬 대시보드 서버 (docs/12 2·3절). 표준 라이브러리(http.server)만.
 
-읽기 GET 과, 쓰기 세 가지(`/api/persona` 의 PUT·DELETE, `/api/settings` 의 PUT)를 제공한다. 127.0.0.1에만 바인딩하고, Host 헤더가
+읽기 GET 과, 쓰기(`/api/persona` 의 PUT·DELETE, `/api/settings` 의 PUT, `/api/providers*` 의 POST)를 제공한다. 127.0.0.1에만 바인딩하고, Host 헤더가
 127.0.0.1:<port>/localhost:<port>가 아니면 모든 메서드에서 421(DNS 리바인딩 방어). 쓰기는 docs/22 5.2 의 W1~W7 을 모두 통과해야 한다
 (`wask.write_guard`): POST/PUT/DELETE 만, 자기 출처의 Origin 필수, Sec-Fetch-Site 가 있으면 same-origin, `GET /api/csrf` 로 받은
 `X-Wowf-Token` 필수, Content-Type application/json 과 본문 상한, 속도 제한, 모든 쓰기를 감사 로그에 기록(`wask.audit_log`).
@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import wask.wask_paths as wask_paths
 import wask.write_guard as write_guard
+import wask.connect.api as connect_api
 from wask.audit_log import code_of, new_req_id
 from wask.settings_store import Invalid, RevConflict, SaveFailed
 
@@ -43,6 +44,7 @@ PERSONA_BODY_MAX = 1024   # PUT 본문 상한(바이트). 호칭 12자 + 말투 
 SETTINGS_BODY_MAX = write_guard.BODY_MAX
 # 쓰기 경로 표(W1): 경로 → 메서드 → (감사 action, 본문 종류, 본문 상한). 여기에 없는 경로·메서드는 405. 상태를 바꾸는 요청은 이 표로만 들어온다.
 # DELETE 는 이미 있던 `/api/persona` 초기화 하나뿐이다(같은 W2~W7 을 통과한다). 새 쓰기 경로는 POST 나 PUT 으로 만든다.
+# `/api/providers*`(연결 계층, docs/36e 6.1)는 경로에 Route id 가 들어가 정확한 표 대신 `connect_api.write_route` 한 곳이 판정한다.
 WRITE_ROUTES = {
     "/api/persona": {"PUT": ("persona_put", "json", PERSONA_BODY_MAX), "DELETE": ("persona_delete", "none", 0)},
     "/api/settings": {"PUT": ("settings_put", "json", SETTINGS_BODY_MAX)},
@@ -87,8 +89,9 @@ class DashboardServer(ThreadingHTTPServer):
                  keepalive_s: float = KEEPALIVE_EVERY, state_s: float = STATE_EVERY, tick: float = TICK,
                  icons_dir: Path | None = None, fetcher=default_fetcher, icon_fetch: bool = True,
                  icon_store=None, local=None, sock=None, settings=None, audit=None,
-                 rate_global: tuple = write_guard.RATE_GLOBAL, rate_clock=time.monotonic):
+                 rate_global: tuple = write_guard.RATE_GLOBAL, rate_clock=time.monotonic, connect=None):
         self.svc = svc
+        self.connect = connect      # connect.api.ConnectApi. 없으면 /api/providers* 는 404
         self.settings = settings    # SettingsStore. 없으면 /api/settings 는 404
         self.audit = audit          # AuditLog. 없으면 쓰기 감사를 남기지 않고 /api/audit 는 404
         self.static_dir = Path(static_dir) if static_dir else STATIC_DIR
@@ -170,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- 메서드 ----------
     def _allow(self, path: str) -> str:
-        return ", ".join(["GET", *WRITE_ROUTES.get(path, {})])
+        return ", ".join(["GET", *WRITE_ROUTES.get(path, {}), *connect_api.methods_for(path)])
 
     def _not_allowed(self):
         if not self._host_ok():
@@ -198,6 +201,8 @@ class Handler(BaseHTTPRequestHandler):
     def _available(self, action: str) -> bool:
         if action.startswith("persona_"):
             return hasattr(self.server.svc, action)
+        if action.startswith("provider_"):
+            return self.server.connect is not None
         return self.server.settings is not None
 
     def _write(self):
@@ -208,6 +213,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._reject_unread(421, "misdirected request")
         u = urlsplit(self.path)
         route = WRITE_ROUTES.get(u.path, {}).get(method)
+        rate_key, rate_rule = None, None
+        if route is None and connect_api.owns(u.path):
+            w = connect_api.write_route(u.path, method)
+            if w is not None:
+                route, rate_key, rate_rule = (w.action, w.kind, w.max_body), w.rate_key, w.rate_rule
         if route is None or u.query:
             return self._reject_unread(405, "method not allowed", {"Allow": self._allow(u.path)})
         action, kind, max_body = route
@@ -236,7 +246,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._deny(action, req_id, 411, "length_required", "본문 길이가 필요합니다.")
             if n > min(max_body, write_guard.BODY_MAX):
                 return self._deny(action, req_id, 413, "body_too_large", "본문이 너무 큽니다.")
-        rej = g.check_rate(action)
+        rej = g.check_rate(rate_key or action, rate_rule)
         if rej:
             return self._deny(action, req_id, rej.status, rej.code, rej.message, {"Retry-After": str(rej.retry_after)})
         body = None
@@ -246,7 +256,10 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, UnicodeDecodeError):
                 self._audit(action, "bad_json", req_id)
                 return self._error(400, "bad json")
-        code, out, extra = getattr(self, f"_w_{action}")(body)
+        if action.startswith("provider_"):
+            code, out, extra = self.server.connect.handle_write(action, u.path, body)
+        else:
+            code, out, extra = getattr(self, f"_w_{action}")(body)
         result = "ok" if 200 <= code < 300 else code_of(out.get("error", f"http_{code}"))
         self._audit(action, result, req_id, **extra)
         return self._json(code, out)
@@ -374,6 +387,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._names(parse_qs(u.query, keep_blank_values=True))
             if path == "/api/stream":
                 return self._stream()
+            if connect_api.owns(path):       # 모델 선택·로그인 상태(docs/36e 6.1). 캐시만 읽는다
+                c = self.server.connect
+                if c is None or u.query:
+                    return self._error(404, "not found")
+                code, out = c.handle_get(path)
+                return self._json(code, out)
             return self._error(404, "not found")
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return

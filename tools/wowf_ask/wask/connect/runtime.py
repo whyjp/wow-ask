@@ -192,14 +192,14 @@ class ConnectRuntime:
             return Resolved(r, m, self.cache_route_fn(self.cache_id(r), m), self._ask_fn(r, m), None)
 
     def _ask_fn(self, route: Route, model) -> Callable:
-        return self._claude_cli_ask(model) if route.id == CLAUDE_CLI else self._executor_ask(route, model)
+        return self.claude_cli_ask(model) if route.id == CLAUDE_CLI else self._executor_ask(route, model)
 
     def spawn_kw(self) -> dict:
         """claude_runner.ask 의 popen·runner 주입(B2 가 자식 환경·Job Object 래퍼를 넘긴다). 비어 있으면 현행 그대로."""
         sp = self.ctx.spawn
         return dict(sp.runner_kw()) if sp is not None and hasattr(sp, "runner_kw") else {}
 
-    def _claude_cli_ask(self, model) -> Callable:
+    def claude_cli_ask(self, model) -> Callable:
         """claude.cli: 서비스가 쓰던 claude_runner.ask 호출 그대로(인자·순서 같음)."""
         cr = self._runner()
         runner_kw = set(inspect.signature(cr.ask).parameters)

@@ -1,0 +1,306 @@
+"""`/api/providers*`(docs/36e 6.1)의 HTTP 동작과 쓰기 보안 W1~W7.
+
+- ProviderSecurityCases: P5a 의 부정 시험 표(testdata/security_cases.json)의 사례를 새 쓰기 경로 일곱에 적용한다
+  (표 파일은 P5a 소유라 고치지 않고, 대상과 성공 상태만 이 파일이 정한다. docs/36e 수용 기준 (6)).
+- ProviderApiTest: 선택·고지·로그인·상태 확인·로그아웃 흐름, 오류 코드, 감사 로그, `PUT /api/settings` 로 선택을 못 바꾸는 것.
+
+python -X utf8 -m unittest test_connect_api   (tools/wowf_ask 폴더에서. 로그인 시도·CLI 실행 없음: 인증 공급자는 가짜)"""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import wask.dashboard_server as ds  # noqa: E402
+import wask.service as sv  # noqa: E402
+import wask.write_guard as wg  # noqa: E402
+from wask.audit_log import FIELDS, AuditLog  # noqa: E402
+from wask.connect import notices, selection  # noqa: E402
+from wask.connect.api import ConnectApi  # noqa: E402
+from wask.connect.errors import ConnectError  # noqa: E402
+from wask.connect.runtime import ConnectRuntime  # noqa: E402
+from wask.connect.status import BaseAuth, RouteStatus  # noqa: E402
+from wask.settings_store import SettingsStore  # noqa: E402
+from test_write_security import CASES, StubSvc, no_cors, request  # noqa: E402
+
+RISK_V = notices.current("notice", "claude.oauth")["version"]
+LID = "abcdefgh12"
+
+
+class FakeAuth(BaseAuth):
+    """가짜 인증 공급자: 호출을 기록하고 정해진 모양을 돌려준다(CLI·브라우저를 열지 않는다)."""
+    calls: list = []
+
+    def status(self):
+        FakeAuth.calls.append(("status", self.route_id))
+        return RouteStatus("logged_in", version="2.1.400")
+
+    def login(self):
+        FakeAuth.calls.append(("login", self.route_id))
+        if self.route_id == "claude.oauth":
+            return {"kind": "browser", "login_id": LID, "receive": "paste", "expires_at": 1}
+        return {"kind": "terminal", "command": "claude auth login"}
+
+    def login_state(self, login_id):
+        return {"state": "awaiting_code"} if login_id == LID else None
+
+    def login_code(self, login_id, code):
+        FakeAuth.calls.append(("code", self.route_id))
+        if login_id != LID:
+            raise ConnectError(409, "bad_state")
+        return {"state": "exchanging"}
+
+    def login_cancel(self, login_id):
+        FakeAuth.calls.append(("cancel", self.route_id))
+        return {"state": "cancelled"}
+
+    def logout(self):
+        FakeAuth.calls.append(("logout", self.route_id))
+        if self.route_id == "claude.oauth":
+            return {"revoked": None, "deleted": True}
+        return {"kind": "terminal", "command": "claude auth logout"}
+
+
+class Env:
+    def __init__(self, with_connect=True):
+        self.tmp = Path(tempfile.mkdtemp(prefix="wowf_capi_"))
+        self.svc = StubSvc()
+        self.srv = ds.start(self.svc, 0, tick=0.02, rate_global=(10000, 60.0))
+        self.port = self.srv.port
+        self.with_connect = with_connect
+        self.reset()
+
+    def reset(self, ack_risk=True):
+        for p in self.tmp.iterdir():
+            p.unlink()
+        FakeAuth.calls.clear()
+        self.store = SettingsStore(self.tmp / "settings.json", validators={"selection": selection.normalize})
+        self.srv.settings = self.store
+        self.srv.audit = AuditLog(self.tmp / "audit.jsonl")
+        self.srv.guard.limiter = wg.RateLimiter(__import__("time").monotonic)
+        self.rt = ConnectRuntime(self.store, None, cache_route=sv.cache_route, environ={})
+        for rid in ("claude.cli", "claude.oauth"):
+            a = FakeAuth(self.rt.ctx)
+            a.route_id = rid
+            self.rt._auth[rid] = a
+        self.srv.connect = ConnectApi(self.rt) if self.with_connect else None
+
+    def headers(self, **over):
+        h = {"Host": f"127.0.0.1:{self.port}", "Origin": f"http://127.0.0.1:{self.port}", "Sec-Fetch-Site": "same-origin",
+             "X-Wowf-Token": self.srv.guard.token, "Content-Type": "application/json"}
+        h.update(over)
+        return h
+
+    def post(self, path, body, **over):
+        data = json.dumps(body).encode("utf-8")
+        h = self.headers(**over)
+        h["Content-Length"] = str(len(data))
+        r, out = request(self.port, "POST", path, [(k, v) for k, v in h.items() if v is not None], data)
+        return r.status, json.loads(out or b"{}")
+
+    def get(self, path):
+        r, out = request(self.port, "GET", path, [("Host", f"127.0.0.1:{self.port}")])
+        return r.status, json.loads(out or b"{}")
+
+    def audit_rows(self):
+        return self.srv.audit.tail(200)
+
+    def close(self):
+        ds.stop(self.srv)
+        for p in self.tmp.glob("*"):
+            try:
+                p.unlink()
+            except OSError:
+                pass
+        try:
+            self.tmp.rmdir()
+        except OSError:
+            pass
+
+
+# 새 쓰기 경로 일곱: (경로, 정상 본문, 본문 상한, 성공 상태)
+TARGETS = {
+    "provider_select": ("/api/providers/select", {"route": "claude.cli", "model": "haiku", "rev": 0}, 1024, 200),
+    "provider_check": ("/api/providers/claude.cli/check", {}, 256, 200),
+    "provider_login": ("/api/providers/claude.cli/login", {}, 256, 202),
+    "provider_logout": ("/api/providers/claude.cli/logout", {}, 256, 202),
+    "provider_ack": ("/api/providers/claude.oauth/ack", {"group": "notice", "version": RISK_V}, 1024, 200),
+    "provider_login_code": (f"/api/providers/claude.oauth/login/{LID}/code", {"code": "abc"}, 1024 + 64, 200),
+    "provider_login_cancel": (f"/api/providers/claude.oauth/login/{LID}/cancel", {}, 256, 200),
+}
+
+
+def applies(case) -> bool:
+    """표의 사례가 POST JSON 쓰기 경로에 해당하는가. 대상 목록이 persona_put 을 포함하면 JSON 본문 사례다.
+    settings 전용(DELETE 허용 헤더)·persona_delete 전용 사례와, 메서드가 POST 인 W1 사례(이 경로들에서는 정상 메서드)는 뺀다."""
+    if case.get("method") == "POST" and case["id"].startswith("W1-"):
+        return False
+    t = case["targets"]
+    return t == "all" or "persona_put" in t
+
+
+class ProviderSecurityCases(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.e = Env()
+        cls.old_token = wg.WriteGuard(["127.0.0.1:1"]).token
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.e.close()
+
+    def subst(self, v):
+        e = self.e
+        t = e.srv.guard.token
+        for a, b in (("$TOKEN_PREFIX", t[:20]), ("$TOKEN_PLUS", t + "x"), ("$OLD_TOKEN", self.old_token), ("$TOKEN", t),
+                     ("$ORIGIN", f"http://127.0.0.1:{e.port}"), ("$PORT", str(e.port))):
+            v = v.replace(a, b)
+        return v
+
+    def build(self, case, name):
+        path0, body, body_max, _ = TARGETS[name]
+        method = case.get("method", "POST")
+        path = case.get("path", path0) + self.subst(case.get("query", ""))
+        hdr = dict(CASES["base_headers"])
+        for k, v in (case.get("headers") or {}).items():
+            if v is None:
+                hdr.pop(k, None)
+            else:
+                hdr[k] = v
+        hdr = {k: self.subst(v) for k, v in hdr.items()}
+        for old, new in (case.get("rename") or {}).items():
+            if old in hdr:
+                hdr[new] = hdr.pop(old)
+        if "raw" in case:
+            data = case["raw"].encode("utf-8")
+        elif "raw_bytes_hex" in case:
+            data = bytes.fromhex(case["raw_bytes_hex"])
+        else:
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            if "pad_bytes" in case:
+                data += b" " * case["pad_bytes"]
+            if "pad_over_max" in case:
+                data += b" " * (body_max + 1 - len(data))
+        if not any(k.lower() == "content-length" for k in hdr):
+            hdr["Content-Length"] = str(len(data))
+        items = list(hdr.items()) + [(k, self.subst(v)) for k, v in (case.get("extra_headers") or [])]
+        return method, path, items, data
+
+    def test_matrix(self):
+        ran = 0
+        for case in CASES["cases"]:
+            if not applies(case):
+                continue
+            for name in TARGETS:
+                with self.subTest(case=case["id"], target=name):
+                    self.e.reset()
+                    method, path, items, data = self.build(case, name)
+                    r, out = request(self.e.port, method, path, items, data)
+                    ran += 1
+                    exp = dict(case["expect"])
+                    want = exp["status"] if isinstance(exp["status"], list) else [exp["status"]]
+                    want = [TARGETS[name][3] if s == 200 else s for s in want]
+                    self.assertIn(r.status, want, out[:200])
+                    no_cors(self, r)
+                    if "error" in exp:
+                        self.assertEqual(json.loads(out)["error"], exp["error"])
+                    allow = "GET, POST" if case.get("allow_from_route") else exp.get("allow")
+                    if allow is not None:
+                        self.assertEqual(r.getheader("Allow"), allow)
+                    if case.get("noeffect") or r.status >= 400:
+                        self.assertEqual(FakeAuth.calls, [], "쓰기가 인증 공급자에 닿았다")
+                        self.assertEqual(self.e.store.rev, 0, "설정이 바뀌었다")
+                    if "audit" in exp:
+                        self.assertEqual([(x["action"], x["result"]) for x in self.e.audit_rows()], [(name, exp["audit"])])
+                    for row in self.e.audit_rows():
+                        self.assertLessEqual(set(row), set(FIELDS))
+        self.assertGreaterEqual(ran, 7 * 50)
+
+
+class ProviderApiTest(unittest.TestCase):
+    def setUp(self):
+        self.e = Env()
+        self.addCleanup(self.e.close)
+
+    def test_get_view(self):
+        code, v = self.e.get("/api/providers")
+        self.assertEqual((code, v["schema"], v["ready"], v["setup"]["reason"]), (200, 1, False, "no_selection"))
+        self.assertEqual([r["id"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli"])
+        self.assertEqual(FakeAuth.calls, [], "GET 은 상태 명령을 부르지 않는다")
+        self.assertEqual(self.e.get("/api/providers?x=1")[0], 404)
+        self.assertEqual(self.e.get("/api/providers/claude.oauth/login/zzzzzzzz99")[0], 404)
+        self.assertEqual(self.e.get(f"/api/providers/claude.oauth/login/{LID}"), (200, {"schema": 1, "state": "awaiting_code"}))
+
+    def test_select_flow_and_errors(self):
+        e = self.e
+        code, out = e.post("/api/providers/select", {"route": "claude.oauth", "model": None, "rev": 0})
+        self.assertEqual((code, out["error"], out["group"], out["version"]), (409, "notice_required", "notice", RISK_V))
+        self.assertEqual(e.post("/api/providers/claude.oauth/ack", {"group": "notice", "version": "old"})[1]["error"], "version_mismatch")
+        self.assertEqual(e.post("/api/providers/claude.oauth/ack", {"group": "transfer", "version": RISK_V})[0], 422)
+        self.assertEqual(e.post("/api/providers/claude.cli/ack", {"group": "notice", "version": RISK_V})[0], 422)   # 고지 없는 경로
+        code, out = e.post("/api/providers/claude.oauth/ack", {"group": "notice", "version": RISK_V})
+        self.assertEqual((code, out["rev"], out["ack"]["version"]), (200, 1, RISK_V))
+        self.assertEqual(e.post("/api/providers/select", {"route": "claude.oauth", "model": None, "rev": 0})[1]["error"], "rev_conflict")
+        code, out = e.post("/api/providers/select", {"route": "claude.oauth", "model": None, "rev": 1})
+        self.assertEqual((code, out["selection"], out["rev"]), (200, {"route": "claude.oauth", "model": "claude-haiku-5-5"}, 2))
+        self.assertEqual(e.store.snapshot()["default_provider"], "claude")
+        for body, want in (({"route": "claude.cli", "model": "gpt", "rev": 2}, (422, "invalid")),
+                           ({"route": "nope.x", "model": None, "rev": 2}, (422, "invalid")),
+                           ({"route": "codex.cli", "model": None, "rev": 2}, (409, "not_eligible")),
+                           ({"route": "claude.cli", "rev": 2, "extra": 1}, (422, "invalid")),
+                           ({"route": "claude.cli", "rev": "2"}, (422, "invalid"))):
+            with self.subTest(body=body):
+                code, out = e.post("/api/providers/select", body)
+                self.assertEqual((code, out["error"]), want)
+        code, v = e.get("/api/providers")
+        self.assertEqual((v["selection"]["route"], v["ready"]), ("claude.oauth", True))
+        rows = e.audit_rows()
+        self.assertIn(("provider_select", "ok", "claude.oauth"), [(r["action"], r["result"], r.get("provider")) for r in rows])
+        text = (e.tmp / "audit.jsonl").read_text(encoding="utf-8")
+        for value in ("claude-haiku-5-5", RISK_V):
+            self.assertNotIn(value, text)                     # 값은 감사에 남지 않는다(이름만)
+
+    def test_settings_put_cannot_change_selection(self):
+        e = self.e
+        data = json.dumps({"rev": 0, "selection": {"route": "claude.cli", "models": {}}}).encode()
+        r, out = request(e.port, "PUT", "/api/settings", [*e.headers().items(), ("Content-Length", str(len(data)))], data)
+        self.assertEqual(r.status, 422, out)
+        self.assertEqual(json.loads(out)["field"], "selection")
+        self.assertEqual(e.get("/api/settings")[1]["selection"], {"route": None, "models": {}})
+
+    def test_login_logout_check(self):
+        e = self.e
+        self.assertEqual(e.post("/api/providers/claude.cli/login", {}), (202, {"schema": 1, "kind": "terminal", "command": "claude auth login"}))
+        self.assertEqual(e.get("/api/providers")[1]["routes"][1]["status"]["state"], "logging_in")
+        self.assertEqual(e.post("/api/providers/claude.oauth/login", {})[1]["error"], "notice_required")   # 위험 고지 전
+        self.assertEqual(e.post("/api/providers/claude.cli/logout", {})[0], 202)
+        code, out = e.post("/api/providers/claude.cli/check", {})
+        self.assertEqual((code, out["status"]["state"]), (200, "logged_in"))
+        self.assertEqual(e.post("/api/providers/claude.cli/check", {})[0], 429)          # Route 당 10초 1회
+        self.assertEqual(e.post("/api/providers/claude.oauth/check", {})[0], 200)        # 다른 Route 는 따로 센다
+        self.assertEqual(e.post("/api/providers/claude.cli/login", {"x": 1})[0], 422)
+        self.assertEqual(e.post(f"/api/providers/claude.oauth/login/{LID}/code", {"code": ""})[1]["error"], "bad_code")
+        self.assertEqual(e.post(f"/api/providers/claude.oauth/login/{LID}/code", {"code": "x" * 1025})[1]["error"], "bad_code")
+        code, out = e.post("/api/providers/gemini.agy/login", {})                       # 공급자가 아직 없다(빈 틀)
+        self.assertEqual((code, out["error"]), (501, "not_implemented"))
+
+    def test_unknown_route_is_404_only_after_security(self):
+        e = self.e
+        self.assertEqual(e.post("/api/providers/nope.route/login", {}, **{"X-Wowf-Token": None})[0], 403)
+        self.assertEqual(e.post("/api/providers/nope.route/login", {}), (404, {"schema": 1, "error": "unknown_route",
+                                                                           "message": "알 수 없는 경로입니다."}))
+        self.assertEqual(e.post("/api/providers/Bad/login", {})[0], 405)                  # 경로 모양이 틀리면 쓰기 경로가 아니다
+        self.assertEqual(e.post("/api/providers", {})[0], 405)
+
+    def test_without_connect_everything_is_404(self):
+        e = Env(with_connect=False)
+        self.addCleanup(e.close)
+        self.assertEqual(e.get("/api/providers")[0], 404)
+        self.assertEqual(e.post("/api/providers/select", {"route": "claude.cli", "model": None, "rev": 0})[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

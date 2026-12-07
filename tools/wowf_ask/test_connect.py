@@ -322,5 +322,97 @@ class StatusCacheTest(unittest.TestCase):
         self.assertEqual(c.get("claude.cli").state, "unknown")     # TTL 지남
 
 
+# ---------------------------------------------------------------- 서비스 배선(질의별 스냅샷)
+import threading  # noqa: E402
+import time  # noqa: E402
+
+from test_service import BASE_Q, QC, Env  # noqa: E402
+
+
+class FakeRunner:
+    """claude_runner 대역: ask 의 키워드를 받아 모델을 기록하고 가짜 답을 돌려준다(claude 실행 없음)."""
+
+    def __init__(self, delay=0.0):
+        self.fake = sv.make_fake_ask(delay=delay)
+        self.models = []
+        self.started = threading.Event()
+
+    def ask(self, query, *, model="haiku", budget=None, timeout=180, runner=None, on_event=None, popen=None, state_mcp=None,
+            game_mcp=None, tier="deep", proc_holder=None, local_mcp=None, wowdb=True, max_turns=-1, wiki_mcp=None,
+            prefetch=True, on_lines=None, stall_limits=None, evidence=None):
+        self.models.append(model)
+        self.started.set()
+        return self.fake(query)
+
+
+class ServiceRouteTest(unittest.TestCase):
+    def setUp(self):
+        self.e = Env()
+        self.addCleanup(self.e.close)
+        self.e.svc.cache_epoch = "E"
+        self.st = store(self.e.tmp)
+        self.runner = FakeRunner(delay=0.4)
+        self.rt = runtime(self.st, defaults=RunDefaults(model=cr.MODEL), runner=self.runner)
+        self.e.svc.router = self.rt
+        self.n = 0
+
+    def q(self):
+        self.n += 1
+        self.e.frame("Q", **BASE_Q, qid=f"{QC}-{self.n:03d}", slot=str(1 + 12 * (self.n - 1) % 48))
+
+    def sigs(self):
+        return sorted("|".join(v["sig"].split("|")[:2]) for v in self.e.cache.data.values())
+
+    def test_no_selection_signature_is_unchanged(self):
+        """수용 기준 (3): 선택 없음 → claude.cli·haiku, 서명은 지금(claude_cli|haiku|…)과 같다."""
+        self.q()
+        self.e.settle()
+        key = next(iter(self.e.cache.data))
+        q = cr.validate_query(sv.query_input(BASE_Q))
+        from wask.executors.claude_cli import ClaudeCliExecutor
+        self.assertEqual(self.e.cache.data[key]["sig"], sv.answer_sig(sv.cache_route(ClaudeCliExecutor.route_id, "haiku"), q))
+        self.assertEqual(self.runner.models, ["haiku"])
+        self.assertEqual(self.e.svc.state()["connect"], {"route": None, "ready": False, "reason": "no_selection"})
+
+    def test_selection_change_mid_query_keeps_that_querys_signature(self):
+        """수용 기준 (4): 접수 뒤 선택이 바뀌어도 그 질의의 조회·저장 서명과 모델은 접수 때 것이다."""
+        self.rt.select("claude.cli", "sonnet", 0)
+        self.q()
+        self.e.svc.poll_once()                                # 접수(스냅샷) → 작업 스레드가 실행 시작
+        self.assertTrue(self.runner.started.wait(5))
+        self.rt.select("claude.cli", "opus", 1)              # 실행 중에 선택 변경
+        self.e.svc.jobs.join()
+        self.assertEqual(self.runner.models, ["sonnet"])
+        self.assertEqual(self.sigs(), ["claude_cli|sonnet"])
+        self.q()                                              # 다음 질의는 새 선택
+        self.e.settle()
+        self.assertEqual(self.runner.models, ["sonnet", "opus"])
+        self.assertEqual(self.sigs(), ["claude_cli|opus"])     # 같은 키, 새 서명으로 다시 저장
+
+    def test_gate_refusal_skips_salvage_and_is_not_cached(self):
+        self.rt.status.set("claude.cli", RouteStatus("logged_out", checked_at=time.time()))
+        self.q()
+        self.e.settle()
+        self.assertEqual(self.runner.models, [])               # 실행하지 않았다
+        self.assertEqual(self.e.cache.data, {})
+        self.assertEqual(self.e.svc.salvage_stats["n"], 0)
+
+
+class SalvageSkipTest(unittest.TestCase):
+    def test_skip_kinds_do_not_call_salvage(self):
+        e = Env()
+        self.addCleanup(e.close)
+        called = []
+        svc = e.svc
+        svc.ask_fn = lambda q, tier="deep", evidence=None, timeout=None: called.append(tier) or {"ok": True, "lines": ["x"]}
+        job = sv.Job("q", "s", cr.validate_query(sv.query_input(BASE_Q)), "k", 1, time.time())
+        ev = [{"name": "mcp__wowlocal__x", "body": "{}", "ok": True}]
+        for kind in sorted(errors.SALVAGE_SKIP):
+            self.assertIsNone(svc._salvage(job, None, {"ok": False, "error_kind": kind, "tool_events": ev}, None))
+        self.assertEqual(called, [])
+        self.assertIsNotNone(svc._salvage(job, None, {"ok": False, "error": "stalled", "tool_events": ev}, None))
+        self.assertEqual(called, ["salvage"])
+
+
 if __name__ == "__main__":
     unittest.main()

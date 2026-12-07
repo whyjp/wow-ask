@@ -46,6 +46,8 @@ import wask.npc_names as npcn_mod  # noqa: E402  (계약 43 NPC 한국어 이름
 import wask.qhistory as qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
 import wask.persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
 from wask.executors.claude_cli import ClaudeCliExecutor  # noqa: E402  (답 캐시 서명의 경로 id)
+import wask.connect.errors as connect_errors  # noqa: E402  (질의 오류 분류: salvage 를 건너뛰는 분류, docs/36e 2.3)
+from wask.connect.runtime import Resolved  # noqa: E402  (질의별 경로 스냅샷, docs/36e 2.7)
 
 try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
     from wask.progress import StageTracker, facts_from_tool_result  # noqa: E402
@@ -397,7 +399,7 @@ EPOCH_EXCLUDED = {
     "wask/report.py": "디버깅 리포트",
     "wask/dashboard_server.py": "대시보드",
     "wask/write_guard.py": "대시보드 쓰기 요청의 보안 판정(W1~W7, docs/22 5.2). 답 경로가 import 하지 않는다",
-    "wask/settings_store.py": "설정 파일 settings.json 저장소(docs/22 4.2). 질의 경로가 아직 읽지 않는다",
+    "wask/settings_store.py": "설정 파일 settings.json 저장소(docs/22 4.2). 질의 경로는 연결 계층을 거쳐 selection(경로·모델)만 읽고, 그 값은 답 캐시 서명 앞부분으로 들어간다",
     "wask/audit_log.py": "쓰기 API 감사 로그 audit.jsonl(docs/22 4.7). 답 경로가 import 하지 않는다",
     "wask/connect/__init__.py": "연결 계층 패키지 표시",
     "wask/connect/routes.py": "연결 계층(docs/36e) Route 매니페스트. 경로 id 는 답 캐시 서명의 경로 자리로 들어간다(파일 바이트는 재료가 아니다)",
@@ -1582,6 +1584,7 @@ class Job:
     key: str
     slot: int
     t_recv: float
+    route: "Resolved | None" = None     # 접수 때 잡은 경로 스냅샷(docs/36e 2.7). 조회·저장 서명과 실행을 끝까지 이것으로 한다
 
 
 class AskService:
@@ -1595,7 +1598,7 @@ class AskService:
                  threads: "memory.ThreadStore | None" = None, retention: "retention_mod.Retention | None" = None,
                  collect: "collect_mod.CollectManager | None" = None, cache_epoch: str | None = None,
                  records: "qhistory.RecordFile | None" = None, persona: "persona_mod.PersonaStore | None" = None,
-                 route_id: str | None = None, model: str | None = None):
+                 route_id: str | None = None, model: str | None = None, router=None):
         # 페르소나(docs/11 38절): 백엔드 저장소 하나가 유일한 원천이다. 대시보드 API 와 게임의 PERSONA 프레임이 같은 setter 를 쓴다
         self.persona = persona if persona is not None else persona_mod.PersonaStore(None)
         slots.decorate = self._decorate
@@ -1609,6 +1612,8 @@ class AskService:
         self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)
         # 답 캐시 서명의 앞부분(경로|모델, docs/36a 8절). 다른 경로·모델이 만든 답을 돌려주지 않는다. 빈 값은 '-'
         self.cache_route = cache_route(route_id, model)
+        # 연결 계층(docs/36e 2.7): 있으면 질의마다 활성 선택의 스냅샷(경로·모델·서명·ask 함수)을 잡는다. 없으면 위의 고정 값과 ask_fn
+        self.router = router
         # 계약 27: 퀘스트 제목 수집(없으면 CP/QT/QS 프레임을 무시)
         self.collect = collect
         # 계약 43: NPC 한국어 이름 수집(없으면 CP 의 nn=1 을 무시하고, NAMES 의 g<id> 는 사이드카에 넣지 않는다)
@@ -1751,6 +1756,17 @@ class AskService:
             self._wowdb_logged = "closed"
             self._say("wowdb 응답 복구: 다시 사용")
 
+    # ---------- 경로 스냅샷 (docs/36e 2.7) ----------
+    def _snapshot_route(self) -> Resolved:
+        """질의 접수 때의 경로. 연결 계층이 있으면 활성 선택, 없으면 지금의 고정 서명과 ask_fn(시험·연결 계층 없는 실행)."""
+        if self.router is not None:
+            return self.router.snapshot()
+        return Resolved(route=None, model=None, cache_route=self.cache_route, ask_fn=self.ask_fn, gate=None)
+
+    def _job_route(self, job) -> Resolved:
+        r = getattr(job, "route", None)
+        return r if r is not None else self._snapshot_route()
+
     # ---------- 대시보드 조회 ----------
     def state(self) -> dict:
         now = time.time()
@@ -1777,7 +1793,8 @@ class AskService:
                 "paused": self.paused,
                 "game": {"connected": age is not None and age <= GAME_CONNECTED_SEC,
                          "caps": dict(self.session.get("caps") or {}),
-                         "addon_build": self.session.get("addon_build")}}   # 게임에 올라온 애드온 빌드 리비전(HELLO bld)
+                         "addon_build": self.session.get("addon_build")},   # 게임에 올라온 애드온 빌드 리비전(HELLO bld)
+                **({"connect": self.router.state_summary()} if self.router is not None else {})}
 
     # ---------- 스레드 메모리·보관 (계약 26, 대시보드 읽기 전용) ----------
     def retention_state(self) -> dict:
@@ -1836,6 +1853,8 @@ class AskService:
 
     def _salvage(self, job, rec, res: dict, prog) -> dict | None:
         """깊은 답이 끝나지 못했을 때 이미 모은 도구 결과만으로 짧은 답을 만든다(계약 25.2). 실패하면 None."""
+        if connect_errors.skip_salvage(res):      # 로그인·한도·차단·CLI 없음: 같은 경로로 다시 불러도 실패한다(docs/36e A-29)
+            return None
         events = res.get("tool_events") or list(getattr(prog, "evidence", []) or [])
         events = [e for e in events if isinstance(e, dict) and e.get("body")]
         if not events or not _accepts(self.ask_fn, "tier"):
@@ -1852,7 +1871,7 @@ class AskService:
         self.salvage_stats["n"] += 1
         self._say("수집된 자료로 정리 중(salvage)")
         try:
-            out = self.ask_fn(job.q, **kw)
+            out = self._job_route(job).ask_fn(job.q, **kw)
         except Exception:
             out = {"ok": False}
         ms = int((time.time() - t0) * 1000)
@@ -2529,7 +2548,8 @@ class AskService:
             (q["intent"] == "ask" and bool(q.get("state_index")))
         if ctx_dep:
             self._nocache.add(qid)
-        hit = None if ctx_dep else self.cache.get(key, sig=answer_sig(self.cache_route, q), epoch=self.cache_epoch)
+        route = self._snapshot_route()     # 접수 시점의 경로 스냅샷(이후 선택이 바뀌어도 이 질의는 이 경로·서명)
+        hit = None if ctx_dep else self.cache.get(key, sig=answer_sig(route.cache_route, q), epoch=self.cache_epoch)
         if hit:
             self.stats["cache_hit"] += 1
             res = apply_locale({"ok": True, "lines": hit["lines"], "src": hit.get("src", ""),
@@ -2556,7 +2576,7 @@ class AskService:
             self._win_by_qid[qid] = WINDOW_MULTI
             self._beats[qid] = HeartBeat(self, qid, q["intent"], slot, t_recv, rec)   # 즉시 plan 레코드 + 3초 하트비트
         with self._jobs_cv:
-            self.jobs.put(Job(qid, fr.sid, q, key, slot, t_recv))
+            self.jobs.put(Job(qid, fr.sid, q, key, slot, t_recv, route=route))
             self._jobs_cv.notify()
 
     # ---------- 작업 스레드 ----------
@@ -2628,7 +2648,7 @@ class AskService:
                         kw["on_lines"] = lambda ls, conf, src, j=job, r=rec, p=prog: self._on_lines(j, r, p, ls, conf, src)
                     if job.q.get("thread") and _declares(self.ask_fn, "thread"):
                         kw["thread"] = job.q["thread"]      # 26.2: 러너는 q["thread"] 를 읽는다. 명시 인자가 있을 때만 함께
-                    res = self.ask_fn(job.q, **kw)
+                    res = self._job_route(job).ask_fn(job.q, **kw)
                 except Exception as e:
                     res = {"ok": False, "error": f"{type(e).__name__}: {e}"[:80]}
                 self._wowdb_report(res, kw.get("wowdb", True), wd_probe)
@@ -2694,7 +2714,7 @@ class AskService:
                 if res.get("salvaged"):
                     self._nocache.add(job.qid)
                 if res.get("ok") and job.qid not in self._nocache:
-                    self.cache.put(job.key, res, ms, sig=answer_sig(self.cache_route, job.q), epoch=self.cache_epoch)
+                    self.cache.put(job.key, res, ms, sig=answer_sig(self._job_route(job).cache_route, job.q), epoch=self.cache_epoch)
                 if res.get("salvaged"):  # 구조 답은 conf 최대 mid, 캐시하지 않음
                     if res.get("conf") == "high":
                         res["conf"] = "mid"
@@ -2874,7 +2894,7 @@ class AskService:
     def _tier_thread(self, job, rec, st, tier, kw):
         t0 = time.time()
         try:
-            res = self.ask_fn(job.q, **kw)
+            res = self._job_route(job).ask_fn(job.q, **kw)
         except Exception as e:
             res = {"ok": False, "error": f"{type(e).__name__}: {e}"[:80]}
         if tier == "deep":
@@ -2926,7 +2946,7 @@ class AskService:
                     self._say(f"자세한 답 도착 ({sec}초)")
                     if job.qid not in self._nocache and not (self.rpc and (self.rpc.get(job.qid) or None)
                                                              and self.rpc.get(job.qid).n_calls):
-                        self.cache.put(job.key, res, ms, sig=answer_sig(self.cache_route, job.q),
+                        self.cache.put(job.key, res, ms, sig=answer_sig(self._job_route(job).cache_route, job.q),
                                        epoch=self.cache_epoch)  # 응답 캐시에는 최종(deep) 답만
                     self._publish_part(job, rec, st, ms, cost=(res.get("meta") or {}).get("total_cost_usd"), final=True)
                     self._multi_final(job, st, res, None)
@@ -3808,29 +3828,18 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
     store = SlotStore(paths.resolve(a.slots_root, paths.slots_root), variant=paths.variant)
     if not store.root.is_dir():
         print(f"[ask] 경고: 슬롯 폴더 없음 {store.root} — 설치 환경은 `wask install`, 개발 체크아웃은 `python -X utf8 -m wask.slots init --variant {paths.variant} --root {store.root}`(tools/wowf_ask 폴더에서) 필요")
-    if a.fake:
-        ask_fn = make_fake_ask(a.fake_delay, a.fake_conf, a.fake_fail, mix=a.fake_mix, long=not a.fake_short,
-                               fast_delay=a.fake_fast_delay)
-    else:
-        _runner_kw = set(inspect.signature(claude_runner.ask).parameters)
-
-        def ask_fn(q, on_event=None, state_mcp=None, game_mcp=None, tier="deep", proc_holder=None, timeout=None,
-                   local_mcp=None, wowdb=True, wiki_mcp=None, evidence=None, on_lines=None):
-            if on_event is None and (proc_holder is not None or tier == "deep"):
-                # 스트리밍 경로여야 Popen 을 넘겨받아 kill 할 수 있고, wowdb 호출 기록(서킷 브레이커 근거)이 남는다
-                on_event = lambda _ev: None  # noqa: E731
-            extra = {}
-            if on_lines is not None and "on_lines" in _runner_kw:   # 답 줄 먼저 쓰기(러너 스트림 스레드에서 1회)
-                extra["on_lines"] = on_lines
-            if evidence is not None:  # salvage(계약 25.2): 러너가 받는 이름으로 증거 요약 전달
-                for name in ("evidence", "evidence_digest", "digest"):
-                    if name in _runner_kw:
-                        extra[name] = evidence
-                        break
-            return claude_runner.ask(q, model=a.model, budget=a.budget, timeout=int(timeout or a.timeout),
-                                     on_event=on_event, state_mcp=state_mcp, game_mcp=game_mcp, tier=tier,
-                                     proc_holder=proc_holder, local_mcp=local_mcp, wowdb=wowdb, wiki_mcp=wiki_mcp,
-                                     **extra)
+    # 설정 저장소는 하나(쓰기 주체가 서비스 하나). 연결 계층과 대시보드가 같은 객체를 쓴다. 대시보드가 없어도 선택은 읽는다
+    from wask.settings_store import SettingsStore
+    import wask.connect.selection as connect_selection
+    from wask.connect.runtime import ConnectRuntime, RunDefaults
+    settings = SettingsStore(paths.settings, validators={"selection": connect_selection.normalize})
+    fake_ask = make_fake_ask(a.fake_delay, a.fake_conf, a.fake_fail, mix=a.fake_mix, long=not a.fake_short,
+                             fast_delay=a.fake_fast_delay) if a.fake else None
+    # 연결 계층(docs/36e): 질의마다 활성 선택의 스냅샷. 선택이 없으면 claude.cli 와 --model(서명 claude_cli|<모델>, 현행 그대로).
+    # --fake 는 질의 경로를 가짜 runner 로 고정하고(서명 fake|<모델>), 연결 계층은 대시보드의 모델 선택 화면에만 쓴다
+    connect_rt = ConnectRuntime(settings, paths, cache_route=cache_route, src_dir=paths.code_dir, fake_ask=fake_ask,
+                                defaults=RunDefaults(model=a.model, budget=a.budget, timeout=a.timeout))
+    ask_fn = fake_ask if a.fake else connect_rt.claude_cli_ask(a.model)
     profiles = None if a.no_profiles else load_profiles(paths.profiles_dir)
     threads_root = paths.threads_dir
     if a.forget_thread:
@@ -3897,7 +3906,8 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
                      records=None if a.no_query_records else qhistory.RecordFile(paths.queries),
                      persona=persona_mod.PersonaStore(paths.resolve(a.persona, paths.persona)),
                      # 답 캐시 서명의 경로와 모델: 실제 호출에 쓰는 값. 가짜 runner 의 답은 별도 경로라 실제 실행에서 재사용되지 않는다
-                     route_id=FAKE_ROUTE_ID if a.fake else ClaudeCliExecutor.route_id, model=a.model)
+                     route_id=FAKE_ROUTE_ID if a.fake else ClaudeCliExecutor.route_id, model=a.model,
+                     router=None if a.fake else connect_rt)
     svc.retention = retention_mod.Retention(
         threads=threads, cache=svc.cache, rpc_cache=svc.rpc.cache if svc.rpc is not None else None,
         profiles_dir=paths.profiles_dir, history_path=paths.history,
@@ -3909,11 +3919,11 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
     if not a.no_dashboard:
         import wask.dashboard_server as dashboard_server
         from wask.audit_log import AuditLog
-        from wask.settings_store import SettingsStore
+        from wask.connect.api import ConnectApi
         try:
             server = dashboard_server.start(svc, sock=dash_sock, icons_dir=paths.icons_dir, icon_fetch=not a.no_icon_fetch,
                                             static_dir=paths.dashboard_dir, css_dir=paths.css_dir,
-                                            settings=SettingsStore(paths.settings), audit=AuditLog(paths.audit))
+                                            settings=settings, audit=AuditLog(paths.audit), connect=ConnectApi(connect_rt))
             svc.dashboard_port = server.server_address[1]
             print(f"[ask] 대시보드: {service_info.url_for(svc.dashboard_port)} (FE 전용 포트, 실행마다 바뀔 수 있다)")
         except OSError as e:
@@ -3934,6 +3944,8 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
             print(f"[ask] 개발 모드: NPC 이름 수집 (사이드카 data/db/collected/npc_names_ko.json, "
                   f"이름 사전에서 옮김 새 {dev[1].get('added', 0)})")
     svc.salvage_enabled = not a.no_salvage
+    if not a.fake:
+        connect_rt.start_background_checks()   # 경로 상태 확인 한 번(모델 호출 없음, agy 제외, docs/36e A-21)
     signal.signal(signal.SIGINT, lambda *_: svc.stop_event.set())
     if started is not None:      # FE 가 읽는 상태 파일: 락을 쥔 동안만 유효하고 정상 종료하면 지운다
         svc.control = service_control.Receiver(service_control.control_path(paths), started)   # 트레이의 제어 파일(같은 실행의 started 만 받는다)
