@@ -5,7 +5,7 @@
 
 - 토큰은 환경 변수 `CF_API_KEY` 에서만 읽고 출력하지 않는다.
 - 태그는 `v<TOC Version>` 에 단계 꼬리 `-alpha`, `-alpha.N`, `-beta`, `-beta.N` 을 붙일 수 있다. 버전 부분이 TOC 와 다르면 실패한다.
-- `releaseType`: 태그에 `beta` 가 있으면 beta, 그 밖에는 alpha.
+- `releaseType`: 꼬리가 없는 태그(`v0.0.2`)는 release, `-beta` 는 beta, `-alpha` 는 alpha. 태그가 없으면 alpha(정식 공개는 꼬리 없는 태그로만).
 - 표준 라이브러리만 쓴다.
 """
 from __future__ import annotations
@@ -40,7 +40,11 @@ def check_tag(tag: str, version: str) -> None:
 
 
 def release_type(tag: str | None) -> str:
-    return "beta" if tag and "beta" in tag.lower() else "alpha"
+    """꼬리 없는 태그 vX.Y.Z 는 release, -beta 는 beta, -alpha 는 alpha. 태그가 없으면 alpha(release 는 태그를 명시했을 때만)."""
+    m = TAG_RE.match(tag or "")
+    if not m:
+        return "alpha"
+    return m.group(2) or "release"
 
 
 def metadata(meta: dict, tag: str | None, changelog: str) -> dict:

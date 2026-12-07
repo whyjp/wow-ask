@@ -54,7 +54,7 @@ Full guide: https://whyjp.github.io/wow-ask/ (source and details: https://github
 - Windows PC.
 - The Wask local service on your PC (PyPI package `wow-ask`, installed with uv) and a Claude subscription login. The service talks to the addon only through files on your PC and serves its dashboard on localhost. There is no developer server.
 
-**Status:** public beta (alpha builds). Expect rough edges.
+**Status:** public beta. Expect rough edges.
 
 **Source and support:** https://github.com/whyjp/wow-ask (GPL-3.0). Bug reports are welcome in GitHub Issues.
 
