@@ -997,10 +997,23 @@ class LazyImportTest(TmpCase):
         shell = {"wask.app", "wask.app_lock", "wask.app_window", "wask.webview2", "wask.window_state", "wask.file_log"}
         self.assertEqual(imports(HERE / "wask" / "tray_app.py") & shell, set())     # 조립은 cli 가 한다(셸 모듈을 직접 부르지 않는다)
         self.assertEqual(imports(HERE / "wask" / "tray.py") & shell, set())
-        top = [n for n in ast.parse((HERE / "wask" / "tray.py").read_text(encoding="utf-8")).body if isinstance(n, (ast.Import, ast.ImportFrom))]
-        self.assertFalse([n for n in top if any(a.name.split(".")[0] in ("pystray", "PIL") for a in getattr(n, "names", [])) or
-                          (isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] in ("pystray", "PIL"))],
-                         "pystray·Pillow 는 최상위에서 import 하지 않는다(지연 import)")
+        tree = ast.parse((HERE / "wask" / "tray.py").read_text(encoding="utf-8"))
+
+        def outside_functions(node):
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                    continue
+                yield child
+                yield from outside_functions(child)
+        offenders = [n.lineno for n in outside_functions(tree)
+                     if (isinstance(n, ast.Import) and any(a.name.split(".")[0] in ("pystray", "PIL") for a in n.names))
+                     or (isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] in ("pystray", "PIL"))]
+        self.assertEqual(offenders, [], "pystray·Pillow 는 함수 안에서만 import 한다(지연 import, try 로 감싼 최상위 import 도 안 된다)")
+
+    def test_importing_the_tray_module_does_not_load_the_libraries(self):
+        r = run_py("import sys; import wask.tray; "
+                   "print(sorted(m for m in sys.modules if m.split('.')[0] in ('pystray', 'PIL')))")
+        self.assertEqual(r.stdout.strip(), "[]", r.stderr)
 
     def test_new_modules_are_classified_for_the_answer_cache_epoch(self):
         for m in ("wask/service_control.py", "wask/tray.py", "wask/tray_app.py"):
