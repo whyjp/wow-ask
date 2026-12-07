@@ -357,7 +357,7 @@ class CliTest(TmpCase):
             self.skipTest("Wow.exe 가 실행 중이라 wask install 시험을 건너뜁니다(게임을 끄고 다시 돌린다)")
 
     def install_args(self, res, *extra):
-        return ["install", "--resource-dir", str(res), "--data-dir", str(self.user), "--game-root", str(self.game), *extra]
+        return ["install", "--resource-dir", str(res), "--data-dir", str(self.user), "--game-root", str(self.game), "--no-shortcuts", *extra]
 
     def test_install_unpacks_and_makes_slots(self):
         self.need_game_off()

@@ -271,6 +271,19 @@ class InstallShortcutTest(SBase):
         self.assertEqual((tgt / "keep.txt").read_text(encoding="utf-8"), "x")
         self.assertEqual([x["kind"] for x in self.sc_record()["files"]], ["programs"])
 
+    def test_a_file_symlink_with_the_name_is_never_written_through(self):
+        real = self.root / "someone-elses.lnk"
+        real.write_bytes(fake_lnk(self.exe))                 # 대상까지 우리 것과 같아 읽기만으로는 구별되지 않는다
+        try:
+            os.symlink(real, self.desk_lnk)
+        except (OSError, NotImplementedError):
+            self.skipTest("파일 심볼릭 링크를 만들 권한이 없다")
+        self.assertEqual(self.install()[0], 0)
+        self.assertTrue(self.desk_lnk.is_symlink())
+        self.assertEqual(real.read_bytes(), fake_lnk(self.exe))
+        self.assertEqual([x["kind"] for x in self.sc_record()["files"]], ["programs"])
+        self.assertNotIn(str(self.desk_lnk), [c[0] for c in self.shell.created])
+
     def test_our_own_stale_shortcut_is_recreated_but_an_edited_one_is_not(self):
         self.assertEqual(self.install()[0], 0)
         new_exe = self.root / "venv2" / "Scripts" / sc.WINDOW_EXE          # uv 환경이 옮겨졌다
@@ -366,7 +379,7 @@ class HelpTest(unittest.TestCase):
         p = cli.build_parser()
         self.assertTrue(p.parse_args(["install", "--no-shortcuts"]).no_shortcuts)
         self.assertFalse(p.parse_args(["install"]).no_shortcuts)
-        with self.assertRaises(SystemExit):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             p.parse_args(["uninstall", "--no-shortcuts"])                  # 제거에는 없는 옵션
         helps = {}
         for name in ("install", "uninstall"):
@@ -480,6 +493,17 @@ class UninstallShortcutTest(SBase):
         al.make_link(self.desk_lnk, tgt)
         self.assert_untouched_and_recorded(self.desk_lnk)
         self.assertEqual((tgt / "keep.txt").read_text(encoding="utf-8"), "x")
+
+    def test_a_file_symlink_in_place_of_the_shortcut_is_not_removed(self):
+        real = self.root / "someone-elses.lnk"
+        real.write_bytes(fake_lnk(self.exe))
+        self.desk_lnk.unlink()
+        try:
+            os.symlink(real, self.desk_lnk)
+        except (OSError, NotImplementedError):
+            self.skipTest("파일 심볼릭 링크를 만들 권한이 없다")
+        self.assert_untouched_and_recorded(self.desk_lnk)
+        self.assertEqual(real.read_bytes(), fake_lnk(self.exe))
 
     def test_a_shortcut_that_is_not_in_the_record_is_never_removed(self):
         self.assertEqual(self.uninstall()[0], 0)                                         # 이제 기록이 없다
@@ -644,6 +668,11 @@ class RealPowerShellTest(SBase):
     """실제 PowerShell `WScript.Shell` 로 임시 폴더에 `.lnk` 를 만들고 읽고 지운다(바탕화면·시작 메뉴 위치는 시험이 준 임시 폴더다)."""
     fake_ps = False
 
+    def setUp(self):
+        super().setUp()
+        self.ps_guard.stop()                                                          # 이 클래스만 진짜 PowerShell 을 쓴다(위치와 시작 파일은 여전히 주입한다)
+        self.addCleanup(self.ps_guard.start)                                          # addCleanup 의 짝(stop)이 이중으로 불려도 되도록 다시 시작해 둔다
+
     def props(self, path):
         """진짜 COM 으로 바로가기의 속성을 읽는다(값은 UTF-8 의 base64 로 받는다)."""
         import base64
@@ -693,6 +722,36 @@ class RealPowerShellTest(SBase):
         self.assertEqual(self.uninstall()[0], 0)
         self.assertFalse(self.desk_lnk.exists() or self.prog_lnk.exists() or self.ico.exists())
         self.assertTrue(other.is_file())
+
+    def test_a_real_file_symlink_is_not_read_through(self):
+        """진짜 COM 은 심볼릭 링크를 따라가 대상을 읽는다. 연결은 읽기 전에 거른다(그래서 우리 것과 같은 대상으로 읽혀도 같음으로 보지 않는다)."""
+        real = self.root / "elsewhere.lnk"
+        sc.create_lnks([real], self.exe, self.user, self.root / "x.ico")
+        try:
+            os.symlink(real, self.desk_lnk)
+        except (OSError, NotImplementedError):
+            self.skipTest("파일 심볼릭 링크를 만들 권한이 없다")
+        self.assertTrue(sc.same_path(sc.read_targets([self.desk_lnk])[0], self.exe))          # 읽기만으로는 우리 것처럼 보인다
+        before = real.read_bytes()
+        self.assertEqual(self.install()[0], 0)
+        self.assertTrue(self.desk_lnk.is_symlink())
+        self.assertEqual(real.read_bytes(), before)
+        self.assertEqual([x["kind"] for x in self.sc_record()["files"]], ["programs"])
+        self.assertEqual(self.uninstall()[0], 0)
+        self.assertTrue(self.desk_lnk.is_symlink() and real.is_file())
+
+    def test_a_real_file_symlink_in_place_of_our_shortcut_is_not_removed(self):
+        self.assertEqual(self.install()[0], 0)
+        keep = self.root / "copy.lnk"
+        keep.write_bytes(self.desk_lnk.read_bytes())            # 같은 대상으로 읽히는 진짜 .lnk
+        self.desk_lnk.unlink()
+        try:
+            os.symlink(keep, self.desk_lnk)
+        except (OSError, NotImplementedError):
+            self.skipTest("파일 심볼릭 링크를 만들 권한이 없다")
+        self.assertEqual(self.uninstall()[0], 0)
+        self.assertTrue(self.desk_lnk.is_symlink() and keep.is_file())
+        self.assertFalse(self.prog_lnk.exists())                # 우리 것은 지웠다
 
     def test_a_real_foreign_shortcut_is_kept(self):
         foreign = self.root / "foreign.exe"

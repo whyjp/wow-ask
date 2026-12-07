@@ -367,7 +367,8 @@ class WheelInstallTest(unittest.TestCase):
         addons = self.game / "Interface" / "AddOns"
         code, out, err = self.run_wask_game("install", *common, "--game-root", str(self.game), "--dry-run")
         self.assertEqual((code, list(addons.iterdir())), (0, []), out + err)                 # --dry-run 은 게임 폴더에 쓰지 않는다
-        code, out, err = self.run_wask_game("install", *common, "--game-root", str(self.game), "--yes")
+        # 이 PC 의 실제 바탕화면·시작 메뉴에 바로가기를 만들지 않는다(설치 환경에 waskw.exe 가 있어도). 바로가기는 test_shortcuts.py 가 임시 위치로 본다
+        code, out, err = self.run_wask_game("install", *common, "--game-root", str(self.game), "--yes", "--no-shortcuts")
         self.assertEqual(code, 0, out + err)
         self.assertIn("로컬 DB: 풀었습니다", out)
         self.assertEqual(len(list(addons.iterdir())), 257)                                    # WowAsk 1, 슬롯 256: junction
