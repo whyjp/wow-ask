@@ -25,7 +25,7 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 명령은 `tools/wowf_ask` 폴더에서 `python -X utf8 -m wask …`(설치한 환경에서는 `wask …`)로 실행한다. 코드 폴더가 모듈 경로에 있어야 `wask` 를 찾으므로 다른 폴더에서는 `PYTHONPATH` 에 이 폴더를 둔다. 버전 확인은 `python -m wask --version`. 패키지 안 모듈은 최상위 모듈을 import 하지 않는다(`test_wask_package`).
 
 ## `wask app`·`waskw` 구현 기준
-사용자 안내는 `waskw` 로 바로가기가 생기는 단계(P4a 병합) 뒤에 README 에 더한다. 지금은 구현 기준만 적는다(docs/36c 10절).
+사용자 안내는 P4b·P4c 병합 뒤에 README 에 더한다. 지금은 구현 기준만 적는다(docs/36c 10절).
 - `wask app`(콘솔)과 `waskw`(콘솔 창 없는 GUI 시작 파일, `wask.cli:main_gui`)는 같은 동작이다: 창 뮤텍스 → 서비스 확인·시작(`service.json`, 없으면 `wask serve` 를 `CREATE_NO_WINDOW` 분리 프로세스로) → 창(pywebview → `msedge --app` → 기본 브라우저). 서비스는 창을 닫아도 계속 산다.
 - 옵션: `--resource-dir`, `--data-dir`, `--variant`, `--backend auto|webview|edge|browser`, `--no-window`(서비스만 확인하고 주소 출력), `--wait 초`, `-- 서비스 옵션`(시작할 `wask serve` 에 전달). 개발 체크아웃에서 시험할 때는 `--data-dir` 로 쓰기 폴더를 옮기고 `-- --fake --no-local --dashboard-port 0` 을 준다.
 - 파일: 로그 `<앱 폴더>\logs\app.log`·`service.log`, 창 크기 `window.json`, 창 정보 `app.json`, 웹 저장소 `webview\`, Edge 폴백 프로필 `edge-profile\`. 앱 폴더는 설치 환경에서 사용자 데이터 폴더, 개발 체크아웃에서 `data/ask` 다(`Paths.shell_dir`).
