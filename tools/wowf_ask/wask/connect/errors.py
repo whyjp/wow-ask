@@ -1,0 +1,97 @@
+"""오류 분류(docs/36e 2.3, 36b 8절)와 API 오류 형식.
+
+- 질의 결과 dict 의 `error_kind` 는 runtime 의 ask 래퍼가 붙인다. 서비스는 `SALVAGE_SKIP` 에 든 분류이면 salvage 를 건너뛴다(A-29).
+- `ConnectError` 는 `/api/providers*` 처리 중의 거부다. 응답 본문은 `{"error": code, "message": 한국어 한 줄, **extra}`(P5a 형식).
+  메시지와 extra 에 CLI 원문, 이메일, 토큰, 승인 코드, 키 값을 넣지 않는다.
+"""
+from __future__ import annotations
+
+# ---- 질의 오류 분류 ----
+CLI_MISSING = "cli_missing"
+CLI_VERSION_UNSUPPORTED = "cli_version_unsupported"
+POLICY_BLOCKED = "policy_blocked"
+UNSUPPORTED_CAPABILITY = "unsupported_capability"
+AUTH_REQUIRED = "auth_required"
+RATE_LIMITED = "rate_limited"
+ENTITLEMENT_MISSING = "entitlement_missing"
+ISOLATION_VIOLATION = "isolation_violation"
+TRANSIENT_NETWORK = "transient_network"
+# 하네스가 이미 쓰는 분류(현행): stalled, timeout, bad_output, cancelled
+# 로그인 흐름 분류(질의와 무관)
+LOGIN_CANCELLED = "login_cancelled"
+LOGIN_TIMEOUT = "login_timeout"
+LOGIN_STATE_MISMATCH = "login_state_mismatch"
+
+QUERY_KINDS = (CLI_MISSING, CLI_VERSION_UNSUPPORTED, POLICY_BLOCKED, UNSUPPORTED_CAPABILITY, AUTH_REQUIRED, RATE_LIMITED,
+               ENTITLEMENT_MISSING, ISOLATION_VIOLATION, TRANSIENT_NETWORK)
+LOGIN_KINDS = (LOGIN_CANCELLED, LOGIN_TIMEOUT, LOGIN_STATE_MISMATCH)
+
+# salvage 를 건너뛰는 분류(A-29): 같은 경로로 다시 불러도 실패하거나, 사용자가 손대야 하는 상태
+SALVAGE_SKIP = frozenset({AUTH_REQUIRED, RATE_LIMITED, POLICY_BLOCKED, CLI_MISSING, CLI_VERSION_UNSUPPORTED})
+
+# 질의 결과의 error 문자열(현행 claude_runner)에서 분류로. 여기에 없는 실패는 분류 없음(현행 처리)
+_ERROR_TEXT = {
+    "claude CLI not found": CLI_MISSING,
+}
+
+MESSAGES = {
+    CLI_MISSING: "CLI 가 설치되어 있지 않습니다.",
+    CLI_VERSION_UNSUPPORTED: "CLI 버전이 지원 범위 밖입니다.",
+    POLICY_BLOCKED: "이 경로는 지금 사용할 수 없습니다.",
+    UNSUPPORTED_CAPABILITY: "이 경로의 실행기가 아직 준비되지 않았습니다.",
+    AUTH_REQUIRED: "다시 로그인해야 합니다.",
+    RATE_LIMITED: "구독 한도에 도달했습니다.",
+    ENTITLEMENT_MISSING: "이 계정으로는 이 모델을 쓸 수 없습니다.",
+    ISOLATION_VIOLATION: "허용하지 않은 도구 사용이 감지되어 결과를 버렸습니다.",
+    TRANSIENT_NETWORK: "네트워크 연결에 실패했습니다.",
+}
+
+
+def classify(res) -> str | None:
+    """질의 결과 dict 의 분류. 실행기·래퍼가 이미 붙인 `error_kind` 가 있으면 그것, 없으면 error 문자열로 판정한다."""
+    if not isinstance(res, dict) or res.get("ok"):
+        return None
+    kind = res.get("error_kind")
+    if isinstance(kind, str) and kind:
+        return kind
+    return _ERROR_TEXT.get(str(res.get("error") or ""))
+
+
+def skip_salvage(res) -> bool:
+    return isinstance(res, dict) and res.get("error_kind") in SALVAGE_SKIP
+
+
+# ---- API 오류 ----
+class ConnectError(Exception):
+    """`/api/providers*` 의 거부. status 는 HTTP 상태, code 는 소문자 코드(감사 로그의 result)."""
+
+    def __init__(self, status: int, code: str, message: str = "", **extra):
+        super().__init__(code)
+        self.status = status
+        self.code = code
+        self.message = message or API_MESSAGES.get(code, "요청을 처리하지 못했습니다.")
+        self.extra = extra
+
+    def body(self) -> dict:
+        return {"schema": 1, "error": self.code, "message": self.message, **self.extra}
+
+
+API_MESSAGES = {
+    "unknown_route": "알 수 없는 경로입니다.",
+    "not_found": "찾을 수 없습니다.",
+    "invalid": "요청 값이 올바르지 않습니다.",
+    "rev_conflict": "다른 곳에서 설정이 바뀌었습니다. 다시 불러오세요.",
+    "not_eligible": "이 경로는 아직 활성 경로로 고를 수 없습니다.",
+    "notice_required": "먼저 안내를 확인해야 합니다.",
+    "policy_blocked": "이 경로는 지금 사용할 수 없습니다.",
+    "not_installed": "CLI 가 설치되어 있지 않습니다.",
+    "version_unsupported": "CLI 버전이 지원 범위 밖입니다.",
+    "login_in_progress": "로그인이 이미 진행 중입니다.",
+    "terminal_unavailable": "터미널 창을 열 수 없습니다. 명령을 복사해 직접 실행하세요.",
+    "not_implemented": "이 기능은 아직 준비되지 않았습니다.",
+    "version_mismatch": "안내 문안이 바뀌었습니다. 다시 읽어 주세요.",
+    "bad_state": "로그인 흐름이 이 단계가 아닙니다.",
+    "bad_code": "코드 형식이 올바르지 않습니다.",
+    "settings_save_failed": "설정을 저장하지 못했습니다.",
+    "unavailable": "설정 저장소가 없습니다.",
+}

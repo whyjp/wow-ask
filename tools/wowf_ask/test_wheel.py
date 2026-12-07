@@ -482,7 +482,8 @@ class WheelInstallTest(unittest.TestCase):
                          hashlib.sha256((REPO / "datapack" / "api" / "catalog.json").read_bytes()).hexdigest())
         want = {"wask." + p.relative_to(HERE / "wask").with_suffix("").as_posix().replace("/", ".")
                 for p in (HERE / "wask").rglob("*.py") if p.name != "__init__.py" and "__pycache__" not in p.parts}
-        want |= {"wask.executors"}
+        want |= {"wask." + p.parent.relative_to(HERE / "wask").as_posix().replace("/", ".")      # 하위 패키지(executors, connect, connect.oauth)
+                 for p in (HERE / "wask").rglob("__init__.py") if p.parent != HERE / "wask" and "__pycache__" not in p.parts}
         self.assertEqual(set(got["origins"]), want)
         for name, origin in got["origins"].items():
             self.assertTrue(Path(origin).is_relative_to(site / "wask"), (name, origin))

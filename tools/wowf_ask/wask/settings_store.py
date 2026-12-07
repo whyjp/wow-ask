@@ -1,10 +1,13 @@
 """설정 저장소 `settings.json`(docs/22 4.1~4.2). 표준 라이브러리만. 쓰기 주체는 서비스 프로세스 하나다.
 
-- 문서는 JSON 객체 하나: `schema`(1), `rev`, `updated_at`, `default_provider`, `tiers`, `fallback`, `limits`, `ack`.
+- 문서는 JSON 객체 하나: `schema`(1), `rev`, `updated_at`, `default_provider`, `tiers`, `fallback`, `limits`, `ack`, `selection`.
   **비밀을 담지 않는다.** 값은 정규식과 닫힌 집합으로 걸러서 자유 문장이 들어올 자리가 없다.
 - `rev` 는 저장마다 1 오른다. `put()` 은 받은 rev 가 현재와 다르면 `RevConflict` 로 거부한다(낙관적 동시성).
 - 알 수 없는 최상위 키는 읽고 쓸 때 보존한다. `put()` 이 받은 문서의 알 수 없는 키는 저장된 값과 같아야 하고, 빠진 키는 저장된 값을 유지한다.
-- `ack`(고지 동의 기록)는 이 모듈에서 바뀌지 않는다. 받은 값이 저장된 값과 다르면 거부한다.
+- `ack`(고지 동의 기록)와 `selection`(활성 경로·경로별 모델, docs/36e 2.6)은 `put()` 으로 바뀌지 않는다. 받은 값이 저장된 값과 다르면 거부한다.
+  `ack` 는 `set_ack()`, `selection` 은 `update()`(선택 API 가 Gate 를 지난 뒤 부른다) 로만 바뀐다.
+- `selection` 의 검증기는 서비스가 주입한다(`validators={"selection": 함수}`, 이 모듈은 연결 계층을 import 하지 않는다).
+  파일에서 읽을 때는 모양만 본다(검증기가 없는 저장소도 같은 파일을 버리지 않는다). 모양이 틀리면 그 키만 기본값으로 둔다.
 - 쓰기는 같은 폴더의 임시 파일에 쓰고 fsync 한 뒤 `os.replace` 로 놓는다(Windows 공유 위반은 짧게 다시 시도). 실패하면 메모리와 파일 모두 이전 값이다.
 - 파일이 깨졌거나 이 코드가 모르는 스키마이면 `settings.json.bad`(있으면 `.bad.1`…)로 옮기고 기본값으로 시작한다. 덮어쓰지 않는다.
 
@@ -29,7 +32,10 @@ TOKENS_MAX = 10 ** 12
 REPLACE_TRIES = 5
 REPLACE_WAIT_S = 0.05
 BAD_TRIES = 100
-KNOWN_KEYS = ("schema", "rev", "updated_at", "default_provider", "tiers", "fallback", "limits", "ack")
+KNOWN_KEYS = ("schema", "rev", "updated_at", "default_provider", "tiers", "fallback", "limits", "ack", "selection")
+_ACK_GROUPS = ("notice", "transfer")
+_ACK_KEY = re.compile(r"^[a-z]+(\.[a-z]+)?$")
+_ACK_VERSION = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 
 
 class SettingsError(Exception):
@@ -55,7 +61,8 @@ class SaveFailed(SettingsError):
 
 def defaults() -> dict:
     return {"schema": SCHEMA, "rev": 0, "updated_at": 0, "default_provider": "claude", "tiers": {},
-            "fallback": {"enabled": False, "provider": None}, "limits": {"daily_usd": None, "daily_tokens": None}, "ack": {}}
+            "fallback": {"enabled": False, "provider": None}, "limits": {"daily_usd": None, "daily_tokens": None}, "ack": {},
+            "selection": {"route": None, "models": {}}}
 
 
 def _is_int(v) -> bool:
@@ -120,6 +127,14 @@ def _limits(v) -> dict:
     return {"daily_usd": usd, "daily_tokens": tok}
 
 
+def _selection_shape(v) -> dict:
+    """파일에서 읽은 selection 의 모양만 본다(값의 뜻은 검증기가 본다). 틀리면 기본값."""
+    if isinstance(v, dict) and set(v) <= {"route", "models"} and (v.get("route") is None or isinstance(v.get("route"), str))             and isinstance(v.get("models", {}), dict) and all(isinstance(k, str) and (m is None or isinstance(m, str))
+                                                                for k, m in v.get("models", {}).items()):
+        return {"route": v.get("route"), "models": dict(v.get("models", {}))}
+    return {"route": None, "models": {}}
+
+
 def _validate_known(doc: dict, current: dict) -> dict:
     """알려진 키를 검사해 정규화한 새 문서(rev·updated_at 은 호출하는 쪽이 정한다). 빠진 알려진 키는 current 의 값."""
     new = {}
@@ -133,13 +148,16 @@ def _validate_known(doc: dict, current: dict) -> dict:
     if "ack" in doc and doc["ack"] != current["ack"]:
         raise Invalid("ack", "read_only")
     new["ack"] = copy.deepcopy(current["ack"])
+    if "selection" in doc and doc["selection"] != current["selection"]:
+        raise Invalid("selection", "read_only")
+    new["selection"] = copy.deepcopy(current["selection"])
     return new
 
 
 def _changed_keys(old: dict, new: dict) -> list:
     """바뀐 키의 이름(최상위, 한 단계 아래는 `tiers.deep` 꼴). 값은 담지 않는다."""
     out = []
-    for k in ("default_provider", "tiers", "fallback", "limits"):
+    for k in ("default_provider", "tiers", "fallback", "limits", "selection"):
         a, b = old.get(k), new.get(k)
         if a == b:
             continue
@@ -151,8 +169,9 @@ def _changed_keys(old: dict, new: dict) -> list:
 
 
 class SettingsStore:
-    def __init__(self, path, clock=time.time, sleep=time.sleep, replace=os.replace):
+    def __init__(self, path, clock=time.time, sleep=time.sleep, replace=os.replace, validators: dict | None = None):
         self.path = Path(path) if path is not None else None
+        self.validators = dict(validators or {})       # 키 이름 → 정규화 함수(실패는 예외). 지금은 "selection" 만
         self.clock, self.sleep, self.replace = clock, sleep, replace
         self.lock = threading.Lock()
         self.bad_moved: Path | None = None
@@ -167,7 +186,8 @@ class SettingsStore:
             if not isinstance(raw, dict) or raw.get("schema") != SCHEMA or not _is_int(raw.get("rev")) or raw["rev"] < 0:
                 raise ValueError("shape")
             base = defaults()
-            known = _validate_known({k: raw[k] for k in KNOWN_KEYS if k in raw and k != "ack"}, base)
+            known = _validate_known({k: raw[k] for k in KNOWN_KEYS if k in raw and k not in ("ack", "selection")}, base)
+            known["selection"] = _selection_shape(raw.get("selection", base["selection"]))
             ack = raw.get("ack", {})
             if not isinstance(ack, dict):
                 raise ValueError("ack")
@@ -221,6 +241,51 @@ class SettingsStore:
             self._write(doc)
             self._doc = doc
             return copy.deepcopy(doc), changed
+
+    def update(self, rev, changes: dict) -> tuple:
+        """선택 API 의 쓰기: `selection` 과 `default_provider` 를 한 번에 바꾼다. put() 과 같은 rev 충돌·검사를 지난다.
+        selection 은 주입된 검증기로 검사한다(검증기가 없으면 거부). (새 문서, 바뀐 키 이름 목록)."""
+        if not isinstance(changes, dict) or set(changes) - {"selection", "default_provider"}:
+            raise Invalid("body", "unknown_key")
+        with self.lock:
+            cur = self._doc
+            if not _is_int(rev):
+                raise Invalid("rev", "type")
+            if rev != cur["rev"]:
+                raise RevConflict(cur["rev"])
+            new = _validate_known({k: v for k, v in changes.items() if k != "selection"}, cur)
+            if "selection" in changes:
+                fn = self.validators.get("selection")
+                if fn is None:
+                    raise Invalid("selection", "read_only")
+                try:
+                    new["selection"] = fn(changes["selection"])
+                except (ValueError, TypeError) as e:
+                    raise Invalid("selection", "invalid") from e
+            doc = {k: copy.deepcopy(v) for k, v in cur.items() if k not in KNOWN_KEYS}
+            doc.update(new, schema=SCHEMA, rev=cur["rev"] + 1, updated_at=int(self.clock()))
+            changed = _changed_keys(cur, doc)
+            self._write(doc)
+            self._doc = doc
+            return copy.deepcopy(doc), changed
+
+    def set_ack(self, group: str, key: str, version: str) -> dict:
+        """고지 확인 기록 `ack.<group>.<key> = {version, at}` 을 한 번의 원자적 쓰기로 넣고 rev+1. 새 문서."""
+        if group not in _ACK_GROUPS or not isinstance(key, str) or not _ACK_KEY.match(key):
+            raise Invalid("ack", "key")
+        if not isinstance(version, str) or not _ACK_VERSION.match(version):
+            raise Invalid("ack", "version")
+        with self.lock:
+            cur = self._doc
+            doc = copy.deepcopy(cur)
+            ack = doc.setdefault("ack", {})
+            if not isinstance(ack.get(group), dict):
+                ack[group] = {}
+            ack[group][key] = {"version": version, "at": int(self.clock())}
+            doc.update(rev=cur["rev"] + 1, updated_at=int(self.clock()))
+            self._write(doc)
+            self._doc = doc
+            return copy.deepcopy(doc)
 
     def _write(self, doc: dict) -> None:
         if self.path is None:

@@ -1,0 +1,326 @@
+"""연결 계층 코어(docs/36e B1): Route 매니페스트, 모델 카탈로그, Policy Gate 표, selection 검증, 설정 저장소 확장, 런타임 스냅샷.
+
+python -X utf8 -m unittest test_connect   (tools/wowf_ask 폴더에서. 게임·claude 실행 없음, 로그인 시도 없음)"""
+import inspect
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import wask.claude_runner as cr  # noqa: E402
+import wask.service as sv  # noqa: E402
+from wask.connect import errors, gate, models, notices, routes, selection  # noqa: E402
+from wask.connect.errors import ConnectError  # noqa: E402
+from wask.connect.runtime import ConnectRuntime, RunDefaults  # noqa: E402
+from wask.connect.status import BaseAuth, RouteStatus, StatusCache  # noqa: E402
+from wask.settings_store import Invalid, RevConflict, SettingsStore, defaults  # noqa: E402
+
+# 서비스가 쓰던 claude.cli ask 클로저의 매개변수(이름·기본값·순서). 모든 Route 의 ask 함수가 이것과 같아야 서비스의 _accepts 검사가 같다
+ASK_PARAMS = ("(q, on_event=None, state_mcp=None, game_mcp=None, tier='deep', proc_holder=None, timeout=None, "
+              "local_mcp=None, wowdb=True, wiki_mcp=None, evidence=None, on_lines=None)")
+
+
+def acked_doc(*pairs):
+    ack = {}
+    for group, key in pairs:
+        ack.setdefault(group, {})[key] = {"version": notices.current(group, key)["version"], "at": 1}
+    return {"ack": ack}
+
+
+def store(tmp, **kw):
+    return SettingsStore(Path(tmp) / "settings.json", validators={"selection": selection.normalize}, **kw)
+
+
+def runtime(st=None, **kw):
+    kw.setdefault("cache_route", sv.cache_route)
+    kw.setdefault("environ", {})
+    return ConnectRuntime(st, None, **kw)
+
+
+class ManifestTest(unittest.TestCase):
+    def test_four_routes_in_instruction_order(self):
+        self.assertEqual([r.id for r in routes.ROUTES], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli"])
+        for r in routes.ROUTES:
+            self.assertRegex(r.id, routes.ROUTE_ID_RE)
+            self.assertIn(r.settings_provider, ("claude", "codex", "gemini"))
+            self.assertTrue(models.models_for(r.id))
+            self.assertEqual(sum(m.default for m in models.models_for(r.id)), 1)
+
+    def test_claude_cli_cache_id_is_the_executor_route_id(self):
+        from wask.executors.claude_cli import ClaudeCliExecutor
+        self.assertEqual(routes.get("claude.cli").cache_id, ClaudeCliExecutor.route_id)
+        self.assertNotIn("claude.cli", routes.ROUTE_SIG_FILES)
+
+    def test_gate_rows_empty_means_not_selectable(self):
+        self.assertFalse(routes.selectable(routes.get("codex.cli")))
+        self.assertFalse(routes.selectable(routes.get("gemini.agy")))
+        self.assertTrue(routes.selectable(routes.get("claude.cli")))
+        self.assertTrue(routes.selectable(routes.get("claude.oauth")))
+        self.assertIn(routes.BADGE_UNVERIFIED, routes.badges(routes.get("codex.cli"), False))
+        self.assertEqual(routes.badges(routes.get("claude.cli"), True), [routes.BADGE_RECOMMENDED, routes.BADGE_ACTIVE])
+
+    def test_impl_strings_point_at_existing_classes(self):
+        import importlib
+        for r in routes.ROUTES:
+            for spec in (r.auth_impl, r.executor_impl):
+                mod, _, name = spec.partition(":")
+                self.assertTrue(hasattr(importlib.import_module(mod), name), spec)
+
+    def test_sig_files_exist(self):
+        for names in routes.ROUTE_SIG_FILES.values():
+            for n in names:
+                self.assertTrue((HERE / n).is_file(), n)
+                self.assertIn(n, sv.EPOCH_EXCLUDED)
+                self.assertNotIn(n, sv.EPOCH_FILES)
+
+
+class GateTableTest(unittest.TestCase):
+    """docs/36e 2.4 의 시점별 표."""
+
+    def test_select(self):
+        risk = acked_doc(("notice", "claude.oauth"))
+        rows = [
+            ("claude.cli", "haiku", {}, frozenset(), (True, None)),
+            ("claude.cli", "sonnet", {}, frozenset(), (True, None)),
+            ("claude.cli", "gpt", {}, frozenset(), (False, "invalid")),
+            ("claude.cli", None, {}, frozenset(), (False, "invalid")),
+            ("nope.route", "haiku", {}, frozenset(), (False, "invalid")),
+            ("claude.cli", "haiku", {}, frozenset({"claude.cli"}), (False, "policy_blocked")),
+            ("claude.oauth", "claude-haiku-5-5", {}, frozenset(), (False, "notice_required")),
+            ("claude.oauth", "claude-haiku-5-5", risk, frozenset(), (True, None)),
+            ("claude.oauth", "haiku", risk, frozenset(), (False, "invalid")),
+            ("codex.cli", None, acked_doc(("transfer", "openai")), frozenset(), (False, "not_eligible")),
+            ("gemini.agy", None, {}, frozenset(), (False, "not_eligible")),
+        ]
+        for rid, m, doc, dis, want in rows:
+            with self.subTest(route=rid, model=m):
+                g = gate.check_select(rid, m, doc, dis)
+                self.assertEqual((g.passed, g.reason), want)
+        g = gate.check_select("claude.oauth", "claude-haiku-5-5", {"ack": {"notice": {"claude.oauth": {"version": "old"}}}})
+        self.assertEqual((g.reason, g.detail["group"], g.detail["version"]), ("notice_required", "notice", "36e-risk-1"))
+
+    def test_select_after_gate_passes_for_transfer_route(self):
+        old = dict(routes.GATE)
+        try:
+            routes.GATE["codex.cli"] = {"versions": "x", "date": "2026-12-09"}
+            self.assertEqual(gate.check_select("codex.cli", None, {}).reason, "notice_required")
+            self.assertTrue(gate.check_select("codex.cli", None, acked_doc(("transfer", "openai"))).passed)
+        finally:
+            routes.GATE.clear()
+            routes.GATE.update(old)
+
+    def test_login(self):
+        self.assertEqual(gate.check_login("claude.oauth", {}).reason, "notice_required")
+        self.assertTrue(gate.check_login("claude.oauth", acked_doc(("notice", "claude.oauth"))).passed)
+        self.assertTrue(gate.check_login("codex.cli", {}).passed)                     # 로그인은 관문·전송 고지와 무관(4.4)
+        self.assertEqual(gate.check_login("claude.cli", {}, frozenset({"claude.cli"})).reason, "policy_blocked")
+        self.assertEqual(gate.check_login("claude.cli", {}, status=RouteStatus("not_installed")).reason, "not_installed")
+        self.assertEqual(gate.check_login("claude.cli", {}, status=RouteStatus("version_unsupported")).reason, "version_unsupported")
+
+    def test_infer(self):
+        rows = [(RouteStatus("unknown"), None), (RouteStatus("expiring"), None), (RouteStatus("logging_in"), None),
+                (RouteStatus("logged_in"), None), (RouteStatus("not_installed"), "cli_missing"),
+                (RouteStatus("version_unsupported"), "cli_version_unsupported"), (RouteStatus("logged_out"), "auth_required"),
+                (RouteStatus("expired"), "auth_required"), (RouteStatus("policy_blocked"), "policy_blocked")]
+        for st, want in rows:
+            with self.subTest(state=st.state):
+                self.assertEqual(gate.check_infer("claude.cli", {}, status=st).reason, want)
+        self.assertEqual(gate.check_infer("claude.cli", {}, frozenset({"claude.cli"})).reason, "policy_blocked")
+        self.assertEqual(gate.check_infer("claude.oauth", {}).reason, "policy_blocked")         # 고지 확인 없음
+        self.assertTrue(gate.check_infer("codex.cli", acked_doc(("transfer", "openai"))).passed)  # 관문 전이라도 추론 전은 통과(playground)
+
+    def test_disabled_sources(self):
+        self.assertEqual(gate.disabled_routes({"routes": {"disabled": ["claude.oauth", 3]}}, {"WASK_DISABLE_ROUTES": " codex.cli ,"}),
+                         frozenset({"claude.oauth", "codex.cli"}))
+        self.assertEqual(gate.disabled_routes(None, {}), frozenset())
+
+
+class ErrorsTest(unittest.TestCase):
+    def test_classify_and_salvage_skip(self):
+        self.assertEqual(errors.classify({"ok": False, "error": "claude CLI not found"}), "cli_missing")
+        self.assertIsNone(errors.classify({"ok": False, "error": "exit 1: x"}))
+        self.assertIsNone(errors.classify({"ok": True, "error_kind": "auth_required"}))
+        self.assertEqual(errors.classify({"ok": False, "error_kind": "rate_limited"}), "rate_limited")
+        self.assertEqual(errors.SALVAGE_SKIP, {"auth_required", "rate_limited", "policy_blocked", "cli_missing",
+                                               "cli_version_unsupported"})
+        self.assertTrue(errors.skip_salvage({"error_kind": "auth_required"}))
+        self.assertFalse(errors.skip_salvage({"error_kind": "stalled"}))
+
+
+class SelectionAndStoreTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="wowf_connect_")
+
+    def test_normalize(self):
+        self.assertEqual(selection.normalize({"route": None, "models": {}}), {"route": None, "models": {}})
+        self.assertEqual(selection.normalize({"route": "claude.cli", "models": {"claude.cli": "opus", "codex.cli": None}}),
+                         {"route": "claude.cli", "models": {"claude.cli": "opus", "codex.cli": None}})
+        for bad in ([], {"route": "x.y"}, {"route": "claude.cli", "models": {"claude.cli": "gpt"}}, {"route": None, "extra": 1},
+                    {"route": None, "models": {"claude.cli": None}}, {"route": None, "models": []}):
+            with self.subTest(bad=bad), self.assertRaises(selection.SelectionInvalid):
+                selection.normalize(bad)
+        self.assertEqual(selection.lenient({"route": "gone.route", "models": {"claude.cli": "opus", "gone.route": "x"}}),
+                         {"route": None, "models": {"claude.cli": "opus"}})
+
+    def test_defaults_have_selection_and_put_cannot_change_it(self):
+        s = store(self.tmp)
+        self.assertEqual(s.snapshot()["selection"], {"route": None, "models": {}})
+        self.assertEqual(defaults()["selection"], {"route": None, "models": {}})
+        with self.assertRaises(Invalid) as cm:
+            s.put({"rev": 0, "selection": {"route": "claude.cli", "models": {}}})
+        self.assertEqual((cm.exception.field, cm.exception.reason), ("selection", "read_only"))
+        doc, _ = s.put({"rev": 0, "selection": {"route": None, "models": {}}})     # 같은 값은 받는다
+        self.assertEqual(doc["rev"], 1)
+
+    def test_update_and_rev(self):
+        s = store(self.tmp)
+        doc, changed = s.update(0, {"selection": {"route": "claude.cli", "models": {"claude.cli": "sonnet"}},
+                                    "default_provider": "claude"})
+        self.assertEqual((doc["rev"], doc["selection"]["route"], sorted(changed)), (1, "claude.cli", ["selection.models", "selection.route"]))
+        with self.assertRaises(RevConflict):
+            s.update(0, {"selection": {"route": None, "models": {}}})
+        with self.assertRaises(Invalid):
+            s.update(1, {"selection": {"route": "x.y", "models": {}}})
+        with self.assertRaises(Invalid):
+            s.update(1, {"tiers": {}})
+        self.assertEqual(store(self.tmp).snapshot()["selection"], {"route": "claude.cli", "models": {"claude.cli": "sonnet"}})
+        bare = SettingsStore(Path(self.tmp) / "settings.json")            # 검증기 없는 저장소도 같은 파일을 버리지 않는다
+        self.assertEqual(bare.snapshot()["selection"]["route"], "claude.cli")
+        self.assertIsNone(bare.bad_moved)
+        with self.assertRaises(Invalid):
+            bare.update(1, {"selection": {"route": None, "models": {}}})
+
+    def test_bad_selection_shape_in_file_resets_only_that_key(self):
+        p = Path(self.tmp) / "settings.json"
+        p.write_text(json.dumps({**defaults(), "rev": 3, "selection": {"route": 5}}), encoding="utf-8")
+        s = store(self.tmp)
+        self.assertEqual((s.rev, s.snapshot()["selection"], s.bad_moved), (3, {"route": None, "models": {}}, None))
+
+    def test_set_ack(self):
+        s = store(self.tmp, clock=lambda: 1234)
+        doc = s.set_ack("notice", "claude.oauth", "36e-risk-1")
+        self.assertEqual((doc["rev"], doc["ack"]), (1, {"notice": {"claude.oauth": {"version": "36e-risk-1", "at": 1234}}}))
+        for g, k, v in (("other", "x", "1"), ("notice", "Bad", "1"), ("notice", "a.b.c", "1"), ("transfer", "openai", "a b")):
+            with self.subTest(g=g, k=k, v=v), self.assertRaises(Invalid):
+                s.set_ack(g, k, v)
+        with self.assertRaises(Invalid):
+            s.put({"rev": 1, "ack": {}})                                          # put 으로는 여전히 못 바꾼다
+
+
+class RuntimeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="wowf_connect_rt_")
+
+    def test_no_selection_is_claude_cli_with_service_model(self):
+        rt = runtime(store(self.tmp), defaults=RunDefaults(model=cr.MODEL))
+        r = rt.snapshot()
+        self.assertEqual((r.route.id, r.model, r.cache_route), ("claude.cli", "haiku", "claude_cli|haiku"))
+        self.assertTrue(r.gate.passed)
+        self.assertEqual(runtime(None, defaults=RunDefaults(model="sonnet")).snapshot().cache_route, "claude_cli|sonnet")
+
+    def test_selection_model_wins_over_service_model(self):
+        st = store(self.tmp)
+        rt = runtime(st, defaults=RunDefaults(model="sonnet"))
+        rt.select("claude.cli", "opus", 0)
+        self.assertEqual(rt.snapshot().cache_route, "claude_cli|opus")
+        rt.select("claude.cli", None, 1)                                          # 모델 없이 고르면 기억된 모델
+        self.assertEqual(rt.snapshot().model, "opus")
+
+    def test_ask_functions_share_the_closure_signature(self):
+        rt = runtime(store(self.tmp))
+        for rid in ("claude.cli", "claude.oauth", "codex.cli", "gemini.agy"):
+            with self.subTest(route=rid):
+                fn = rt.resolve(rid).ask_fn
+                self.assertEqual(str(inspect.signature(fn)), ASK_PARAMS)
+
+    def test_new_routes_cache_id_has_adapter_hash(self):
+        rt = runtime(store(self.tmp))
+        self.assertRegex(rt.resolve("codex.cli").cache_route, r"^codex_cli\.[0-9a-f]{8}\|-$")
+        self.assertRegex(rt.resolve("claude.oauth", "claude-opus-5-5").cache_route, r"^claude_oauth\.[0-9a-f]{8}\|claude-opus-5-5$")
+
+    def test_inference_gate_refuses_without_running(self):
+        rt = runtime(store(self.tmp))
+        r = rt.resolve("claude.oauth")                                            # 위험 고지 확인 없음
+        self.assertFalse(r.gate.passed)
+        self.assertEqual(r.ask_fn({"q": 1}), {"ok": False, "error": "policy_blocked", "error_kind": "policy_blocked"})
+        rt.status.set("claude.cli", RouteStatus("logged_out", checked_at=1e18))
+        self.assertEqual(rt.resolve("claude.cli").ask_fn({})["error_kind"], "auth_required")
+
+    def test_resolve_rejects_unknown_route_and_model(self):
+        rt = runtime(store(self.tmp))
+        with self.assertRaises(ConnectError) as cm:
+            rt.resolve("nope.route")
+        self.assertEqual(cm.exception.code, "unknown_route")
+        with self.assertRaises(ConnectError) as cm:
+            rt.resolve("claude.cli", "gpt-9")
+        self.assertEqual(cm.exception.code, "invalid")
+
+    def test_stub_executor_route_is_unsupported_not_fallback(self):
+        st = store(self.tmp)
+        st.set_ack("transfer", "openai", notices.current("transfer", "openai")["version"])
+        rt = runtime(st)
+        res = rt.resolve("codex.cli").ask_fn({"intent": "ask"}, on_event=lambda _e: None)
+        self.assertEqual((res["ok"], res["error_kind"]), (False, "unsupported_capability"))
+
+    def test_fake_mode_signature(self):
+        fake = sv.make_fake_ask(0)
+        rt = runtime(store(self.tmp), fake_ask=fake, defaults=RunDefaults(model=cr.MODEL))
+        r = rt.snapshot()
+        self.assertEqual((r.cache_route, r.ask_fn), (f"{sv.FAKE_ROUTE_ID}|haiku", fake))
+
+    def test_setup_reason_order(self):
+        st = store(self.tmp)
+        rt = runtime(st)
+        v = rt.providers_view()
+        self.assertEqual((v["ready"], v["setup"]), (False, {"needed": True, "reason": "no_selection"}))
+        self.assertEqual([x["id"] for x in v["routes"]], [r.id for r in routes.ROUTES])
+        st.set_ack("notice", "claude.oauth", "36e-risk-1")
+        rt.select("claude.oauth", None, 1)
+        st.set_ack("notice", "claude.oauth", "old")                       # 문안 버전이 바뀐 것과 같다
+        self.assertEqual(rt.providers_view()["setup"]["reason"], "notice_required")
+        st.set_ack("notice", "claude.oauth", "36e-risk-1")
+        for state, reason in (("not_installed", "not_installed"), ("logged_out", "logged_out"), ("expired", "expired"),
+                              ("unknown", None), ("expiring", None), ("logged_in", None)):
+            rt.status.set("claude.oauth", RouteStatus(state, checked_at=1e18))
+            with self.subTest(state=state):
+                v = rt.providers_view()
+                self.assertEqual((v["setup"]["reason"], v["ready"]), (reason, reason is None))
+                self.assertEqual(rt.state_summary(), {"route": "claude.oauth", "ready": reason is None, "reason": reason})
+
+    def test_view_has_no_secret_shaped_fields(self):
+        v = runtime(store(self.tmp)).providers_view()
+        text = json.dumps(v, ensure_ascii=False)
+        for word in ("token", "email", "secret", "password", "api_key"):
+            self.assertNotIn(word, text.lower())
+
+
+class StatusCacheTest(unittest.TestCase):
+    def test_ttl_and_min_interval(self):
+        t = [1000.0]
+        c = StatusCache(clock=lambda: t[0])
+
+        class A(BaseAuth):
+            n = 0
+
+            def status(self):
+                A.n += 1
+                return RouteStatus("logged_in")
+        a = A(None)
+        self.assertEqual(c.get("claude.cli").state, "unknown")
+        self.assertEqual(c.check("claude.cli", a).state, "logged_in")
+        t[0] += 5
+        c.check("claude.cli", a)
+        self.assertEqual(A.n, 1)                       # 10초 안: 다시 부르지 않는다
+        t[0] += 6
+        c.check("claude.cli", a)
+        self.assertEqual(A.n, 2)
+        t[0] += 301
+        self.assertEqual(c.get("claude.cli").state, "unknown")     # TTL 지남
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,106 @@
+"""Route 매니페스트(docs/36e 2.1). 코드 상수이고 설정은 고르기(selection)와 끄기만 한다.
+
+- 표시 순서는 사용자 지시 순서다(claude oauth, claude local, gemini, codex. 36e A-06).
+- `cache_id` 는 답 캐시 서명 `경로|모델|…` 의 경로 자리다. `claude.cli` 는 실행기의 `route_id`(`claude_cli`)를 그대로 쓴다
+  (바꾸면 모든 답 캐시가 무효, A-02). 새 경로는 runtime 이 `ROUTE_SIG_FILES` 바이트 해시 8자를 `.` 뒤에 붙인다(A-03).
+- `auth_impl`·`executor_impl` 은 `모듈:이름` 문자열이다. runtime 이 지연 import 한다. 각 묶음은 자기 모듈만 채운다.
+- `GATE`: 유료 관문(36b 6.2·6.3)을 통과한 CLI 버전 범위와 날짜. 행이 비어(None) 있으면 그 Route 는 활성 경로로 고를 수 없다
+  (`selectable()` 이 False, 배지 `unverified`). B5·B6 이 관문 뒤 자기 행만 고친다(36e 4.4).
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+ROUTE_ID_RE = re.compile(r"^[a-z]+\.[a-z]+$")
+
+
+@dataclass(frozen=True)
+class Route:
+    id: str                 # "claude.cli"
+    provider: str           # "anthropic" | "openai" | "google". 고지와 "한 질의 한 회사" 의 단위
+    label: str              # 카드 제목
+    auth: str               # "cli_owned" | "oauth_pkce"
+    auth_impl: str          # 인증 공급자 "wask.connect.claude_cli_auth:ClaudeCliAuth"
+    executor_impl: str      # 실행기 "wask.executors.claude_cli:ClaudeCliExecutor"
+    cache_id: str           # 답 캐시 경로 id. 새 경로는 runtime 이 해시 8자를 붙인다
+    policy: str             # "default" | "experimental"
+    selectable: bool        # 매니페스트 기준 활성 선택 가능 여부(GATE 와 함께 selectable() 이 판정)
+    settings_provider: str  # settings.default_provider 값: "claude" | "codex" | "gemini"
+    notice: str | None      # 선택 전에 확인을 받을 고지 종류: "risk" | "transfer" | None
+    hard_isolation: bool    # 준 도구만 모델에게 보이는가(카드 안내용)
+
+
+ROUTES: tuple = (
+    Route(id="claude.oauth", provider="anthropic", label="Claude · 구독 로그인(OAuth)", auth="oauth_pkce",
+          auth_impl="wask.connect.claude_oauth_auth:ClaudeOAuthAuth", executor_impl="wask.executors.loop:LoopExecutor",
+          cache_id="claude_oauth", policy="experimental", selectable=True, settings_provider="claude", notice="risk",
+          hard_isolation=True),
+    Route(id="claude.cli", provider="anthropic", label="Claude · 로컬 CLI", auth="cli_owned",
+          auth_impl="wask.connect.claude_cli_auth:ClaudeCliAuth", executor_impl="wask.executors.claude_cli:ClaudeCliExecutor",
+          cache_id="claude_cli", policy="default", selectable=True, settings_provider="claude", notice=None,
+          hard_isolation=True),
+    Route(id="gemini.agy", provider="google", label="Gemini · agy", auth="cli_owned",
+          auth_impl="wask.connect.agy_auth:AgyAuth", executor_impl="wask.executors.agy_cli:AgyCliExecutor",
+          cache_id="gemini_agy", policy="default", selectable=True, settings_provider="gemini", notice="transfer",
+          hard_isolation=False),
+    Route(id="codex.cli", provider="openai", label="OpenAI · Codex", auth="cli_owned",
+          auth_impl="wask.connect.codex_auth:CodexAuth", executor_impl="wask.executors.codex_cli:CodexCliExecutor",
+          cache_id="codex_cli", policy="default", selectable=True, settings_provider="codex", notice="transfer",
+          hard_isolation=False),
+)
+BY_ID: dict = {r.id: r for r in ROUTES}
+DEFAULT_ROUTE = "claude.cli"        # 선택이 없을 때 질의 경로(현행 동작, A-04)
+
+# 답 캐시 서명의 경로 자리에 붙는 해시의 재료(전역 EPOCH_FILES 가 아니다. 어댑터가 바뀌면 그 경로의 답만 무효, A-03).
+# claude.cli 는 없다(실행기 파일이 EPOCH_FILES 에 있고 cache_id 가 현행 그대로).
+ROUTE_SIG_FILES: dict = {
+    "claude.oauth": ("wask/executors/loop.py", "wask/executors/anthropic_messages.py", "wask/tool_host.py",
+                     "wask/connect/oauth/adapters.py"),
+    "codex.cli": ("wask/executors/codex_cli.py",),
+    "gemini.agy": ("wask/executors/agy_cli.py",),
+}
+
+# 유료 관문 통과 기록(36e 4.4). 관문이 필요한 Route 만 키로 둔다. 값 None 은 "확인 전". 통과하면 {"versions": "a..b", "date": "YYYY-MM-DD"}.
+GATE: dict = {
+    "codex.cli": None,      # B5 가 관문 뒤 이 행만 고친다
+    "gemini.agy": None,     # B6 가 관문 뒤 이 행만 고친다
+}
+
+# 배지 코드(화면 문구는 FE 가 정한다): experimental 실험, recommended 권장, unverified 확인 전, active 사용 중
+BADGE_EXPERIMENTAL = "experimental"
+BADGE_RECOMMENDED = "recommended"
+BADGE_UNVERIFIED = "unverified"
+BADGE_ACTIVE = "active"
+RECOMMENDED = ("claude.cli",)       # A-07
+
+
+def get(route_id) -> Route | None:
+    return BY_ID.get(route_id) if isinstance(route_id, str) else None
+
+
+def gate_passed(route_id: str) -> bool:
+    """유료 관문이 필요 없거나 통과했는가."""
+    return route_id not in GATE or bool(GATE[route_id])
+
+
+def selectable(route: Route) -> bool:
+    """활성 경로로 고를 수 있는가(매니페스트와 관문). 차단 스위치·고지는 Gate 가 따로 본다."""
+    return route.selectable and gate_passed(route.id)
+
+
+def badges(route: Route, active: bool) -> list:
+    out = []
+    if route.policy == "experimental":
+        out.append(BADGE_EXPERIMENTAL)
+    if route.id in RECOMMENDED:
+        out.append(BADGE_RECOMMENDED)
+    if not gate_passed(route.id):
+        out.append(BADGE_UNVERIFIED)
+    if active:
+        out.append(BADGE_ACTIVE)
+    return out
+
+
+def login_kind(route: Route) -> str:
+    return "browser" if route.auth == "oauth_pkce" else "terminal"

@@ -158,7 +158,7 @@ SERVICE_REF_NOT_MATERIAL = {
 }
 
 # .py 가 있어도 분류하지 않는 하위 폴더: 개발·평가 도구(답 경로가 import 하지 않는다. import 하면 폐포 시험이 잡는다)
-DEV_DIRS = {"bench", "dashboard", "eval_grounding"}
+DEV_DIRS = {"bench", "dashboard", "eval_grounding", "testdata"}   # testdata: 가짜 CLI·모의 서버(시험 자료)
 
 
 def package_modules(root: Path = HERE) -> set:
