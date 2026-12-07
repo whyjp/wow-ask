@@ -1,11 +1,11 @@
 # 36f. 서비스 FE 의 독립 debug playground 채팅과 단독 하네스 시험
 
 ## 문서 정보
-- 작성: 2026-12-08. 상태: **설계(구현 전)**. 이 문서는 코드·설정을 바꾸지 않는다.
-- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 6절 P5. 관련 부록: [36a](36a-harness-executor.md)(하네스·실행기 경계, 답 캐시 서명과 epoch 8절), [36e](36e-default-login-impl.md)(제공자 선택·모델 선택·로그인·첫 실행, 병렬 작성 중), [docs/12](12-dashboard-contract.md)(대시보드 계약), [docs/11](11-mvp-contract.md)(애드온↔서비스 프레임), [docs/22](22-subscription-login-and-rust.md) 5.2(쓰기 보안 W1~W7).
+- 작성: 2026-12-08. 상태: **G1(서비스 입구 `wask/playground.py`)은 통합 브랜치 `integ/p5-login` 에 구현돼 있고, G2(HTTP·SSE·트레이스)~G6 은 설계다.** 이 브랜치의 `API_EXTENSIONS` 는 `[connect_api]` 뿐이고 `?view=playground` 보기는 없다 `[관찰]`.
+- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 6절 P5. 관련 부록: [36a](36a-harness-executor.md)(하네스·실행기 경계, 답 캐시 서명과 epoch 8절), [36e](36e-default-login-impl.md)(제공자 선택·모델 선택·로그인·첫 실행), [docs/12](12-dashboard-contract.md)(대시보드 계약), [docs/11](11-mvp-contract.md)(애드온↔서비스 프레임), [docs/22](22-subscription-login-and-rust.md) 5.2(쓰기 보안 W1~W7).
 - 소유 범위: 이 문서는 **playground 채팅 뷰와 단독 하네스 시험**을 소유한다. 제공자·모델 선택, 로그인, 첫 실행 가드, 트레이 메뉴, 로그인 API 는 36e 가 소유한다. 접점은 8절.
 - 사용자 요구(2026-12-08): 서비스 FE 는 독립 debug playground 채팅 UI 를 갖는다. 애드온 연결 없이, 게임 API 정보와 유저 플레이 데이터가 없어도 하네스 시험과 기능 대부분이 에이전트 백엔드에서 돈다. 로그인 라이브 시험은 사용자가 하고, 구현과 시험은 가짜 실행기(`--fake`)로 한다. 사용자 결정이 필요한 곳은 기본값을 택해 9절 표에 적는다.
-- 기준 코드: main `a88c39d`(`tools/wowf_ask/wask/`). P5a(쓰기 보안 W1~W7, 설정 저장소, 감사 로그)는 `feat/p5a-write-security` 에서 구현 중이고 미병합이다. P5a 를 인용한 곳은 그 작업 트리의 미커밋 상태를 읽은 것이라 바뀔 수 있다 `[미검증]`.
+- 기준 코드: 통합 브랜치 `integ/p5-login` 의 `a6a47b6`(`tools/wowf_ask/wask/`). P5a(쓰기 보안 W1~W7, 설정 저장소, 감사 로그)와 36e 의 B1·B2·B3b·B4 가 이 브랜치에 들어 있다 `[관찰]`.
 - 표기: `[관찰]` 이 PC 의 파일·코드·실행으로 확인, `[인용]` 다른 문서의 서술, `[추정]` 코드를 읽어 낸 판단, `[미검증]` 확인하지 못함, `[설계 판단]` 근거 자료 없이 고른 기본값(9절 표에 ID).
 - 개인정보: 사용자 이름, 사용자 폴더 경로, 계정, 캐릭터명을 쓰지 않는다. 시험 실행의 임시 경로는 `D:/work-github/tmp/p5-design/` 아래다.
 
@@ -15,7 +15,7 @@
 2. **슬롯 쓰기는 래퍼로 막는다.** 쓰기 지점이 다섯 곳이고 그중 `_on_lines` 는 답 캐시 epoch 재료(`EPOCH_SERVICE_NAMES`)라 고칠 수 없다. `svc.slots` 를 playground 질의 ID 의 쓰기만 버리는 래퍼로 바꾼다(2.7).
 3. **"컨텍스트 없음"은 지금 하네스로 표현할 수 없다.** `validate_query` 가 종족·진영·직업·레벨을 요구하고 `build_prompt` 가 `[캐릭터]` 줄을 항상 만든다 `[관찰]`. 둘 다 epoch 재료 파일(`claude_runner.py`)에 있다. 첫 구현은 화면에 "가정 캐릭터"로 드러낸 기본값을 보내고, 진짜 컨텍스트 없음은 epoch 영향 평가를 붙인 별도 묶음(G4b)으로 둔다(2.4).
 4. **도구 다섯 가운데 게임 데이터 없이 도는 것은 셋(wowdb, wowlocal, wowwiki)이다.** wowfstate 는 프로필이 없어 붙지 않고, wowgame 은 playground 에서 항상 끈다(게임이 없으면 호출마다 15초 대기) `[추정]`(1.3).
-5. **답 캐시 앵커는 그대로다.** 변경은 새 파일 중심이고 `service.py` 는 `EPOCH_EXCLUDED` 한 줄과 `_serve` 서너 줄뿐이다. `EPOCH_FILES`, `EPOCH_SERVICE_NAMES` 의 본문, `CACHE_SCHEMA` 를 건드리지 않는다. 기준 값은 정리 커밋 `a88c39d` 에서 이미 바뀌어 있다(본문 해시 `5cda3634d7f72b34`, epoch `b7bbe499efce`. 36c 에 적힌 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7` 의 값) `[관찰]`(5.3).
+5. **답 캐시 앵커는 그대로다.** 변경은 새 파일 중심이고 `service.py` 는 `EPOCH_EXCLUDED` 한 줄과 `_serve` 서너 줄뿐이다. `EPOCH_FILES`, `EPOCH_SERVICE_NAMES` 의 본문, `CACHE_SCHEMA` 를 건드리지 않는다. 기준 값은 통합 브랜치 `a6a47b6` 에서 본문 해시 `5cda3634d7f72b34`, epoch `8260843b4b69` 이다. epoch 는 36e B1 의 실행기 주입 커밋이 정한 값이고(`docs/11` 45절 릴리스 메모), 36c 에 적힌 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7` 의 값이다 `[관찰]`(5.3).
 6. **취소는 지금 "시작 전 취소"와 "결과 억제"만 된다.** 단일 실행 경로는 `proc_holder` 를 넘기지 않아 실행 중인 `claude` 를 끝낼 수 없다 `[관찰]`. 실제 종료는 별도 묶음(G5)이다(3.5).
 7. **후속 질문은 하네스 변경 없이 된다.** 검증된 `history`(최근 4턴)를 입구가 채우면 프롬프트에 `[이전 대화]` 블록이 붙는다 `[관찰]`. 맥락 의존 질의의 캐시 생략은 하네스가 아니라 `on_q` 의 규칙이라 입구가 같은 판정을 따라 한다(2.1, 3.6).
 8. 작업 묶음은 G1(입구), G2(HTTP·SSE·트레이스), G3(FE 뷰), G4a·G4b(데이터 부재 내성), G5(실행 중 취소), G6(36e 연동)이다(7절). 선행은 P5a 병합이다.
@@ -220,7 +220,7 @@
 
 - 작업 스레드는 하나다. playground 질의는 게임 질의와 같은 큐에서 차례를 기다린다. 응답의 `queue` 와 SSE 의 `state.queue` 로 대기 순서를 보인다.
 - 세션당 대기·실행 1건, 전체 playground 대기 4건 `[설계 판단]` P-11. 게임 질의를 밀어내지 않도록 playground 를 앞세우지 않는다.
-- 속도: P5a 의 전역 한도(60회/60초, 쓰기 전체 합산)에 더해 `playground_ask` 키에 6회/60초를 건다(`WriteGuard.check_rate(key, rule)` 가 키별 한도를 받는다 `[관찰]` P5a 작업 트리) P-11.
+- 속도: P5a 의 전역 한도(60회/60초, 쓰기 전체 합산)에 더해 `playground_ask` 키에 6회/60초를 건다(`WriteGuard.check_rate(key, rule)` 가 키별 한도를 받는다 `[관찰]`) P-11.
 - 일일 예산(`--daily-usd`)을 함께 센다 P-16. 화면은 질의마다 비용을 보이고, 가짜 실행기는 0원이다.
 
 ## 3. debug 기능
@@ -304,8 +304,8 @@
 
 ### 4.2 기존 대시보드에 등록하는 방법
 
-- 사실: `app.js` 는 3,227줄 IIFE 하나이고 보기는 `?view=` 쿼리로 고르며 탭을 누르면 페이지를 새로 읽는다. `h`, `mark`, `RENDER`, `panels`, `writeFetch`(P5a) 는 IIFE 안에 있어 다른 파일이 쓸 수 없다 `[관찰]`.
-- 권고(36e 도 같은 등록부를 쓰기로 했다 `[인용]` 36e 6.4, HEAD `85a3419`): **작은 등록부를 노출**한다. 36e B4 와 36f G3 가운데 먼저 통합되는 쪽이 이 명세대로 넣는다. `app.js` 가 `window.WaskDash = Object.freeze({ registerView, writeFetch, onSse })` 를 만들고, `playground.js` 가 로드되면 `WaskDash.registerView('playground', mount)` 를 부른다. `registerView` 는 그 패널이 이미 만들어져 있으면 바로 `mount(panel.body)` 를 부르고 아니면 만들 때 부른다.
+- 사실: `app.js` 는 3,300줄이 넘는 IIFE 하나이고 보기는 `?view=` 쿼리로 고르며 탭을 누르면 페이지를 새로 읽는다. `h`, `mark`, `RENDER`, `panels`, `writeFetch`(P5a) 는 IIFE 안에 있어 다른 파일이 쓸 수 없다 `[관찰]`.
+- 권고(36e 도 같은 등록부를 쓴다 `[인용]` 36e 6.4): **작은 등록부를 노출**한다. 등록부는 36e B4 가 `app.js` 에 넣었다(`createRegistry`, `makeWriteFetch`, `window.WaskDash`). G3 는 그것을 이 명세대로 쓴다. `app.js` 가 `window.WaskDash = Object.freeze({ registerView, writeFetch, onSse })` 를 만들고, `playground.js` 가 로드되면 `WaskDash.registerView('playground', mount)` 를 부른다. `registerView` 는 그 패널이 이미 만들어져 있으면 바로 `mount(panel.body)` 를 부르고 아니면 만들 때 부른다.
 - 순서 함정: 두 스크립트 모두 `defer` 면 `app.js` 의 `start()` 는 `readyState` 가 `interactive` 라 즉시 실행되고 `playground.js` 는 그 뒤에 실행된다 `[추정]`(브라우저의 defer 규칙). 그래서 `app.js` 가 `playground.js` 를 부르는 방향이 아니라 등록부 방향이어야 한다.
 - SSE: `playground.js` 는 자기 `EventSource` 를 열지 않는다(창마다 서버 스레드가 하나 는다). `app.js` 의 `connect()` 가 `pg_trace` 와 기존 이벤트를 `onSse` 구독자에게 넘긴다.
 - 도움 함수(`h` 등)는 `playground.js` 안에 작게 다시 둔다(30줄 안팎). `app.js` 에서 더 내보내지 않는다(결합을 늘리지 않는다).
@@ -361,7 +361,7 @@
 | `wask/playground.py` | 새 | `Entrance`, `SlotGate`, `Sessions`, `TraceStore`, `tap_ask`, `capabilities`, 마스킹, HTTP 처리 함수, `main`(헤드리스) | 500~700 | 새 모듈이므로 `EPOCH_EXCLUDED` 에 넣는다 |
 | `wask/service.py` | `EPOCH_EXCLUDED` | `"wask/playground.py": "playground 입구·트레이스(답 조립 순서를 바꾸지 않는다)"` | 1 | 이 사전은 epoch 재료가 아니다 `[관찰]` `compute_cache_epoch` |
 | `wask/service.py` | `_serve` | `pg = playground.install(svc)`(슬롯 래퍼, tap 래퍼 설치), `dashboard_server.start(..., playground=pg)` | 3~4 | `_serve` 는 재료가 아니다 |
-| `wask/dashboard_server.py`(P5a·36e B1 위) | `API_EXTENSIONS` | B1 이 둔 확장 목록에 playground 모듈 한 줄을 더한다 `[인용]` 36e(커밋 `655ebea`). 모듈은 `write_route(path, method) -> (action, kind, max_body, rate_rule) \| None` 으로 `/api/playground/ask`·`/cancel` 의 POST 를 돌려주고, `handle(handler, method, path, body, req_id) -> bool` 로 처리한다. `_write()` 가 W1~W7 판정과 감사 기록을 끝낸 뒤에만 `handle` 을 부르고 이미 읽은 본문을 넘긴다. GET(`capabilities`, `sessions`, `trace`)은 `do_GET` 의 기존 분기 뒤에서 같은 목록으로 넘어온다 | 1 | 재료 아님(`EPOCH_EXCLUDED`) |
+| `wask/dashboard_server.py`(P5a·36e B1 위) | `API_EXTENSIONS` | B1 이 둔 확장 목록(`API_EXTENSIONS`, 지금 `[connect_api]`)에 playground 모듈 한 줄을 더한다(G2). 모듈은 `write_route(path, method) -> (action, kind, max_body, rate_rule) \| None`(4튜플, `rate_rule` 은 `None` 또는 `(횟수, 초, 속도 키)`)으로 `/api/playground/ask`·`/cancel` 의 POST 를 돌려주고, `handle(handler, method, path, body, req_id) -> bool` 로 처리한다. 속도 키는 Route 별로 세는 키이며 playground 는 `playground_ask` 키 한도 6/60초를 이 세 번째 값으로 준다. `methods_for(path)`·`available(server)` 는 없어도 되는 선택 함수이고, 확장 모듈이 없거나 `available` 이 거짓이면 감사 전에 404 다. `_write()` 가 W1~W7 판정을 끝낸 뒤에만 `handle` 을 부르고 이미 읽은 본문을 넘긴다. 판정 거부는 `_deny` 가, 처리 결과의 감사는 `handler.finish_write` 가 남긴다. GET(`capabilities`, `sessions`, `trace`)은 `do_GET` 의 기존 분기 뒤에서 같은 목록으로 넘어온다(36e 6.1) | 1 | 재료 아님(`EPOCH_EXCLUDED`) |
 | 같은 파일 | `/api/stream` | 고치지 않는다(버스 이벤트를 이름과 상관없이 흘린다 `[관찰]`) | 0 | |
 | `testdata/wheel_files.txt` | 목록 | `wask/playground.py` 한 줄(G1), `wask/resources/css/dashboard-playground.css` 한 줄(G3, CSS 는 파일마다 적는다) | 2 | |
 | `tools/wowf_ask/dashboard/*`, `css/` | 4.3 | | 4.3 | 재료 아님 |
@@ -370,8 +370,8 @@
 
 ### 5.3 앵커 불변 논증과 영향 평가
 
-- 앵커 값(이 브랜치의 기준 `a88c39d` 에서 2026-12-08 에 계산) `[관찰]`: `SYSTEM_PROMPT` sha12 `62daab772287`(`test_prompt_hashes` 통과), `CACHE_SCHEMA 2`, `EPOCH_SERVICE_NAMES` 본문 해시 **`5cda3634d7f72b34`**, 답 캐시 epoch(DB 없음, 빈 위키 폴더 재료) **`b7bbe499efce`**.
-- 36c 3.3·12절이 적은 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7` 의 값이다. 같은 계산으로 `36cc0d7`·`4adc5ed`·`51d0d53` 은 `2ecca5dae80e2413`·`a1760857daba` 를 내고, 정리 커밋 `a88c39d`(stale 문서·이력 주석 제거, "동작 변경 없음")부터 `5cda3634d7f72b34`·`b7bbe499efce` 로 바뀐다 `[관찰]`. 해시되는 메서드 본문의 주석이 지워진 것으로 보인다 `[추정]`. 그래서 main 의 답 캐시는 그 병합 뒤 첫 실행에서 한 번 비워진다 `[추정]`. 이 문서의 불변 조건은 "구현 착수 때의 기준 값에서 바뀌지 않는다"이고, 지금 기준은 위 `[관찰]` 값이다.
+- 앵커 값(통합 브랜치 `a6a47b6`) `[관찰]`: `SYSTEM_PROMPT` sha12 `62daab772287`(`test_prompt_hashes` 통과), `CACHE_SCHEMA 2`, `EPOCH_SERVICE_NAMES` 본문 해시 **`5cda3634d7f72b34`**, 답 캐시 epoch(DB 없음, 빈 위키 폴더 재료) **`8260843b4b69`**(`test_playground` 의 `EPOCH_BASELINE`).
+- 36c 3.3·12절이 적은 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7`·`4adc5ed`·`51d0d53` 에서 같은 계산이 내는 값이다. 정리 커밋 `a88c39d`(stale 문서·이력 주석 제거, "동작 변경 없음") 이후의 본문 해시는 `5cda3634d7f72b34` 이고, 해시되는 메서드 본문의 주석이 지워진 것으로 보인다 `[추정]`. 통합 브랜치의 epoch `8260843b4b69` 는 36e B1 의 실행기 주입 커밋(`claude_runner.py`·`prompts.py`)을 포함한 값이다 `[관찰]`. 이 문서의 불변 조건은 "구현 착수 때의 기준 값에서 바뀌지 않는다"이고, 지금 기준은 위 `[관찰]` 값이다.
 - epoch 재료는 `CACHE_SCHEMA`, `EPOCH_FILES` 의 이름과 바이트, `service.py` 안 `EPOCH_SERVICE_NAMES` 의 소스 구간, DB 크기·수정 시각, 위키 최신 수정 시각이다 `[관찰]` `compute_cache_epoch`. G1~G3·G4a 는 이 가운데 어느 것도 바꾸지 않는다. 새 모듈은 `EPOCH_EXCLUDED` 에 넣는다(`test_cache_route.EpochMaterialTest` 가 새 모듈의 분류를 요구한다 `[관찰]` 주석).
 - 호출 순서: playground 질의도 `_work` 의 같은 순서(`_attribute` → `_finalize` → `_ground` → `cache.put`)를 지난다. 입구는 그 순서를 바꾸지 않고 큐에만 넣는다. 그래서 `CACHE_SCHEMA` 를 올릴 이유가 없다 `[추정]`.
 - 각 묶음 병합 전 확인 명령(36c 3.3 과 같은 식): `tools/wowf_ask` 에서 `python -X utf8 -m unittest test_prompt_hashes test_cache_route test_argv_golden test_rawloop_golden test_executor_boundary`, 그리고 36c 3.3 의 `EPOCH_SERVICE_NAMES` 본문 해시 한 줄 명령의 출력이 착수 때 기준 값(지금 `5cda3634d7f72b34`)과 같은지.
@@ -409,7 +409,7 @@
 - 트레이스: 비밀 모양 문자열(`sk-…`, `Bearer …`, `token=…`), 드라이브 경로, 사용자 이름을 넣은 가짜 이벤트 → `trace`·`pg_trace` 응답에 원문 0건. `PL0` 가 아닌 질의 ID 로 `trace` 요청 → 404.
 
 ### 6.5 앵커 불변 시험
-- 5.3 의 명령. 새 모듈이 `EPOCH_EXCLUDED` 에 있는지(`EpochMaterialTest`), epoch 값(DB 없음·빈 위키 재료)이 착수 때 기준 값(지금 `b7bbe499efce`)과 같은지.
+- 5.3 의 명령. 새 모듈이 `EPOCH_EXCLUDED` 에 있는지(`EpochMaterialTest`), epoch 값(DB 없음·빈 위키 재료)이 착수 때 기준 값(지금 `8260843b4b69`)과 같은지.
 
 ### 6.6 bench 와의 관계
 - `bench/eval_run.py` 는 서비스를 거치지 않고 러너(`claude_runner.ask`)를 직접 부른다. 그래서 salvage, 근거 기반 강등, autolink 가 점수에 들어가지 않는다 `[인용]` `eval_run.py` 머리 주석. playground(와 헤드리스 입구)는 서비스 전체 경로를 지난다.
@@ -428,14 +428,14 @@
 | G5 | 실행 중 취소: `_work` 단일 경로의 `proc_holder`, 취소 때 트리 종료 | 사용자 확인, 앵커 영향 평가 | `service.py`(`_work` 한 구역), 시험 | 취소 뒤 자식 프로세스 0(가짜 `Popen`), 게임 `GIVEUP` 시험 갱신, 원시 루프·argv 골든 불변 | S~M | 별도 게이트 | 중간(P5b 의 Job Object 와 같은 곳) |
 | G6 | 36e 연동: `GET /api/providers` 상태 표시와 `ready=false` 안내, 경로 지정 다시 묻기(`ConnectRuntime.resolve(...).ask_fn`), 실행기 없음 안내 연결 | 36e B1(연결 계층·상태 API) | `playground.py`(입구의 resolve 스냅샷, tap 의 분기), `playground.js` | 상태 표시가 `/api/providers` 값과 같다, Gate 를 지나지 못한 경로는 409, 경로 지정 질의는 캐시 0회 | S~M | 36e 7.2 순서(G4a 뒤) | 낮음 |
 
-병합 순서는 36e 7.2 와 맞춘 한 줄이다 `[인용]` 36e HEAD `85a3419`: G0(=P5a) → B1 → G1 → B2 → B4 → G2 → G3 → B3a → B3b → G4a → G6 → B5·B6 → B8 → B7. G4b·G5 는 별도 게이트다. 통합 브랜치 운용은 36e 7.3 을 따른다. 위 표의 "병합 순서" 열 숫자는 36f 묶음끼리의 상대 순서다.
+병합 순서는 36e 7.2 와 맞춘 한 줄이다 `[인용]` 36e: G0(=P5a) → B1 → G1 → B2 → B4 → G2 → G3 → B3a → B3b → G4a → G6 → B5·B6 → B8 → B7. G4b·G5 는 별도 게이트다. 통합 브랜치 운용은 36e 7.3 을 따른다. 위 표의 "병합 순서" 열 숫자는 36f 묶음끼리의 상대 순서다.
 
 ## 8. 36e 와의 접점
 
 | 접점 | 36f 가 쓰는 것 | 36e 가 정하는 것 | 규칙 |
 |---|---|---|---|
 | API 경로 | `/api/playground/*` 만 | `/api/providers`(읽기), `/api/providers/select`(쓰기) 등 | 서로 다른 접두. 36f 는 `/api/providers` 를 읽기만 한다 |
-| 서버 파일·쓰기 등록 | B1 병합 뒤 `API_EXTENSIONS` 에 playground 모듈 한 줄, 모듈의 `write_route`·`handle` | B1 이 확장 목록과 호출 규칙을 둔다(`655ebea`) | playground 쓰기는 `_write()` 의 W1~W7 판정·감사 뒤에만 처리된다. 키 한도는 `write_route` 의 `rate_rule` 로 준다 |
+| 서버 파일·쓰기 등록 | B1 병합 뒤 `API_EXTENSIONS` 에 playground 모듈 한 줄, 모듈의 `write_route`·`handle` | B1 이 확장 목록과 호출 규칙을 뒀다(36e 6.1) | playground 쓰기는 `_write()` 의 W1~W7 판정 뒤에만 처리되고 처리 결과의 감사는 `finish_write` 가 남긴다. 키 한도는 `write_route` 의 `rate_rule` 세 번째 값(속도 키)과 함께 준다 |
 | SSE | 버스에 `pg_trace` publish 만 | `_stream` 은 그대로 | 서버 수정 없음 `[관찰]` |
 | FE 보기 | `?view=playground`, `playground.js`, `css/dashboard-playground.css`, `index.html` 한 줄, `VIEWS`·`PANEL_TITLE` 한 줄씩 | `?view=providers`, `providers.js`, `css/dashboard-providers.css`, 같은 모양의 한 줄씩 | 등록부 `window.WaskDash = Object.freeze({registerView, writeFetch, onSse})` 하나를 함께 쓴다. B4 와 G3 중 먼저 통합되는 쪽이 4.2 명세대로 넣는다 |
 | 상태 표시 | `GET /api/providers` 의 `selection{route, model}`, `ready`, `setup`, `routes[].status.state`·`gate`·`models` | 경로와 필드 | `ready=false` 면 "모델 선택으로" 버튼. 없으면 `capabilities.executor` |
@@ -445,7 +445,7 @@
 | 첫 실행 가드 | 우회하지 않는다. `ready=false` 면 보내기를 막고, 입구도 36e 의 준비 상태가 거짓이면 409 | 가드 상태와 문구(가드는 `?view=playground` 도 막는다) | |
 | 트레이 메뉴 | 없음(트레이에 playground 항목을 더하지 않는다) | 트레이 메뉴 | `[설계 판단]` P-23 |
 
-이 표는 36e 초안(p5-design-a 의 `docs/36e-default-login-impl.md` 6.1·6.4·7.2절, HEAD `85a3419`)과 36e 작성 에이전트의 메시지(2026-12-08)를 따른다. 36e 가 바뀌면 36f 쪽을 고친다.
+이 표는 36e(`docs/36e-default-login-impl.md` 6.1·6.4·7.2절)를 따른다. 36e 가 바뀌면 36f 쪽을 고친다.
 
 ## 9. 조정·결정 후 조정 목록
 
@@ -474,11 +474,11 @@
 | P-21 | 기록 남김 | playground 질의도 질의 기록·비용 기록에 남김(질문 원문 포함, 로컬) | 남기지 않으면 리포트 기능이 playground 에서 안 됨 | G1 병합 전 |
 | P-22 | 배포 범위 | 정식 배포에도 포함(로컬 전용, 기능 완결성 요구). 개발 전용 스위치 없음 | 개발 전용이면 NPC 수집처럼 로컬 스위치와 문서 비공개 | G3 병합 전 |
 | P-23 | 트레이 메뉴 | playground 항목을 더하지 않음 | 더하면 36e·P4c 트레이 메뉴 7항목 변경 | G3 병합 전 |
+| P-24 | `internal` 500 과 `Job.route` None 대체 | 입구가 접수 도중 예외를 `internal`(500)로 끝내 기록·세션·대기 수를 풀고(G1 구현), `Job.route` 가 None 인 Job 은 `service._job_route` 가 부를 때마다 새 스냅샷을 잡아 접수 시점 고정이 없다. 질의별 경로 지정은 입구가 아직 받지 않는다 | 경로 지정을 켜는 G6 이 입구의 resolve 스냅샷을 `Job.route` 에 넣어야 접수 시점 고정이 걸린다(36e A-43) | G6 착수 전 |
 
 ## 10. 확인하지 못한 것
 
-- P5a·B1 의 최종 모양: `check_rate(key, rule)`, `security_cases.json` 형식, `API_EXTENSIONS` 의 호출 규칙은 설계 문서와 미병합 작업 트리를 읽은 것이다 `[미검증]`.
-- 36e 의 경로·필드 이름은 초안(HEAD `85a3419`)과 메시지를 따랐다. 병합본과 다를 수 있다 `[미검증]`.
+- `API_EXTENSIONS` 에 playground 모듈을 더하는 G2 는 구현하지 않았다. 4튜플 `write_route` 와 `handle` 의 호출 규칙은 36e B1 이 구현한 코드(`dashboard_server.py`)를 읽은 것이고 playground 모듈로는 시험하지 않았다 `[미검증]`.
 - 실제 실행기(`claude`)로 도구가 빠진 질의를 돌렸을 때의 답 품질과 시간: 유료 호출이라 하지 않았다 `[미검증]`.
 - `defer` 두 스크립트의 실행 순서와 `readyState`: 브라우저 규칙에서 추정했고 이 대시보드에서 돌려 보지 않았다 `[미검증]`.
 - `pywebview` 창 안의 playground 화면(입력창, 키보드, 팝업): 화면 확인 항목이다 `[미검증]`.

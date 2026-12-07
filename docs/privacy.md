@@ -22,7 +22,11 @@ English summary: [Summary in English](#summary-in-english).
 
 모든 요청에서 상대 서버는 내 PC의 IP 주소를 봅니다.
 Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 와스크는 이를 확인하지 못했습니다 `[미검증]`.
-`claude` 프로그램 자체의 통신(로그인, 업데이트, 텔레메트리)은 와스크 코드 밖이라 확인하지 못했습니다 `[미검증]`.
+`claude` 프로그램 자체의 통신(로그인, 업데이트, 텔레메트리)은 와스크 코드 밖이라 확인하지 못했습니다 `[미검증]`. 모델 선택 화면의 로그인·로그아웃·상태 확인 버튼은 와스크가 이 프로그램을 실행하거나 새 터미널 창으로 여는 것이고, 와스크는 그 입출력을 읽거나 저장하지 않으며 상태 명령의 허용된 필드(로그인 여부, 구독 종류, 만료 시각 등)만 읽습니다 `[관찰]` `wask/connect/claude_cli_auth.py`.
+
+### 이 빌드에서 질문이 나가는 경로
+
+질문은 모델 선택 화면에서 고른 경로로 나갑니다. 이 빌드에서 질문이 실제로 연결되는 경로는 위 표의 첫 행(내 PC의 `claude -p`)뿐입니다 `[관찰]` `wask/connect/routes.py` `ADAPTERS`. 구독 로그인(OAuth) 경로의 토큰 보관과 Anthropic 직접 호출, OpenAI(Codex)와 Google(`agy`) 경로는 이 빌드에 어댑터가 없어 선택하거나 로그인할 수 없고 질문이 나가지 않습니다. 이 경로들이 들어가면 이 표에 행을 더합니다(목적지, 보내는 내용, 토큰을 둘 위치 포함).
 
 ## 2. 없는 것
 
@@ -30,7 +34,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
   `tools/`, `dev/`, `site/`의 `.py`, `.lua`, `.js`, `.ps1`, `.html`, `.json`, `.toml`에서 `analytics`, `telemetry`, `sentry`, `posthog`, `mixpanel`, `amplitude`, `gtag`, `crash report`, `beacon`, `check for update`, `phone home`, `tracking`을 검색했고 해당하는 코드가 없었습니다 `[관찰]`.
 - 서비스의 비테스트 코드는 HTTP에 `urllib`만 쓰고, 위 표의 호스트 외에는 요청하지 않습니다 `[관찰]`.
 - 서버 소켓은 대시보드 하나뿐이고 `127.0.0.1`에만 열립니다(18000 부터 비어 있는 첫 포트, 실행마다 바뀝니다). Host 헤더가 `127.0.0.1:<포트>`나 `localhost:<포트>`가 아니면 거부합니다.
-  쓰기는 페르소나 설정과 서비스 설정(`ask/settings.json`) 둘뿐이고, 같은 화면에서 보낸 요청(출처와 서비스를 시작할 때마다 새로 만드는 토큰 확인)만 받습니다. 외부 글꼴과 스크립트를 쓰지 않습니다.
+  쓰기는 페르소나 설정, 서비스 설정(`ask/settings.json`), 모델 선택·로그인·로그아웃·고지 확인(`/api/providers*`)뿐이고, 같은 화면에서 보낸 요청(출처와 서비스를 시작할 때마다 새로 만드는 토큰 확인)만 받습니다. 외부 글꼴과 스크립트를 쓰지 않습니다.
 - 애드온은 채팅 전송 API(`SendChatMessage`, `C_ChatInfo`, `SendAddonMessage`)를 쓰지 않습니다.
   서비스로 가는 길은 게임 폴더의 `Logs\General.log`에 질문 프레임을 쓰고 서비스가 읽는 방식이고, 답은 슬롯 애드온 파일로 돌려받습니다.
 - 랜딩 페이지(`site/`)는 정적 페이지이고 `fetch`, `XMLHttpRequest`, 분석 스크립트가 없습니다. 배포 전 `tools/publish_pages.py`가 이를 검사합니다.
@@ -49,7 +53,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
   가방은 아이템 번호와 개수, 소지금은 금액만, 화폐는 화폐 번호와 이름과 수량을 담습니다.
 - 내 PC에 남는 것은 모두 `data/ask/` 아래입니다: 대화(기본 30일, 최대 15개), 플레이어 상태(180일), 질의 기록 `queries.jsonl`(질문 원문 포함, 서비스는 최근 200건을 읽고, 줄이 400개를 넘을 때 최근 200건으로 줄이므로 파일에는 최대 400건 안팎이 남을 수 있습니다), 비용 기록, 캐시.
   게임 폴더의 `Logs\General.log`에 질문 프레임이 평문으로 남을 수 있고, 와스크는 이 파일을 지우지 않습니다.
-- 설정 파일 `ask/settings.json` 에는 제공자 이름, 모델 이름, 한도 숫자만 있고 비밀이 없습니다. 감사 로그 `ask/audit.jsonl` 은 쓰기 요청마다 시각, 동작 이름, 결과 코드, 바뀐 항목의 이름만 남기고(값과 질문, 토큰은 남기지 않습니다) 90일이 지난 줄을 지웁니다. 둘 다 내 PC 밖으로 나가지 않습니다.
+- 설정 파일 `ask/settings.json` 에는 제공자 이름, 고른 경로 id 와 경로별 모델 id, 확인한 고지의 키·문안 버전·시각, 한도 숫자만 있고 비밀(토큰, 키, 이메일)이 없습니다. 감사 로그 `ask/audit.jsonl` 은 쓰기 요청마다 시각, 동작 이름, 대상 경로 id(`provider`), 결과 코드, 바뀐 항목의 이름만 남기고(값과 질문, 토큰은 남기지 않습니다) 90일이 지난 줄을 지웁니다. 둘 다 내 PC 밖으로 나가지 않습니다.
 - 지우는 길: `--forget PID|all`, `--forget-thread TID`, `--no-query-records`, `--no-retention`, `--retention-days`, `--thread-memory disk|ram|off`, `--keep-history`(기본 꺼짐).
 
 ## 4. 알려진 한계
@@ -57,7 +61,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
 - 위치·상태 메타를 끄는 옵션이 없고 항상 보냅니다.
 - 웹 검색은 끌 수 없고, 질문 내용이 검색어에 섞일 수 있습니다.
 - `--no-icon-fetch`는 wago.tools 아이콘만 막고 azeroth.wiki 아이콘 요청은 막지 못합니다.
-- 질문은 `claude` 프로그램에 명령줄 인자로 전달됩니다. 같은 PC의 다른 프로세스가 프로세스 목록에서 볼 수 있습니다.
+- 질문은 `claude` 프로그램에 명령줄 인자로 전달됩니다. 같은 PC의 다른 프로세스가 프로세스 목록에서 볼 수 있습니다. 명령줄이 Windows 한도(32,767자)를 넘기는 질문은 보내지 않고 `cmdline_too_long` 으로 끝냅니다.
 - 대시보드 읽기 API에는 인증이 없습니다. `127.0.0.1`에 열려 있어 같은 PC의 프로세스는 읽을 수 있습니다.
 - `claude`가 작업 폴더 경로(Windows 사용자 이름 포함)를 모델에 전달하는지는 확인하지 못했습니다 `[미검증]`.
 
@@ -68,7 +72,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
 ## Summary in English
 
 Wask has no developer-run server and sends no data to the developer or to third-party analytics or advertising servers (no accounts, telemetry or analytics).
-To answer a question, the `claude` program on your PC (using your own subscription login) sends the question and part of your character state to Anthropic, and web lookups send search terms outside.
+To answer a question, the `claude` program on your PC (using your own subscription login) sends the question and part of your character state to Anthropic, and web lookups send search terms outside. In this build only that local `claude` route is connected to questions; the OAuth, Codex and `agy` routes have no adapter yet, so nothing is sent through them, and they will be added to the table when they ship.
 Character state and memory stay on your PC.
 
 The table in section 1 lists the outside destinations found by code search: Anthropic, web search and page reading by the model, azeroth.wiki, wowf.io, wago.tools (dashboard icons) and GitHub or wago.tools (only when you build the local DB or the game API list, request addresses only).
