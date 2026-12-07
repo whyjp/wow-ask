@@ -83,78 +83,25 @@
 
 ## 설치
 
-현재는 저장소를 직접 받아 설치하는 방식입니다.  
-`uv tool install`과 `wask` 명령으로 한 번에 설치하는 방식은 준비 중입니다([`docs/33`](docs/33-distribution-and-fe-shell.md)).  
-같은 안내와 제거 방법이 [랜딩 페이지](https://whyjp.github.io/wow-ask/)에 있습니다.  
-게임 안에서는 설정 > `기본` 탭의 `설치 방법` 버튼을 누르면 이 주소가 나타납니다.
+애드온은 CurseForge에서, 서비스는 uv로 설치합니다.  
+요구 사항, 옵션, 문제 해결은 [`docs/install-troubleshooting.md`](docs/install-troubleshooting.md), 같은 안내는 [랜딩 페이지](https://whyjp.github.io/wow-ask/)에 있고, 게임 안 설정 > `기본` 탭의 `설치 방법` 버튼도 그 주소를 보여 줍니다.  
+저장소를 받아 쓰는 개발자는 [`CONTRIBUTING.md`](CONTRIBUTING.md)를 보시기 바랍니다.
 
-**준비물**
-
-- Windows와 WoW Forever 클라이언트.  
-  기본 경로는 `C:\World of Warcraft\_forever_`이고, 다르면 `-GameRoot`로 지정합니다.
-- Python 3.10 이상(3.13에서 확인).  
-  [python.org/downloads](https://www.python.org/downloads/)에서 설치합니다.  
-  지금은 외부 패키지 없이 동작하며, 기능에 필요한 라이브러리는 추가해 씁니다([`docs/33`](docs/33-distribution-and-fe-shell.md)).
-- Claude Code(`claude`) 설치와 구독 로그인.  
-  PowerShell에서 `irm https://claude.ai/install.ps1 | iex`로 설치하고, 새 PowerShell에서 `claude`를 실행해 로그인합니다.
-- GitHub CLI(`gh`) 설치와 로그인.  
-  로컬 DB와 게임 API 목록(`api_catalog.py`)을 만들 때만 씁니다.  
-  `winget install --id GitHub.cli --source winget` 다음 `gh auth login`을 실행합니다.
-- git, 또는 GitHub 저장소 페이지의 ZIP 내려받기.
-- 선택: `Pillow`(대시보드 아이콘 변환 가속). `python -m pip install Pillow`
-
-**1. 저장소 받기**
-
-```
-git clone https://github.com/whyjp/wow-ask.git
-cd wow-ask
-```
-
-**2. 준비 (게임을 끈 상태, 저장소 폴더의 PowerShell)**
-
-```
-pushd tools\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd
-python -X utf8 tools\wowf_db\build.py build
-python -X utf8 tools\wowf_db\build.py build --wago
-powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
-```
-
-- `wask.slots init --variant dev`는 응답 전달용 슬롯 256개(`dev/WowAskDevSlots`)를 만듭니다(`tools\wowf_ask` 폴더로 옮겨 실행하고 돌아옵니다).
-- `build.py build`는 로컬 DB(약 85MB)를 만듭니다.  
-  `gh` 로그인이 필요합니다.  
-  데이터 팩 내려받기는 준비 중입니다.
-- `build.py build --wago`는 wago.tools DB2 표(주문, 특성, 업적 등)를 추가합니다([`docs/14`](docs/14-local-db.md) 11절).
-- `install.ps1`은 AddOns 폴더에 개발용 애드온 폴더 `WowAsk-dev`(TOC와 표시 파일 `.wowask-deploy.json`을 쓰고 하위 폴더를 연결)와 슬롯 연결 256개, 항목 257개를 만듭니다(서비스 `WowAskService-dev`의 짝).  
-  AddOns에 이 저장소가 만든 정식 이름 연결(`WowAsk`, `WowAskSlot*`)이 있으면 `uninstall.ps1`을 먼저 실행합니다. `WowAsk`나 `WowAskSlot001`이 있으면 `install.ps1`이 알립니다(정식·dev 애드온이 함께 로드됩니다. CurseForge로 설치한 정식 애드온이면 의도한 것인지 확인만 하면 됩니다).  
-  파일을 복사하지 않고, 이미 다른 폴더가 있으면 덮어쓰지 않습니다.  
-  게임 폴더가 기본 경로가 아니면 끝에 `-GameRoot <경로>`를 붙입니다.
-
-**3. 서비스 실행**
-
-```
-pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
-```
-
-`tools\wowf_ask` 폴더로 옮겨 서비스(`wask serve`)를 시작합니다. 옵션은 `python -X utf8 -m wask serve --help`로 봅니다.  
-서비스를 끈 뒤 `popd` 로 저장소 폴더로 돌아옵니다. `--repo`, `--data-dir`, `--resource-dir`, `--game-root` 에 상대 경로를 주면 `tools\wowf_ask` 기준으로 풀리므로 절대 경로로 씁니다.  
-게임을 하는 동안 서비스가 켜져 있어야 합니다.  
-서비스가 꺼져 있으면 질문을 보내도 답이 오지 않습니다.  
-`--no-claude --fake-delay 3`을 붙이면 `claude` 없이 가짜 응답으로 연결만 확인할 수 있습니다.
-
-**4. 게임 시작**
-
-Battle.net에서 게임을 실행하고, 월드에서 `/wask`를 입력하거나 말풍선 모양 W 아이콘을 눌러 창을 엽니다.  
-새 TOC 파일이 있는 업데이트 뒤에는 `/reload`가 아니라 클라이언트를 완전히 다시 시작해야 합니다.
-
-**제거**
-
-```
-powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
-```
-
-게임을 끈 상태에서 AddOns의 와스크 항목 257개(`WowAsk-dev` 폴더와 슬롯 연결 256개)를 제거합니다.  
-저장소 원본은 지우지 않습니다.  
-이어서 서비스를 끄고 저장소 폴더와 DB 파일(`data/db/local.sqlite`)을 지웁니다.
+1. **준비물.** Windows, WoW Forever 클라이언트, Claude Code 구독 로그인, [uv](https://docs.astral.sh/uv/getting-started/installation/).  
+   `claude`는 PowerShell에서 `irm https://claude.ai/install.ps1 | iex`로 설치하고 새 PowerShell에서 `claude`를 실행해 로그인합니다.  
+   uv는 `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`로 설치합니다.
+2. **애드온.** CurseForge에서 `WowAsk`를 설치합니다(CurseForge 앱 또는 사이트).  
+   <!-- CF-PENDING -->승인 심사 중에는 검색되지 않을 수 있습니다. 그때는 이 단계를 건너뛰어도 3단계의 `wask install`이 애드온을 연결합니다.<!-- /CF-PENDING -->
+3. **서비스.** 게임을 끈 상태에서 실행합니다.
+   ```
+   uv tool install wow-ask
+   wask install
+   wask serve
+   ```
+   `wask install`은 AddOns에 연결을 만들기 전에 확인 질문을 하니 `y`로 답합니다.  
+   처음 설치한 뒤에는 클라이언트를 완전히 다시 시작하고, 월드에서 `/wask`로 창을 엽니다. 서비스는 게임을 하는 동안 켜 두어야 합니다.  
+   대시보드 주소는 서비스를 시작할 때 출력되고 `wask doctor`로도 봅니다(포트는 18000부터 비어 있는 첫 포트라 실행마다 바뀌는 것이 정상입니다).
+4. **제거.** 게임을 끈 상태에서 `wask uninstall`을 먼저 실행하고, 이어서 `uv tool uninstall wow-ask`를 실행합니다. 애드온은 CurseForge에서 제거합니다.
 
 ## 사용법
 
@@ -230,15 +177,13 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 - **영문 지원.**  
   영문 클라이언트, 영문 화면, 영문 답변.  
   지금은 한국어 클라이언트만 지원합니다.
-- **uv 배포.** `uv tool install`로 설치하고 `wask` 명령으로 실행하는 방식([`docs/33`](docs/33-distribution-and-fe-shell.md)).
-- **바탕화면 바로가기** 설치, 데이터 팩 내려받기.
+- **바탕화면 바로가기.**
 - **네이티브 창과 트레이.** pywebview 창과 트레이 아이콘(결정됨, 미구현).
 - **다른 에이전트 지원.** Codex, Cursor, Grok([`docs/21`](docs/21-providers.md)).
 - **전체 메모리 노트.** 위 [메모리 구조](#메모리-구조)의 설계됨 항목.
 - **행동 이력(시간순 이벤트 기록).**  
   준비 중입니다.  
   지금은 22개 상태 항목의 현재값과 직전값을 시각과 함께 보관합니다.
-- **CurseForge 배포.** 아직 없습니다.
 - **macOS.** 추후입니다.
 
 ## 개인정보와 보안
@@ -260,7 +205,8 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 | 질문마다 | 웹 검색과 열람(모델이 필요하다고 판단할 때) | 모델이 만든 검색어와 열람할 주소 |
 | 필요할 때만 | `azeroth.wiki`(wowdb 조회), `wowf.io`(질문별 소량 조회) | 서비스는 로컬 DB에 없는 엔티티 이름을 조회합니다.<br>모델이 도구로 조회할 때는 모델이 정한 인자가 그대로 나갑니다.<br>`wowf.io` 조회는 빠른 답과 로컬 우선 모드에서는 호출하지 않습니다 |
 | 대시보드를 볼 때 | `wago.tools`, `azeroth.wiki` | 아이콘 경로(파일 ID) 요청.<br>받은 이미지는 이 PC에 캐시합니다 |
-| 설치할 때 | GitHub(`gh`), `wago.tools` | 로컬 DB와 게임 API 목록을 만들기 위한 공개 데이터 내려받기.<br>내 정보는 보내지 않습니다 |
+| 설치할 때 | PyPI(uv), CurseForge | 패키지와 애드온 파일 내려받기.<br>내 캐릭터 정보는 보내지 않습니다 |
+| 개발 체크아웃을 설치할 때 | GitHub(`gh`), `wago.tools` | 로컬 DB와 게임 API 목록을 만들기 위한 공개 데이터 내려받기.<br>내 정보는 보내지 않습니다 |
 
 **읽지도 보내지도 않는 것.**  
 캐릭터 이름, 서버 이름, 길드 이름, 파티원 이름, 친구 목록, 채팅 내용, 우편, 경매장, 계정 정보입니다.  
@@ -286,7 +232,8 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 
 **그 밖의 보안.**  
 대시보드는 `127.0.0.1`에서만 열리는 읽기 중심 화면입니다.  
-게임 폴더는 읽기만 하고, 코드가 게임 폴더에 쓰는 것은 `install.ps1`이 만드는 `WowAsk-dev` 폴더(`WowAsk-dev.toc`, `.wowask-deploy.json`, 하위 연결)와 슬롯 연결뿐입니다.  
+게임 폴더는 읽기만 하고, 코드가 게임 폴더에 쓰는 것은 AddOns 안의 연결뿐입니다.  
+`wask install`이 `WowAsk`(CurseForge로 설치했으면 그 폴더는 그대로 둡니다)와 슬롯 연결을 만들고, `wask uninstall`은 그 연결만 지웁니다.  
 메모리 읽기, 입력 합성, 코드 주입을 하지 않고 문서화된 애드온 API만 씁니다.  
 취약점이나 개인정보 노출은 공개 이슈 대신 [`SECURITY.md`](SECURITY.md)의 경로로 알려 주시기 바랍니다.
 
@@ -316,7 +263,6 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 개발자는 GitHub `whyjp`입니다.  
 버그와 제안은 저장소 [Issues](https://github.com/whyjp/wow-ask/issues)로 보내 주시기 바랍니다.  
 개발 환경, 저장소 구조, 테스트, 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md)에 있습니다.  
-CurseForge 페이지는 아직 없습니다.
 
 **라이선스.**  
 코드는 [GNU General Public License v3.0](LICENSE)입니다.  

@@ -78,80 +78,25 @@ The basis and measurements of the channel are in [`docs/08`](docs/08-beyond-wow-
 
 ## Install
 
-For now, you download the repository and install from it.  
-Installing in one step with `uv tool install` and the `wask` command is in preparation ([`docs/33`](docs/33-distribution-and-fe-shell.md)).  
-The same guide and the uninstall steps are on the [landing page](https://whyjp.github.io/wow-ask/).  
-In the game, the `설치 방법` (install guide) button on the Settings > `기본` (Basic) tab shows this address.
+Install the addon from CurseForge and the service with uv.  
+Requirements, options and troubleshooting are in [`docs/install-troubleshooting.md`](docs/install-troubleshooting.md) (Korean); the same guide is on the [landing page](https://whyjp.github.io/wow-ask/), and the `설치 방법` (install guide) button on the in-game Settings > `기본` (Basic) tab shows that address.  
+If you work from a repository checkout, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-**Requirements**
-
-- Windows and the WoW Forever client.  
-  The default path is `C:\World of Warcraft\_forever_`.  
-  If yours differs, pass it with `-GameRoot`.
-- Python 3.10 or later (checked with 3.13), from [python.org/downloads](https://www.python.org/downloads/).  
-  It currently runs without external packages, and libraries needed for a feature are added as required ([`docs/33`](docs/33-distribution-and-fe-shell.md)).
-- Claude Code (`claude`) installed and logged in with a subscription.  
-  Install it in PowerShell with `irm https://claude.ai/install.ps1 | iex`, then run `claude` in a new PowerShell and log in.
-- GitHub CLI (`gh`) installed and logged in.  
-  It is used only to build the local DB and the game API list (`api_catalog.py`).  
-  Run `winget install --id GitHub.cli --source winget`, then `gh auth login`.
-- git, or the ZIP download from the GitHub repository page.
-- Optional: `Pillow` (speeds up dashboard icon conversion). `python -m pip install Pillow`
-
-**1. Get the repository**
-
-```
-git clone https://github.com/whyjp/wow-ask.git
-cd wow-ask
-```
-
-**2. Prepare (game closed, PowerShell in the repository folder)**
-
-```
-pushd tools\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd
-python -X utf8 tools\wowf_db\build.py build
-python -X utf8 tools\wowf_db\build.py build --wago
-powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
-```
-
-- `wask.slots init --variant dev` creates the 256 slots used to deliver answers (`dev/WowAskDevSlots`; it moves into `tools\wowf_ask`, runs, and comes back).
-- `build.py build` builds the local DB (about 85MB).  
-  It needs a `gh` login.  
-  Downloading a prebuilt data pack is in preparation.
-- `build.py build --wago` adds the wago.tools DB2 tables (spells, talents, achievements and so on).  
-  See [`docs/14`](docs/14-local-db.md) section 11.
-- `install.ps1` creates 257 entries in the AddOns folder: the development addon folder `WowAsk-dev` (it writes the TOC and a marker file `.wowask-deploy.json` and links the subfolders) and 256 slot links (the pair of the service `WowAskService-dev`).  
-  If AddOns holds release-name links made by this repository (`WowAsk`, `WowAskSlot*`), run `uninstall.ps1` first. `install.ps1` notes it when `WowAsk` or `WowAskSlot001` is present (the release and dev addons load together; if it is the release addon installed from CurseForge, just confirm it is intended).  
-  It copies no files and does not overwrite an existing folder.  
-  If the game folder is not at the default path, add `-GameRoot <path>` at the end.
-
-**3. Run the service**
-
-```
-pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
-```
-
-It moves into `tools\wowf_ask` and starts the service (`wask serve`). See the options with `python -X utf8 -m wask serve --help`.  
-After stopping the service, return to the repository folder with `popd`. Relative paths given to `--repo`, `--data-dir`, `--resource-dir` or `--game-root` resolve from `tools\wowf_ask`, so use absolute paths.  
-The service must be running while you play.  
-If it is off, questions get no answer.  
-Add `--no-claude --fake-delay 3` to check the connection with fake answers and without `claude`.
-
-**4. Start the game**
-
-Launch the game from Battle.net, then type `/wask` in the world or click the speech-bubble W icon to open the window.  
-After an update that adds a new TOC file, fully restart the client.  
-`/reload` is not enough.
-
-**Uninstall**
-
-```
-powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
-```
-
-With the game closed, this removes the 257 addon entries in AddOns (the `WowAsk-dev` folder and 256 slot links).  
-It does not delete the repository itself.  
-Then stop the service and delete the repository folder and the DB file (`data/db/local.sqlite`).
+1. **Requirements.** Windows, the WoW Forever client, a Claude Code subscription login, and [uv](https://docs.astral.sh/uv/getting-started/installation/).  
+   Install `claude` in PowerShell with `irm https://claude.ai/install.ps1 | iex`, then run `claude` in a new PowerShell and log in.  
+   Install uv with `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`.
+2. **Addon.** Install `WowAsk` from CurseForge (the CurseForge app or the website).  
+   <!-- CF-PENDING -->While it is under approval review it may not appear in search. In that case you can skip this step, and `wask install` in step 3 links the addon.<!-- /CF-PENDING -->
+3. **Service.** Run these with the game closed.
+   ```
+   uv tool install wow-ask
+   wask install
+   wask serve
+   ```
+   `wask install` asks for confirmation before it creates links in AddOns; answer `y`.  
+   After the first install, fully restart the client and open the window with `/wask` in the world. Keep the service running while you play.  
+   The dashboard address is printed when the service starts and is also shown by `wask doctor` (the port is the first free port from 18000, so it changing between runs is normal).
+4. **Uninstall.** With the game closed, run `wask uninstall` first, then `uv tool uninstall wow-ask`. Remove the addon in CurseForge.
 
 ## Usage
 
@@ -228,15 +173,13 @@ The references are collected [below](#references).
 - **English support.**  
   English client, English UI, English answers.  
   For now only the Korean client is supported.
-- **uv distribution.** Install with `uv tool install` and run with the `wask` command ([`docs/33`](docs/33-distribution-and-fe-shell.md)).
-- **Desktop shortcut** setup and downloading a prebuilt data pack.
+- **Desktop shortcut.**
 - **Native window and tray.** A pywebview window and tray icon (decided, not implemented).
 - **Other agents.** Codex, Cursor, Grok ([`docs/21`](docs/21-providers.md)).
 - **Long-term memory notes.** The "Designed" items in [Memory structure](#memory-structure) above.
 - **Action history (time-ordered event log).**  
   In preparation.  
   For now it keeps the current and previous values of the 22 state items, each with a time stamp.
-- **CurseForge release.** Not available yet.
 - **macOS.** Later.
 
 ## Privacy and security
@@ -258,7 +201,8 @@ The [diagram](#how-it-works) groups them by time into three (per question, when 
 | Every question | Web search and page reads (when the model decides it needs them) | Search terms the model wrote and addresses of pages to read |
 | Only when needed | `azeroth.wiki` (wowdb lookups), `wowf.io` (small per-question lookups) | The service looks up entity names that are not in the local DB.<br>When the model looks something up with a tool, the arguments the model chose are sent as they are.<br>`wowf.io` lookups are not made in quick answers or local-first mode |
 | When you view the dashboard | `wago.tools`, `azeroth.wiki` | Icon path (file ID) requests.<br>Downloaded images are cached on your PC |
-| At install time | GitHub (`gh`), `wago.tools` | Downloading public data to build the local DB and the game API list. None of your information is sent |
+| At install time | PyPI (uv), CurseForge | Downloading the package and the addon files. No character information is sent |
+| When you install a development checkout | GitHub (`gh`), `wago.tools` | Downloading public data to build the local DB and the game API list. None of your information is sent |
 
 **What is never read or sent.**  
 Character name, server name, guild name, party member names, friends list, chat, mail, auction house, account information.  
@@ -284,7 +228,8 @@ To delete the question record, stop the service and delete `data/ask/queries.jso
 
 **Other security.**  
 The dashboard is a mostly read-only page that opens on `127.0.0.1` only.  
-The game folder is read-only, and the only writes the code makes there are the `WowAsk-dev` folder that `install.ps1` creates (`WowAsk-dev.toc`, `.wowask-deploy.json`, subfolder links) and the slot links.  
+The game folder is read-only, and the only writes the code makes there are links inside AddOns.  
+`wask install` creates `WowAsk` (a folder installed from CurseForge is left as it is) and the slot links, and `wask uninstall` removes only those links.  
 It does not read memory, synthesize input or inject code, and uses only documented addon APIs.  
 Report vulnerabilities or personal-data exposure through the path in [`SECURITY.md`](SECURITY.md), not in a public issue.
 
@@ -316,7 +261,6 @@ Most documents are in Korean.
 The developer is GitHub `whyjp`.  
 Send bugs and suggestions to the repository [Issues](https://github.com/whyjp/wow-ask/issues).  
 The development environment, repository layout, tests and rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md).  
-There is no CurseForge page yet.
 
 **License.**  
 The code is under the [GNU General Public License v3.0](LICENSE).  
