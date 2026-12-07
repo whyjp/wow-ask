@@ -67,6 +67,12 @@ GATE: dict = {
     "gemini.agy": None,     # B6 가 관문 뒤 이 행만 고친다
 }
 
+# 이 빌드에 들어 있는 인증 어댑터(Route id → 있음 여부). False 인 Route 는 상태 `unavailable`(사유 `adapter_missing`)이고
+# 선택·로그인·추론 세 시점 모두 Gate 가 거부한다. 어댑터가 붙으면 이 값 하나만 True 로 바꾼다.
+ADAPTERS: dict = {
+    "claude.oauth": False,      # (나) 어댑터는 사용자 판단 전까지 만들지 않는다(B3a 보류)
+}
+
 # 배지 코드(화면 문구는 FE 가 정한다): experimental 실험, recommended 권장, unverified 확인 전, active 사용 중
 BADGE_EXPERIMENTAL = "experimental"
 BADGE_RECOMMENDED = "recommended"
@@ -82,6 +88,11 @@ def get(route_id) -> Route | None:
 def gate_passed(route_id: str) -> bool:
     """유료 관문이 필요 없거나 통과했는가."""
     return route_id not in GATE or bool(GATE[route_id])
+
+
+def adapter_missing(route_id: str) -> bool:
+    """이 빌드에 그 Route 의 인증 어댑터가 없는가."""
+    return ADAPTERS.get(route_id) is False
 
 
 def selectable(route: Route) -> bool:

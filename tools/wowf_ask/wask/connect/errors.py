@@ -16,6 +16,7 @@ RATE_LIMITED = "rate_limited"
 ENTITLEMENT_MISSING = "entitlement_missing"
 ISOLATION_VIOLATION = "isolation_violation"
 TRANSIENT_NETWORK = "transient_network"
+ADAPTER_MISSING = "adapter_missing"            # 이 빌드에 그 Route 의 인증 어댑터가 없다(routes.ADAPTERS)
 # 하네스가 이미 쓰는 분류(현행): stalled, timeout, bad_output, cancelled
 # 로그인 흐름 분류(질의와 무관)
 LOGIN_CANCELLED = "login_cancelled"
@@ -23,11 +24,11 @@ LOGIN_TIMEOUT = "login_timeout"
 LOGIN_STATE_MISMATCH = "login_state_mismatch"
 
 QUERY_KINDS = (CLI_MISSING, CLI_VERSION_UNSUPPORTED, POLICY_BLOCKED, UNSUPPORTED_CAPABILITY, AUTH_REQUIRED, RATE_LIMITED,
-               ENTITLEMENT_MISSING, ISOLATION_VIOLATION, TRANSIENT_NETWORK)
+               ENTITLEMENT_MISSING, ISOLATION_VIOLATION, TRANSIENT_NETWORK, ADAPTER_MISSING)
 LOGIN_KINDS = (LOGIN_CANCELLED, LOGIN_TIMEOUT, LOGIN_STATE_MISMATCH)
 
 # salvage 를 건너뛰는 분류(A-29): 같은 경로로 다시 불러도 실패하거나, 사용자가 손대야 하는 상태
-SALVAGE_SKIP = frozenset({AUTH_REQUIRED, RATE_LIMITED, POLICY_BLOCKED, CLI_MISSING, CLI_VERSION_UNSUPPORTED})
+SALVAGE_SKIP = frozenset({AUTH_REQUIRED, RATE_LIMITED, POLICY_BLOCKED, CLI_MISSING, CLI_VERSION_UNSUPPORTED, ADAPTER_MISSING})
 
 # 질의 결과의 error 문자열(현행 claude_runner)에서 분류로. 여기에 없는 실패는 분류 없음(현행 처리)
 _ERROR_TEXT = {
@@ -44,17 +45,22 @@ MESSAGES = {
     ENTITLEMENT_MISSING: "이 계정으로는 이 모델을 쓸 수 없습니다.",
     ISOLATION_VIOLATION: "허용하지 않은 도구 사용이 감지되어 결과를 버렸습니다.",
     TRANSIENT_NETWORK: "네트워크 연결에 실패했습니다.",
+    ADAPTER_MISSING: "이 빌드에는 Claude 구독 연결 어댑터가 없습니다",
 }
 
 
 def classify(res) -> str | None:
-    """질의 결과 dict 의 분류. 실행기·래퍼가 이미 붙인 `error_kind` 가 있으면 그것, 없으면 error 문자열로 판정한다."""
+    """질의 결과 dict 의 분류. 실행기·래퍼가 이미 붙인 `error_kind` 가 있으면 그것, 없으면 error 문자열로 판정한다.
+    error 문자열이 분류 이름 그대로(실행기가 오류를 분류 코드로 낸 경우, 예: "auth_required")이면 그 분류다."""
     if not isinstance(res, dict) or res.get("ok"):
         return None
     kind = res.get("error_kind")
     if isinstance(kind, str) and kind:
         return kind
-    return _ERROR_TEXT.get(str(res.get("error") or ""))
+    err = str(res.get("error") or "")
+    if err in QUERY_KINDS:
+        return err
+    return _ERROR_TEXT.get(err)
 
 
 def skip_salvage(res) -> bool:
@@ -94,4 +100,8 @@ API_MESSAGES = {
     "bad_code": "코드 형식이 올바르지 않습니다.",
     "settings_save_failed": "설정을 저장하지 못했습니다.",
     "unavailable": "설정 저장소가 없습니다.",
+    ADAPTER_MISSING: "이 빌드에는 Claude 구독 연결 어댑터가 없습니다",
 }
+
+# /api/providers* 가 낼 수 있는 오류 코드(한 곳). HTTP 상태는 처리 쪽이 정한다
+API_CODES = tuple(API_MESSAGES)

@@ -6,6 +6,8 @@
 - 모든 Route 의 ask 함수는 `claude_runner.ask` 와 같은 키워드를 받는다(서비스의 `_accepts` 검사를 그대로 통과).
   `**kwargs` 를 받지 않는다(그러면 `_accepts` 가 모든 이름에 참이 된다).
 - 추론 전 Gate 를 지나지 못하면 그 질의는 실행하지 않고 `ok=False` 와 `error_kind` 로 끝난다. 다른 경로로 자동 폴백하지 않는다(36b 8절).
+  활성 선택(경로를 지정하지 않은 질의)은 활성 경로로 고를 수 있는 Route 인지도 본다(손으로 고친 설정의 관문 전 경로를 막는다).
+  playground 의 경로 지정은 이 검사를 하지 않는다(A-17). 이 빌드에 어댑터가 없는 Route(routes.ADAPTERS)는 어느 길로도 막힌다.
 - 이 모듈은 `wask.service` 를 import 하지 않는다. 서명 함수(`cache_route`)와 실행 기본값은 생성자로 받는다.
 """
 from __future__ import annotations
@@ -104,7 +106,12 @@ class ConnectRuntime:
         self.src_dir = Path(src_dir)
         self.fake_ask = fake_ask                    # --fake: 모든 Route 가 이 함수로 답하고 서명 경로는 "fake"
         self.status = status or StatusCache(clock=clock)
-        self.ctx = auth_context or AuthContext(paths=paths, settings=settings, clock=clock, environ=self.environ)
+        if auth_context is None:      # B2 가 locate·spawn·terminal 을 채운 컨텍스트를 만든다(없으면 빈 컨텍스트: 현행 그대로)
+            from wask.connect import spawn as _spawn
+            build = getattr(_spawn, "build_auth_context", None)
+            auth_context = (build(paths=paths, settings=settings, clock=clock, environ=self.environ) if build is not None
+                            else AuthContext(paths=paths, settings=settings, clock=clock, environ=self.environ))
+        self.ctx = auth_context
         self.runner = runner                        # claude_runner 모듈(시험 주입). None 이면 지연 import
         self._auth: dict = {}
         self._auth_lock = threading.Lock()
@@ -122,6 +129,29 @@ class ConnectRuntime:
 
     def disabled(self, doc: dict | None = None) -> frozenset:
         return gate.disabled_routes(self._doc() if doc is None else doc, self.environ)
+
+    @staticmethod
+    def unavailable() -> frozenset:
+        """이 빌드에 인증 어댑터가 없는 Route(Gate 의 입력)."""
+        return frozenset(r.id for r in routes.ROUTES if routes.adapter_missing(r.id))
+
+    def route_status(self, route_id: str) -> RouteStatus:
+        """보기와 Gate 에 쓰는 상태. 어댑터가 없으면 unavailable(adapter_missing), 아니면 캐시 값."""
+        if routes.adapter_missing(route_id):
+            return RouteStatus("unavailable", reason=errors.ADAPTER_MISSING, message=errors.MESSAGES[errors.ADAPTER_MISSING])
+        return self.status.get(route_id)
+
+    def _refuse_unavailable(self, route_id: str) -> None:
+        if routes.adapter_missing(route_id):
+            raise ConnectError(409, errors.ADAPTER_MISSING)
+
+    def tool_host_factory(self, servers):
+        """도구 호스트(36e 6.3 runtime ─▶ tool_host). 실행기는 tool_host 를 import 하지 않고 이 훅으로 받는다(B3b)."""
+        import wask.tool_host as th
+        build = getattr(th, "build", None)
+        if build is None:
+            raise NotImplementedError
+        return build(servers, spawn=self.ctx.spawn)
 
     def cache_id(self, route: Route) -> str:
         """답 캐시 경로 id. claude.cli 는 실행기 id 그대로, 새 경로는 ROUTE_SIG_FILES 해시 8자를 붙인다(서비스 수명 동안 고정)."""
@@ -170,7 +200,9 @@ class ConnectRuntime:
             if not models.valid_model(r.id, model):
                 raise ConnectError(422, "invalid")
             m = model
-        g = gate.check_infer(r.id, doc, self.disabled(doc), self.status.get(r.id))
+        g = gate.check_infer(r.id, doc, self.disabled(doc), self.status.get(r.id), self.unavailable())
+        if g.passed and route is None and not routes.selectable(r):    # 활성 선택인데 활성 경로로 고를 수 없는 Route(관문 전)
+            g = GateResult(False, errors.POLICY_BLOCKED, {"cause": "not_eligible"})
         if self.fake_ask is not None:
             cr, fn = self.cache_route_fn(FAKE_CACHE_ID, m), self.fake_ask
         else:
@@ -181,15 +213,15 @@ class ConnectRuntime:
         return Resolved(route=r, model=m, cache_route=cr, ask_fn=fn, gate=g)
 
     def snapshot(self) -> Resolved:
-        """질의 접수 때의 활성 선택. 설정을 읽다 예외가 나면 claude.cli 와 --model 로(현행 동작)."""
+        """질의 접수 때의 활성 선택(선택이 없으면 claude.cli 와 --model). 스냅샷을 만들다 예외가 나면 그 질의를 실행하지 않는다
+        (다른 경로로 조용히 보내지 않는다. 실패는 캐시하지 않으므로 서명 값은 의미가 없다)."""
         try:
             return self.resolve()
         except Exception:
             r = routes.get(routes.DEFAULT_ROUTE)
             m = self.defaults.model
-            if self.fake_ask is not None:
-                return Resolved(r, m, self.cache_route_fn(FAKE_CACHE_ID, m), self.fake_ask, None)
-            return Resolved(r, m, self.cache_route_fn(self.cache_id(r), m), self._ask_fn(r, m), None)
+            return Resolved(r, m, self.cache_route_fn(r.cache_id, m), _refuse(errors.POLICY_BLOCKED),
+                            GateResult(False, errors.POLICY_BLOCKED, {"cause": "snapshot_error"}))
 
     def _ask_fn(self, route: Route, model) -> Callable:
         return self.claude_cli_ask(model) if route.id == CLAUDE_CLI else self._executor_ask(route, model)
@@ -219,11 +251,28 @@ class ConnectRuntime:
                     if name in runner_kw:
                         extra[name] = evidence
                         break
-            return tag_error(cr.ask(q, model=model, budget=d.budget, timeout=int(timeout or d.timeout),
-                                    on_event=on_event, state_mcp=state_mcp, game_mcp=game_mcp, tier=tier,
-                                    proc_holder=proc_holder, local_mcp=local_mcp, wowdb=wowdb, wiki_mcp=wiki_mcp,
-                                    **extra))
+            res = cr.ask(q, model=model, budget=d.budget, timeout=int(timeout or d.timeout),
+                         on_event=on_event, state_mcp=state_mcp, game_mcp=game_mcp, tier=tier,
+                         proc_holder=proc_holder, local_mcp=local_mcp, wowdb=wowdb, wiki_mcp=wiki_mcp,
+                         **extra)
+            return tag_error(self._recheck_after_failure(CLAUDE_CLI, res))
         return ask_fn
+
+    def _recheck_after_failure(self, route_id: str, res):
+        """실패 뒤 상태 재확인(36e 2.3). 인증 공급자가 should_recheck·classify_failure 를 가질 때만(B2). 상태 확인은 Route 당 10초 1회."""
+        if not isinstance(res, dict) or res.get("ok"):
+            return res
+        a = self.auth(route_id)
+        should, classify = getattr(a, "should_recheck", None), getattr(a, "classify_failure", None)
+        if should is None or classify is None:
+            return res
+        try:
+            if should(res):
+                st = self.status.check(route_id, a)
+                res.update(classify(res, st) or {})
+        except Exception:
+            pass
+        return res
 
     def build_executor(self, route: Route, model, proc_holder=None):
         """Route 의 실행기. 클래스가 `for_runtime(rt, *, route, model, proc_holder)` 를 가져야 한다(B3b·B5·B6 가 채운다).
@@ -266,6 +315,10 @@ class ConnectRuntime:
         if active is None or routes.get(active) is None:
             return {"needed": True, "reason": "no_selection"}
         r = routes.get(active)
+        if routes.adapter_missing(active):
+            return {"needed": True, "reason": errors.ADAPTER_MISSING}
+        if not routes.selectable(r):              # 손으로 고친 설정의 관문 전 경로
+            return {"needed": True, "reason": "not_eligible"}
         nk = notices.notice_key(r)
         if nk is not None and not notices.acked(doc, *nk):
             return {"needed": True, "reason": "notice_required"}
@@ -283,11 +336,12 @@ class ConnectRuntime:
         sel = selection.current(doc)
         active = sel["route"]
         disabled = self.disabled(doc)
+        unavail = self.unavailable()
         out = []
         for r in routes.ROUTES:
-            st = self.status.get(r.id)
+            st = self.route_status(r.id)
             m = self._model_for(r, doc)
-            g = gate.check_select(r.id, m, doc, disabled)
+            g = gate.check_select(r.id, m, doc, disabled, unavail)
             nk = notices.notice_key(r)
             a = self.auth(r.id)
             try:
@@ -296,7 +350,7 @@ class ConnectRuntime:
                 busy = False
             out.append({
                 "id": r.id, "provider": r.provider, "label": r.label, "auth": r.auth, "policy": r.policy,
-                "selectable": routes.selectable(r) and r.id not in disabled, "badges": routes.badges(r, r.id == active),
+                "selectable": routes.selectable(r) and r.id not in disabled and r.id not in unavail, "badges": routes.badges(r, r.id == active),
                 "status": st.view(), "gate": g.view() if g.reason != "notice_required" else {"passed": True, "reason": None},
                 "models": models.view(r.id), "model": m,
                 "login": {"kind": routes.login_kind(r), "in_progress": busy or st.state == "logging_in"},
@@ -323,13 +377,14 @@ class ConnectRuntime:
     def check(self, route_id: str) -> RouteStatus:
         if routes.get(route_id) is None:
             raise ConnectError(404, "unknown_route")
+        self._refuse_unavailable(route_id)
         return self.status.check(route_id, self.auth(route_id), force=True)
 
     def start_background_checks(self) -> threading.Thread:
         """서비스 시작 때 상태 확인 한 번(모델 호출 없음, agy 제외, A-21)."""
         def run():
             for r in routes.ROUTES:
-                if r.id == "gemini.agy":
+                if r.id == "gemini.agy" or routes.adapter_missing(r.id):
                     continue
                 try:
                     self.status.check(r.id, self.auth(r.id), force=True)
@@ -342,7 +397,7 @@ class ConnectRuntime:
     def select(self, route_id, model, rev) -> dict:
         if self.settings is None:
             raise ConnectError(404, "unavailable")
-        doc, changed = selection.apply(self.settings, route_id, model, rev, self.disabled())
+        doc, changed = selection.apply(self.settings, route_id, model, rev, self.disabled(), self.unavailable())
         sel = selection.current(doc)
         return {"schema": 1, "selection": {"route": sel["route"], "model": sel["models"].get(sel["route"])},
                 "rev": doc["rev"], "_changed": changed}
@@ -352,7 +407,7 @@ class ConnectRuntime:
         if r is None:
             raise ConnectError(404, "unknown_route")
         doc = self._doc()
-        g = gate.check_login(route_id, doc, self.disabled(doc), self.status.get(route_id))
+        g = gate.check_login(route_id, doc, self.disabled(doc), self.status.get(route_id), self.unavailable())
         if not g.passed:
             raise ConnectError(409, g.reason, **({k: g.detail[k] for k in ("route", "group", "version")} if g.detail else {}))
         a = self.auth(route_id)
@@ -374,16 +429,19 @@ class ConnectRuntime:
     def login_code(self, route_id: str, login_id: str, code: str) -> dict:
         if routes.get(route_id) is None:
             raise ConnectError(404, "unknown_route")
+        self._refuse_unavailable(route_id)
         return self.auth(route_id).login_code(login_id, code)
 
     def login_cancel(self, route_id: str, login_id: str) -> dict:
         if routes.get(route_id) is None:
             raise ConnectError(404, "unknown_route")
+        self._refuse_unavailable(route_id)
         return self.auth(route_id).login_cancel(login_id)
 
     def logout(self, route_id: str) -> dict:
         if routes.get(route_id) is None:
             raise ConnectError(404, "unknown_route")
+        self._refuse_unavailable(route_id)
         return self.auth(route_id).logout()
 
     def ack(self, route_id: str, group, version) -> dict:

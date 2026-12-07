@@ -35,10 +35,75 @@ def store(tmp, **kw):
     return SettingsStore(Path(tmp) / "settings.json", validators={"selection": selection.normalize}, **kw)
 
 
+class GuardRunner:
+    """claude_runner 대역의 기본값: 실제 실행까지 가면 바로 실패한다(시험이 벤더 CLI 를 띄우지 않게)."""
+    MODEL = cr.MODEL
+
+    def ask(self, query, *, model="haiku", budget=None, timeout=180, runner=None, on_event=None, popen=None, state_mcp=None,
+            game_mcp=None, tier="deep", proc_holder=None, local_mcp=None, wowdb=True, max_turns=-1, wiki_mcp=None,
+            prefetch=True, on_lines=None, stall_limits=None, evidence=None, executor=None):
+        raise AssertionError("시험이 claude_runner.ask 까지 갔다(실제 실행 금지)")
+
+
 def runtime(st=None, **kw):
     kw.setdefault("cache_route", sv.cache_route)
     kw.setdefault("environ", {})
+    kw.setdefault("runner", GuardRunner())
     return ConnectRuntime(st, None, **kw)
+
+
+# ---------------------------------------------------------------- 벤더 CLI 실행 가드(파일 전체)
+import contextlib  # noqa: E402
+import os  # noqa: E402
+import subprocess  # noqa: E402
+
+VENDOR_CLIS = ("claude", "codex", "agy", "gemini")
+SPAWNED: list = []
+_REAL_POPEN = subprocess.Popen
+_SAVED_PATH = None
+
+
+def _guarded_popen(args, *a, **k):
+    argv = [args] if isinstance(args, (str, bytes)) else list(args or [])
+    exe = Path(str(argv[0] if argv else "")).name.lower()
+    if Path(exe).stem in VENDOR_CLIS:
+        SPAWNED.append(exe)
+        raise AssertionError(f"시험이 벤더 CLI 를 실행하려 했다: {exe}")
+    return _REAL_POPEN(args, *a, **k)
+
+
+def install_spawn_guard():
+    """subprocess.Popen 을 감싸 claude·codex·agy·gemini 실행을 막고 기록한다. PATH 는 빈 임시 폴더."""
+    global _SAVED_PATH
+    _SAVED_PATH = os.environ.get("PATH")
+    os.environ["PATH"] = tempfile.mkdtemp(prefix="wowf_connect_nopath_")
+    subprocess.Popen = _guarded_popen
+
+
+def remove_spawn_guard():
+    subprocess.Popen = _REAL_POPEN
+    if _SAVED_PATH is not None:
+        os.environ["PATH"] = _SAVED_PATH
+
+
+def setUpModule():
+    install_spawn_guard()
+
+
+def tearDownModule():
+    remove_spawn_guard()
+    assert not SPAWNED, f"벤더 CLI 실행 시도: {SPAWNED}"
+
+
+@contextlib.contextmanager
+def adapter_present(route_id="claude.oauth"):
+    """어댑터가 붙은 빌드를 흉내 낸다(routes.ADAPTERS 한 값만 뒤집는다)."""
+    old = routes.ADAPTERS.get(route_id)
+    routes.ADAPTERS[route_id] = True
+    try:
+        yield
+    finally:
+        routes.ADAPTERS[route_id] = old
 
 
 class ManifestTest(unittest.TestCase):
@@ -146,7 +211,7 @@ class ErrorsTest(unittest.TestCase):
         self.assertIsNone(errors.classify({"ok": True, "error_kind": "auth_required"}))
         self.assertEqual(errors.classify({"ok": False, "error_kind": "rate_limited"}), "rate_limited")
         self.assertEqual(errors.SALVAGE_SKIP, {"auth_required", "rate_limited", "policy_blocked", "cli_missing",
-                                               "cli_version_unsupported"})
+                                               "cli_version_unsupported", "adapter_missing"})
         self.assertTrue(errors.skip_salvage({"error_kind": "auth_required"}))
         self.assertFalse(errors.skip_salvage({"error_kind": "stalled"}))
 
@@ -250,11 +315,13 @@ class RuntimeTest(unittest.TestCase):
     def test_new_routes_cache_id_has_adapter_hash(self):
         rt = runtime(store(self.tmp))
         self.assertRegex(rt.resolve("codex.cli").cache_route, r"^codex_cli\.[0-9a-f]{8}\|-$")
-        self.assertRegex(rt.resolve("claude.oauth", "claude-opus-5-5").cache_route, r"^claude_oauth\.[0-9a-f]{8}\|claude-opus-5-5$")
+        with adapter_present():
+            self.assertRegex(rt.resolve("claude.oauth", "claude-opus-5-5").cache_route, r"^claude_oauth\.[0-9a-f]{8}\|claude-opus-5-5$")
 
     def test_inference_gate_refuses_without_running(self):
         rt = runtime(store(self.tmp))
-        r = rt.resolve("claude.oauth")                                            # 위험 고지 확인 없음
+        with adapter_present():
+            r = rt.resolve("claude.oauth")                                        # 위험 고지 확인 없음
         self.assertFalse(r.gate.passed)
         self.assertEqual(r.ask_fn({"q": 1}), {"ok": False, "error": "policy_blocked", "error_kind": "policy_blocked"})
         rt.status.set("claude.cli", RouteStatus("logged_out", checked_at=1e18))
@@ -283,6 +350,10 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual((r.cache_route, r.ask_fn), (f"{sv.FAKE_ROUTE_ID}|haiku", fake))
 
     def test_setup_reason_order(self):
+        with adapter_present():
+            self._setup_reason_order()
+
+    def _setup_reason_order(self):
         st = store(self.tmp)
         rt = runtime(st)
         v = rt.providers_view()
@@ -475,7 +546,7 @@ class ExecutorInjectionTest(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="wowf_connect_inj_")
         st = store(tmp)
         st.set_ack("transfer", "openai", notices.current("transfer", "openai")["version"])
-        rt = runtime(st)
+        rt = runtime(st, runner=cr)
         ex = FakeExecutor()
         seen = []
         rt.build_executor = lambda route, model, proc_holder=None: seen.append((route.id, model)) or ex
@@ -492,6 +563,139 @@ class ExecutorInjectionTest(unittest.TestCase):
 
 from wask.executors.claude_cli import ClaudeCliExecutor as _CCE  # noqa: E402
 ClaudeCaps = _CCE.caps
+
+
+# ---------------------------------------------------------------- 어댑터가 없는 빌드(claude.oauth), 활성 선택 Gate, 훅
+class AdapterMissingTest(unittest.TestCase):
+    """이 빌드에 claude.oauth 어댑터가 없다(routes.ADAPTERS False): 선택·로그인·추론 세 시점 모두 거부, 보기는 unavailable."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="wowf_connect_adapter_")
+        self.assertTrue(routes.adapter_missing("claude.oauth"))         # 이 빌드의 기본값
+        self.risk = acked_doc(("notice", "claude.oauth"))
+
+    def test_gate_three_points(self):
+        un = frozenset({"claude.oauth"})
+        self.assertEqual(gate.check_select("claude.oauth", "claude-haiku-5-5", self.risk, frozenset(), un).reason, "adapter_missing")
+        self.assertEqual(gate.check_login("claude.oauth", self.risk, unavailable=un).reason, "adapter_missing")
+        self.assertEqual(gate.check_infer("claude.oauth", self.risk, unavailable=un).reason, "adapter_missing")
+        self.assertTrue(gate.check_select("claude.oauth", "claude-haiku-5-5", self.risk).passed)    # 입력이 없으면 통과(순수 함수)
+
+    def test_runtime_refuses_every_path(self):
+        st = store(self.tmp)
+        st.set_ack("notice", "claude.oauth", "36e-risk-1")
+        rt = runtime(st)
+        with self.assertRaises(selection.GateRejected) as cm:
+            rt.select("claude.oauth", None, 1)
+        self.assertEqual(cm.exception.result.reason, "adapter_missing")
+        for call in (lambda: rt.login("claude.oauth"), lambda: rt.check("claude.oauth"), lambda: rt.logout("claude.oauth"),
+                     lambda: rt.login_code("claude.oauth", "abcdefgh12", "x"), lambda: rt.login_cancel("claude.oauth", "abcdefgh12")):
+            with self.assertRaises(ConnectError) as ce:
+                call()
+            self.assertEqual((ce.exception.status, ce.exception.code), (409, "adapter_missing"))
+        r = rt.resolve("claude.oauth")                                   # playground 의 경로 지정도 막힌다
+        self.assertEqual((r.gate.passed, r.gate.reason), (False, "adapter_missing"))
+        self.assertEqual(r.ask_fn({})["error_kind"], "adapter_missing")
+        self.assertIn("adapter_missing", errors.SALVAGE_SKIP)
+
+    def test_view_fields(self):
+        rt = runtime(store(self.tmp))
+        card = next(x for x in rt.providers_view()["routes"] if x["id"] == "claude.oauth")
+        self.assertFalse(card["selectable"])
+        self.assertEqual((card["status"]["state"], card["status"]["reason"], card["status"]["message"]),
+                         ("unavailable", "adapter_missing", "이 빌드에는 Claude 구독 연결 어댑터가 없습니다"))
+        self.assertEqual(card["gate"], {"passed": False, "reason": "adapter_missing"})
+
+    def test_hand_edited_selection_reports_adapter_missing(self):
+        p = Path(self.tmp) / "settings.json"
+        p.write_text(json.dumps({**defaults(), "rev": 2, "selection": {"route": "claude.oauth", "models": {}},
+                                 "ack": self.risk["ack"]}), encoding="utf-8")
+        rt = runtime(store(self.tmp))
+        v = rt.providers_view()
+        self.assertEqual((v["ready"], v["setup"]["reason"]), (False, "adapter_missing"))
+        self.assertEqual(rt.snapshot().ask_fn({})["error_kind"], "adapter_missing")
+
+    def test_flipping_the_constant_restores_the_route(self):
+        st = store(self.tmp)
+        st.set_ack("notice", "claude.oauth", "36e-risk-1")
+        with adapter_present():
+            rt = runtime(st)
+            self.assertEqual(rt.select("claude.oauth", None, 1)["selection"]["route"], "claude.oauth")
+            self.assertTrue(rt.providers_view()["ready"])
+
+
+class ActiveSelectionGateTest(unittest.TestCase):
+    """손으로 고친 설정의 관문 전 활성 선택은 질의를 실행하지 않는다. playground 의 경로 지정은 그대로 된다(A-17)."""
+
+    def test_unverified_active_route_is_refused(self):
+        tmp = tempfile.mkdtemp(prefix="wowf_connect_i2_")
+        p = Path(tmp) / "settings.json"
+        p.write_text(json.dumps({**defaults(), "rev": 3, "selection": {"route": "codex.cli", "models": {}},
+                                 **acked_doc(("transfer", "openai"))}), encoding="utf-8")
+        rt = runtime(store(tmp))
+        snap = rt.snapshot()
+        self.assertEqual((snap.route.id, snap.gate.passed), ("codex.cli", False))
+        self.assertEqual(snap.ask_fn({})["error_kind"], "policy_blocked")
+        self.assertTrue(rt.resolve("codex.cli").gate.passed)                    # 명시 경로(playground)
+        self.assertEqual(rt.providers_view()["setup"]["reason"], "not_eligible")
+
+
+class SnapshotErrorTest(unittest.TestCase):
+    def test_snapshot_error_refuses_instead_of_falling_back(self):
+        rt = runtime(store(tempfile.mkdtemp(prefix="wowf_connect_m1_")))
+
+        def boom(_rid):
+            raise RuntimeError("x")
+        rt.status.get = boom
+        snap = rt.snapshot()
+        self.assertFalse(snap.gate.passed)
+        self.assertEqual(snap.ask_fn({}), {"ok": False, "error": "policy_blocked", "error_kind": "policy_blocked"})
+
+
+class HookTest(unittest.TestCase):
+    def test_recheck_after_failure_uses_auth_hooks(self):
+        class Rec(BaseAuth):
+            route_id = "claude.cli"
+
+            def status(self):
+                return RouteStatus("logged_out")
+
+            def should_recheck(self, res):
+                return res.get("error") == "no result"
+
+            def classify_failure(self, res, st):
+                return {"error_kind": "auth_required"} if st.state == "logged_out" else {}
+
+        class FailRunner(GuardRunner):
+            def ask(self, query, **kw):
+                return {"ok": False, "error": "no result"}
+        rt = runtime(store(tempfile.mkdtemp(prefix="wowf_connect_hook_")), runner=FailRunner())
+        rt._auth["claude.cli"] = Rec(rt.ctx)
+        self.assertEqual(rt.claude_cli_ask("haiku")({}, tier="fast")["error_kind"], "auth_required")
+        rt._auth["claude.cli"] = BaseAuth(rt.ctx)                       # 훅이 없는 공급자는 그대로
+        self.assertNotIn("error_kind", rt.claude_cli_ask("haiku")({}, tier="fast"))
+
+    def test_status_notes_and_reason_in_view(self):
+        v = RouteStatus("logged_in", notes=("version_above_tested",)).view()
+        self.assertEqual((v["notes"], v["reason"], v["message"]), (["version_above_tested"], None, None))
+
+    def test_error_string_that_is_a_kind(self):
+        for k in ("auth_required", "rate_limited", "entitlement_missing", "transient_network"):
+            self.assertEqual(errors.classify({"ok": False, "error": k}), k)
+
+    def test_tool_host_factory_without_builder_is_not_implemented(self):
+        rt = runtime(None)
+        with self.assertRaises(NotImplementedError):
+            rt.tool_host_factory(())
+
+
+class SpawnGuardTest(unittest.TestCase):
+    def test_guard_blocks_vendor_cli(self):
+        n = len(SPAWNED)
+        with self.assertRaises(AssertionError):
+            subprocess.Popen(["claude", "--version"])
+        self.assertEqual(SPAWNED[n:], ["claude"])
+        del SPAWNED[n:]                                                  # 의도한 시도는 모듈 끝 검사에서 뺀다
 
 
 if __name__ == "__main__":

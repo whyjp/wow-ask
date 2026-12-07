@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 from wask.connect.errors import ConnectError
 
 STATES = ("not_installed", "version_unsupported", "logged_out", "logging_in", "logged_in", "expiring", "expired",
-          "unknown", "policy_blocked")
+          "unknown", "policy_blocked", "unavailable")      # unavailable: 이 빌드에서 쓸 수 없음(사유는 reason, 예 adapter_missing)
 TTL_S = 300.0
 CHECK_MIN_INTERVAL_S = 10.0
 
@@ -28,10 +28,14 @@ class RouteStatus:
     expires_at: int | None = None       # 로그인 만료 시각(epoch 초)
     checked_at: float | None = None     # 확인한 시각(epoch 초). None 이면 확인한 적 없음
     env_keys: tuple = ()                # 환경에 있어 실행 때 빼는 인증 변수의 **이름**(값 없음)
+    notes: tuple = ()                   # 경고 코드(예: version_above_tested). 실행은 막지 않는다
+    reason: str | None = None           # state 의 사유 코드(예: unavailable 의 adapter_missing)
+    message: str | None = None          # 사유의 사용자 문구(한국어 한 줄)
 
     def view(self) -> dict:
-        return {"state": self.state, "version": self.version, "expires_at": self.expires_at,
-                "checked_at": self.checked_at, "env_keys": list(self.env_keys)}
+        return {"state": self.state, "reason": self.reason, "message": self.message, "version": self.version,
+                "expires_at": self.expires_at, "checked_at": self.checked_at, "env_keys": list(self.env_keys),
+                "notes": list(self.notes)}
 
 
 @dataclass

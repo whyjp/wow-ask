@@ -45,8 +45,8 @@ SETTINGS_BODY_MAX = write_guard.BODY_MAX
 # 쓰기 경로 표(W1): 경로 → 메서드 → (감사 action, 본문 종류, 본문 상한). 여기에 없는 경로·메서드는 405. 상태를 바꾸는 요청은 이 표로만 들어온다.
 # DELETE 는 이미 있던 `/api/persona` 초기화 하나뿐이다(같은 W2~W7 을 통과한다). 새 쓰기 경로는 POST 나 PUT 으로 만든다.
 # 확장 모듈(docs/36e 6.1 위임 지점): 경로 변수가 든 API(`/api/providers/{id}/…` 등)는 정확한 표 대신 모듈이 판정한다.
-# 각 모듈은 `write_route(path, method) -> (action, kind, max_body, rate_rule[, rate_key]) | None`, `methods_for(path)`,
-# `available(server) -> bool`, `handle(handler, method, path, body, req_id) -> bool` 을 낸다. 쓰기는 W1~W7 판정을 모두 지난 뒤에만
+# 각 모듈은 `write_route(path, method) -> (action, kind, max_body, rate_rule) | None` 과 `handle(handler, method, path, body, req_id) -> bool`
+# 을 낸다(`rate_rule` 은 None 또는 `(횟수, 초[, 속도 키])`). 선택: `methods_for(path)`(Allow 헤더), `available(server)`(아니면 404). 쓰기는 W1~W7 판정을 모두 지난 뒤에만
 # `handle` 이 불리고(본문은 이미 읽어 넘긴다), 모듈은 `handler.finish_write(...)` 로 감사와 응답을 함께 끝낸다. 읽기(GET)는 기존 분기 뒤에 부른다.
 # 새 확장은 이 목록에 한 줄을 더한다.
 API_EXTENSIONS = [connect_api]
@@ -184,7 +184,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- 메서드 ----------
     def _allow(self, path: str) -> str:
-        return ", ".join(["GET", *WRITE_ROUTES.get(path, {}), *(m for ext in API_EXTENSIONS for m in ext.methods_for(path))])
+        return ", ".join(["GET", *WRITE_ROUTES.get(path, {}),
+                          *(m for ext in API_EXTENSIONS for m in getattr(ext, "methods_for", lambda _p: [])(path))])
 
     def _not_allowed(self):
         if not self._host_ok():
@@ -231,7 +232,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _available(self, action: str, ext=None) -> bool:
         if ext is not None:
-            return bool(ext.available(self.server))
+            return bool(getattr(ext, "available", lambda _s: True)(self.server))
         if action.startswith("persona_"):
             return hasattr(self.server.svc, action)
         return self.server.settings is not None
@@ -259,8 +260,9 @@ class Handler(BaseHTTPRequestHandler):
             for mod in API_EXTENSIONS:
                 w = mod.write_route(u.path, method)
                 if w is not None:
-                    route, rate_rule, ext = tuple(w[:3]), w[3], mod
-                    rate_key = w[4] if len(w) > 4 else w[0]
+                    route, rule, ext = tuple(w[:3]), w[3], mod
+                    rate_rule = None if rule is None else tuple(rule[:2])
+                    rate_key = rule[2] if rule is not None and len(rule) > 2 else w[0]
                     break
         if route is None or u.query:
             return self._reject_unread(405, "method not allowed", {"Allow": self._allow(u.path)})

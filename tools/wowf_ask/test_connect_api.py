@@ -25,6 +25,23 @@ from wask.connect.runtime import ConnectRuntime  # noqa: E402
 from wask.connect.status import BaseAuth, RouteStatus  # noqa: E402
 from wask.settings_store import SettingsStore  # noqa: E402
 from test_write_security import CASES, StubSvc, no_cors, request  # noqa: E402
+import test_connect as tc  # noqa: E402
+from wask.connect import routes  # noqa: E402
+
+_ADAPTER = routes.ADAPTERS.get("claude.oauth")
+
+
+def setUpModule():
+    """벤더 CLI 실행 가드(test_connect 와 같은 것)와, 어댑터가 붙은 빌드 흉내(이 파일의 흐름 시험은 claude.oauth 를 쓴다).
+    어댑터가 없는 빌드의 동작은 AdapterMissingApiTest 가 그 값을 되돌려 본다."""
+    tc.install_spawn_guard()
+    routes.ADAPTERS["claude.oauth"] = True
+
+
+def tearDownModule():
+    routes.ADAPTERS["claude.oauth"] = _ADAPTER
+    tc.remove_spawn_guard()
+    assert not tc.SPAWNED, f"벤더 CLI 실행 시도: {tc.SPAWNED}"
 
 RISK_V = notices.current("notice", "claude.oauth")["version"]
 LID = "abcdefgh12"
@@ -81,7 +98,7 @@ class Env:
         self.srv.settings = self.store
         self.srv.audit = AuditLog(self.tmp / "audit.jsonl")
         self.srv.guard.limiter = wg.RateLimiter(__import__("time").monotonic)
-        self.rt = ConnectRuntime(self.store, None, cache_route=sv.cache_route, environ={})
+        self.rt = ConnectRuntime(self.store, None, cache_route=sv.cache_route, environ={}, runner=tc.GuardRunner())
         for rid in ("claude.cli", "claude.oauth"):
             a = FakeAuth(self.rt.ctx)
             a.route_id = rid
@@ -335,6 +352,43 @@ class ExtensionPointTest(unittest.TestCase):
         self.assertEqual(e.post("/api/dummy/go", {"a": 1})[0], 429)                  # 모듈의 속도 규칙(키는 action)
         self.assertEqual(e.get("/api/dummy/x"), (200, {"ok": 1}))
         self.assertEqual([(r["action"], r["result"]) for r in e.audit_rows()][-2:], [("dummy_go", "ok"), ("dummy_go", "rate_limited")])
+
+
+class AdapterMissingApiTest(unittest.TestCase):
+    """어댑터가 없는 빌드: claude.oauth 로 가는 select·login·check·logout 은 409 adapter_missing, 보기는 unavailable."""
+
+    def setUp(self):
+        routes.ADAPTERS["claude.oauth"] = False
+        self.addCleanup(routes.ADAPTERS.__setitem__, "claude.oauth", True)
+        self.e = Env()
+        self.addCleanup(self.e.close)
+
+    def test_409_and_view(self):
+        e = self.e
+        self.assertEqual(e.post("/api/providers/claude.oauth/ack", {"group": "notice", "version": RISK_V})[0], 200)
+        for path, body in (("/api/providers/select", {"route": "claude.oauth", "model": None, "rev": 1}),
+                           ("/api/providers/claude.oauth/login", {}), ("/api/providers/claude.oauth/check", {}),
+                           ("/api/providers/claude.oauth/logout", {})):
+            with self.subTest(path=path):
+                code, out = e.post(path, body)
+                self.assertEqual((code, out["error"], out["message"]), (409, "adapter_missing", "이 빌드에는 Claude 구독 연결 어댑터가 없습니다"))
+        self.assertEqual(FakeAuth.calls, [])
+        self.assertIsNone(e.store.snapshot()["selection"]["route"])
+        card = next(x for x in e.get("/api/providers")[1]["routes"] if x["id"] == "claude.oauth")
+        self.assertEqual((card["selectable"], card["status"]["state"], card["status"]["reason"]), (False, "unavailable", "adapter_missing"))
+
+
+class ReadDoesNotWriteTest(unittest.TestCase):
+    def test_get_leaves_settings_untouched(self):
+        e = Env()
+        self.addCleanup(e.close)
+        e.post("/api/providers/select", {"route": "claude.cli", "model": "haiku", "rev": 0})
+        p = e.tmp / "settings.json"
+        before, rev = p.read_bytes(), e.store.rev
+        for _ in range(3):
+            self.assertEqual(e.get("/api/providers")[0], 200)
+            e.get(f"/api/providers/claude.oauth/login/{LID}")
+        self.assertEqual((p.read_bytes(), e.store.rev), (before, rev))
 
 
 if __name__ == "__main__":

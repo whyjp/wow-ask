@@ -59,13 +59,13 @@ def model_for(settings_doc: dict | None, route_id: str):
     return models.default_model(route_id)
 
 
-def apply(store, route_id, model, rev, disabled: frozenset = frozenset()) -> tuple:
+def apply(store, route_id, model, rev, disabled: frozenset = frozenset(), unavailable: frozenset = frozenset()) -> tuple:
     """선택을 저장한다. (새 문서, 바뀐 키). Gate 실패는 GateRejected, 저장소 오류(RevConflict 등)는 그대로 올린다.
     model 이 None 이고 그 Route 카탈로그에 None 항목이 없으면 기억된 모델(없으면 기본)을 쓴다."""
     doc = store.snapshot()
     if model is None and not models.valid_model(route_id, None):
         model = model_for(doc, route_id) if routes.get(route_id) is not None else None
-    g = gate.check_select(route_id, model, doc, disabled)
+    g = gate.check_select(route_id, model, doc, disabled, unavailable)
     if not g.passed:
         raise GateRejected(g)
     sel = current(doc)

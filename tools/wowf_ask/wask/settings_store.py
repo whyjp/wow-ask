@@ -172,9 +172,12 @@ def defaults() -> dict:
 
 def _selection_shape(v) -> dict:
     """파일에서 읽은 selection 의 모양만 본다(값의 뜻은 검증기가 본다). 틀리면 기본값."""
-    if isinstance(v, dict) and set(v) <= {"route", "models"} and (v.get("route") is None or isinstance(v.get("route"), str))             and isinstance(v.get("models", {}), dict) and all(isinstance(k, str) and (m is None or isinstance(m, str))
-                                                                for k, m in v.get("models", {}).items()):
-        return {"route": v.get("route"), "models": dict(v.get("models", {}))}
+    if not isinstance(v, dict) or not set(v) <= {"route", "models"}:
+        return {"route": None, "models": {}}
+    route, ms = v.get("route"), v.get("models", {})
+    ok_models = isinstance(ms, dict) and all(isinstance(k, str) and (m is None or isinstance(m, str)) for k, m in ms.items())
+    if (route is None or isinstance(route, str)) and ok_models:
+        return {"route": route, "models": dict(ms)}
     return {"route": None, "models": {}}
 
 

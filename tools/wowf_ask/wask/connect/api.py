@@ -1,7 +1,8 @@
 """`/api/providers*` 처리(docs/36e 6.1). 대시보드 서버가 W1~W7 판정을 마친 요청만 넘긴다.
 
 - 대시보드 확장 모듈 계약(`dashboard_server.API_EXTENSIONS`): `write_route`, `methods_for`, `available`, `handle`.
-- `write_route(path, method)`: 쓰기 경로 판정 한 곳. `WriteRoute(action, kind, max_body, rate_rule, rate_key)` 또는 None.
+- `write_route(path, method)`: 쓰기 경로 판정 한 곳. `WriteRoute(action, kind, max_body, rate_rule)` 또는 None.
+  `rate_rule` 은 `(횟수, 초, 속도 키)` 또는 None. 속도 키에 Route id 를 넣어 Route 마다 따로 센다(키가 없으면 서버가 action 으로 센다).
   대시보드 서버는 P5a 의 `WRITE_ROUTES`(정확한 경로 표)와 함께 이 함수를 본다. 경로 모양(Route id·로그인 id 패턴)만 보고
   Route 가 실제로 있는지는 보지 않는다(모르는 Route 도 W2~W7 을 다 지난 뒤 404 `unknown_route`).
 - `ConnectApi.handle_get(path)`, `handle_write(action, path, body)`: (상태, 본문[, 감사 추가 필드]).
@@ -22,7 +23,7 @@ SMALL_BODY = 256
 CODE_BODY = 1024 + 64          # 붙여넣은 코드 상한 1KB + JSON 껍데기
 CODE_MAX = 1024
 
-WriteRoute = namedtuple("WriteRoute", "action kind max_body rate_rule rate_key")
+WriteRoute = namedtuple("WriteRoute", "action kind max_body rate_rule")
 
 # (정규식, action, 본문 상한, 속도 규칙(횟수, 초) 또는 None). 속도 키는 action 과 Route id 로 나눈다
 _WRITES = (
@@ -55,7 +56,7 @@ def write_route(path: str, method: str) -> WriteRoute | None:
         return None
     m, action, max_body, rule = hit
     rid = m.groupdict().get("id")
-    return WriteRoute(action, "json", max_body, rule, f"{action}:{rid}" if rid else action)
+    return WriteRoute(action, "json", max_body, None if rule is None else (*rule, f"{action}:{rid}" if rid else action))
 
 
 def methods_for(path: str) -> list:
