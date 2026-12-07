@@ -828,6 +828,10 @@ class RealSiteCase(unittest.TestCase):
         sect = sect[:sect.index("\n")]
         order(sect, "(1) 트레이 메뉴의 `종료`", "(2) `wask uninstall`", "(3) `uv tool uninstall wow-ask`", "(4) CurseForge에서 애드온 제거")
         self.assertIn("`wask uninstall`은 서비스를 끄지 않는다", sect)
+        mvp = (pp.REPO_ROOT / "docs" / "11-mvp-contract.md").read_text(encoding="utf-8")
+        sect = mvp[mvp.index("- 제거 흐름은"):]
+        sect = sect[:sect.index("\n")]
+        order(sect, "서비스 끄기(트레이 `종료`)", "`wask uninstall`", "`uv tool uninstall wow-ask`", "CurseForge 에서 애드온 제거")
         by = {s["id"]: s for s in pp.load_install_steps(pp.STEPS_JSON)}
         for lang, word in (("ko", "종료"), ("en", "Exit")):
             self.assertIn(word, by["service-stop"][lang]["desc"], lang)
