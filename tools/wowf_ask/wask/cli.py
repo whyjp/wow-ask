@@ -2,8 +2,8 @@
 
     wask --version
     wask doctor   [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--port P] [--json]   읽기 전용 점검
-    wask install  [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--yes] [--dry-run]   데이터 해제, 슬롯 만들기, 게임 AddOns 연결 257개
-    wask uninstall [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--yes] [--dry-run] 이 도구가 만든 AddOns 연결만 제거
+    wask install  [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--yes] [--dry-run] [--no-shortcuts]   데이터 해제, 슬롯 만들기, 게임 AddOns 연결 257개, 바로가기
+    wask uninstall [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--yes] [--dry-run] 이 도구가 만든 AddOns 연결과 바로가기만 제거
     wask serve    [서비스 옵션 …]                                                         서비스 실행(옵션은 `wask serve --help`)
 
 서비스는 변형이 둘이다(docs/36c 14.6): 정식 `WowAskService`(애드온 WowAsk)와 dev `WowAskService-dev`(애드온 WowAsk-dev). 설치 환경 배치의 기본은 정식,
@@ -12,6 +12,7 @@
 배치: wheel 로 설치한 환경은 읽기 자원(`wask/resources`)이 있어 설치 환경 배치이고, 개발 체크아웃(`tools/wowf_ask` 를 모듈 경로에 두고
 `python -X utf8 -m wask …`)은 개발 배치다(wask_paths). `serve` 는 설치 환경에서 데이터를 먼저 풀고 `--resource-dir` 를 붙여 서비스를 부른다.
 `install` 은 설치 환경의 정식 변형에서 게임 AddOns 에 연결(Windows junction) 257개(`WowAsk` 1개, 슬롯 256개)를 만들고 `uninstall` 이 그 연결만 지운다(`wask.addon_link`).
+창 시작 파일(`waskw.exe`)이 있으면 바탕화면과 시작 메뉴에 바로가기 `와스크`도 만들고(물어본다. `--no-shortcuts` 로 건너뜀) `uninstall` 이 기록에 있는 것만 지운다(`wask.shortcuts`, 36c 8절).
 """
 from __future__ import annotations
 
@@ -51,15 +52,20 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--port", type=int, default=None,
                    help="이 포트가 비어 있는지 점검한다(기본: 떠 있는 서비스의 포트를 service.json 에서 읽는다. 포트는 18000 부터 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대)라 실행마다 바뀐다)")
     d.add_argument("--json", action="store_true", help="결과를 JSON 으로")
-    i = sub.add_parser("install", help="데이터를 사용자 데이터 폴더에 풀고 슬롯 256개를 만든 뒤 게임 AddOns 에 연결 257개를 만든다(다른 것이 있으면 덮어쓰지 않고 멈춘다. "
-                   "링크가 아닌 WowAsk 폴더에 WowAsk.toc 가 있으면 CurseForge 로 설치된 것으로 보고 그대로 두고 슬롯만 연결한다)")
+    install_help = ("데이터를 사용자 데이터 폴더에 풀고 슬롯 256개를 만든 뒤 게임 AddOns 에 연결 257개를 만든다(다른 것이 있으면 덮어쓰지 않고 멈춘다. "
+                    "링크가 아닌 WowAsk 폴더에 WowAsk.toc 가 있으면 CurseForge 로 설치된 것으로 보고 그대로 두고 슬롯만 연결한다). "
+                    "창 시작 파일(waskw.exe)이 있으면 바탕화면과 시작 메뉴에 바로가기 `와스크` 도 만들고 아이콘을 사용자 데이터 폴더에 복사한다(묻는다. 같은 이름의 남의 바로가기는 덮어쓰지 않는다)")
+    i = sub.add_parser("install", help=install_help, description=install_help)
     _layout_options(i)
     _game_options(i)
-    i.add_argument("--dry-run", action="store_true", help="할 일만 보이고 게임 폴더와 데이터 폴더에 아무것도 쓰지 않는다")
-    u = sub.add_parser("uninstall", help="`wask install` 이 만든 게임 AddOns 의 연결만 제거한다(연결 기록에 있는 것만. 실제 폴더, 남의 연결, 데이터와 슬롯은 지우지 않는다)")
+    i.add_argument("--dry-run", action="store_true", help="할 일만 보이고 게임 폴더, 데이터 폴더, 바탕화면, 시작 메뉴에 아무것도 쓰지 않는다")
+    i.add_argument("--no-shortcuts", action="store_true", help="바탕화면과 시작 메뉴 바로가기를 만들지 않는다(묻지도 않는다)")
+    uninstall_help = ("`wask install` 이 만든 게임 AddOns 의 연결과 바탕화면·시작 메뉴 바로가기와 아이콘만 제거한다"
+                      "(연결 기록에 있는 것만. 실제 폴더, 남의 연결과 바로가기, 데이터와 슬롯은 지우지 않는다)")
+    u = sub.add_parser("uninstall", help=uninstall_help, description=uninstall_help)
     _layout_options(u)
     _game_options(u, uninstall=True)
-    u.add_argument("--dry-run", action="store_true", help="할 일만 보이고 아무것도 지우지 않는다")
+    u.add_argument("--dry-run", action="store_true", help="할 일만 보이고 아무것도 지우지 않는다(바로가기도 지우지 않는다)")
     sub.add_parser("serve", add_help=False, help="서비스(WowAskService, dev 변형은 WowAskService-dev) 실행(옵션은 `wask serve --help`)")
     return p
 
@@ -166,6 +172,18 @@ def _confirm(question: str, yes: bool) -> bool:
     return ans.strip().lower() in ("y", "yes", "예")
 
 
+def _confirm_yes(question: str, yes: bool) -> bool:
+    """`[Y/n]` 질문(기본 예). `--yes` 는 묻지 않고 예다. 빈 답은 예, y·yes·예 도 예이고 그 밖의 답과 입력 없음(파이프, 닫힌 입력)은 아니오다."""
+    if yes:
+        return True
+    try:
+        ans = input(f"[wask] {question} [Y/n] ")
+    except EOFError:
+        print("\n[wask] 입력이 없어 건너뜁니다(`--yes` 로 묻지 않고 만들 수 있습니다)")
+        return False
+    return ans.strip().lower() in ("", "y", "yes", "예")
+
+
 def _game_stopped(addon_link, dry_run: bool) -> bool:
     """Wow.exe 가 꺼져 있는가. 켜져 있거나 확인하지 못하면 알리고 False(--dry-run 은 알리기만 하고 True)."""
     try:
@@ -185,6 +203,38 @@ def _load_marker(addon_link, paths):
         return addon_link.load_marker(addon_link.marker_path(paths)), None
     except addon_link.LinkError as ex:
         return None, str(ex)
+
+
+_SC_STATE = {"new": "새로 만듦", "same": "이미 같은 대상", "stale": "대상이 옮겨져 다시 만듦", "conflict": "건드리지 않음"}
+
+
+def _shortcut_plan(a, paths, marker):
+    """바로가기 계획을 세우고 문구를 보인다(읽기만 한다. 위치를 얻으려고 PowerShell 을 읽기로 부른다). (계획 항목, `waskw.exe` 경로), 만들지 않으면 (None, None)."""
+    if getattr(a, "no_shortcuts", False):
+        print("[wask] 바로가기: --no-shortcuts 라 만들지 않습니다")
+        return None, None
+    if os.name != "nt":
+        print("[wask] 바로가기: Windows 에서만 만듭니다")
+        return None, None
+    import wask.addon_link as addon_link
+    import wask.shortcuts as shortcuts
+    exe = shortcuts.window_exe()
+    if exe is None:
+        print("[wask] 바로가기: 창 시작 파일(waskw.exe)이 없어 바로가기를 만들지 않습니다(이 판에는 앱 창이 없습니다)")
+        return None, None
+    if not shortcuts.icon_source(paths).is_file():
+        print(f"[wask] 바로가기: 패키지에 아이콘({shortcuts.icon_source(paths)})이 없어 만들지 않습니다")
+        return None, None
+    try:
+        items = shortcuts.plan_install(shortcuts.known_folders(), exe, addon_link.marker_shortcuts(marker))
+    except shortcuts.ShortcutError as ex:
+        print(f"[wask] 바로가기: 바탕화면·시작 메뉴를 확인하지 못해 만들지 않습니다({ex})")
+        return None, None
+    for it in items:
+        print(f"[wask] 바로가기 {shortcuts.KIND_LABEL[it.kind]}: {it.path} ({_SC_STATE[it.state]}" + (f": {it.detail}" if it.state == "conflict" else "") + ")")
+    if any(it.state in ("new", "stale") for it in items):
+        print(f"[wask] 바로가기: 대상 {exe}, 아이콘 {shortcuts.icon_dest(paths)}(패키지의 아이콘을 복사합니다)")
+    return items, exe
 
 
 def cmd_install(a) -> int:
@@ -211,6 +261,7 @@ def cmd_install(a) -> int:
     print(f"[wask] 읽기 자원: {res}")
     print(f"[wask] 데이터 폴더: {paths.write_root}")
     link_todo, marker, addons, items = 0, None, None, []
+    sc_items, sc_exe = None, None
     if paths.variant == wask_paths.PROD:
         # 1~2. 게임이 꺼져 있는지, AddOns 폴더(연결 기록의 값 -> 환경 변수 -> 기본 경로. 드라이브 검색·레지스트리는 쓰지 않는다)
         if not _game_stopped(addon_link, dry):
@@ -242,6 +293,7 @@ def cmd_install(a) -> int:
         print(f"[wask] AddOns 폴더: {addons}")
         print(f"[wask] 연결 {len(items)}개 중 새로 {n['new']}, 이미 같은 대상 {n['same']}, 다시 연결 {n['stale']}"
               + (", WowAsk 는 링크가 아닌 폴더(CurseForge 등)라 그대로 둠" if n["external"] else ""))
+        sc_items, sc_exe = _shortcut_plan(a, paths, marker)
     else:
         print(f"[wask] {paths.service_name} 의 애드온({paths.addon_dir.name})은 이 명령이 연결하지 않습니다: 개발 체크아웃의 `tools/addon_deploy.py --variant dev` 가 놓습니다")
     print(f"[wask] 할 일: 로컬 DB 를 {paths.db_path.parent} 에 풀기, 슬롯 {slots.N_SLOTS}개를 {paths.slots_root} 에 만들기"
@@ -252,6 +304,12 @@ def cmd_install(a) -> int:
     if addons is not None and not _confirm(f"`{addons}` 에 연결 {link_todo}개를 만듭니다. 파일은 복사하지 않습니다. 계속할까요?", yes):
         print("[wask] 취소했습니다")
         return 1
+    sc_todo = sum(1 for it in (sc_items or []) if it.state in ("new", "stale"))
+    do_sc = bool(sc_items) and any(it.state == "same" for it in sc_items)       # 이미 같은 것은 묻지 않고 기록에만 넣는다
+    if sc_todo:
+        do_sc = _confirm_yes(f"바탕화면과 시작 메뉴에 바로가기 {sc_todo}개를 만들고 아이콘을 사용자 데이터 폴더에 복사합니다. 만들까요?", yes)
+        if not do_sc:
+            print("[wask] 바로가기는 만들지 않습니다")
     try:
         u = datapack.ensure_db(res, paths.write_root)
     except datapack.DataPackError as ex:
@@ -277,8 +335,11 @@ def cmd_install(a) -> int:
     except KeyboardInterrupt as ex:            # Ctrl+C 에서도 그때까지 만든 연결은 기록한다
         interrupted = ex
     recorded = True
-    try:                                       # 만든 만큼은 실패해도 기록한다(`wask uninstall` 이 지울 수 있게)
-        addon_link.save_marker(addon_link.marker_path(paths), addons, addon_link.merged_links(items, marker, made), paths.variant, __version__)
+    mpath = addon_link.marker_path(paths)
+    links_now = addon_link.merged_links(items, marker, made)
+    prior_sc = addon_link.marker_shortcuts(marker)
+    try:                                       # 만든 만큼은 실패해도 기록한다(`wask uninstall` 이 지울 수 있게). 이전 바로가기 기록은 그대로 싣는다
+        addon_link.save_marker(mpath, addons, links_now, paths.variant, __version__, prior_sc)
     except OSError as ex:
         recorded = False
         print(f"[wask] 오류: 연결 기록을 쓰지 못했습니다({ex}). 만든 연결 {len(made)}개는 `wask uninstall` 이 지우지 못합니다")
@@ -293,13 +354,74 @@ def cmd_install(a) -> int:
         print(f"[wask] 연결을 만들다 멈췄습니다(만든 것 {len(made)}개): {failure}")
         return 1
     print(f"[wask] 연결: 새로 {len(made)}개 ({addons})")
+    sc_rc = 0
+    if do_sc:
+        sc_rc = _apply_shortcuts(paths, sc_items, sc_exe, addons, links_now, prior_sc)
+        if sc_rc == 130:
+            return 130
     print(f"[wask] 다음 할 일: 게임에서 애드온 목록의 와스크(WowAsk)가 켜져 있는지 보고, `wask doctor` 로 상태를 본 뒤 `wask serve` 로 {paths.service_name} 를 시작합니다. "
           "제거는 `wask uninstall`")
+    return sc_rc
+
+
+def _apply_shortcuts(paths, items, exe, addons, links, prior) -> int:
+    """바로가기를 만들고 기록한다. 종료 코드(0 정상, 1 실패, 130 Ctrl+C)를 돌려준다. 실패하거나 중단돼도 그때까지 만든 것은 기록돼 있다(`wask.shortcuts.apply_install`)."""
+    import wask.addon_link as addon_link
+    import wask.shortcuts as shortcuts
+    mpath = addon_link.marker_path(paths)
+    try:
+        rec = shortcuts.apply_install(items, exe, shortcuts.icon_source(paths), shortcuts.icon_dest(paths), paths.write_root, prior,
+                                      save=lambda r: addon_link.save_marker(mpath, addons, links, paths.variant, __version__, r))
+    except (shortcuts.ShortcutError, OSError) as ex:
+        print(f"[wask] 바로가기를 만들다 멈췄습니다: {ex}. 연결은 끝났습니다. 다시 `wask install` 로 이어서 만들 수 있습니다")
+        return 1
+    except KeyboardInterrupt:
+        print("[wask] 바로가기를 만들다 중단했습니다(만든 것은 기록했습니다). 다시 `wask install` 로 이어서 만들 수 있습니다")
+        return 130
+    n = len(shortcuts.record_files(rec))
+    print(f"[wask] 바로가기: {n}개가 있습니다(아이콘 {shortcuts.icon_dest(paths)}). 제거는 `wask uninstall`")
     return 0
 
 
+def _shortcut_removal_plan(marker, paths):
+    """(바로가기 제거 항목, 아이콘 계획(상태, 설명))을 세우고 문구를 보인다(읽기만 한다). 기록에 바로가기가 없으면 둘 다 비어 있다."""
+    import wask.addon_link as addon_link
+    sc = addon_link.marker_shortcuts(marker)
+    if not sc:
+        return [], ("absent", "")
+    import wask.shortcuts as shortcuts
+    items = shortcuts.plan_uninstall(sc)
+    icon = shortcuts.plan_icon(sc, paths)
+    n = {s: sum(1 for it in items if it.state == s) for s in ("remove", "absent", "skip")}
+    print(f"[wask] 할 일: 기록한 바로가기 {len(items)}개 중 지움 {n['remove']}, 이미 없음 {n['absent']}, 건드리지 않음 {n['skip']}; 아이콘 {sc.get('icon')}: "
+          + {"remove": "지움(남은 바로가기가 없을 때)", "absent": "이미 없음", "skip": "건드리지 않음"}[icon[0]])
+    for it in items:
+        if it.state == "skip":
+            print(f"[wask]   {it.path.name}: {it.detail}")
+    if icon[0] == "skip":
+        print(f"[wask]   아이콘: {icon[1]}")
+    return items, icon
+
+
+def _remove_shortcuts(marker, paths, items, icon):
+    """바로가기와 아이콘을 지운다. (남길 바로가기 기록, 지운 바로가기 수 또는 None, 실패 목록 [(경로, 오류)]). 기록에 바로가기가 없으면 (None, None, None)."""
+    import wask.addon_link as addon_link
+    sc = addon_link.marker_shortcuts(marker)
+    if not sc:
+        return None, None, []
+    import wask.shortcuts as shortcuts
+    removed, fail = shortcuts.apply_uninstall(items)                  # (지운 수, [(경로, 오류)]): 하나가 실패해도 나머지를 계속 지운다
+    left = shortcuts.remaining(sc, shortcuts.done_paths(items))
+    if left is None and icon[0] == "remove":                            # 남은 바로가기가 없을 때만 아이콘을 지운다
+        try:
+            shortcuts.remove_icon(sc, paths)
+        except OSError as ex:
+            fail.append((sc["icon"], ex))
+    return left, removed, fail
+
+
 def cmd_uninstall(a) -> int:
-    """연결 기록에 있는 AddOns 연결만 지운다. 사용자 데이터 폴더의 데이터·슬롯은 지우지 않는다."""
+    """연결 기록에 있는 AddOns 연결과 바로가기·아이콘만 지운다. 사용자 데이터 폴더의 데이터·슬롯은 지우지 않는다."""
     res = _resource_dir(a.resource_dir)
     if res is None:
         print("[wask] 개발 체크아웃의 연결은 `tools/wowf_ask/uninstall.ps1`(또는 `tools/addon_deploy.py --remove`)이 지웁니다")
@@ -327,42 +449,64 @@ def cmd_uninstall(a) -> int:
     if not addon_link.is_addons_path(addons):
         print(f"[wask] 오류: 경로 끝이 Interface\\AddOns 가 아닙니다: {addons}")
         return 2
-    if not addons.is_dir():
+    links_missing = not addons.is_dir()
+    if links_missing and (explicit or not addon_link.marker_shortcuts(marker)):      # 잘못 준 --game-root 로 연결 기록이 빠지지 않게, 지울 바로가기도 없으면 기존대로 멈춘다
         print(f"[wask] 오류: AddOns 폴더가 없습니다: {addons}. `--game-root <게임 폴더>` 로 알려 주세요")
         return 2
-    items = addon_link.plan_uninstall(marker, addons, paths)
+    items = [] if links_missing else addon_link.plan_uninstall(marker, addons, paths)
     rm = [it for it in items if it.state == "remove"]
     skipped = [it for it in items if it.state == "skip"]
     absent = [it for it in items if it.state == "absent"]
     forget = [it for it in items if it.state == "forget"]
     print(f"[wask] 서비스: {paths.service_name}(변형 {paths.variant}), AddOns 폴더: {addons}")
-    print(f"[wask] 할 일: 기록한 연결 {len(items)}개 중 지움 {len(rm)}, 이미 없음 {len(absent)}, 건드리지 않음 {len(skipped)}"
-          + (f", 기록에서만 뺌 {len(forget)}(링크가 아닌 WowAsk 폴더)" if forget else "") +
-          f"(데이터 폴더 {paths.write_root} 의 데이터·슬롯은 지우지 않습니다)")
+    if links_missing:
+        print(f"[wask] AddOns 폴더가 없어 연결 {len(marker['links'])}개는 지울 것이 없습니다(기록에 그대로 둡니다. 게임 폴더를 옮겼다면 `--game-root <게임 폴더>` 로 다시 실행하세요). "
+              "바로가기와 아이콘은 계속 처리합니다")
+    else:
+        print(f"[wask] 할 일: 기록한 연결 {len(items)}개 중 지움 {len(rm)}, 이미 없음 {len(absent)}, 건드리지 않음 {len(skipped)}"
+              + (f", 기록에서만 뺌 {len(forget)}(링크가 아닌 WowAsk 폴더)" if forget else "") +
+              f"(데이터 폴더 {paths.write_root} 의 데이터·슬롯은 지우지 않습니다)")
     for it in skipped[:5]:
         print(f"[wask]   {it.name}: {it.detail}")
     if len(skipped) > 5:
         print(f"[wask]   그 밖에 {len(skipped) - 5}개")
+    sc_items, sc_icon = _shortcut_removal_plan(marker, paths)
+    sc_rm = [it for it in sc_items if it.state == "remove"]
     if dry:
         print("[wask] --dry-run: 아무것도 지우지 않았습니다")
         return 0
-    if rm and not _confirm(f"`{addons}` 의 연결 {len(rm)}개를 지웁니다(원본 폴더는 그대로). 계속할까요?", yes):
-        print("[wask] 취소했습니다")
-        return 1
+    if rm or sc_rm or sc_icon[0] == "remove":
+        q = (f"`{addons}` 의 연결 {len(rm)}개를 지웁니다(원본 폴더는 그대로)" if not sc_rm and not links_missing else
+             f"바로가기 {len(sc_rm)}개를 지웁니다(연결은 지우지 않습니다)" if links_missing else
+             f"`{addons}` 의 연결 {len(rm)}개와 바로가기 {len(sc_rm)}개를 지웁니다(원본 폴더와 데이터는 그대로)")
+        if not _confirm(q + ". 계속할까요?", yes):
+            print("[wask] 취소했습니다")
+            return 1
     failure = None
     try:
         removed = addon_link.apply_uninstall(items)
     except OSError as ex:
         removed, failure = 0, ex
     left = addon_link.remaining_links(marker, addon_link.done_names(items))
+    left_sc, sc_removed, sc_fail = _remove_shortcuts(marker, paths, sc_items, sc_icon)
     try:
-        addon_link.save_marker(mpath, Path(marker["addons"]), left, marker.get("variant", paths.variant), __version__)
+        addon_link.save_marker(mpath, Path(marker["addons"]), left, marker.get("variant", paths.variant), __version__, left_sc)
     except OSError as ex:
         print(f"[wask] 경고: 연결 기록을 갱신하지 못했습니다({ex})")
     if failure is not None:
         print(f"[wask] 연결을 지우다 멈췄습니다: {failure}")
         return 1
-    print(f"[wask] 연결 {removed}개를 지웠습니다" + (f"(건드리지 않은 것 {len(skipped)}개는 기록에 남겼습니다)" if skipped else ""))
+    if not links_missing:
+        print(f"[wask] 연결 {removed}개를 지웠습니다" + (f"(건드리지 않은 것 {len(skipped)}개는 기록에 남겼습니다)" if skipped else ""))
+    if sc_removed is not None:
+        kept = len(left_sc["files"]) if left_sc else 0
+        failed = len(sc_fail)
+        print(f"[wask] 바로가기 {sc_removed}개를 지웠습니다" + (f"(기록에 남긴 것 {kept}개: 지우지 못한 것 {failed}개, 건드리지 않은 것 {kept - failed}개)" if kept else ""))
+    if sc_fail:
+        for p, ex in sc_fail[:5]:
+            print(f"[wask]   지우지 못함: {p}: {ex}")
+        print("[wask] 바로가기를 지우지 못한 것이 있습니다(읽기 전용 속성은 풀지 않습니다. 직접 지우거나 속성을 푼 뒤 다시 실행하세요)")
+        return 1
     print("[wask] 프로그램까지 지우려면 `uv tool uninstall wow-ask` 를 실행하세요(이 명령을 먼저 실행해야 끊긴 연결이 남지 않습니다)")
     return 0
 
@@ -509,6 +653,10 @@ def doctor_checks(a) -> list:
                        'powershell -File tools/wowf_ask/install.ps1 (또는 python -X utf8 tools/addon_deploy.py --variant dev --addons "<AddOns 폴더>")')
         else:
             _addon_link_checks(out, addons, paths, res is not None, marker, marker_problem)
+    if res is not None and paths.variant == wask_paths.PROD and not marker_problem:
+        import wask.shortcuts as shortcuts
+        st, detail = shortcuts.inspect(addon_link.marker_shortcuts(marker), paths)
+        _check(out, "바로가기", OK if st == "ok" else WARN, detail, None if st == "ok" else "wask install(바로가기를 다시 만듭니다. 남의 바로가기는 덮어쓰지 않습니다)")
     port = getattr(a, "port", None)
     if port is not None:       # 명시한 포트가 비어 있는지
         try:

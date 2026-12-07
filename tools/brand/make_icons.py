@@ -2,15 +2,16 @@
 
 사용: python -X utf8 tools/brand/make_icons.py
 - SVG 는 표준 라이브러리만으로 쓴다(항상 생성).
-- PNG/TGA 는 Pillow 가 있을 때만 만든다(4배 슈퍼샘플링 후 축소).
-출력: docs/brand/*.svg, docs/brand/*.png, dev/WowAsk/Media/*.tga,
-      tools/wowf_ask/dashboard/wask-icon.svg, wask-icon-horde.svg (대시보드 정적 서빙용 사본)
+- PNG/TGA/ICO 는 Pillow 가 있을 때만 만든다(4배 슈퍼샘플링 후 축소).
+출력: docs/brand/*.svg, docs/brand/*.png, dev/WowAsk/Media/*.tga, docs/brand/wask.ico(16~256 의 7크기, PNG 내장),
+      tools/wowf_ask/dashboard/wask-icon.svg, wask-icon-horde.svg, wask.ico (대시보드 정적 서빙용 사본. wheel 에 실려 `wask install` 의 바로가기 아이콘 원본이 된다)
 
 디자인: 말풍선(질문) 모양의 둥근 사각 배경 + 금색 W + 윗봉우리 위의 물음표.
 Blizzard 의 로고/에셋/폰트를 쓰지 않는 직접 그린 도형이다.
 """
 from __future__ import annotations
 
+import io
 import math
 import shutil
 import struct
@@ -241,6 +242,33 @@ def write_tga(img, path):
     Path(path).write_bytes(bytes(out))
 
 
+ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
+
+
+def ico_images(big):
+    """큰 원본(정사각)에서 ICO 의 크기별 PNG 바이트를 만든다: {크기: PNG 바이트}. 작은 크기도 큰 원본에서 직접 줄인다."""
+    from PIL import Image
+    out = {}
+    for n in ICO_SIZES:
+        buf = io.BytesIO()
+        big.resize((n, n), Image.LANCZOS).save(buf, "PNG")
+        out[n] = buf.getvalue()
+    return out
+
+
+def write_ico_bytes(images):
+    """ICO 컨테이너(표준 라이브러리만): 크기별 PNG 를 그대로 담는다(Windows Vista 이후가 읽는다). 항목은 크기 오름차순, 256 은 폭·높이 0 으로 적는다."""
+    sizes = sorted(images)
+    head = struct.pack("<HHH", 0, 1, len(sizes))
+    offset = 6 + 16 * len(sizes)
+    table, blobs = b"", b""
+    for n in sizes:
+        data = images[n]
+        table += struct.pack("<BBBBHHII", n % 256, n % 256, 0, 0, 1, 32, len(data), offset + len(blobs))
+        blobs += data
+    return head + table + blobs
+
+
 def main():
     BRAND.mkdir(parents=True, exist_ok=True)
     (BRAND / "wask-icon.svg").write_text(svg_icon(), encoding="utf-8")
@@ -253,7 +281,7 @@ def main():
     try:
         from PIL import Image, ImageDraw
     except ImportError:
-        print("Pillow 없음: PNG/TGA 는 건너뜀 (pip install Pillow)")
+        print("Pillow 없음: PNG/TGA/ICO 는 건너뜀 (pip install Pillow)")
         return 0
     R = Image.LANCZOS
     big = _render(Image, ImageDraw, (256, 256), 4 * 2, False)           # 2048
@@ -265,7 +293,10 @@ def main():
     # 작은 크기는 512 에서 한 번 더 줄이는 대신 큰 원본에서 직접 축소
     write_tga(big.resize((64, 64), R), MEDIA / "wask-icon.tga")
     write_tga(big.resize((128, 128), R), MEDIA / "wask-icon-128.tga")
-    print("png/tga: ok")
+    ico = write_ico_bytes(ico_images(big))
+    (BRAND / "wask.ico").write_bytes(ico)
+    (DASH / "wask.ico").write_bytes(ico)
+    print("png/tga/ico: ok")
     return 0
 
 

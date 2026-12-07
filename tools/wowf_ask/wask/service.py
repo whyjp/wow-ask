@@ -372,6 +372,7 @@ EPOCH_EXCLUDED = {
     "wask/__main__.py": "`python -m wask` 진입점(답 경로가 import 하지 않는다)",
     "wask/cli.py": "`wask` 명령 진입점(doctor, install, uninstall, serve). 답 경로가 import 하지 않는다",
     "wask/addon_link.py": "게임 AddOns 연결 만들기·제거·점검(`wask install`·`uninstall`·`doctor`)과 연결 기록. 서비스 실행 경로와 답 경로가 import 하지 않는다",
+    "wask/shortcuts.py": "바탕화면·시작 메뉴 바로가기와 아이콘 만들기·제거·점검(`wask install`·`uninstall`·`doctor`). PowerShell 자식 프로세스를 쓰므로 서비스 실행 경로와 답 경로가 import 하지 않는다",
     "wask/datapack.py": "데이터 팩 해제와 스키마 검사. 풀린 DB 의 바이트는 DB 재료(크기·수정 시각)로 따로 들어간다",
     "wask/wask_paths.py": "경로 계산(Paths). 어느 파일을 읽고 쓰는지만 정하고 답의 내용을 만들지 않는다",
     "wask/slots.py": "슬롯 파일 쓰기",
