@@ -46,7 +46,7 @@
   };
   // 서비스 오류 코드 -> 한 줄 안내. 모르는 코드는 서비스가 준 한 줄 메시지, 그것도 없으면 상태 코드만 보인다
   const API_ERR = {
-    rev_conflict: '다른 곳에서 설정이 바뀌어 다시 읽었습니다. 한 번 더 눌러 주세요.',
+    rev_conflict: '다른 곳에서 설정이 바뀌어 다시 읽었습니다. 이 경로 사용 버튼을 한 번 더 눌러 주세요.',
     not_eligible: '이 경로는 아직 활성 경로로 고를 수 없습니다.',
     policy_blocked: '이 경로는 지금 사용할 수 없습니다.',
     invalid: '선택한 경로나 모델이 맞지 않습니다.',
@@ -239,6 +239,13 @@
       if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
     });
   }
+  // @pure-start ackpolicy  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다)
+  // 안내 확인이 필요한가. 고르기(select)는 안내가 있고 아직 확인 전이면 필요하고, 로그인(login)은 위험 안내(notice)일 때만 필요하다.
+  function needsAck(r, intent) {
+    if (!r || !r.notice || r.notice.acked) return false;
+    return intent === 'login' ? r.notice.group === 'notice' : true;
+  }
+  // @pure-end ackpolicy
   // 확인이 필요한 안내를 보이고, 확인하면 서비스에 기록한다. 이미 확인했거나 안내가 없으면 바로 true
   async function ensureAck(r) {
     if (!r.notice || r.notice.acked) return true;
@@ -301,7 +308,7 @@
 
   async function useRoute(r, modelOverride) {
     await act(r, 'select', async () => {
-      if (!(await ensureAck(r))) return;
+      if (needsAck(r, 'select') && !(await ensureAck(r))) return;
       const cur = routeById(r.id) || r;
       const model = modelOverride !== undefined ? modelOverride : pickedModel(cur);
       let res = await jpost('/api/providers/select', { route: r.id, model, rev: P.data.rev });
@@ -334,7 +341,7 @@
 
   async function login(r) {
     await act(r, 'login', async () => {
-      if (r.notice && r.notice.group === 'notice' && !(await ensureAck(r))) return;   // 로그인 전에는 위험 안내(notice)만 요구한다. 전송 안내(transfer)는 경로를 고를 때 받는다(docs/36e 2.4)
+      if (needsAck(r, 'login') && !(await ensureAck(r))) return;   // 로그인 전에는 위험 안내(notice)만 요구한다. 전송 안내(transfer)는 경로를 고를 때 받는다(docs/36e 2.4)
       const res = await jpost(`/api/providers/${encodeURIComponent(r.id)}/login`, {});
       const b = res.body || {};
       if (res.status === 202 && b.kind === 'terminal') {
@@ -525,7 +532,7 @@
     const unavail = isUnavailable(r);
     const blocked = unavail || !r.selectable || (r.gate && r.gate.passed === false);
     const noCli = st === 'not_installed' || st === 'version_unsupported';
-    const loggedOut = ['logged_out', 'not_installed', 'version_unsupported', 'policy_blocked', 'logging_in'].includes(st);
+    const loggedOut = ['logged_out', 'not_installed', 'version_unsupported', 'policy_blocked', 'logging_in', 'unknown'].includes(st);   // 로그인 정보가 없거나 모르는 상태에서는 로그아웃을 끈다
     const needAck = !!(r.notice && !r.notice.acked);   // 활성 경로여도 안내 문안이 바뀌어 다시 확인이 필요하면 이 버튼이 그 길이다
     const useDisabled = !!busy || blocked || (active && !needAck && (P.data.selection.model ?? null) === pickedModel(r)) || st === 'policy_blocked';
     const btn = (key, text, onClick, cls, dis, title) => h('button', { type: 'button', class: `btn ${cls || ''}`.trim(), text, disabled: dis || !!busy, title: title || null, 'data-fk': `${key}:${r.id}`, on: { click: onClick } });
@@ -555,7 +562,7 @@
     const active = !!(P.data.selection && P.data.selection.route === r.id);
     const n = P.notes[r.id];
     const gl = gateLine(r);
-    const head = h('div', { class: 'pv-head', role: 'radio', 'aria-checked': String(checked), tabindex: checked ? '0' : '-1', 'aria-describedby': `pv-st-${r.id}`, 'data-fk': `head:${r.id}`, 'data-route': r.id,
+    const head = h('div', { class: 'pv-head', role: 'radio', 'aria-checked': String(checked), tabindex: checked ? '0' : '-1', 'aria-current': active ? 'true' : null, 'aria-describedby': `pv-st-${r.id}`, 'data-fk': `head:${r.id}`, 'data-route': r.id,
       on: { click: () => { P.choice = r.id; render(); }, keydown: (e) => headKey(e, r) } },
       h('span', { class: 'pv-dot', 'aria-hidden': 'true', text: checked ? '◉' : '○' }),
       h('span', { class: 'pv-title', text: r.label }),

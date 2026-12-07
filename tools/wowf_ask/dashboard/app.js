@@ -2936,25 +2936,31 @@
   function psSetNote(text, kind) { PS.note = text || ''; PS.noteKind = kind || ''; mark('persona'); }
   // 쓰기 요청(docs/22 5.2 W5): 서비스가 기동마다 만드는 토큰을 GET /api/csrf 로 받아 X-Wowf-Token 헤더에 싣는다. 토큰은 메모리에만 둔다.
   // 서비스를 다시 띄우면 토큰이 바뀌므로, 토큰 거부(403 bad_token)를 받으면 한 번만 새로 받아 다시 보낸다.
-  let csrfToken = '';
-  async function csrf(refresh) {
-    if (refresh || !csrfToken) {
-      const r = await fetch('/api/csrf', { cache: 'no-store' });
-      const d = r.ok ? await r.json().catch(() => null) : null;
-      csrfToken = (d && typeof d.token === 'string') ? d.token : '';
+  // @pure-start write  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. fetch 는 주입받는다)
+  // 쓰기 요청 한 벌(P5a W5): 토큰을 받아 X-Wowf-Token 에 싣고, bad_token 403 이면 토큰을 다시 받아 한 번 더 보낸다. init 은 생략할 수 있다.
+  function makeWriteFetch(fetchFn) {
+    let token = '';
+    async function csrf(refresh) {
+      if (refresh || !token) {
+        const r = await fetchFn('/api/csrf', { cache: 'no-store' });
+        const d = r.ok ? await r.json().catch(() => null) : null;
+        token = (d && typeof d.token === 'string') ? d.token : '';
+      }
+      return token;
     }
-    return csrfToken;
+    return async function writeFetch(url, init = {}) {
+      let r;
+      for (let i = 0; i < 2; i++) {
+        r = await fetchFn(url, { ...init, headers: { ...(init.headers || {}), 'X-Wowf-Token': await csrf(i > 0) } });
+        if (r.status !== 403 || i) break;
+        const d = await r.clone().json().catch(() => null);
+        if (!d || d.error !== 'bad_token') break;
+      }
+      return r;
+    };
   }
-  async function writeFetch(url, init) {
-    let r;
-    for (let i = 0; i < 2; i++) {
-      r = await fetch(url, { ...init, headers: { ...(init.headers || {}), 'X-Wowf-Token': await csrf(i > 0) } });
-      if (r.status !== 403 || i) break;
-      const d = await r.clone().json().catch(() => null);
-      if (!d || d.error !== 'bad_token') break;
-    }
-    return r;
-  }
+  // @pure-end write
+  const writeFetch = makeWriteFetch((...a) => fetch(...a));
   async function psSend(method, payload) {
     PS.busy = true; mark('persona');
     try {
@@ -3056,29 +3062,41 @@
   //   writeFetch(url, init):   쓰기 요청(P5a W5 토큰 포함). 아래 writeFetch 와 같다.
   //   onSse(name, fn):         서버 이벤트 구독. 보기 파일은 자기 EventSource 를 열지 않는다. fn(data) 는 JSON 으로 푼 값을 받고,
   //                            재연결 때마다 새 연결에 다시 붙는다. app.js 가 직접 쓰지 않는 이벤트 이름(예: pg_trace)도 받는다.
-  const viewMounts = new Map();   // id -> mount
-  const mountedViews = new Set();
-  const sseSubs = [];             // [name, fn]
-  function mountView(id) {
-    if (!viewMounts.has(id) || mountedViews.has(id) || !panels[id]) return;
-    mountedViews.add(id);
-    try { viewMounts.get(id)(panels[id].body); } catch (_) {
-      panels[id].body.appendChild(h('p', { class: 'empty', role: 'alert' }, '이 화면을 그리지 못했습니다. 페이지를 새로 고치세요.'));
+  // @pure-start registry  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. 패널·연결·실패 표시는 주입받는다)
+  function createRegistry(d) {   // d: { panels(): id -> {body}, src(): 지금 연결(없으면 null), attach(src, name, fn), fail(body) }
+    const viewMounts = new Map();   // id -> mount
+    const mountedViews = new Set();
+    const sseSubs = [];             // [name, fn]
+    function mountView(id) {
+      const p = d.panels()[id];
+      if (!viewMounts.has(id) || mountedViews.has(id) || !p) return;
+      mountedViews.add(id);
+      try { viewMounts.get(id)(p.body); } catch (_) { d.fail(p.body); }
     }
+    function registerView(id, mount) {
+      if (typeof id !== 'string' || typeof mount !== 'function' || viewMounts.has(id)) return;
+      viewMounts.set(id, mount);
+      mountView(id);
+    }
+    function mountAll() { for (const id of viewMounts.keys()) mountView(id); }
+    function onSse(name, fn) {
+      if (typeof name !== 'string' || typeof fn !== 'function') return;
+      sseSubs.push([name, fn]);
+      const src = d.src();
+      if (src) d.attach(src, name, fn);
+    }
+    function attachAll(src) { for (const [name, fn] of sseSubs) d.attach(src, name, fn); }   // 재연결마다 새 연결에 다시 붙인다
+    return { registerView, onSse, mountAll, attachAll };
   }
-  function registerView(id, mount) {
-    if (typeof id !== 'string' || typeof mount !== 'function' || viewMounts.has(id)) return;
-    viewMounts.set(id, mount);
-    mountView(id);
-  }
+  // @pure-end registry
   function attachSse(src, name, fn) {
     src.addEventListener(name, (e) => { armWatchdog(); if (!S.connected) setConnected(true); fn(parse(e)); });
   }
-  function onSse(name, fn) {
-    if (typeof name !== 'string' || typeof fn !== 'function') return;
-    sseSubs.push([name, fn]);
-    if (es) attachSse(es, name, fn);
-  }
+  const REG = createRegistry({
+    panels: () => panels, src: () => es, attach: attachSse,
+    fail: (body) => body.appendChild(h('p', { class: 'empty', role: 'alert' }, '이 화면을 그리지 못했습니다. 페이지를 새로 고치세요.')),
+  });
+  const { registerView, onSse } = REG;
 
   // ------------------------------------------------------------------ SSE
   let es = null;
@@ -3124,23 +3142,31 @@
     on('progress', onProgress);
     on('state', onState);
     on('log', onLog);
-    for (const [name, fn] of sseSubs) attachSse(es, name, fn);
+    REG.attachAll(es);
   }
 
   // 첫 실행 가드(docs/36e 5.2): 준비가 안 됐으면 모델 선택 보기로 보낸다. 모델 선택 보기, 새 창 보기(window.open 으로 연 창),
   // 이번 세션에 `나중에` 를 누른 같은 설정 판(rev)에서는 보내지 않는다. /api/providers 가 없거나 실패하면(오래된 서비스, 목업) 건너뛴다.
   const SETUP_LATER_KEY = 'wowf-setup-later';   // providers.js 의 `나중에` 가 같은 키에 그 시점의 rev 를 적는다
+  // @pure-start guard  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다)
+  // o: { view, opener, ok(응답 성공), data(/api/providers 본문), later(`나중에` 가 적은 rev 문자열, 없으면 null) } -> 보낼 주소 또는 null
+  function guardTarget(o) {
+    if (o.view === 'providers' || o.opener || !o.ok) return null;
+    const d = o.data;
+    if (!d || !d.setup || d.setup.needed !== true) return null;
+    if (o.later !== null && o.later !== undefined && o.later === String(d.rev)) return null;
+    return `?view=providers&from=setup${o.view ? `&back=${encodeURIComponent(o.view)}` : ''}`;
+  }
+  // @pure-end guard
   async function guardSetup() {
     if (VIEW === 'providers' || window.opener) return;
     try {
       const r = await fetch('/api/providers', { cache: 'no-store' });
-      if (!r.ok) return;
-      const d = await r.json();
-      if (!d || !d.setup || d.setup.needed !== true) return;
+      const data = r.ok ? await r.json() : null;
       let later = null;
       try { later = sessionStorage.getItem(SETUP_LATER_KEY); } catch (_) { later = null; }
-      if (later !== null && later === String(d.rev)) return;
-      location.replace(`?view=providers&from=setup${VIEW ? `&back=${encodeURIComponent(VIEW)}` : ''}`);
+      const to = guardTarget({ view: VIEW, opener: !!window.opener, ok: r.ok, data, later });
+      if (to) location.replace(to);
     } catch (_) { /* 가드는 화면을 막지 않는다 */ }
   }
 
@@ -3296,7 +3322,7 @@
     initColor();
     buildNav();
     buildLayout();
-    for (const id of viewMounts.keys()) mountView(id);
+    REG.mountAll();
     loadSnap();
     // 탭을 누르는 순간 저장한다: 페이지를 떠나면 브라우저가 SSE 를 먼저 끊어 pagehide 시점엔 '끊김'으로 보이기 때문
     $('views').addEventListener('click', saveSnap);

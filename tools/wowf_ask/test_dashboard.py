@@ -619,6 +619,141 @@ class ProvidersViewTest(unittest.TestCase):
         self.assertEqual((code, body["error"], body["command"]), (501, "terminal_unavailable", "claude auth login"))
 
 
+class ViewRegistryNodeTests(unittest.TestCase):
+    """app.js·providers.js 의 `@pure-start` 구간(첫 실행 가드 판정, 보기 등록부, 쓰기 요청, 안내 확인 규칙)을 node 로 실행해 동작을 단언한다.
+    node 가 없으면 건너뜀(ThemeLogicNodeTests 와 같은 관례). 호출 자리(start() 에서 guardSetup, renderTopbar 에서 배지)는 문자열로만 확인한다."""
+
+    @classmethod
+    def setUpClass(cls):
+        import re
+        import shutil as _sh
+        cls.node = _sh.which("node")
+        cls.app = (ds.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+        cls.pjs = (ds.STATIC_DIR / "providers.js").read_text(encoding="utf-8")
+        pat = r"// @pure-start (\w+)[^\n]*\n(.*?)// @pure-end \1"
+        cls.blocks = {m.group(1): m.group(2) for m in re.finditer(pat, cls.app, re.S)}
+        cls.pblocks = {m.group(1): m.group(2) for m in re.finditer(pat, cls.pjs, re.S)}
+
+    def _run(self, names, body):
+        """names: 이어 붙일 구간 이름(app.js 의 것은 그대로, providers.js 의 것은 'p:이름'). body: async 함수 본문(return 값을 JSON 으로 받는다)."""
+        import subprocess
+        if not self.node:
+            self.skipTest("node 없음")
+        code = "\n".join(self.pblocks[n[2:]] if n.startswith("p:") else self.blocks[n] for n in names)
+        script = code + "\n(async () => {\n" + body + "\n})().then((v) => process.stdout.write(JSON.stringify(v)), (e) => { console.error(e); process.exit(1); });\n"
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "case.js"
+            f.write_text(script, encoding="utf-8")
+            r = subprocess.run([self.node, str(f)], cwd=d, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_guard_decision(self):
+        """첫 실행 가드: 준비 안 됨이면 모델 선택으로 보낸다. 모델 선택 보기·새 창·실패 응답·준비됨·같은 rev 의 `나중에` 는 보내지 않는다."""
+        r = self._run(["guard"], """
+          const base = { view: '', opener: false, ok: true, data: { rev: 7, setup: { needed: true, reason: 'no_selection' } }, later: null };
+          const t = (o) => guardTarget({ ...base, ...o });
+          return {
+            go: t({}), back: t({ view: 'report' }), backEnc: t({ view: 'a b' }),
+            providers: t({ view: 'providers' }), opener: t({ opener: true }), notOk: t({ ok: false }),
+            ready: t({ data: { rev: 7, setup: { needed: false } } }), noSetup: t({ data: { rev: 7 } }), noData: t({ data: null }),
+            laterSame: t({ later: '7' }), laterOld: t({ later: '6' }), laterEmpty: t({ later: '' }),
+          };""")
+        self.assertEqual(r["go"], "?view=providers&from=setup")
+        self.assertEqual(r["back"], "?view=providers&from=setup&back=report")
+        self.assertEqual(r["backEnc"], "?view=providers&from=setup&back=a%20b")
+        for k in ("providers", "opener", "notOk", "ready", "noSetup", "noData", "laterSame"):
+            self.assertIsNone(r[k], k)
+        self.assertEqual(r["laterOld"], r["go"])      # 설정이 바뀌면(rev 가 다르면) 다시 안내한다
+        self.assertEqual(r["laterEmpty"], r["go"])
+
+    def test_registry_register_mount_and_sse(self):
+        r = self._run(["registry"], """
+          const log = [];
+          const panels = { a: { body: 'A' }, b: { body: 'B' } };
+          let src = null;
+          const reg = createRegistry({ panels: () => panels, src: () => src, attach: (s, n, f) => log.push(['attach', s, n, typeof f]), fail: (b) => log.push(['fail', b]) });
+          reg.registerView('a', (b) => log.push(['mountA', b]));
+          reg.registerView('a', (b) => log.push(['mountA2', b]));          // 같은 보기는 한 번만
+          reg.registerView('b', () => { throw new Error('boom'); });          // 던져도 화면은 안 무너진다
+          reg.registerView('late', (b) => log.push(['late', b]));             // 패널이 아직 없다
+          reg.registerView('late', (b) => log.push(['lateDup', b]));          // 먼저 등록한 것이 이긴다
+          reg.registerView(1, () => {}); reg.registerView('x', null);         // 잘못된 인자는 무시
+          const before = log.slice();
+          panels.late = { body: 'L' }; reg.mountAll(); reg.mountAll();
+          const afterAll = log.slice(before.length);
+          const sseLog = [];
+          log.length = 0;
+          reg.onSse('pg', () => {}); reg.onSse('pg2', () => {}); reg.onSse(5, () => {}); reg.onSse('bad', null);
+          const noSrc = log.length;                                           // 연결 전에는 붙지 않는다
+          reg.attachAll('S1'); const first = log.slice(); log.length = 0;
+          reg.attachAll('S2'); const second = log.slice(); log.length = 0;    // 재연결: 새 연결에 다시 붙는다
+          src = 'S3'; reg.onSse('pg3', () => {}); const live = log.slice();   // 연결 뒤 구독은 바로 붙는다
+          return { before, afterAll, noSrc, first, second, live };""")
+        self.assertEqual(r["before"], [["mountA", "A"], ["fail", "B"]])
+        self.assertEqual(r["afterAll"], [["late", "L"]])
+        self.assertEqual(r["noSrc"], 0)
+        self.assertEqual(r["first"], [["attach", "S1", "pg", "function"], ["attach", "S1", "pg2", "function"]])
+        self.assertEqual(r["second"], [["attach", "S2", "pg", "function"], ["attach", "S2", "pg2", "function"]])
+        self.assertEqual(r["live"], [["attach", "S3", "pg3", "function"]])
+
+    def test_write_fetch_works_without_init_and_retries_bad_token_once(self):
+        r = self._run(["write"], """
+          const calls = [];
+          let tokens = 0;
+          const res = (status, body) => ({ status, ok: status < 400, json: async () => body, clone() { return this; } });
+          const mk = (script) => makeWriteFetch(async (url, init) => {
+            calls.push([url, (init.headers || {})['X-Wowf-Token'] || null, init.method || null]);
+            return script(url, init);
+          });
+          const csrfOk = () => res(200, { token: 'T' + (++tokens) });
+          // 1) init 없이 부른다
+          const w1 = mk((u) => (u === '/api/csrf' ? csrfOk() : res(200, {})));
+          const r1 = await w1('/api/x');
+          // 2) bad_token 403 -> 토큰을 다시 받아 한 번만 재시도
+          calls.length = 0; tokens = 0;
+          let n = 0;
+          const w2 = mk((u) => (u === '/api/csrf' ? csrfOk() : (++n === 1 ? res(403, { error: 'bad_token' }) : res(200, {}))));
+          const r2 = await w2('/api/y', { method: 'POST' });
+          const c2 = calls.slice();
+          // 3) 다른 403 은 재시도하지 않는다
+          calls.length = 0; tokens = 0;
+          const w3 = mk((u) => (u === '/api/csrf' ? csrfOk() : res(403, { error: 'origin' })));
+          const r3 = await w3('/api/z', { method: 'POST' });
+          return { s1: r1.status, s2: r2.status, c2, s3: r3.status, c3: calls.slice() };""")
+        self.assertEqual(r["s1"], 200)
+        self.assertEqual(r["s2"], 200)
+        self.assertEqual(r["c2"], [["/api/csrf", None, None], ["/api/y", "T1", "POST"], ["/api/csrf", None, None], ["/api/y", "T2", "POST"]])
+        self.assertEqual((r["s3"], len(r["c3"])), (403, 2))
+
+    def test_ack_policy_by_intent(self):
+        """선택은 확인 전 안내가 있으면 필요, 로그인은 위험 안내(notice)만 필요(전송 안내는 선택 때 받는다)."""
+        r = self._run(["p:ackpolicy"], """
+          const n = (group, acked) => ({ notice: { group, acked } });
+          const out = {};
+          for (const [k, rt] of Object.entries({ none: {}, risk: n('notice', false), riskAcked: n('notice', true), transfer: n('transfer', false), transferAcked: n('transfer', true) })) {
+            out[k] = [needsAck(rt, 'select'), needsAck(rt, 'login')];
+          }
+          out.nul = needsAck(null, 'select');
+          return out;""")
+        self.assertEqual(r, {"none": [False, False], "risk": [True, True], "riskAcked": [False, False], "transfer": [True, False],
+                             "transferAcked": [False, False], "nul": False})
+
+    def test_call_sites_are_wired(self):
+        """호출 자리는 문자열로만 본다: start() 가 가드를 부르고, 상단 띠가 배지를 그리고, 보기 파일이 안내 규칙을 쓴다."""
+        import re
+        start = self.app[self.app.index("  function start() {"):]
+        self.assertRegex(start[:start.index("bootstrap();")], r"guardSetup\(\);")
+        top = self.app[self.app.index("function renderTopbar()"):]
+        self.assertIn("renderSetupBadge();", top[:top.index("\n  }\n")])
+        self.assertIn("REG.attachAll(es);", self.app)
+        self.assertIn("REG.mountAll();", self.app)
+        self.assertRegex(self.app, r"guardTarget\(\{ view: VIEW, opener: !!window\.opener, ok: r\.ok, data, later \}\)")
+        self.assertIn("needsAck(r, 'select') && !(await ensureAck(r))", self.pjs)
+        self.assertIn("needsAck(r, 'login') && !(await ensureAck(r))", self.pjs)
+        self.assertIn("window.WaskDash = Object.freeze({ registerView, writeFetch, onSse });", self.app)
+
+
 class LayoutStabilityTest(unittest.TestCase):
     """브라우저가 있으면 6개 보기 전환 시 헤더, 탭 줄, 본문 틀의 위치와 폭이 같은지 본다(없으면 건너뜀)."""
 
@@ -656,7 +791,7 @@ class ThemeLogicNodeTests(unittest.TestCase):
         import subprocess
         if not self.node:
             self.skipTest("node 없음")
-        self.assertEqual(set(self.blocks), {"color", "mode", "question", "detail"})
+        self.assertEqual(set(self.blocks), {"color", "mode", "question", "detail", "write", "registry", "guard"})
         script = (
             "const store = %s;\n"
             "const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };\n"
