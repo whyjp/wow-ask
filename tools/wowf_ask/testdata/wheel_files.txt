@@ -29,6 +29,7 @@ wask/game_mcp.py
 wask/grounding.py
 wask/harness_events.py
 wask/harness_run.py
+wask/host.py
 wask/iconstore.py
 wask/iconstore_blp.py
 wask/leveling_route.py

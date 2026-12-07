@@ -8,7 +8,7 @@
 - 단일 실행 락: 같은 위치의 이중 실행은 거부, 정식과 dev 는 동시 허용, 죽은 프로세스의 낡은 락은 회수된다
 - 실제 서비스 프로세스 둘(정식, dev)이 한 General.log 로 동시에 돌고 각자의 질의만 각자의 슬롯·비용 기록에 남긴다
 
-모든 경로·포트(`--dashboard-port 0`)·환경 변수(LOCALAPPDATA, TEMP)를 임시로 돌린다. 떠 있는 실제 서비스, 메인 `data/`, 게임 폴더는 건드리지 않는다.
+모든 경로·포트(`--dashboard-port 0`)·환경 변수(Windows LOCALAPPDATA, TEMP. macOS HOME, TMPDIR)를 임시로 돌린다. 떠 있는 실제 서비스, 메인 `data/`, 게임 폴더는 건드리지 않는다.
 임시 루트는 환경 변수 WASK_TEST_TMP 가 있으면 그 아래다.
 
     python -X utf8 -m unittest test_service_variant      (tools/wowf_ask 폴더에서)
@@ -50,6 +50,11 @@ BASE_Q = til.BASE_Q
 
 def tmp_root(prefix: str) -> str:
     return tempfile.mkdtemp(prefix=prefix, dir=os.environ.get("WASK_TEST_TMP") or None)
+
+
+def host_roots_env(d) -> dict:
+    """사용자 데이터 폴더와 빈 작업 폴더의 뿌리를 d 로 돌리는 환경 변수(wask.host: Windows 는 LOCALAPPDATA, macOS 는 HOME·TMPDIR 을 읽는다)."""
+    return {"LOCALAPPDATA": str(d), "HOME": str(d), "TMPDIR": str(d)}
 
 
 def costs_qids(costs: Path) -> list:
@@ -257,7 +262,7 @@ class VariantPathsTest(unittest.TestCase):
     def test_checkout_sandbox_is_outside_the_repo_and_per_write_root(self):
         """저장소 안의 폴더는 CLAUDE.md 를 상위에서 읽으므로 쓰지 않는다. 쓰기 루트마다 폴더가 다르다(정식·dev 모두. 워크트리 둘이 같은 폴더를 쓰지 않는다)."""
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tempfile.TemporaryDirectory() as la:
-            with mock.patch.dict(os.environ, {"LOCALAPPDATA": la}):
+            with mock.patch.dict(os.environ, host_roots_env(la)):
                 pa, pb = wp.Paths.dev(a), wp.Paths.dev(b)
                 pd = wp.Paths.dev(a, data_dir=b)
             for p, root in ((pa, a), (pb, b), (pd, b)):
@@ -266,8 +271,8 @@ class VariantPathsTest(unittest.TestCase):
                 self.assertEqual(p.sandbox_dir.parent, Path(la) / "wask-dev")
             self.assertNotEqual(pa.sandbox_dir, pb.sandbox_dir)
             self.assertEqual(pb.sandbox_dir, pd.sandbox_dir)      # 같은 쓰기 루트는 같은 폴더(재시작해도 같은 곳)
-            self.assertEqual(wp.checkout_sandbox_dir(a, environ={"LOCALAPPDATA": la}), pa.sandbox_dir)
-            with mock.patch.dict(os.environ, {"LOCALAPPDATA": la}):
+            self.assertEqual(wp.checkout_sandbox_dir(a, environ=host_roots_env(la)), pa.sandbox_dir)
+            with mock.patch.dict(os.environ, host_roots_env(la)):
                 qa, qb = wp.Paths.dev(a, variant="prod"), wp.Paths.dev(b, variant="prod")
             self.assertEqual(qa.sandbox_dir.parent, Path(la) / "wowf_ask")
             self.assertNotEqual(qa.sandbox_dir, qb.sandbox_dir)
@@ -276,18 +281,20 @@ class VariantPathsTest(unittest.TestCase):
 
     def test_installed_variants_use_separate_user_data_folders(self):
         with tempfile.TemporaryDirectory() as la:
-            with mock.patch.dict(os.environ, {"LOCALAPPDATA": la}):
+            with mock.patch.dict(os.environ, host_roots_env(la)):
                 prod, dev = wp.Paths.installed("R"), wp.Paths.installed("R", variant="dev")
-            self.assertEqual(prod.write_root, Path(la) / "wask")
-            self.assertEqual(dev.write_root, Path(la) / "wask-dev")
-            self.assertEqual(prod.lock, Path(la) / "wask" / "service.lock")
-            self.assertEqual(dev.lock, Path(la) / "wask-dev" / "service.lock")
-            self.assertEqual(dev.sandbox_dir, Path(la) / "wask-dev" / "sandbox")
+            base = wp.user_data_root(environ=host_roots_env(la)).parent      # Windows 는 la, macOS 는 la/Library/Application Support
+            self.assertTrue(base == Path(la) or Path(la) in base.parents, base)
+            self.assertEqual(prod.write_root, base / "wask")
+            self.assertEqual(dev.write_root, base / "wask-dev")
+            self.assertEqual(prod.lock, base / "wask" / "service.lock")
+            self.assertEqual(dev.lock, base / "wask-dev" / "service.lock")
+            self.assertEqual(dev.sandbox_dir, base / "wask-dev" / "sandbox")
 
     def test_prod_installed_and_dev_checkout_share_no_write_location(self):
         """실제 짝: 정식 = 설치 환경 배치, dev = 개발 체크아웃 배치. 쓰기 위치·락·슬롯·sandbox 가 서로 안에 들어가지 않는다."""
         with tempfile.TemporaryDirectory() as la, tempfile.TemporaryDirectory() as repo:
-            with mock.patch.dict(os.environ, {"LOCALAPPDATA": la}):
+            with mock.patch.dict(os.environ, host_roots_env(la)):
                 prod = wp.Paths.installed(Path(la) / "pkg")
                 dev = wp.Paths.dev(repo)
             fields = ("write_root", "ask_dir", "cache", "costs", "rpc_dir", "slots_root", "sandbox_dir", "lock", "wowf_io_cache", "queries", "icons_dir")
@@ -397,7 +404,8 @@ class InstanceLockTest(unittest.TestCase):
 # ---------------------------------------------------------------- 서비스 프로세스
 def service_env(root: Path) -> dict:
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1",
-           "PYTHONPATH": str(HERE), "LOCALAPPDATA": str(root / "fake_local"), "TEMP": str(root / "fake_temp"), "TMP": str(root / "fake_temp")}
+           "PYTHONPATH": str(HERE), "LOCALAPPDATA": str(root / "fake_local"), "HOME": str(root / "fake_local"),
+           "TEMP": str(root / "fake_temp"), "TMP": str(root / "fake_temp"), "TMPDIR": str(root / "fake_temp")}
     for k in ("WASK_RESOURCE_DIR", "WASK_DATA_DIR", "WASK_VARIANT", "WOWF_GAME_ROOT", "SSLKEYLOGFILE"):
         env.pop(k, None)
     (root / "fake_temp").mkdir(parents=True, exist_ok=True)
@@ -547,9 +555,10 @@ class SingleInstanceServiceTest(unittest.TestCase):
         self.assertNotIn("[변형:", c.text())
 
     def test_warns_when_the_installed_service_of_the_same_variant_runs(self):
-        """체크아웃 서비스가 같은 변형의 설치 환경 서비스(%LOCALAPPDATA%\\wask\\service.lock)와 함께 뜨면 경고하고 시작 줄도 보인다(거부하지 않는다)."""
+        """체크아웃 서비스가 같은 변형의 설치 환경 서비스(사용자 데이터 폴더의 wask\\service.lock)와 함께 뜨면 경고하고 시작 줄도 보인다(거부하지 않는다)."""
         root = self.td / "co"
-        installed_lock = root / "fake_local" / "wask" / "service.lock"
+        installed_lock = wp.user_data_root(environ=service_env(root)) / "service.lock"
+        self.assertIn(root / "fake_local", installed_lock.parents)
         with si.InstanceLock(installed_lock, "WowAskService", "prod"):
             a = self.start("co", ["--variant", "prod"])
             self.assertTrue(a.wait_for("서비스 시작: WowAskService,"), a.text()[-1500:])
@@ -751,7 +760,7 @@ class InstallScriptsTest(unittest.TestCase):
         (self.repo / "tools" / "addon_deploy.py").write_bytes(      # 게임 프로세스 이름만 바꾼 사본(이 PC 의 실제 Wow.exe 와 무관하게 같은 결과)
             deploy.replace('"IMAGENAME eq Wow.exe"', '"IMAGENAME eq WowAskTestNoSuchProcess.exe"').replace('b"Wow.exe" in', 'b"WowAskTestNoSuchProcess.exe" in').encode("utf-8"))
         (self.repo / "tools" / "wowf_ask" / "wask").mkdir()
-        for f in ("__init__.py", "slots.py", "wask_paths.py"):
+        for f in ("__init__.py", "slots.py", "wask_paths.py", "host.py"):
             shutil.copy2(HERE / "wask" / f, self.repo / "tools" / "wowf_ask" / "wask" / f)
         shutil.copytree(REPO / "dev" / "WowAsk", self.repo / "dev" / "WowAsk", ignore=shutil.ignore_patterns("tests", "__pycache__"))
         self.game = self.td / "game"
