@@ -109,11 +109,11 @@
    "cmd": "wask uninstall",
    "ko": {
     "title": "제거 1. 연결 끊기 (게임을 끈 상태)",
-    "desc": "wask install 이 만든 AddOns 의 연결만 지웁니다. 게임 폴더가 기본 경로가 아니면 끝에 --game-root <경로> 를 붙입니다."
+    "desc": "wask install 이 만든 AddOns 의 연결만 지웁니다. AddOns 폴더는 연결 기록에 적힌 값을 쓰므로 보통 --game-root 가 필요 없습니다."
    },
    "en": {
     "title": "Uninstall 1. Remove the links (with the game closed)",
-    "desc": "Removes only the links in AddOns that wask install created. If the game folder is not the default, append --game-root <path>."
+    "desc": "Removes only the links in AddOns that wask install created. It uses the AddOns folder saved in the link record, so --game-root is usually not needed."
    }
   },
   {

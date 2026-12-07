@@ -27,7 +27,7 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 사용자 안내(설치 순서, 제거 순서, 문제 해결)는 저장소 README 의 설치와 [`docs/install-troubleshooting.md`](../../docs/install-troubleshooting.md) 에 있고, 개발 체크아웃 설치는 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 에 있다. 아래는 명령의 구현 기준이다.
 - `wask install`: `Wow.exe` 가 실행 중이면 멈춘다. AddOns 폴더는 `--game-root` → 연결 기록에 적힌 값 → 환경 변수 `WOWF_GAME_ROOT` → 기본 경로 순으로 찾고(드라이브 검색·레지스트리 읽기 없음) 끝이 `Interface\AddOns` 여야 한다. 만들 것을 보여 주고 `[y/N]` 로 묻는다(`--yes` 는 건너뜀, `--dry-run` 은 아무것도 쓰지 않고 할 일만 보임). 같은 대상이면 건너뛰고, 다른 링크나 폴더·파일이 있으면 아무것도 만들지 않고 이름과 대상을 보이며 멈춘다. 링크가 아닌 `WowAsk` 폴더(`WowAsk.toc` 있음, CurseForge 설치)는 그대로 두고 슬롯만 연결한다. 개발 체크아웃에서는 안내만 하고 종료 코드 2 다.
 - 연결 기록: `<데이터 폴더>\addon-links.json`(만든 이름과 대상, AddOns 폴더, 설치 버전). `wask uninstall` 은 이 기록에 있는 이름만, 지금 연결이 기록한 대상을 가리키고 그 대상이 이 설치의 패키지 애드온 폴더(`WowAsk`)나 `<데이터 폴더>\slots\<이름>`(슬롯)과 정확히 같을 때만 연결 자체를 지운다. 남의 연결, 연결이 아닌 폴더, 기록에 없는 이름은 건드리지 않는다. 구현은 `wask/addon_link.py`.
-- 종료 코드: 0 정상, 1 겹치는 것이 있어 멈춤·취소·실패, 2 게임 실행 중이거나 AddOns 폴더를 못 찾음·개발 체크아웃.
+- 종료 코드: 0 정상(`--dry-run` 포함), 1 겹치는 것이 있어 멈춤·기록과 다른 AddOns 폴더·취소·실패, 130 Ctrl+C(그때까지 만든 연결은 기록한다), 2 게임 실행 중이거나 AddOns 폴더를 못 찾음·개발 체크아웃.
 
 ## 사용법(`tools/wowf_ask` 폴더에서, 개발 체크아웃)
 ```
