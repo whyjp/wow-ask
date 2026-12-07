@@ -4,7 +4,7 @@ import subprocess
 import sys
 import unittest
 
-import testguard
+import test_support_guard as testguard
 
 testguard.install()
 

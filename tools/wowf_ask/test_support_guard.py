@@ -3,7 +3,7 @@
 `subprocess.Popen`(JobPopen 같은 하위 클래스 포함), `os.system`, `os.startfile` 을 감싸서 실행 파일 이름이 벤더 CLI 이면
 `VendorCliBlocked` 를 던진다(BaseException 이라 `except Exception` 으로 삼켜지지 않는다). 시도는 `VIOLATIONS` 에도 남아
 test_zz_vendor_cli_attempts 가 전체 실행 끝에 확인한다. 가짜 CLI 는 `sys.executable` + 가짜 스크립트 경로로만 실행한다(이름이 벤더가 아니다).
-시험 모듈이 `import testguard; testguard.install()` 로 켠다. 전체 실행에서는 test_00_vendor_cli_guard 가 가장 먼저 불러 켠다.
+시험 모듈이 `import test_support_guard as testguard; testguard.install()` 로 켠다(파일 이름이 test_ 로 시작하는 것은 코드 폴더 최상위에 시험이 아닌 파일을 두지 않는 규칙 때문이다). 전체 실행에서는 test_00_vendor_cli_guard 가 가장 먼저 불러 켠다.
 """
 from __future__ import annotations
 
