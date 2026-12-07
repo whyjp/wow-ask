@@ -2,8 +2,9 @@
 
 실행기 계약은 `wask.executors.base.Executor`(이 패키지는 연결 계층·하네스·도구 호스트 모듈을 import 하지 않는다).
 runtime 은 `LoopExecutor.for_runtime(rt, *, route, model, proc_holder)` 로 실행기를 만들고 `claude_runner.ask(executor=…)` 에 넘긴다.
-`for_runtime` 이 runtime 에서 받는 것(덕 타이핑): `rt.auth(route.id).token_lease()`(전송 계층의 토큰 임대),
-`rt.tool_host_factory(servers)`(도구 호스트). 어느 하나가 없거나 요청 조건(K-04)이 비어 있으면 NotImplementedError 로 거절한다.
+`for_runtime` 이 runtime 에서 받는 것(덕 타이핑): `rt.auth(route.id).credential_provider()` → `(credentials, refresh)`
+(전송 계층의 인증 헤더 함수와 401 갱신 콜백), `rt.tool_host_factory(servers)`(도구 호스트). 어느 하나가 없으면
+NotImplementedError 로 거절한다(runtime 이 unsupported_capability 로 끝낸다).
 
 루프(`ToolLoop.run`):
 1. 도구 호스트가 아는 도구와 `req.tools` 의 교집합만 모델에 보인다(웹 도구는 없다). 이벤트의 도구 이름은 정규 이름 `mcp__<서버>__<도구>`.
@@ -174,12 +175,10 @@ class ToolLoop:
                 self.mcp = []
         order = {n: i for i, n in enumerate(req.tools)}
         visible = sorted((d for d in defs if d.name in order), key=lambda d: order[d.name])
-        wire2name = {}
+        known = {d.name for d in visible}
         api_tools = []
         for d in visible:
-            w = am.wire_tool_name(d.name)
-            wire2name[w] = d.name
-            api_tools.append({"name": w, "description": d.description or "", "input_schema": d.input_schema or {"type": "object"}})
+            api_tools.append({"name": d.name, "description": d.description or "", "input_schema": d.input_schema or {"type": "object"}})
         if req.schema is not None:
             api_tools.append({"name": ANSWER_TOOL, "description": "Deliver the final structured answer. Call this exactly once.",
                               "input_schema": req.schema})
@@ -273,11 +272,10 @@ class ToolLoop:
                     batch_no += 1
                     futs = {}
                     for b in calls:
-                        tid, wire = str(b.get("id")), str(b.get("name") or "")
-                        name = wire2name.get(wire, wire)
+                        tid, name = str(b.get("id")), str(b.get("name") or "")
                         emit({"type": "tool_start", "id": tid, "name": name, "input": b.get("input"), "batch": batch_no,
                               "answer": False})
-                        if wire in wire2name:
+                        if name in known:
                             f = pool.submit(self._call, name, b.get("input"), timeout)
                         else:
                             f = pool.submit(lambda: (False, UNKNOWN_TOOL_BODY))
@@ -351,13 +349,14 @@ class LoopExecutor:
 
     @classmethod
     def for_runtime(cls, rt, *, route, model, proc_holder=None):
-        if not am.k04_ready():
-            raise NotImplementedError("request conditions not set")
         factory = getattr(rt, "tool_host_factory", None)
         try:
-            lease_fn = getattr(rt.auth(route.id), "token_lease", None)
+            provider = getattr(rt.auth(route.id), "credential_provider", None)
         except Exception:
-            lease_fn = None
-        if not callable(factory) or not callable(lease_fn):
-            raise NotImplementedError("token lease or tool host unavailable")
-        return cls(am.MessagesTransport(lease_fn()), factory, model=model, proc_holder=proc_holder)
+            provider = None
+        if not callable(factory) or not callable(provider):
+            raise NotImplementedError("credential provider or tool host unavailable")
+        credentials, refresh = provider()
+        if not callable(credentials):
+            raise NotImplementedError("credential provider unavailable")
+        return cls(am.MessagesTransport(credentials, refresh), factory, model=model, proc_holder=proc_holder)

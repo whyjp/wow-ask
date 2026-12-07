@@ -1,8 +1,9 @@
-"""Messages 전송 계층(docs/36e 3.5): 표준 라이브러리 HTTP, 비스트리밍. 토큰은 runtime 이 주는 임대 객체로만 받는다(connect 를 import 하지 않는다). 경로 서명 재료.
+"""Messages 전송 계층(docs/36e 3.5): 표준 라이브러리 HTTP, 비스트리밍. 인증 헤더는 runtime 이 주입하는 credential provider 로만 받는다(connect 를 import 하지 않는다). 경로 서명 재료.
 
 - `MessagesTransport.create(...) -> ModelReply` 가 요청 하나를 보낸다. 실패는 `TransportError(kind)` 이고 kind 는 질의 오류 분류 값
   (`wask.connect.errors` 와 같은 문자열, 시험이 대조한다) 또는 이 모듈의 분류 밖 코드다.
-- 토큰 임대(lease, 덕 타이핑): `get() -> str`(없거나 갱신 불가면 예외), `refresh(stale) -> str | None`(401 뒤 1회), 선택 속성 `client_kind`.
+- credential provider: `credentials() -> dict`(요청마다 부른다. 인증과 API 버전 같은 헤더 이름 → 값. 예외면 `auth_required`),
+  `refresh() -> bool`(선택. 401 뒤 한 번 부르고 참이면 credentials 를 다시 받아 보낸다). 이 모듈은 헤더 값을 정하지 않는다.
 - 401 이면 `refresh` 로 한 번 갱신해 다시 보내고, 그래도 401 이면 `auth_required`. 429 는 재시도하지 않고 `rate_limited`.
   5xx 는 짧게 쉬고 한 번 더. 응답 전 연결 실패는 한 번 더 보내고, 그래도 실패면 `transient_network`.
 - 허용한 출처(`allowed_origins`) 밖 주소로는 보내지 않고, 리다이렉트를 따라가지 않는다(토큰이 다른 출처로 가지 않는다).
@@ -34,22 +35,9 @@ REDIRECT_REFUSED = "redirect_refused"     # 3xx: 따라가지 않는다
 ORIGIN_REFUSED = "origin_refused"         # 허용 밖 출처
 QUERY_KINDS = (AUTH_REQUIRED, RATE_LIMITED, ENTITLEMENT_MISSING, TRANSIENT_NETWORK)
 
-# ---------------------------------------------------------------- 요청 조건(docs/36e K-04). 값은 이 블록에만 둔다(문서·로그·시험 이름에 쓰지 않는다)
 API_ORIGIN = "https://api.anthropic.com"
 MESSAGES_PATH = "/v1/messages"
-API_VERSION: str | None = None            # anthropic-version 헤더 값
-OAUTH_BETA: str | None = None             # OAuth 토큰 호출에 필요한 anthropic-beta 값(쉼표로 여럿)
-SYSTEM_PREFIX: str | None = None          # 어댑터 (나)가 요구하는 앞쪽 시스템 블록 문구
-TOOL_NAME_PREFIX = ""                     # 도구 이름을 보낼 때 붙일 접두(없으면 정규 이름 그대로)
-EXTRA_HEADERS: tuple = ()                 # 그 밖에 필요한 고정 헤더 (이름, 값)
-
-
-def k04_ready() -> bool:
-    """실제 호출에 필요한 요청 조건이 채워졌는가. 비어 있으면 runtime 이 실행기를 만들지 않는다(잘못된 모양의 요청을 보내지 않는다)."""
-    return bool(API_VERSION and OAUTH_BETA and SYSTEM_PREFIX is not None)
-
-
-TOOL_NAME_MAX = 64
+_BASE_HEADERS = {"content-type": "application/json", "accept": "application/json"}
 REQUEST_TIMEOUT_S = 120.0     # 소켓 동작 하나의 한도(비스트리밍이라 응답 전체를 기다린다)
 RETRY_5XX_MAX = 1
 RETRY_5XX_SLEEP_CAP_S = 5.0
@@ -81,23 +69,9 @@ def origin_of(url: str) -> str:
     return f"{u.scheme}://{(u.hostname or '').lower()}:{port}"
 
 
-def wire_tool_name(name: str) -> str:
-    """정규 도구 이름 → 보내는 이름. 접두를 붙이고, 길이 한도를 넘으면 앞부분과 해시로 줄인다."""
-    out = TOOL_NAME_PREFIX + name
-    if len(out) <= TOOL_NAME_MAX:
-        return out
-    import hashlib
-    h = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
-    return out[: TOOL_NAME_MAX - 9] + "_" + h
-
-
 def system_blocks(system: str) -> list:
-    """시스템 블록: 어댑터 (나)의 앞쪽 블록(있으면) + 하네스 시스템 프롬프트 바이트 그대로. 마지막 블록에 캐시 표식."""
-    out = []
-    if SYSTEM_PREFIX:
-        out.append({"type": "text", "text": SYSTEM_PREFIX})
-    out.append({"type": "text", "text": system, "cache_control": {"type": "ephemeral"}})
-    return out
+    """시스템 블록: 하네스 시스템 프롬프트 바이트 그대로 한 블록, 캐시 표식."""
+    return [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
 
 
 def build_body(*, messages, system: str, tools, model: str, max_tokens: int, tool_choice=None) -> dict:
@@ -111,13 +85,10 @@ def build_body(*, messages, system: str, tools, model: str, max_tokens: int, too
     return body
 
 
-def build_headers(token: str, client_kind: str = "b") -> dict:
-    h = {"content-type": "application/json", "accept": "application/json", "authorization": f"Bearer {token}"}
-    if API_VERSION:
-        h["anthropic-version"] = API_VERSION
-    if OAUTH_BETA:
-        h["anthropic-beta"] = OAUTH_BETA
-    for k, v in EXTRA_HEADERS:
+def build_headers(creds: dict) -> dict:
+    """기본 헤더(본문 형식) + credential provider 가 준 헤더. 이름은 소문자로 맞춘다."""
+    h = dict(_BASE_HEADERS)
+    for k, v in creds.items():
         h[str(k).lower()] = str(v)
     return h
 
@@ -155,9 +126,10 @@ def classify_status(status: int, body: bytes = b"") -> str:
 class MessagesTransport:
     """Messages API 호출 하나(`create`). 스레드 하나가 쓴다(LoopExecutor 의 실행 스레드). 취소만 다른 스레드에서 온다."""
 
-    def __init__(self, lease, *, origin: str = API_ORIGIN, allowed_origins=None, timeout: float = REQUEST_TIMEOUT_S,
+    def __init__(self, credentials, refresh=None, *, origin: str = API_ORIGIN, allowed_origins=None, timeout: float = REQUEST_TIMEOUT_S,
                  sleep=time.sleep, ssl_context=None, clock=time.monotonic):
-        self.lease = lease
+        self.credentials = credentials       # () -> dict(헤더)
+        self.refresh = refresh               # () -> bool, 없으면 401 은 바로 auth_required
         self.url = origin.rstrip("/") + MESSAGES_PATH
         self.allowed = {origin_of(o) for o in (allowed_origins or (API_ORIGIN,))}
         self.timeout = float(timeout)
@@ -197,14 +169,14 @@ class MessagesTransport:
                 pass
 
     # ---- 요청
-    def _token(self) -> str:
+    def _creds(self) -> dict:
         try:
-            tok = self.lease.get()
+            c = self.credentials()
         except Exception:
             raise TransportError(AUTH_REQUIRED) from None
-        if not isinstance(tok, str) or not tok:
+        if not isinstance(c, dict) or not c:
             raise TransportError(AUTH_REQUIRED)
-        return tok
+        return c
 
     def _post(self, payload: bytes, headers: dict):
         """(status, headers, body). 응답 전 연결 실패는 OSError 로 올린다."""
@@ -260,8 +232,7 @@ class MessagesTransport:
         self.watch(cancel)
         payload = json.dumps(build_body(messages=messages, system=system, tools=tools, model=model, max_tokens=max_tokens,
                                         tool_choice=tool_choice), ensure_ascii=False).encode("utf-8")
-        kind = str(getattr(self.lease, "client_kind", "b") or "b")
-        token = self._token()
+        creds = self._creds()
         refreshed, net_retry, n5xx, attempts = False, False, 0, 0
         t0 = self.clock()
         while True:
@@ -270,7 +241,7 @@ class MessagesTransport:
             attempts += 1
             self.stats["requests"] += 1
             try:
-                status, hdrs, body = self._post_waiting(payload, build_headers(token, kind), cancel)
+                status, hdrs, body = self._post_waiting(payload, build_headers(creds), cancel)
             except TransportError:
                 raise
             except (OSError, http.client.HTTPException):
@@ -298,11 +269,11 @@ class MessagesTransport:
             if status == 401 and not refreshed:
                 refreshed = True
                 try:
-                    new = self.lease.refresh(token)
+                    ok = bool(self.refresh()) if callable(self.refresh) else False
                 except Exception:
-                    new = None
-                if isinstance(new, str) and new:
-                    token = new
+                    ok = False
+                if ok:
+                    creds = self._creds()
                     self.stats["refreshed"] += 1
                     continue
                 raise TransportError(AUTH_REQUIRED, status)

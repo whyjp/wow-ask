@@ -1,6 +1,6 @@
 """claude.oauth 실행기(docs/36e 3.5·3.6, 7.1 B3b): Messages 전송 계층, ToolLoop/LoopExecutor, 도구 호스트.
 
-모의 Messages 서버(testdata/mock_messages.py, 127.0.0.1 임시 포트)와 가짜 토큰 임대로만 돈다. 실제 외부 API 에 접속하지 않는다.
+모의 Messages 서버(testdata/mock_messages.py, 127.0.0.1 임시 포트)와 가짜 credential provider 로만 돈다. 실제 외부 API 에 접속하지 않는다.
 """
 import contextlib
 import hashlib
@@ -32,25 +32,31 @@ SCHEMA = {"type": "object", "properties": {"lines": {"type": "array", "items": {
                                            "src": {"type": "string"}}, "required": ["lines", "conf"]}
 
 
-class FakeLease:
-    def __init__(self, tokens=("tok-A", "tok-B"), fail_get=False, kind="b"):
+class FakeCreds:
+    """가짜 credential provider: credentials() 는 헤더 dict, refresh() 는 다음 토큰으로 바꾸고 참(남은 것이 없으면 거짓)."""
+
+    def __init__(self, tokens=("tok-A", "tok-B"), fail_get=False):
         self.tokens = list(tokens)
         self.cur = self.tokens.pop(0) if self.tokens else None
         self.fail_get = fail_get
-        self.client_kind = kind
-        self.refresh_calls = []
+        self.refresh_calls = 0
 
-    def get(self):
+    def credentials(self):
         if self.fail_get:
             raise RuntimeError("no login")
-        return self.cur
+        return {"Authorization": f"Bearer {self.cur}", "X-Test-Version": "t1"}
 
-    def refresh(self, stale):
-        self.refresh_calls.append(stale)
+    def refresh(self):
+        self.refresh_calls += 1
         if not self.tokens:
-            return None
+            return False
         self.cur = self.tokens.pop(0)
-        return self.cur
+        return True
+
+
+def transport(lease=None, **kw):
+    c = lease or FakeCreds()
+    return am.MessagesTransport(c.credentials, c.refresh, **kw)
 
 
 class FakeHost:
@@ -88,7 +94,7 @@ def run_loop(mock_srv, req, host=None, lease=None, cancel=None, on_emit=None, sl
         evs.append(e)
         if on_emit:
             on_emit(e, cancel)
-    tr = am.MessagesTransport(lease or FakeLease(), origin=mock_srv.origin, allowed_origins=(mock_srv.origin,), sleep=sleep)
+    tr = transport(lease, origin=mock_srv.origin, allowed_origins=(mock_srv.origin,), sleep=sleep)
     host = host or FakeHost({"mcp__wowlocal__local_search": lambda a: (True, json.dumps({"hit": a.get("q")}))})
     ex = lp.LoopExecutor(tr, lambda servers: host, model="claude-haiku-5-5")
     res = ex.run(req, emit, cancel)
@@ -102,37 +108,23 @@ def types(evs):
 class TransportShapeTest(unittest.TestCase):
     """요청 모양을 상수와 대조한다(값은 상수 한 곳에만 있다)."""
 
-    def test_request_headers_and_system_blocks_follow_constants(self):
+    def test_request_headers_come_only_from_provider(self):
         with MockMessages([{"reply": reply(text_block("x"))}]) as m:
-            tr = am.MessagesTransport(FakeLease(), origin=m.origin, allowed_origins=(m.origin,))
+            tr = transport(origin=m.origin, allowed_origins=(m.origin,))
             tr.create(messages=[{"role": "user", "content": "q"}], system="SYS", model="claude-haiku-5-5", max_tokens=10,
                       tools=[{"name": "t1", "input_schema": {"type": "object"}}, {"name": "t2", "input_schema": {"type": "object"}}])
             hdr, body, path = m.requests[0]
         self.assertEqual(path, am.MESSAGES_PATH)
-        self.assertEqual(hdr["authorization"], "Bearer tok-A")
-        self.assertEqual(hdr.get("anthropic-version"), am.API_VERSION)
-        self.assertEqual(hdr.get("anthropic-beta"), am.OAUTH_BETA)
-        for k, v in am.EXTRA_HEADERS:
-            self.assertEqual(hdr.get(str(k).lower()), str(v))
-        self.assertNotIn("x-api-key", hdr)
-        self.assertEqual(body["system"], am.system_blocks("SYS"))
-        self.assertEqual(body["system"][-1]["text"], "SYS")               # 하네스 시스템 바이트 그대로, 별도 블록
+        self.assertEqual(hdr["authorization"], "Bearer tok-A")                # 헤더는 credential provider 가 준 것만
+        self.assertEqual(hdr["x-test-version"], "t1")
+        self.assertEqual(hdr["content-type"], "application/json")
+        self.assertEqual({k for k in hdr if k not in ("host", "accept-encoding", "content-length")},
+                         {"authorization", "x-test-version", "content-type", "accept"})     # 그 밖의 헤더를 더하지 않는다
+        self.assertEqual(body["system"], [{"type": "text", "text": "SYS", "cache_control": {"type": "ephemeral"}}])
         self.assertEqual(body["system"][-1]["cache_control"], {"type": "ephemeral"})
         self.assertNotIn("cache_control", body["tools"][0])
         self.assertEqual(body["tools"][-1]["cache_control"], {"type": "ephemeral"})
         self.assertNotIn("stream", body)
-
-    def test_constants_when_set_reach_the_wire(self):
-        with mock.patch.multiple(am, API_VERSION="v-test", OAUTH_BETA="beta-test", SYSTEM_PREFIX="PREFIX-test",
-                                 EXTRA_HEADERS=(("X-Test", "1"),)):
-            self.assertTrue(am.k04_ready())
-            with MockMessages([{"reply": reply(text_block("x"))}]) as m:
-                tr = am.MessagesTransport(FakeLease(), origin=m.origin, allowed_origins=(m.origin,))
-                tr.create(messages=[{"role": "user", "content": "q"}], system="SYS", model="m", max_tokens=5, tools=[])
-                hdr, body, _ = m.requests[0]
-            self.assertEqual((hdr["anthropic-version"], hdr["anthropic-beta"], hdr["x-test"]), ("v-test", "beta-test", "1"))
-            self.assertEqual([b["text"] for b in body["system"]], ["PREFIX-test", "SYS"])
-            self.assertNotIn("cache_control", body["system"][0])
 
     def test_error_kinds_match_connect_errors(self):
         from wask.connect import errors
@@ -140,25 +132,19 @@ class TransportShapeTest(unittest.TestCase):
                          (errors.AUTH_REQUIRED, errors.RATE_LIMITED, errors.ENTITLEMENT_MISSING, errors.TRANSIENT_NETWORK))
         self.assertTrue(set(am.QUERY_KINDS) <= set(errors.QUERY_KINDS))
 
-    def test_long_tool_name_is_shortened_and_unique(self):
-        a, b = am.wire_tool_name("mcp__x__" + "a" * 80), am.wire_tool_name("mcp__x__" + "a" * 79 + "b")
-        self.assertLessEqual(len(a), am.TOOL_NAME_MAX)
-        self.assertNotEqual(a, b)
-        self.assertEqual(am.wire_tool_name("mcp__wowlocal__local_search"), am.TOOL_NAME_PREFIX + "mcp__wowlocal__local_search")
-
 
 class TransportErrorTest(unittest.TestCase):
     def _create(self, m, lease=None, sleep=lambda s: None, **kw):
-        tr = am.MessagesTransport(lease or FakeLease(), origin=m.origin, allowed_origins=(m.origin,), sleep=sleep, **kw)
+        tr = transport(lease, origin=m.origin, allowed_origins=(m.origin,), sleep=sleep, **kw)
         return tr, tr.create(messages=[{"role": "user", "content": "q"}], system="S", model="m", max_tokens=5, tools=[])
 
     def test_401_refreshes_once_then_succeeds(self):
-        lease = FakeLease()
+        lease = FakeCreds()
         with MockMessages([{"status": 401, "body": {"type": "error"}}, {"reply": reply(text_block("ok"))}]) as m:
             tr, r = self._create(m, lease)
             auths = [h["authorization"] for h, _b, _p in m.requests]
         self.assertEqual(auths, ["Bearer tok-A", "Bearer tok-B"])
-        self.assertEqual(lease.refresh_calls, ["tok-A"])
+        self.assertEqual(lease.refresh_calls, 1)
         self.assertEqual(r.content[0]["text"], "ok")
         self.assertEqual(tr.stats["refreshed"], 1)
 
@@ -172,11 +158,11 @@ class TransportErrorTest(unittest.TestCase):
     def test_refresh_impossible_and_missing_login_are_auth_required(self):
         with MockMessages([{"status": 401}]) as m:
             with self.assertRaises(am.TransportError) as cm:
-                self._create(m, FakeLease(tokens=("only",)))
+                self._create(m, FakeCreds(tokens=("only",)))
         self.assertEqual(cm.exception.kind, am.AUTH_REQUIRED)
         with MockMessages([]) as m:
             with self.assertRaises(am.TransportError) as cm:
-                self._create(m, FakeLease(fail_get=True))
+                self._create(m, FakeCreds(fail_get=True))
             self.assertEqual(m.requests, [])
         self.assertEqual(cm.exception.kind, am.AUTH_REQUIRED)
 
@@ -226,7 +212,7 @@ class TransportErrorTest(unittest.TestCase):
 
     def test_origin_outside_allowlist_is_refused_before_sending(self):
         with MockMessages([{"reply": reply(text_block("x"))}]) as m:
-            tr = am.MessagesTransport(FakeLease(), origin=m.origin)        # 허용 목록은 기본(실제 API 출처)뿐
+            tr = transport(origin=m.origin)        # 허용 목록은 기본(실제 API 출처)뿐
             with self.assertRaises(am.TransportError) as cm:
                 tr.create(messages=[], system="S", model="m", max_tokens=5, tools=[])
             self.assertEqual(m.requests, [])
@@ -236,7 +222,7 @@ class TransportErrorTest(unittest.TestCase):
         with MockMessages([{"delay": 5, "reply": reply(text_block("late"))}]) as m:
             cancel = CancelToken()
             threading.Timer(0.3, cancel.cancel, args=("stalled",)).start()
-            tr = am.MessagesTransport(FakeLease(), origin=m.origin, allowed_origins=(m.origin,))
+            tr = transport(origin=m.origin, allowed_origins=(m.origin,))
             t0 = time.monotonic()
             with self.assertRaises(am.TransportError) as cm:
                 tr.create(messages=[], system="S", model="m", max_tokens=5, tools=[], cancel=cancel)
@@ -295,7 +281,7 @@ class ToolLoopTest(unittest.TestCase):
         with MockMessages([{"reply": reply(tool_use("a1", "StructuredOutput", ANSWER))}]) as m:
             run_loop(m, req, host=host)
             body = m.requests[0][1]
-        self.assertEqual([t["name"] for t in body["tools"]], [am.wire_tool_name("mcp__wowlocal__local_search"), "StructuredOutput"])
+        self.assertEqual([t["name"] for t in body["tools"]], ["mcp__wowlocal__local_search", "StructuredOutput"])
         self.assertEqual(body["tools"][-1]["input_schema"], SCHEMA)
         self.assertEqual(body["system"][-1]["text"], "SYS-하네스")
 
@@ -374,7 +360,7 @@ class ToolLoopTest(unittest.TestCase):
         with MockMessages([{"reply": reply(text_block('{"ok": 1}'))}]) as m:
             res, evs, _ = run_loop(m, make_req(schema=None))
             body = m.requests[0][1]
-        self.assertEqual([t["name"] for t in body["tools"]], [am.wire_tool_name("mcp__wowlocal__local_search")])
+        self.assertEqual([t["name"] for t in body["tools"]], ["mcp__wowlocal__local_search"])
         self.assertEqual((evs[-1]["text"], evs[-1]["data"]), ('{"ok": 1}', None))
 
     def test_http_error_ends_with_kind(self):
@@ -401,7 +387,7 @@ class ToolLoopTest(unittest.TestCase):
     def test_cancel_during_tool_wait_and_proc_holder_kill(self):
         host = FakeHost({"mcp__wowlocal__local_search": lambda a: (True, "x")}, delay=5)
         with MockMessages([{"reply": reply(tool_use("t", "mcp__wowlocal__local_search", {}))}]) as m:
-            tr = am.MessagesTransport(FakeLease(), origin=m.origin, allowed_origins=(m.origin,))
+            tr = transport(origin=m.origin, allowed_origins=(m.origin,))
             holder, evs = [], []
             ex = lp.LoopExecutor(tr, lambda s: host, model="claude-haiku-5-5", proc_holder=holder)
             cancel = CancelToken()
@@ -435,26 +421,23 @@ class ForRuntimeTest(unittest.TestCase):
                 pass
             a = A()
             if outer._lease:
-                a.token_lease = lambda: FakeLease()
+                c = FakeCreds()
+                a.credential_provider = lambda: (c.credentials, c.refresh)
             return a
 
-    def test_refuses_without_conditions_lease_or_factory(self):
+    def test_refuses_without_provider_or_factory(self):
         from wask.connect import routes
         r = routes.get("claude.oauth")
-        with mock.patch.object(am, "k04_ready", lambda: False):
+        for rt in (self.Rt(lease=False), self.Rt(factory=False)):
             with self.assertRaises(NotImplementedError):
-                lp.LoopExecutor.for_runtime(self.Rt(), route=r, model="claude-haiku-5-5")
-        with mock.patch.object(am, "k04_ready", lambda: True):
-            for rt in (self.Rt(lease=False), self.Rt(factory=False)):
-                with self.assertRaises(NotImplementedError):
-                    lp.LoopExecutor.for_runtime(rt, route=r, model="claude-haiku-5-5")
-            ex = lp.LoopExecutor.for_runtime(self.Rt(), route=r, model="claude-sonnet-5-5", proc_holder=[])
+                lp.LoopExecutor.for_runtime(rt, route=r, model="claude-haiku-5-5")
+        ex = lp.LoopExecutor.for_runtime(self.Rt(), route=r, model="claude-sonnet-5-5", proc_holder=[])
         self.assertIsInstance(ex, lp.LoopExecutor)
         self.assertEqual((ex.model, ex.caps.web, ex.caps.partial, ex.route_id), ("claude-sonnet-5-5", "none", False, "claude_oauth"))
         self.assertIsInstance(ex.transport, am.MessagesTransport)
         self.assertEqual(ex.transport.allowed, {am.origin_of(am.API_ORIGIN)})
 
-    def test_runtime_build_executor_falls_back_when_not_ready(self):
+    def test_runtime_build_executor_falls_back_without_provider(self):
         from wask.connect import routes, runtime
         rt = runtime.ConnectRuntime(cache_route=lambda c, m: f"{c}|{m}", src_dir=HERE)
         self.assertIsNone(rt.build_executor(routes.get("claude.oauth"), "claude-haiku-5-5"))
@@ -468,7 +451,7 @@ class HarnessShapeTest(unittest.TestCase):
     def _ask(self, script, **kw):
         from wask import claude_runner as cr
         with MockMessages(script) as m:
-            tr = am.MessagesTransport(FakeLease(), origin=m.origin, allowed_origins=(m.origin,))
+            tr = transport(origin=m.origin, allowed_origins=(m.origin,))
             host = FakeHost({"mcp__wowdb__search": lambda a: (True, '{"results": []}')})
             ex = lp.LoopExecutor(tr, lambda s: host, model="claude-haiku-5-5")
             evs = []
