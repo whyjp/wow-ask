@@ -568,16 +568,36 @@ class ProvidersViewTest(unittest.TestCase):
             self.assertEqual([r["id"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli"])   # 사용자 지시 순서
             for r in v["routes"]:
                 self.assertEqual(set(r), {"id", "provider", "label", "auth", "policy", "selectable", "badges", "status", "gate", "models", "model", "login", "notice"})
-                self.assertEqual(set(r["status"]), {"state", "version", "expires_at", "checked_at", "env_keys"})
+                self.assertEqual(set(r["status"]), {"state", "version", "expires_at", "checked_at", "env_keys"} | ({"reason"} if r["status"]["state"] == "unavailable" else set()))
         self.assertEqual(views["first"]["setup"], {"needed": True, "reason": "no_selection"})
         self.assertEqual(views["ready"]["setup"], {"needed": False, "reason": None})
         self.assertEqual(views["oauth"]["setup"], {"needed": False, "reason": None})
         m.prov_reset("ready", {"set": ["claude.cli:expired"]})
         self.assertEqual(m.prov_connect(), {"route": "claude.cli", "ready": False, "reason": "expired"})
 
+    def test_mock_oauth_adapter_missing_is_unavailable(self):
+        """어댑터가 없는 빌드: claude.oauth 는 unavailable(adapter_missing)이고 쓰기는 모두 409. adapter=1 이면 이전 흐름(로그아웃 상태)이다."""
+        m = self.mock
+        for sc in ("first", "ready"):
+            m.prov_reset(sc)
+            oauth = m.prov_view()["routes"][0]
+            self.assertEqual((oauth["id"], oauth["status"]["state"], oauth["status"]["reason"]), ("claude.oauth", "unavailable", "adapter_missing"))
+            rev = m.prov_view()["rev"]
+            for path, body in (("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev}),
+                               ("/api/providers/claude.oauth/login", {}), ("/api/providers/claude.oauth/check", {}), ("/api/providers/claude.oauth/logout", {})):
+                code, res = m.prov_post(path, body)
+                self.assertEqual((code, res["error"]), (409, "adapter_missing"), path)
+        for sc in ("oauth", "allok"):
+            m.prov_reset(sc)
+            self.assertEqual(m.prov_view()["routes"][0]["status"]["state"], "logged_in")
+        m.prov_reset("first", {"adapter": ["1"]})
+        self.assertEqual(m.prov_view()["routes"][0]["status"]["state"], "logged_out")
+        m.prov_reset("ready", {"adapter": ["0"]})
+        self.assertEqual(m.prov_view()["routes"][0]["status"]["state"], "unavailable")
+
     def test_mock_write_flow_follows_the_documented_errors(self):
         m = self.mock
-        m.prov_reset("first")
+        m.prov_reset("first", {"adapter": ["1"]})
         rev = m.prov_view()["rev"]
         code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev})
         self.assertEqual((code, body["error"], body["group"]), (409, "notice_required", "notice"))

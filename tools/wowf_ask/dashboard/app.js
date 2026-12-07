@@ -1130,6 +1130,7 @@
     no_selection: '사용할 모델 경로를 고르세요.', notice_required: '고른 경로의 안내를 확인하세요.', not_installed: '고른 경로의 CLI 가 설치돼 있지 않습니다.',
     version_unsupported: '고른 경로의 CLI 버전이 지원 범위 밖입니다.', policy_blocked: '고른 경로를 지금 쓸 수 없습니다.',
     logged_out: '고른 경로에 로그인하세요.', expired: '고른 경로의 로그인이 만료됐습니다. 다시 로그인하세요.',
+    unavailable: '고른 경로를 이 빌드에서는 쓸 수 없습니다.', adapter_missing: '고른 경로를 이 빌드에서는 쓸 수 없습니다.',
   };
   function renderSetupBadge() {
     const c = S.state && S.state.connect;

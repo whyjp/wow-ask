@@ -10,7 +10,7 @@
 | `providers.js` | 모델 선택 보기(`?view=providers`). `WaskDash.registerView('providers', …)` 로 등록하고 자기 `EventSource` 를 열지 않는다 |
 | CSS·에셋·글꼴 | 이 폴더에 없다. 저장소의 와스크 CSS 원천 `css/`(`fonts.css`, `wow.css`, `dashboard.css`, `dashboard-providers.css`, `faction-horde.css`, `assets/`, `assets/fonts/`)를 서버가 `/static/` 으로 그대로 서빙한다. 구성은 `css/README.md`, 구조는 `docs/35-css-package.md` |
 | `wask-icon.svg`, `wask-icon-horde.svg` | 로고(파비콘, 상단 바). 진영 색에 따라 `app.js` 가 고른다. `tools/brand/make_icons.py` 로 생성 |
-| `dev_mock.py` | 서버 없이 화면을 개발하는 가짜 API/SSE (표준 라이브러리). 모델 선택 시나리오는 `--providers <first\|ready\|oauth\|allok\|404>` 또는 실행 중 `/api/__mock/providers?s=…&set=<경로>:<상태>` 로 바꾼다 |
+| `dev_mock.py` | 서버 없이 화면을 개발하는 가짜 API/SSE (표준 라이브러리). 모델 선택 시나리오는 `--providers <first\|ready\|oauth\|allok\|404>` 또는 실행 중 `/api/__mock/providers?s=…&set=<경로>:<상태>` 로 바꾼다. `adapter=0\|1` 은 claude.oauth 어댑터 유무(0 이면 상태 `unavailable`·사유 `adapter_missing`, 기본은 first·ready 에서 0, oauth·allok 에서 1) |
 
 ## 보기
 `?view=` 값으로 고른다. 창마다 SSE를 따로 연결한다.

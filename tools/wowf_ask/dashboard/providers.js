@@ -40,6 +40,8 @@
     logged_out: '고른 경로에 로그인하세요.',
     expired: '고른 경로의 로그인이 만료됐습니다. 다시 로그인하세요.',
     unknown: '모델 경로의 상태를 확인하지 못했습니다.',
+    unavailable: '고른 경로를 이 빌드에서는 쓸 수 없습니다.',
+    adapter_missing: '고른 경로를 이 빌드에서는 쓸 수 없습니다.',
   };
   // 서비스 오류 코드 -> 한 줄 안내. 모르는 코드는 서비스가 준 한 줄 메시지, 그것도 없으면 상태 코드만 보인다
   const API_ERR = {
@@ -54,6 +56,7 @@
     bad_state: '진행 중인 로그인과 맞지 않는 요청입니다.',
     bad_code: '코드 형식이 맞지 않습니다. 다시 붙여 넣어 주세요.',
     not_implemented: '이 경로의 로그인은 아직 준비되지 않았습니다.',
+    adapter_missing: '이 빌드에는 이 경로의 연결 어댑터가 없습니다.',
     bad_token: '요청 토큰이 맞지 않습니다. 페이지를 새로 고치세요.',
   };
   const LOGIN_ERR = {
@@ -102,6 +105,8 @@
   function ver(st) { return st.version ? `v${st.version}` : ''; }
   function fmtClock(sec) { const d = new Date(sec * 1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 
+  const isUnavailable = (r) => !!(r && r.status && r.status.state === 'unavailable');
+
   // 경로 상태 -> [표시 문구, 종류(ok|warn|err|idle)]. 모르는 값은 원문 코드를 그대로 보인다(영어 키는 괄호 안)
   function stateText(r) {
     const st = r.status || {};
@@ -116,6 +121,8 @@
       case 'expired': return [parts('만료됨 · 다시 로그인 필요', ver(st)), 'err'];
       case 'rate_limited': return [parts('구독 한도에 도달함', ver(st)), 'warn'];
       case 'policy_blocked': return [parts('사용할 수 없음'), 'err'];
+      case 'unavailable':   // 이 빌드에 이 경로의 어댑터가 없다(사유 adapter_missing). 로그인·확인·선택 버튼은 모두 꺼진다
+        return [st.reason === 'adapter_missing' ? (r.id === 'claude.oauth' ? '이 빌드에는 Claude 구독 연결 어댑터가 없습니다' : '이 빌드에는 이 경로의 연결 어댑터가 없습니다') : '이 빌드에서는 쓸 수 없음', 'idle'];
       case 'unknown':
         return [r.id === 'gemini.agy' ? '확인 안 됨(첫 질문 뒤 표시)' : parts('확인하지 못함', ver(st)), 'idle'];
       default: return [`확인하지 못한 상태(${str(st.state) || '없음'})`, 'idle'];
@@ -171,7 +178,7 @@
         P.loadErr = '';
         P.data = res.body;
         const ids = P.data.routes.map((r) => r.id);
-        if (!P.choice || !ids.includes(P.choice)) P.choice = (P.data.selection && P.data.selection.route && ids.includes(P.data.selection.route)) ? P.data.selection.route : ids[0];
+        if (!P.choice || !ids.includes(P.choice)) P.choice = (P.data.selection && P.data.selection.route && ids.includes(P.data.selection.route)) ? P.data.selection.route : (ids.find((id) => !isUnavailable(arr(P.data.routes).find((x) => x.id === id))) || ids[0]);
       }
     } catch (_) {
       P.loadErr = '서비스에 연결하지 못했습니다.';
@@ -503,6 +510,7 @@
   }
   function gateLine(r) {
     const g = r.gate || {};
+    if (isUnavailable(r)) return '';   // 상태 줄이 이미 이유를 말한다
     if (arr(r.badges).includes('unverified')) return '유료 관문 확인 전입니다. 시험은 플레이그라운드에서 할 수 있습니다.';
     if (!r.selectable || g.passed === false) return API_ERR[g.reason] || '이 경로는 지금 고를 수 없습니다.';
     return '';
@@ -513,7 +521,8 @@
     const f = P.flow[r.id];
     const browser = !!(r.login && r.login.kind === 'browser');
     const inFlow = flowOpen(f) || (r.login && r.login.in_progress && browser);
-    const blocked = !r.selectable || (r.gate && r.gate.passed === false);
+    const unavail = isUnavailable(r);
+    const blocked = unavail || !r.selectable || (r.gate && r.gate.passed === false);
     const noCli = st === 'not_installed' || st === 'version_unsupported';
     const loggedOut = ['logged_out', 'not_installed', 'version_unsupported', 'policy_blocked', 'logging_in'].includes(st);
     const needAck = !!(r.notice && !r.notice.acked);   // 활성 경로여도 안내 문안이 바뀌어 다시 확인이 필요하면 이 버튼이 그 길이다
@@ -521,11 +530,11 @@
     const btn = (key, text, onClick, cls, dis, title) => h('button', { type: 'button', class: `btn ${cls || ''}`.trim(), text, disabled: dis || !!busy, title: title || null, 'data-fk': `${key}:${r.id}`, on: { click: onClick } });
     return h('div', { class: 'pv-actions' },
       h('div', { class: 'pv-actions-row' },
-        btn('login', browser ? '브라우저에서 로그인' : '터미널에서 로그인', () => login(r), 'btn-ghost', noCli || inFlow || st === 'policy_blocked'),
-        browser ? null : btn('check', r.id === 'gemini.agy' ? '연결 확인(호출 1회)' : '연결 확인', () => check(r), 'btn-ghost', false),
-        btn('logout', '로그아웃', () => logout(r), 'btn-ghost', loggedOut)),
+        btn('login', browser ? '브라우저에서 로그인' : '터미널에서 로그인', () => login(r), 'btn-ghost', unavail || noCli || inFlow || st === 'policy_blocked'),
+        browser ? null : btn('check', r.id === 'gemini.agy' ? '연결 확인(호출 1회)' : '연결 확인', () => check(r), 'btn-ghost', unavail),
+        btn('logout', '로그아웃', () => logout(r), 'btn-ghost', unavail || loggedOut)),
       h('div', { class: 'pv-actions-row pv-actions-use' },
-        btn('use', '이 경로 사용', () => useRoute(r), '', useDisabled, active ? '지금 쓰는 경로입니다' : null)));
+        btn('use', '이 경로 사용', () => useRoute(r), '', useDisabled, active ? '지금 쓰는 경로입니다' : (unavail ? '이 빌드에서는 쓸 수 없는 경로입니다' : null))));
   }
   function installBox(r) {
     const st = r.status && r.status.state;
@@ -550,7 +559,7 @@
       h('span', { class: 'pv-dot', 'aria-hidden': 'true', text: checked ? '◉' : '○' }),
       h('span', { class: 'pv-title', text: r.label }),
       h('span', { class: 'pv-badges' }, badges(r)));
-    return h('article', { class: `pv-card${checked ? ' pv-checked' : ''}${active ? ' pv-active' : ''}`, 'aria-label': r.label, 'data-route': r.id },
+    return h('article', { class: `pv-card${checked ? ' pv-checked' : ''}${active ? ' pv-active' : ''}${isUnavailable(r) ? ' pv-unavail' : ''}`, 'aria-label': r.label, 'data-route': r.id },
       head,
       h('div', { class: 'pv-body' },
         statusLine(r),

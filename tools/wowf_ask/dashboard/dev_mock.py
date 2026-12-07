@@ -1045,6 +1045,7 @@ def profile_summary(p):
 #   s=404        /api/providers 가 404(오래된 서비스. 가드는 건너뛰어야 한다)
 #   set=<route>:<state>[,...]  경로 상태를 덮어쓴다(state 는 status.state 값)   env=<route>:<KEY>[,...]  환경 변수 이름 표시
 #   receive=paste|loopback  oauth 로그인 받기 방식   hold=1  로그인 진행 상태를 끝내지 않는다   termfail=1  터미널 열기 실패(501)
+#   adapter=0|1  claude.oauth 어댑터 유무(0 이면 상태 unavailable·사유 adapter_missing, 모든 쓰기가 409). 기본은 first·ready 에서 0, oauth·allok 에서 1
 #   conflict=1  다음 select 가 rev_conflict   tiers=1  tiers_ignored   days=<n>  만료까지 일수
 import wask.connect.models as _cmodels  # noqa: E402
 import wask.connect.notices as _cnotices  # noqa: E402
@@ -1052,7 +1053,7 @@ import wask.connect.routes as _croutes  # noqa: E402
 
 PROV_LOCK = threading.RLock()
 PROV: dict = {}
-PROV_SETUP_STATES = ("not_installed", "version_unsupported", "policy_blocked", "logged_out", "expired")
+PROV_SETUP_STATES = ("not_installed", "version_unsupported", "policy_blocked", "logged_out", "expired", "unavailable")
 PROV_TERMINAL_CMD = {"claude.cli": ("claude auth login", "claude auth logout"), "codex.cli": ("codex login", "codex logout"),
                      "gemini.agy": ("agy", "agy logout")}
 
@@ -1062,15 +1063,19 @@ def prov_enabled() -> bool:
 
 
 def _pst(state, version=None, days=None, env=(), checked=True):
-    return {"state": state, "version": version, "expires_at": int(time.time() + days * 86400) if days is not None else None,
-            "checked_at": time.time() if checked else None, "env_keys": list(env)}
+    out = {"state": state, "version": version, "expires_at": int(time.time() + days * 86400) if days is not None else None,
+           "checked_at": time.time() if checked else None, "env_keys": list(env)}
+    if state == "unavailable":
+        out["reason"] = "adapter_missing"   # 이 빌드에 이 경로의 어댑터가 없다(36e). 다른 상태에는 이 키가 없다
+    return out
 
 
 def prov_reset(scenario="first", q=None):
     q = q or {}
     one = lambda k, d="": (q.get(k) or [d])[0]   # noqa: E731
     days = float(one("days", "41"))
-    st = {"claude.oauth": _pst("logged_out"), "claude.cli": _pst("logged_in", "2.1.332", days),
+    adapter = one("adapter", "1" if scenario in ("oauth", "allok") else "0") == "1"
+    st = {"claude.oauth": _pst("logged_out" if adapter else "unavailable"), "claude.cli": _pst("logged_in", "2.1.332", days),
           "gemini.agy": _pst("unknown", checked=False), "codex.cli": _pst("not_installed")}
     sel, acks = {"route": None, "models": {}}, {}
     if scenario == "ready":
@@ -1162,6 +1167,8 @@ def prov_post(path, body):
                 return _perr("rev_conflict", "설정이 다른 곳에서 바뀌었습니다.", 409, rev=PROV["rev"])
             if body["rev"] != PROV["rev"]:
                 return _perr("rev_conflict", "설정이 다른 곳에서 바뀌었습니다.", 409, rev=PROV["rev"])
+            if PROV["status"][r.id]["state"] == "unavailable":
+                return _perr("adapter_missing", "이 빌드에는 이 경로의 연결 어댑터가 없습니다.", 409)
             if not _croutes.selectable(r):
                 return _perr("not_eligible", "이 경로는 아직 고를 수 없습니다.", 409)
             if not any(m.id == body.get("model") for m in _cmodels.models_for(r.id)):
@@ -1179,6 +1186,8 @@ def prov_post(path, body):
             if r is None:
                 return _perr("unknown_route", "알 수 없는 경로입니다.", 404)
             st = PROV["status"][r.id]
+            if st["state"] == "unavailable" and act != "ack":
+                return _perr("adapter_missing", "이 빌드에는 이 경로의 연결 어댑터가 없습니다.", 409)
             if act == "ack":
                 nk = _cnotices.notice_key(r)
                 if nk is None or body.get("group") != nk[0]:
