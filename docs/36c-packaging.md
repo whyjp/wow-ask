@@ -718,12 +718,12 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 창 | pywebview 창이 `http://127.0.0.1:<포트>/` 를 연다. `private_mode=False`, `storage_path=%LOCALAPPDATA%\wask\webview`, 아이콘은 `.ico` | `[시험 PK 4.1]` |
 | 포트 | FE 전용 포트이고 고정이 아니다: `127.0.0.1` 의 18000 부터 1씩 올리며 bind 에 성공한 첫 포트(18000번대가 모두 점유되면 19000번대로 이어서 19999 까지, `--dashboard-port auto` 가 기본)라서 실행마다 바뀌는 것이 정상이다. 정식과 dev 가 같은 규칙이다. 숫자 N>0 은 고정(사용 중이면 오류), 0 은 OS 가 고르는 임시 포트(시험용). 포트가 바뀌면 출처가 달라져 `localStorage`(테마 등)가 비워진다. FE 는 포트를 가정하지 않고 상태 파일 `service.json` 이나 시작 로그의 주소로 안다(14.8) | `[시험 PK 4.1]`, `[관찰 service.py:3292]` |
 | WebView2 | pywebview 를 부르기 **전에** 레지스트리의 WebView2 버전 값(`pv`)을 확인한다. 없으면 pywebview 가 MSHTML 로 내려가므로 `[인용 PK 4.2]` 우리가 먼저 폴백으로 간다. 설치는 대신 하지 않고 Microsoft 의 설치 프로그램 주소를 안내한다 | `[인용 PK 4.3]` |
-| 폴백 | `msedge --app=<주소> --user-data-dir=<전용 폴더> --no-first-run`. Edge 도 없으면 기본 브라우저 탭 | `[시험 PK 4.4]` |
+| 폴백 | `msedge --app=<주소> --user-data-dir=<전용 폴더> --no-first-run`. Edge 도 없으면 기본 브라우저 탭. `msedge.exe` 는 PATH 와 `where` 에 없을 수 있어 `App Paths` 레지스트리, 고정 설치 경로 순으로 찾는다 | `[시험 PK 4.4]`, `[관찰 P4-0]`: 창이 1.5초에 뜨고 전용 프로필은 약 28MB |
 | 창 크기·위치 | 닫을 때 `window.json` 에 저장하고 열 때 복원한다 | pywebview 에 기억 기능이 없다 `[인용 PK 4.2]` |
-| 팝업 | 대시보드는 `window.open` 을 두 곳에서 쓴다(`app.js` 988, 2180). pywebview 에서는 기본 브라우저로 열린다. 처리 방법은 둘이다: 그대로 둔다(`app.js` 수정 0줄, 창과 팝업의 테마 저장이 따로 논다), 또는 셸이 주입하는 짧은 스크립트로 `window.open` 을 가로채 pywebview 창을 하나 더 연다 | `[관찰]`, `[시험 PK 4.1]`. P4 에서 화면으로 보고 고른다. `app.js` 는 고치지 않는 것이 목표다(docs/33 D3) |
+| 팝업 | 대시보드는 `window.open` 을 두 곳에서 쓴다(`app.js` 988, 2180). pywebview 에서는 기본 브라우저로 열린다. 처리 방법은 둘이다: 그대로 둔다(`app.js` 수정 0줄, 창과 팝업의 테마 저장이 따로 논다), 또는 셸이 주입하는 짧은 스크립트로 `window.open` 을 가로채 pywebview 창을 하나 더 연다. pywebview 의 `OPEN_EXTERNAL_LINKS_IN_BROWSER=False` 는 쓰지 않는다(대시보드 창 자체가 팝업 주소로 이동한다) | `[관찰]`, `[시험 PK 4.1]`, `[관찰 P4-0]`: 기본 설정에서 `window.open` 과 `target=_blank` 링크는 둘 다 `webbrowser.open` 으로 가고 새 창은 생기지 않는다. P4 에서 화면으로 보고 고른다. `app.js` 는 고치지 않는 것이 목표다(docs/33 D3) |
 | 단일 인스턴스 | 서비스: 쓰기 위치의 락 파일(`Paths.lock`)이 잠금이다(변형마다 위치가 달라 정식과 dev 는 서로 막지 않는다, 14.8). 포트가 사용 중이고 그곳의 상태 응답이 와스크면 새 서비스를 띄우지 않는다. 창: 이름 있는 뮤텍스(`ctypes`)로 하나만 두고, 두 번째 실행은 기존 창을 앞으로 가져온 뒤 끝난다 | pywebview 6.2.1 에 기능이 없다 `[인용 PK 4.2]`. `[설계 판단]` |
-| 콘솔 창 | 창 없는 프로세스에서 벤더 CLI 와 MCP 자식을 띄울 때 콘솔 창이 깜박이지 않게 프로세스 생성 플래그를 준다 | 지금은 콘솔에서 실행해 드러나지 않는 문제다 `[추정]`. P4 화면 확인 항목 `[미검증]` |
-| 표준 입출력과 로그 | 창 없는 시작 파일로 뜬 프로세스에는 표준 입출력 핸들이 없다. 서비스의 `print` 로그는 파일 로그(`logs\`)로 보내고, 자식 CLI 를 띄울 때 `stdin` 을 명시한다(현재 구현의 호출은 `stdout`·`stderr` 만 준다, `claude_runner.py` 1894-1895) | `[관찰]` 호출 형태. 창 없는 프로세스에서의 실제 동작은 `[미검증]`(36의 R14). P4 의 수용 기준: 창 없는 시작 파일에서 질문 한 건이 끝까지 처리된다 |
+| 콘솔 창 | 창 없는 프로세스에서 벤더 CLI 와 MCP 자식을 띄울 때 콘솔 창이 깜박이지 않게 프로세스 생성 플래그를 준다 | `[관찰 P4-0]`: 창 없는 프로세스(`pythonw`)가 콘솔 자식을 `creationflags=0` 으로 띄우면 Windows Terminal 창이 새로 뜨고, `CREATE_NO_WINDOW` 나 `DETACHED_PROCESS` 를 주면 뜨지 않는다. 벤더 CLI 와 MCP 자식을 띄우는 곳마다 이 플래그를 준다. 실제 CLI 자식의 화면 확인은 P4 항목 `[미검증]` |
+| 표준 입출력과 로그 | 창 없는 시작 파일로 뜬 프로세스에는 표준 입출력 핸들이 없다. 서비스의 `print` 로그는 파일 로그(`logs\`)로 보내고, 자식 CLI 를 띄울 때 `stdin` 을 명시한다(현재 구현의 호출은 `stdout`·`stderr` 만 준다, `claude_runner.py` 1894-1895) | `[관찰]` 호출 형태. `[관찰 P4-0]`(Python 3.13, `pythonw`): `sys.stdout`·`sys.stderr`·`sys.stdin` 이 모두 `None` 이라 `print()` 는 조용히 사라지고 `sys.stdout.write`·`flush` 는 `AttributeError` 다. `stdin` 을 주지 않은 `subprocess.run`·`Popen` 은 정상이라 "stdin 미지정 시 실패"는 재현되지 않았다. 질문 한 건이 끝까지 처리되는지는 `[미검증]`(36의 R14). P4 의 수용 기준: 창 없는 시작 파일에서 질문 한 건이 끝까지 처리된다 |
 | 로그인 페이지 | 제공자 로그인은 이 창에서 열지 않는다. 터미널(기본 경로) 또는 시스템 브라우저(실험 경로)다 | 36b 5절, 9.1 E4 |
 
 ## 11. 트레이 (C9 확정, 권고대로)
@@ -733,7 +733,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | | 가. 한 프로세스 | **나. 트레이·서비스 프로세스 + 창 프로세스(권고)** |
 |---|---|---|
 | 구성 | `pystray.Icon.run_detached()` 뒤 메인 스레드에서 `webview.start()`. 서비스는 스레드 | 트레이 프로세스가 pystray 를 메인 스레드에서 돌리고 서비스를 스레드로 품는다. 창은 필요할 때 띄우는 별도 프로세스이고 닫으면 끝난다 |
-| 근거 | 동작한다 `[시험 PK 4.1]`(화면은 보지 못함) | pywebview 공식 예제의 구성 `[인용 PK 4.2]`. docs/33 4절이 정한 구조 |
+| 근거 | 동작한다 `[시험 PK 4.1]`, `[관찰 P4-0]`(메인 스레드 `webview.start()` 와 `run_detached()` 동시 사용, 창을 닫은 뒤 `webview.start()` 재호출 1회 성공. 화면 확인은 안 함) | pywebview 공식 예제의 구성 `[인용 PK 4.2]`. docs/33 4절이 정한 구조 |
 | 창을 닫았을 때 | 프로세스를 살려 두려면 창을 닫지 않고 숨겨야 한다. 숨긴 웹뷰가 메모리에 남는다. 닫은 뒤 `webview.start()` 를 다시 부를 수 있는지 `[미검증]` | 창 프로세스가 끝나고 서비스는 그대로다 |
 | 창이 죽었을 때 | 서비스도 같이 죽는다 | 서비스는 산다 |
 | macOS(후순위) | 두 라이브러리가 모두 메인 스레드를 요구할 수 있다 | 문제가 덜할 것으로 보이는 후보 `[미검증]` |
@@ -772,6 +772,8 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 ## 12. 서명 없는 시작 파일과 Smart App Control
 
 - 우리가 서명할 대상이 없다. 시작 파일은 uv 가 만들고 Python 은 uv 가 받는다. 둘 다 서명이 없고, SAC 는 판단이 불확실하면 유효한 서명만 허용하며 앱별 예외가 없다 `[인용 PK 2.3]`.
+- 이 PC 의 SAC 는 꺼져 있다(`VerifiedAndReputablePolicyState`=0). uv 가 만든 GUI·콘솔 시작 파일과 uv 관리 Python 은 서명이 없고 이 PC 에서 막히지 않았다. SAC 를 켠 환경은 확인하지 못했다 `[관찰 P4-0]`, `[미검증]`.
+- uv 는 시스템에 Python 3.13 이 있어도 서명 없는 uv 관리 Python(3.11.16)을 골랐다. `uv tool install --python <python.org 설치판 python.exe>` 로 설치하면 서명이 유효한 Python 을 가리키고 시작 파일도 정상 동작했다(우회가 성립한다) `[관찰 P4-0]`. GUI 시작 파일은 3단 프로세스다: 시작 파일 → `Scripts\pythonw.exe`(uv 트램펄린) → 기반 `pythonw.exe` (9절 갱신 헬퍼가 기다릴 프로세스의 범위).
 - 이 PC 의 SAC 상태와 실제 차단 여부는 확인하지 못했다 `[미검증]`. uv 가 자신의 Python 실행 파일에 서명을 넣겠다고 밝혔으나 시점은 없다 `[인용]`.
 - 안내(랜딩의 문제 해결 절): 증상(설치는 됐는데 `wask` 가 실행되지 않고 Windows 보안 알림이 뜬다), 확인 방법(Windows 보안 > 앱 및 브라우저 컨트롤 > 스마트 앱 컨트롤), 우회(python.org 의 공식 설치판 Python 을 깔고 uv 가 시스템 Python 을 쓰게 해서 다시 설치). uv 의 정확한 옵션은 P3 에서 확인해 적는다 `[미검증]`. SAC 를 끄라고 안내하지 않는다(끄면 다시 켤 수 없다고 알려져 있다 `[미검증]`).
 - gui-scripts 시작 파일만 막히는 환경: 바로가기 대상을 콘솔 시작 파일(`wask app`)로 바꾸는 선택지를 `wask install` 에 둔다(콘솔 창이 잠깐 보인다).
