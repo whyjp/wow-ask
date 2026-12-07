@@ -32,7 +32,7 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 - 옵션: `--resource-dir`, `--data-dir`, `--variant`, `--backend auto|webview|edge|browser`, `--no-window`(서비스만 확인하고 주소 출력), `--window-only`(트레이 없이 창만), `--open-path 경로`(주소 뒤에 붙일 경로), `--wait 초`, `-- 서비스 옵션`(시작할 `wask serve` 에 전달). 개발 체크아웃에서 시험할 때는 `--data-dir` 로 쓰기 폴더를 옮기고 `-- --fake --no-local --dashboard-port 0` 을 준다.
 - 파일: 로그 `<앱 폴더>\logs\tray.log`·`window.log`·`install.log`·`service.log`(프로세스마다 한 파일, 추가 전용으로 열고 1MB 를 넘으면 열 때 `.1` 로 순환, docs/36c 10.3), 창 크기 `window.json`, 창 정보 `app.json`, 첫 실행 안내 기록 `tray.json`, 서비스 제어 `control.json`(쓰기 위치, `service.json` 옆), 웹 저장소 `webview\`, Edge 폴백 프로필 `edge-profile\`. 앱 폴더는 설치 환경에서 사용자 데이터 폴더, 개발 체크아웃에서 `data/ask` 다(`Paths.shell_dir`).
 - 시험: `test_app_shell`(가짜 pywebview, 가짜 레지스트리, 실제 이름 있는 뮤텍스, `--no-window` 로 실제 `--fake` 서비스를 분리 실행), `test_tray`(가짜 pystray 로 메뉴·종료 순서·첫 실행 안내·폴백, 제어 파일, 실제 `--fake` 서비스를 끄는 프로세스 시험). 실제 pywebview 창과 실제 트레이 아이콘은 자동 시험에서 띄우지 않는다.
-- 메뉴 7항목: `열기`(기본), 상태 줄, `로그인…`, `질문 처리 멈춤`/`다시 시작`, `로그 폴더 열기`, `업데이트 확인`, `종료`. 멈춤 중에는 새 질의 프레임을 받지 않고(`/api/state` 의 `paused`) 받은 질의는 끝낸다.
+- 메뉴 7항목: `열기`(기본), 상태 줄, `모델 선택…`, `질문 처리 멈춤`/`다시 시작`, `로그 폴더 열기`, `업데이트 확인`, `종료`. 멈춤 중에는 새 질의 프레임을 받지 않고(`/api/state` 의 `paused`) 받은 질의는 끝낸다.
 
 ## `wask install`·`uninstall` 동작(wheel 로 설치한 정식 변형)
 사용자 안내(설치 순서, 제거 순서, 문제 해결)는 저장소 README 의 설치와 [`docs/install-troubleshooting.md`](../../docs/install-troubleshooting.md) 에 있고, 개발 체크아웃 설치는 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 에 있다. 아래는 명령의 구현 기준이다.

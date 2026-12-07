@@ -103,6 +103,7 @@ wask/resources/css/assets/ic-npc.svg
 wask/resources/css/assets/ic-warn.svg
 wask/resources/css/assets/tex-leather.svg
 wask/resources/css/assets/tex-parchment.svg
+wask/resources/css/dashboard-providers.css
 wask/resources/css/dashboard.css
 wask/resources/css/faction-horde.css
 wask/resources/css/fonts.css
