@@ -338,8 +338,9 @@ K5 가 넘겨받은 항목의 처리는 3.3.6 이다.
 | 명령 | 하는 일 |
 |---|---|
 | `wask --version` | `wask <버전>` |
-| `wask doctor` | 읽기 전용 점검: 프로그램 버전과 배치, 데이터 팩(매니페스트 형식, 압축본 sha256), 풀린 DB(크기, sha256, 스키마), 슬롯 256개, 게임 API 사전(원천 커밋, 함수 수, 매니페스트와 sha256 대조. 다르면 실패, 없으면 경고), AddOns 의 `WowAsk` 연결(없음, 우리 원본, 다른 곳, 끊김), 대시보드 포트, Claude CLI. 문제마다 고치는 명령을 보이고, 실패가 하나라도 있으면 종료 코드 1 이다. `--json`, `--game-root`, `--port` |
-| `wask install` | 데이터를 사용자 데이터 폴더(`--data-dir`, 기본 `%LOCALAPPDATA%\wask`)에 풀고 슬롯 256개를 만든다. `--dry-run` 은 할 일만 보인다. 게임 폴더의 연결과 바로가기는 이 명령에 없다(7절의 나머지는 P4). 개발 체크아웃에서는 안내만 하고 종료 코드 2 다 |
+| `wask doctor` | 읽기 전용 점검: 프로그램 버전과 배치, 데이터 팩(매니페스트 형식, 압축본 sha256), 풀린 DB(크기, sha256, 스키마), 슬롯 256개, 게임 API 사전(원천 커밋, 함수 수, 매니페스트와 sha256 대조. 다르면 실패, 없으면 경고), AddOns 의 연결 257개(`WowAsk` 와 슬롯. 없음, 우리 원본, 다른 곳, 끊김, 일부만 있음)와 연결 기록의 일치(6.1), 대시보드 포트, Claude CLI. 문제마다 고치는 명령을 보이고, 실패가 하나라도 있으면 종료 코드 1 이다. `--json`, `--game-root`, `--port` |
+| `wask install` | 정식 변형: 게임이 꺼져 있는지 보고 AddOns 폴더를 찾아 할 일을 `[y/N]` 로 묻고, 데이터를 사용자 데이터 폴더(`--data-dir`, 기본 `%LOCALAPPDATA%\wask`)에 풀고 슬롯 256개를 만든 뒤 AddOns 에 연결 257개를 만든다(7절). `--dry-run`, `--yes`, `--game-root`. 바로가기는 이 명령에 없다. 개발 체크아웃에서는 안내만 하고 종료 코드 2 다 |
+| `wask uninstall` | 연결 기록에 있는 AddOns 연결만 지운다(6.1, 7절). 데이터와 슬롯은 지우지 않는다. 개발 체크아웃에서는 `uninstall.ps1` 을 안내하고 종료 코드 2 다 |
 | `wask serve` | 서비스(`wask.service.main`)의 옵션을 그대로 받는다(`wask serve --help` 는 서비스 도움말). 설치 환경이면 `--resource-dir` 를 붙이고 데이터를 먼저 푼다. 풀지 못하거나 스키마가 범위 밖이면 안내를 찍고 `--no-local` 로 시작한다. 개발 체크아웃에서는 `data/db/local.sqlite` 의 스키마만 본다 |
 
 | 결정 `[설계 판단]` | 이유와 대안 |
@@ -376,7 +377,7 @@ K5 가 넘겨받은 항목의 처리는 3.3.6 이다.
 | 아이콘 미리 받기 | | `python -X utf8 -m wask.iconstore warm …` |
 | NPC 이름 수집 상태(개발 전용) | | `python -X utf8 -m wask.npc_names` |
 
-- README 두 개와 랜딩(`tools/site/install_steps.json` 에서 `build_site.py` 로 만드는 `site/`)은 저장소 폴더에서 한 줄로 실행하도록 `pushd tools\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd`, `pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "…"` 로 적는다. 다른 단계(`tools\wowf_db\build.py`, `install.ps1`, `uninstall.ps1`)의 명령은 저장소 폴더 기준 그대로다. 설치 환경의 `wask` 명령(`uv tool install` 뒤)은 패키지가 색인에 없어 랜딩의 명령 칸에 쓰지 않는다(`test_publish_pages`).
+- README 두 개와 랜딩(`tools/site/install_steps.json` 에서 `build_site.py` 로 만드는 `site/`)은 저장소 폴더에서 한 줄로 실행하도록 `pushd tools\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd`, `pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "…"` 로 적는다. 다른 단계(`tools\wowf_db\build.py`, `install.ps1`, `uninstall.ps1`)의 명령은 저장소 폴더 기준 그대로다. 정식 설치 단계의 명령(`uv tool install wow-ask`, `wask install`, `wask serve`, `wask uninstall`, `uv tool uninstall wow-ask`. PyPI 의 wow-ask 0.0.1 게시를 확인했다)은 랜딩의 명령 칸에 쓰고, 저장소에서 받아 쓰는 개발용 단계의 명령 칸에는 설치 환경의 `wask` 명령을 쓰지 않는다(`test_publish_pages`).
 - 서비스가 찍는 재현 명령(`wask.report.repro`)과 슬롯 폴더가 없을 때의 경고, 대시보드의 스레드 삭제 안내, 모듈 머리글의 사용 예는 위 명령이다.
 - 시험: `test_wask_package.EntryCommandTest` 가 시험이 아닌 최상위 파일이 평가·개발 도구 5개뿐임, 최상위 이름(`service` 등)으로 가져오는 곳이 없음, `wask serve --help` 와 `python -m wask.service --help` 의 인자 목록이 같음, 다섯 모듈의 `python -m wask.<이름> --help` 가 뜸을 본다. 설치 환경 시험(`test_installed_layout`)은 감사 훅 아래에서 `wask.service` 모듈을 실행한다(`python -m wask.service` 와 같다).
 - 서비스 재시작 절차: 서비스를 끈 뒤(Ctrl+C) 저장소 폴더에서 `pushd tools\wowf_ask; python -X utf8 -m wask serve <이전과 같은 옵션>` 으로 다시 띄운다. 답 캐시 epoch 는 바뀌지 않는다(docs/11 45절 릴리스 메모).
@@ -573,6 +574,10 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 - 애드온 파일을 사용자 데이터 폴더에 복사해 그곳을 가리키는 방식은 쓰지 않는다. 게임이 애드온 파일을 연 채로 있을 때 갱신이 막히는지는 `[미검증]` 이고, 9절의 갱신은 게임이 꺼진 상태를 전제로 한다.
 - `uv tool uninstall` 만 하면 대상 없는 junction 이 남는다 `[시험]`. 그래서 제거는 `wask uninstall` 을 먼저 실행하게 안내하고, `wask doctor` 가 끊긴 링크를 찾아 알려 준다.
 - 게임 폴더에 쓰는 것은 이 링크뿐이고, **사용자가 `wask install` 을 직접 실행했을 때만** 만든다. 창이나 트레이가 스스로 만들지 않는다(Q10 으로 확정, 36의 1.4절).
+- **만들 때는 덮어쓰지 않는다**(`wask/addon_link.py`의 `plan_install`). 이미 같은 대상의 링크가 있으면 건너뛴다. 다른 대상의 링크나 연결이 아닌 폴더·파일이 있으면 그 이름과 대상을 보이고, 아무것도 만들지 않은 채 멈춘다(겹침 검사는 데이터를 풀기 전에 끝난다). 예외 두 가지: (1) 링크가 아닌 `WowAsk` 폴더에 `WowAsk.toc` 가 있으면 CurseForge 등 다른 방법으로 설치된 애드온이라 그대로 두고 슬롯 연결만 만든다(CurseForge 로 받은 사용자가 슬롯을 얻는 길이다. 이 폴더의 애드온 버전이 서비스와 다르면 6.2 의 표시 차이가 생길 수 있다 `[미검증]`). (2) 연결 기록에 있는 우리 연결이 같은 대상을 그대로 가리키지만 원본이 옮겨진 경우(패키지 폴더가 바뀜)는 링크만 지우고 다시 연결한다.
+- **연결 기록** `<쓰기 루트>\addon-links.json`: `{schema, tool, version, variant, addons, links: [{name, target}]}`. 쓰기 루트 바로 아래에 두는 이유: 슬롯과 같은 위치라 `--data-dir` 로 설치 위치를 옮기면 기록도 함께 옮겨가고, 쓰기 루트마다 기록이 따로라 설치마다 자기 연결만 안다. 임시 파일에 쓴 뒤 교체한다. 만들었거나 이미 같은 대상으로 있던 연결을 적는다(이미 같은 대상으로 있던 것은 우리가 만들 것과 같으므로 기록에 넣는다). 링크가 아닌 `WowAsk` 폴더는 적지 않는다. 기록의 `addons` 는 설치 때 확인한 AddOns 폴더이고, 그 부모의 부모가 다음 실행의 `저장된 게임 폴더`(7절 2번)다.
+- **제거 경계**(`plan_uninstall`): 연결 기록에 있는 이름만 본다. 그 이름이 `WowAsk` 또는 `WowAskSlot001`~`256` 이어야 하고(기록이 손으로 바뀌어도 경로를 만들지 않는다), 지금 AddOns 의 그 이름이 링크이며, 지금 대상이 기록한 대상과 같고, 그 대상이 이 설치의 패키지 애드온 폴더(`WowAsk`) 또는 `<슬롯 루트>\<이름>`(슬롯)과 **정확히 같을 때** 링크 자체만 지운다(`os.rmdir` 이 junction 만 지운다). 기록에 없는 이름, 연결이 아닌 폴더·파일, 남의 대상, 형제 접두 이름(`WowAskSlot0010`, `WowAsk-dev`, `WowAskDevSlot001`)은 건드리지 않는다. 지운 것과 이미 없던 것은 기록에서 빼고, 건너뛴 것은 기록에 남긴다. 기록이 없으면 지우지 않는다(같은 대상의 연결이 있어도). 패키지 폴더가 옮겨진 뒤에는 `wask install` 이 우리 연결을 다시 연결하고, 그다음 `wask uninstall` 이 지운다.
+- **점검**(`wask doctor`, 읽기만): 정식 변형이면 연결 257개를 각각 `ok`(원본을 가리킴), `missing`, `broken`(끊긴 연결), `wrong`(다른 곳을 가리키거나 연결이 아님), `external`(링크가 아닌 `WowAsk` 폴더)로 센다. 끊긴 것이 있으면 실패(종료 코드 1), 일부만 있거나 다른 곳을 가리키는 것이 있으면 경고, 모두 있으면 정상이다. 설치 환경이면 `연결 기록` 줄이 따로 있어 기록과 연결의 불일치(기록에는 있으나 연결이 없거나 다른 것, 연결은 있으나 기록에 없는 것, 기록 없음, 기록 손상)를 경고로 알린다. 체크아웃에서 `--variant prod` 로 점검하면 기록이 없어도 원본 경로(`dev/WowAsk`, `dev/WowAskSlots`)와 대조한다. dev 변형은 `WowAsk-dev` 폴더와 TOC 만 본다.
 
 **플랫폼 경계 `[설계 판단]`.** OS 에 묶인 동작은 한 모듈(예: `wask/platform/`)의 인터페이스 뒤에 두고 Windows 구현과 macOS 구현을 나란히 붙인다(docs/22 5.5 는 OS 코드를 `platform/{windows,unix}` 한 곳에 모으는 방향을 적는다). 나머지 코드는 인터페이스만 부른다.
 
@@ -633,23 +638,22 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 명령 | 하는 일 |
 |---|---|
 | `wask install` | 아래 절차 |
-| `wask uninstall` | 우리 원본을 가리키는 junction 만 지운다(지금 `uninstall.ps1` 과 같은 판정). 바로가기를 지운다. `--purge` 를 주면 물어본 뒤 사용자 데이터 폴더를 지운다. 끝에 `uv tool uninstall <이름>` 을 안내한다(실행 중인 환경이 자신을 지울 수 없다) |
-| `wask doctor` | 읽기 전용 점검: 프로그램·데이터 버전과 스키마, 풀린 DB, junction 상태(끊긴 것 포함), WebView2, 포트, 벤더 CLI 설치 여부. 문제마다 고치는 명령을 보여 준다 |
-| `wask update` | 9절 |
+| `wask uninstall` | 연결 기록(6.1)에 있는 AddOns 연결만 지운다. 게임이 실행 중이면 멈춘다. `--dry-run`, `--yes`, `--game-root`. 사용자 데이터 폴더의 데이터와 슬롯은 지우지 않는다(데이터를 지우는 옵션은 없다). 끝에 `uv tool uninstall wow-ask` 를 안내한다(실행 중인 환경이 자신을 지울 수 없다). 바로가기를 지우는 일은 8절의 바로가기가 생길 때 더한다(아직 만들지 않는다) |
+| `wask doctor` | 읽기 전용 점검: 프로그램·데이터 버전과 스키마, 풀린 DB, 슬롯, 게임 API 사전, 애드온 연결 257개(끊긴 것, 다른 곳을 가리키는 것, 일부만 있는 것)와 연결 기록의 일치, 포트, 벤더 CLI 설치 여부. 문제마다 고치는 명령을 보여 준다 |
+| `wask update` | 9절(설계) |
 | `wask serve` | 콘솔에서 서비스를 실행한다(진단용. 지금의 `service.py` 옵션을 그대로 받고, `--variant prod|dev` 로 정식 `WowAskService` 와 dev `WowAskService-dev` 를 고른다. 14.8) |
-| `waskw`(= `wask app`) | 트레이와 서비스를 띄우고 창을 연다(10, 11절) |
+| `waskw`(= `wask app`) | 트레이와 서비스를 띄우고 창을 연다(10, 11절, 설계) |
 
-`wask install` 절차 `[설계 판단]`(지금의 `install.ps1` 을 옮긴 것이고 판정 규칙은 같다):
+`wask install` 절차(정식 변형, 설치 환경. `wask/cli.py` 의 `cmd_install` 과 `wask/addon_link.py`):
 
-1. `Wow.exe` 가 실행 중이면 멈춘다.
-2. AddOns 폴더를 찾는다: `--game-root` → 저장된 설정 → 환경 변수 → 기본 경로. 없으면 경로를 묻는다. 드라이브를 뒤지거나 레지스트리를 읽지 않는다.
-3. 할 일을 보여 주고 묻는다: "`<경로>` 에 연결 257개를 만듭니다. 파일은 복사하지 않습니다. 계속할까요? [y/N]".
+1. `Wow.exe` 가 실행 중이면 멈춘다(종료 코드 2). `tasklist` 출력을 바이트로 받아 줄 머리의 이미지 이름(ASCII)만 찾는다(콘솔 코드 페이지 cp949 를 해석하지 않는다). 실행 여부를 확인하지 못해도 멈춘다. `--dry-run` 은 알리기만 하고 계속한다.
+2. AddOns 폴더를 찾는다: `--game-root` → 연결 기록에 적힌 값(설치 때 확인한 게임 폴더. 설정 파일이 생기기 전의 `저장된 값` 자리) → 환경 변수 `WOWF_GAME_ROOT` → 기본 경로(5.3). 게임 루트 아래 `Interface\AddOns` 가 폴더로 있어야 하고(루트로 `Interface\AddOns` 자체를 줘도 받는다), 없으면 오류와 `--game-root` 안내로 끝난다(종료 코드 2). 드라이브를 뒤지거나 레지스트리를 읽지 않는다.
+3. 연결 257개의 상태를 읽어 계획을 세운다(읽기만 한다). 겹치는 것(다른 대상의 링크, 연결이 아닌 폴더·파일)이 하나라도 있으면 그 이름과 대상을 보이고 **아무것도 만들거나 풀지 않고** 멈춘다(종료 코드 1). 할 일을 보이고 `[y/N]` 로 묻는다(`--yes` 는 건너뜀, 입력이 없으면 아니오). `--dry-run` 은 여기서 끝나고 게임 폴더와 데이터 폴더에 아무것도 쓰지 않는다.
 4. 데이터를 풀고(4절) 슬롯 256개를 만든다(`python -m wask.slots init` 과 같다).
-5. junction 을 만든다. 같은 대상이면 건너뛰고, 다른 것이 있으면 덮어쓰지 않고 멈춘다.
-6. 바로가기를 묻는다(8절): "바탕화면에 와스크 바로가기를 만들까요? (권장) [Y/n]", "시작 메뉴에도 만들까요? [Y/n]".
-7. 결과와 다음 할 일(벤더 CLI 설치와 로그인, 실행 방법)을 보여 준다.
+5. junction 을 만든다(`_winapi.CreateJunction`, 관리자 권한 불필요). 같은 대상이면 건너뛰고, 다른 것이 있으면 덮어쓰지 않는다. 만든 만큼 연결 기록에 쓴다(중간에 실패해도 만든 것은 기록되어 `wask uninstall` 이 지운다).
+6. 결과와 다음 할 일(게임에서 애드온 확인, `wask doctor`, `wask serve`)을 보여 준다.
 
-옵션: `--yes`(3번은 예, 6번은 기본값으로 답한다), `--no-shortcut`, `--dry-run`(지금의 `-WhatIf`. 게임 폴더와 바탕화면에 아무것도 쓰지 않는다), `--game-root`.
+옵션: `--yes`, `--dry-run`, `--game-root`, `--resource-dir`, `--data-dir`, `--variant`. 정식 변형만 AddOns 연결을 만든다: `--variant dev` 는 데이터와 슬롯만 만들고 `WowAsk-dev` 는 `tools/addon_deploy.py`(14.4)에 맡긴다. 바로가기(8절)는 이 명령에 없다. 종료 코드: 0 정상(`--dry-run` 포함), 1 겹치는 것이 있어 멈춤·취소·실패, 2 게임 실행 중·AddOns 폴더 없음·개발 체크아웃(안내만 하고 아무것도 하지 않는다).
 
 `uv tool install` 직후에는 `wask` 가 PATH 에 없을 수 있다 `[시험 PK 1.3]`. 설치 안내에 `uv tool update-shell` 과 "새 터미널 열기"를 넣는다.
 
@@ -856,7 +860,7 @@ NPC 이름 수집용 개발 전용 애드온(배포하지 않음)은 `WowAskDevT
 | 변형 | 방법 |
 |---|---|
 | dev | `python -X utf8 tools/addon_deploy.py --variant dev --addons <AddOns 폴더>`. `<AddOns>/WowAsk-dev/` 에 `WowAsk-dev.toc` 를 쓰고, 소스의 하위 폴더(`Core`, `UI` 등, `tests` 제외)를 junction 으로 연결한다(`--mode copy` 는 복사). 소스를 고치고 `/reload` 하면 바로 반영된다. 슬롯은 `--slots-root`(기본 `dev/WowAskDevSlots`)에 `WowAskDevSlot001`~`256` 을 만들고 같은 AddOns 에 연결한다. `--remove` 는 이 스크립트가 놓은 것만 지운다(링크는 대상이 소스나 슬롯 원본 폴더 아래일 때만 링크만 지운다, `uninstall.ps1` 과 같은 기준). `--addons` 는 이름이 `AddOns` 인 폴더만 받고, `Wow.exe` 가 실행 중이면 대상과 무관하게 멈춘다 |
-| 정식 | wheel 설치 뒤 `wask install`(P3b·P4). 체크아웃에서 정식 이름으로 시험할 때는 `--variant prod`(폴더 `WowAsk`, 저장소의 `WowAsk.toc` 그대로)이고 `install.ps1 -Variant prod` 가 이를 부른다 |
+| 정식 | wheel 설치 뒤 `wask install`(7절). 체크아웃에서 정식 이름으로 시험할 때는 `--variant prod`(폴더 `WowAsk`, 저장소의 `WowAsk.toc` 그대로)이고 `install.ps1 -Variant prod` 가 이를 부른다 |
 
 - 클라이언트가 하위 폴더 junction 으로 이루어진 `WowAsk-dev` 를 읽는지는 게임에서 확인하지 않았다 `[미검증]`. 읽지 못하면 `--mode copy` 를 쓴다.
 - 체크아웃을 가리키는 정식 이름 연결(`install.ps1 -Variant prod`, `--variant prod --mode link`)에는 소스 TOC 의 `## X-Curse-Project-ID` 가 그대로 보인다. CurseForge 앱이 이 폴더를 자기 프로젝트로 보고 갱신하면 저장소의 `dev/WowAsk` 에 쓸 수 있다 `[미검증]`. 체크아웃 연결을 둔 동안에는 CurseForge 앱이 `WowAsk` 를 관리하지 않게 한다(앱에서 이 애드온을 설치·갱신하지 않는다).
