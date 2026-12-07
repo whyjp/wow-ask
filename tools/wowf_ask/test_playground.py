@@ -499,9 +499,9 @@ class NoGameDataTest(Base):
         self.assertTrue(tools["wowlocal"]["active"])
         self.assertTrue(tools["wowwiki"]["active"])
         self.assertTrue(pg.capabilities(svc)["grounding"]["active"])
-        if svc.wowdb_cb.snapshot()["state"] == "open":
-            self.assertFalse(tools["wowdb"]["active"])
-            self.assertTrue(tools["wowdb"]["reason"])
+        self.assertEqual(svc.wowdb_cb.snapshot()["state"], "open")
+        self.assertFalse(tools["wowdb"]["active"])
+        self.assertIn("응답이 없어", tools["wowdb"]["reason"])
 
     def test_capabilities_real_executor_route(self):
         tmp = self.tmp
