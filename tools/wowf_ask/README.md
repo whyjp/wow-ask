@@ -36,8 +36,10 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 
 ## `wask install`·`uninstall` 동작(wheel 로 설치한 정식 변형)
 사용자 안내(설치 순서, 제거 순서, 문제 해결)는 저장소 README 의 설치와 [`docs/install-troubleshooting.md`](../../docs/install-troubleshooting.md) 에 있고, 개발 체크아웃 설치는 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 에 있다. 아래는 명령의 구현 기준이다.
-- `wask install`: `Wow.exe` 가 실행 중이면 멈춘다. AddOns 폴더는 `--game-root` → 연결 기록에 적힌 값 → 환경 변수 `WOWF_GAME_ROOT` → 기본 경로 순으로 찾고(드라이브 검색·레지스트리 읽기 없음) 끝이 `Interface\AddOns` 여야 한다. 만들 것을 보여 주고 `[y/N]` 로 묻는다(`--yes` 는 건너뜀, `--dry-run` 은 아무것도 쓰지 않고 할 일만 보임). 같은 대상이면 건너뛰고, 다른 링크나 폴더·파일이 있으면 아무것도 만들지 않고 이름과 대상을 보이며 멈춘다. 링크가 아닌 `WowAsk` 폴더(`WowAsk.toc` 있음, CurseForge 설치)는 그대로 두고 슬롯만 연결한다. 개발 체크아웃에서는 안내만 하고 종료 코드 2 다.
+- `wask install`: `Wow.exe` 가 실행 중이면 멈춘다. AddOns 폴더는 `--game-root` → 연결 기록에 적힌 값 → 환경 변수 `WOWF_GAME_ROOT` → 기본 경로 순으로 찾고(드라이브 검색·레지스트리 읽기 없음) 끝이 `Interface\AddOns` 여야 한다. 만들 것을 보여 주고 `[y/N]` 로 묻는다(`--yes` 는 건너뜀, `--dry-run` 은 아무것도 쓰지 않고 할 일만 보임). 같은 대상이면 건너뛰고, 다른 링크나 폴더·파일이 있으면 아무것도 만들지 않고 이름과 대상을 보이며 멈춘다. 링크가 아닌 `WowAsk` 폴더(`WowAsk.toc` 있음, CurseForge 설치)는 그대로 두고 슬롯만 연결한다. 개발 체크아웃에서는 안내만 하고 종료 코드 2 다. 정식 변형은 모든 단계가 끝난 뒤 서비스를 한 번 시작한다: 이미 떠 있으면(`service.json`) 건너뛰고, 아니면 앱 셸과 같은 `app.ensure_service`(`CREATE_NO_WINDOW` 분리 프로세스)로 띄우고 최대 30초 기다려 대시보드 주소를 알린다. `--dry-run` 과 `--no-start`, dev 변형, 멈추거나 취소한 설치에서는 시작하지 않는다. 시작 실패는 설치를 되돌리지 않고 사실 문장, `service.log` 경로와 그 로그의 마지막 줄(최대 2줄)만 알리며 종료 코드는 그대로다(구현 `cli.start_service_after_install`, 시험 `test_service_start`).
 - 연결 기록: `<데이터 폴더>\addon-links.json`(만든 이름과 대상, AddOns 폴더, 설치 버전). `wask uninstall` 은 이 기록에 있는 이름만, 지금 연결이 기록한 대상을 가리키고 그 대상이 이 설치의 패키지 애드온 폴더(`WowAsk`)나 `<데이터 폴더>\slots\<이름>`(슬롯)과 정확히 같을 때만 연결 자체를 지운다. 남의 연결, 연결이 아닌 폴더, 기록에 없는 이름은 건드리지 않는다. 구현은 `wask/addon_link.py`.
+- 환경 변수 `SSLKEYLOGFILE`: 진입점(`cli.main`, `cli.main_gui`)이 지운다. 이 변수가 있으면 uv 관리 Python(OpenSSL 3.5.5)이 키 로그 파일을 열다 `OPENSSL_Uplink: no OPENSSL_Applink` 를 내고 죽어 서비스가 시작하지 못한다(docs/36c 10절 `[관찰]`). 서비스·MCP·`claude` 자식은 지워진 환경을 물려받는다.
+- 서비스 시작 실패: 오류 상자와 `app.log` 에 `service.log` 의 이번 시작 뒤 마지막 의미 있는 줄 최대 2줄(예외 추적의 뼈대 제외, 160자까지)을 함께 보인다(`app.with_log_tail`, `file_log.meaningful_tail`).
 - 종료 코드: 0 정상(`--dry-run` 포함), 1 겹치는 것이 있어 멈춤·기록과 다른 AddOns 폴더·취소·실패, 130 Ctrl+C(그때까지 만든 연결은 기록한다), 2 게임 실행 중이거나 AddOns 폴더를 못 찾음·개발 체크아웃.
 
 ## 사용법(`tools/wowf_ask` 폴더에서, 개발 체크아웃)

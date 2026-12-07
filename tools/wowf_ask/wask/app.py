@@ -47,6 +47,7 @@ EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
 
 
 ERROR_ACCESS_DENIED = 5          # CREATE_BREAKAWAY_FROM_JOB 을 job 이 허용하지 않을 때 CreateProcess 의 오류
+SERVICE_LOG_MARK = "wask app 이 서비스를 시작합니다"      # `spawn_service` 가 service.log 에 남기는 시작 표시(그 뒤의 줄만 이번 실행의 것이다)
 _URL_RE = re.compile(r"http://127\.0\.0\.1:([1-9][0-9]{0,4})/")
 
 
@@ -87,9 +88,9 @@ def spawn_service(paths, forward=(), serve_args=(), *, popen=subprocess.Popen, e
     cwd.mkdir(parents=True, exist_ok=True)
     fh = file_log.open_log(log)
     try:
-        fh.write(file_log.stamp("--- wask app 이 서비스를 시작합니다 ---") + "\n")
+        fh.write(file_log.stamp(f"--- {SERVICE_LOG_MARK} ---") + "\n")
         fh.flush()
-        env = dict(os.environ if environ is None else environ)
+        env = wask_paths.child_env(os.environ if environ is None else environ)     # SSLKEYLOGFILE 는 뺀다(OpenSSL 이 키 로그를 열다 죽는다, wask_paths.UNSAFE_ENV)
         env.update(wask_paths.mcp_env())
         env["PYTHONUTF8"] = "1"
         env["PYTHONUNBUFFERED"] = "1"                 # 로그 파일에 줄이 바로 쓰이게 한다
@@ -109,6 +110,19 @@ def spawn_service(paths, forward=(), serve_args=(), *, popen=subprocess.Popen, e
         fh.close()
 
 
+def service_log_tail(paths, n: int = 2) -> str:
+    """`service.log` 에서 이번 시작 뒤의 마지막 의미 있는 줄 최대 `n` 개(줄바꿈으로 이은 문자열, 없으면 빈 문자열). 오류 상자와 `app.log` 에 같이 보여
+    사용자가 원인을 바로 알게 한다. 예외 추적 전체는 넣지 않는다(`file_log.meaningful_tail`)."""
+    lines = file_log.meaningful_tail(paths.log_dir / "service.log", n, after=SERVICE_LOG_MARK)
+    return "\n".join(lines)
+
+
+def with_log_tail(msg: str, paths) -> str:
+    """`msg` 뒤에 service.log 의 마지막 줄을 붙인다(`서비스 로그의 마지막 줄:` 아래에 한 줄씩). 보일 줄이 없으면 `msg` 그대로."""
+    tail = service_log_tail(paths)
+    return f"{msg}\n서비스 로그의 마지막 줄:\n{tail}" if tail else msg
+
+
 def wait_for_service(paths, proc=None, *, timeout: float = SERVICE_WAIT_S, read=service_info.read,
                      sleep=time.sleep, clock=time.monotonic) -> dict:
     """`service.json` 이 유효하고 대시보드 주소가 있을 때까지 기다린다. 시작한 서비스가 먼저 끝나면(종료 코드 3 = 같은 서비스가 이미 뜨는 중은 제외) 바로 실패다."""
@@ -121,9 +135,9 @@ def wait_for_service(paths, proc=None, *, timeout: float = SERVICE_WAIT_S, read=
             raise ServiceError("서비스가 대시보드 없이 실행 중입니다(--no-dashboard). 창을 열 수 없습니다")
         rc = proc.poll() if proc is not None else None
         if rc is not None and rc != 3:
-            raise ServiceError(f"서비스가 시작하지 못하고 끝났습니다(종료 코드 {rc}). 로그: {paths.log_dir / 'service.log'}")
+            raise ServiceError(with_log_tail(f"서비스가 시작하지 못하고 끝났습니다(종료 코드 {rc}). 로그: {paths.log_dir / 'service.log'}", paths))
         if clock() >= deadline:
-            raise ServiceError(f"서비스가 {timeout:g}초 안에 준비되지 않았습니다. 시작 중일 수 있으니 잠시 뒤 다시 실행하거나 로그를 보세요: {paths.log_dir / 'service.log'}")
+            raise ServiceError(with_log_tail(f"서비스가 {timeout:g}초 안에 준비되지 않았습니다. 시작 중일 수 있으니 잠시 뒤 다시 실행하거나 로그를 보세요: {paths.log_dir / 'service.log'}", paths))
         sleep(POLL_S)
 
 

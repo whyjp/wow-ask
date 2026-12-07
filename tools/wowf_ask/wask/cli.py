@@ -2,7 +2,7 @@
 
     wask --version
     wask doctor   [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--port P] [--json]   읽기 전용 점검
-    wask install  [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--yes] [--dry-run] [--no-shortcuts]   데이터 해제, 슬롯 만들기, 게임 AddOns 연결 257개, 바로가기
+    wask install  [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--yes] [--dry-run] [--no-shortcuts] [--no-start]   데이터 해제, 슬롯 만들기, 게임 AddOns 연결 257개, 바로가기, 서비스 한 번 시작
     wask uninstall [--resource-dir R] [--data-dir D] [--variant V] [--game-root G] [--yes] [--dry-run] 이 도구가 만든 AddOns 연결과 바로가기만 제거
     wask serve    [서비스 옵션 …]                                                         서비스 실행(옵션은 `wask serve --help`)
     wask app      [--resource-dir R] [--data-dir D] [--variant V] [--backend B] [--no-window] [-- 서비스 옵션 …]   서비스를 확인·시작하고 대시보드를 창으로 연다(`waskw` 와 같다)
@@ -61,6 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
     _game_options(i)
     i.add_argument("--dry-run", action="store_true", help="할 일만 보이고 게임 폴더, 데이터 폴더, 바탕화면, 시작 메뉴에 아무것도 쓰지 않는다")
     i.add_argument("--no-shortcuts", action="store_true", help="바탕화면과 시작 메뉴 바로가기를 만들지 않는다(묻지도 않는다)")
+    i.add_argument("--no-start", action="store_true", help="설치를 마친 뒤 서비스를 자동으로 시작하지 않는다(기본은 정식 변형에서 한 번 시작하고 이미 떠 있으면 건너뛴다)")
     uninstall_help = ("`wask install` 이 만든 게임 AddOns 의 연결과 바탕화면·시작 메뉴 바로가기와 아이콘만 제거한다"
                       "(연결 기록에 있는 것만. 실제 폴더, 남의 연결과 바로가기, 데이터와 슬롯은 지우지 않는다)")
     u = sub.add_parser("uninstall", help=uninstall_help, description=uninstall_help)
@@ -111,6 +112,7 @@ def _game_options(p: argparse.ArgumentParser, uninstall: bool = False) -> None:
 
 def main(argv: list | None = None, *, gui: bool = False) -> int:
     """`gui=True` 는 `waskw`(콘솔 창 없음)의 호출이다: `app` 명령의 실패를 메시지 상자로도 알린다."""
+    wask_paths.scrub_process_env()                   # SSLKEYLOGFILE 가 있으면 OpenSSL 이 첫 HTTPS 연결에서 죽는다. 서비스·MCP·claude 자식이 물려받지 않게 먼저 지운다(36c 10절)
     _utf8_stdio()
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == "serve":                  # 서비스 옵션은 서비스의 파서가 받는다(여기서 해석하지 않는다)
@@ -133,6 +135,7 @@ def main_gui(argv: list | None = None) -> int:
     """`waskw`(`[project.gui-scripts]`): 콘솔 창이 없는 `wask app`. 표준 입출력이 없는 프로세스라 진입 직후 로그 파일로 대체하고
     (`file_log.ensure_stdio`), 실패는 메시지 상자와 로그로 알린다. 인자는 `wask app` 과 같다."""
     import wask.file_log as file_log
+    wask_paths.scrub_process_env()                   # `main` 도 지우지만 로그 준비 전에 먼저 지운다
     args = list(sys.argv[1:] if argv is None else argv)
     log = _gui_log_path(args)
     file_log.ensure_stdio(log)
@@ -467,9 +470,55 @@ def cmd_install(a) -> int:
         sc_rc = _apply_shortcuts(paths, sc_items, sc_exe, addons, links_now, prior_sc)
         if sc_rc == 130:
             return 130
-    print(f"[wask] 다음 할 일: 게임에서 애드온 목록의 와스크(WowAsk)가 켜져 있는지 보고, `wask doctor` 로 상태를 본 뒤 `wask serve` 로 {paths.service_name} 를 시작합니다. "
+    state = "skipped"
+    if not getattr(a, "no_start", False):
+        forward = ["--game-root", str(wask_paths.game_root_of_addons(addons))]          # 서비스가 읽을 게임 폴더는 연결한 AddOns 의 게임 폴더다
+        for flag, val in (("--resource-dir", a.resource_dir), ("--data-dir", a.data_dir), ("--variant", a.variant)):
+            if val:
+                forward += [flag, str(val)]
+        try:
+            state = start_service_after_install(paths, forward)
+        except KeyboardInterrupt:
+            print("[wask] 서비스 시작 확인을 중단했습니다(연결은 끝났습니다). 서비스는 시작하는 중일 수 있습니다")
+            return 130
+    else:
+        print("[wask] 서비스: --no-start 라 시작하지 않습니다")
+    start_hint = ("`waskw`(또는 `wask app`)로 창을 엽니다" if state in ("started", "running")
+                  else f"`wask serve` 로 {paths.service_name} 를 시작하거나 `waskw`(또는 `wask app`)로 창을 엽니다")
+    print(f"[wask] 다음 할 일: 게임에서 애드온 목록의 와스크(WowAsk)가 켜져 있는지 보고, `wask doctor` 로 상태를 본 뒤 {start_hint}. "
           "제거는 `wask uninstall`")
     return sc_rc
+
+
+INSTALL_START_WAIT_S = 30.0          # 설치 뒤 서비스가 준비될 때까지 기다리는 시간(데이터는 설치가 이미 풀었다)
+
+
+def start_service_after_install(paths, forward=(), serve_args=(), *, ensure=None, read=None, wait_s: float = INSTALL_START_WAIT_S) -> str:
+    """`wask install` 이 끝난 뒤 서비스를 한 번 시작한다(36c 7절). `started`(시작함), `running`(이미 떠 있어 건너뜀), `failed`(시작하지 못함)를 돌려준다.
+    시작은 앱 셸과 같은 코드(`wask.app.ensure_service` → `spawn_service`: 창 없는 분리 프로세스)를 재사용한다. 실패는 설치 결과를 바꾸지 않는다:
+    사실 문장과 `service.log` 경로(와 그 마지막 줄)만 알리고 예외를 올리지 않는다(Ctrl+C 는 올린다)."""
+    import wask.app as app
+    import wask.service_info as service_info
+    ensure = ensure or app.ensure_service
+    read = read or service_info.read
+    try:
+        running = read(paths)
+    except Exception:                                                        # noqa: BLE001  (상태 파일이 깨졌어도 설치는 끝났다)
+        running = None
+    if running:
+        print(f"[wask] 서비스: 이미 실행 중이라 시작하지 않습니다({running.get('service') or paths.service_name}, pid {running.get('pid')})")
+        return "running"
+    try:
+        info = ensure(paths, forward, serve_args, wait_s=wait_s, say=lambda _m: None)
+        url = app.dashboard_url(info)
+    except Exception as ex:                                                  # noqa: BLE001  (ServiceError 와 시작 중 OSError 모두 설치를 되돌리지 않는다)
+        text = str(ex) if isinstance(ex, app.ServiceError) else f"서비스를 시작하지 못했습니다({type(ex).__name__}: {ex}). 로그: {paths.log_dir / 'service.log'}"
+        print("[wask] 서비스: 설치는 끝났지만 서비스를 시작하지 못했습니다.")
+        for ln in text.splitlines():
+            print(f"[wask]   {ln}")
+        return "failed"
+    print(f"[wask] 서비스: {paths.service_name} 를 시작했습니다(대시보드 {url}). 로그: {paths.log_dir / 'service.log'}")
+    return "started"
 
 
 def _apply_shortcuts(paths, items, exe, addons, links, prior) -> int:

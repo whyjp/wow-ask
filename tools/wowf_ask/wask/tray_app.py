@@ -202,7 +202,7 @@ class Controller:
 
     def spawn_window(self, view: "str | None" = None):
         """창 프로세스를 띄운다(이미 창이 있으면 그 프로세스가 앞으로 가져오고 끝난다). 실패하면 None 과 메시지 상자."""
-        env = dict(os.environ if self.d.environ is None else self.d.environ)
+        env = wask_paths.child_env(os.environ if self.d.environ is None else self.d.environ)     # SSLKEYLOGFILE 는 뺀다(wask_paths.UNSAFE_ENV)
         env.update(wask_paths.mcp_env())
         env["PYTHONUTF8"] = "1"
         self.paths.shell_dir.mkdir(parents=True, exist_ok=True)
