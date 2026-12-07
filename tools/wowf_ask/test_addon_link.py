@@ -21,6 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import wask.addon_link as al  # noqa: E402
 import wask.cli as cli  # noqa: E402
+import wask.shortcuts as shortcuts  # noqa: E402
 import wask.slots as slots  # noqa: E402
 import wask.wask_paths as wp  # noqa: E402
 from test_datapack import make_resource  # noqa: E402
@@ -50,6 +51,11 @@ class Base(unittest.TestCase):
         patch = mock.patch.object(al, "game_running", lambda run=None: self.running)
         patch.start()
         self.addCleanup(patch.stop)
+        # 바로가기 단계(wask.shortcuts)가 진짜 PowerShell 에 닿으면 이 PC 의 실제 바탕화면·시작 메뉴를 읽거나 쓸 수 있다. 닿으면 시험이 실패하게 막는다
+        # (test_shortcuts.py 는 위치와 `.lnk` 읽기·쓰기를 주입하고, RealPowerShellTest 만 이 막이를 풀어 임시 폴더에서 진짜 PowerShell 을 쓴다)
+        self.ps_guard = mock.patch.object(shortcuts, "_ps", side_effect=AssertionError("시험이 진짜 PowerShell 을 부르려 했습니다(바로가기 위치와 읽기·쓰기를 주입하세요)"))
+        self.ps_guard.start()
+        self.addCleanup(self.ps_guard.stop)
         env = mock.patch.dict(os.environ, {}, clear=False)
         env.start()
         self.addCleanup(env.stop)

@@ -8,7 +8,7 @@
   예외: `WowAsk` 가 링크가 아닌 폴더이고 `WowAsk.toc` 가 있으면 CurseForge 등 다른 방법으로 설치된 애드온이라 그대로 두고(`external`) 슬롯만 연결한다.
 - 만든 연결은 연결 기록(`<쓰기 루트>/addon-links.json`)에 이름과 대상으로 적는다. 제거는 이 기록에 있는 이름만, 그리고 지금 연결의 대상이 기록과 같고
   이 설치의 애드온 폴더·슬롯 폴더(경계가 맞는 정확한 경로)일 때만 링크 자체만 지운다. 기록에 없는 이름, 연결이 아닌 폴더, 남의 대상은 건드리지 않는다.
-- 연결 기록은 파일 하나이고 임시 파일에 쓴 뒤 교체한다.
+- 연결 기록은 파일 하나이고 임시 파일에 쓴 뒤 교체한다. 바로가기(`wask.shortcuts`)의 기록은 같은 파일의 `shortcuts` 항목이다(없어도 읽힌다).
 """
 from __future__ import annotations
 
@@ -163,6 +163,12 @@ def _valid_marker(m) -> dict:
                 or x["name"] in seen:
             raise LinkError("연결 기록의 항목이 맞지 않습니다")
         seen.add(x["name"])
+    sc = m.get("shortcuts")          # 바로가기 기록(docs/36c 8절): 없는 이전 판의 기록도 읽는다
+    if sc is not None:
+        ok = isinstance(sc, dict) and isinstance(sc.get("icon"), str) and isinstance(sc.get("files"), list) and all(
+            isinstance(x, dict) and all(isinstance(x.get(k), str) and x[k] for k in ("kind", "path", "folder", "target")) for x in sc["files"])
+        if not ok:
+            raise LinkError("연결 기록의 바로가기 항목이 맞지 않습니다")
     return m
 
 
@@ -192,10 +198,15 @@ def marker_game_root(marker: dict | None) -> str | None:
     return str(Path(*Path(marker["addons"]).parts[:-2]))     # `Interface\AddOns` 두 구간을 뗀다(경로 조합 검사가 .parent 연쇄를 막는다)
 
 
-def save_marker(path: Path, addons: Path, links: dict, variant: str, version: str) -> None:
-    """연결 기록을 임시 파일에 쓴 뒤 교체한다. links 가 비면 기록을 지운다."""
+def marker_shortcuts(marker: dict | None) -> dict | None:
+    """기록의 바로가기 항목(`wask.shortcuts` 가 만들고 읽는다). 없으면 None."""
+    return marker.get("shortcuts") if marker else None
+
+
+def save_marker(path: Path, addons: Path, links: dict, variant: str, version: str, shortcuts: dict | None = None) -> None:
+    """연결 기록을 임시 파일에 쓴 뒤 교체한다. 연결과 바로가기가 모두 비면 기록을 지운다."""
     path = Path(path)
-    if not links:
+    if not links and not shortcuts:
         try:
             path.unlink()
         except FileNotFoundError:
@@ -203,6 +214,8 @@ def save_marker(path: Path, addons: Path, links: dict, variant: str, version: st
         return
     body = {"schema": MARKER_SCHEMA, "tool": "wask", "version": version, "variant": variant, "addons": str(addons),
             "links": [{"name": n, "target": str(links[n])} for n in sorted(links)]}
+    if shortcuts:
+        body["shortcuts"] = shortcuts
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(body, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
