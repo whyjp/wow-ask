@@ -28,25 +28,6 @@
       "licenseLine": "코드는 GPL-3.0으로 배포한다"
     },
     {
-      "id": "runtime-deps",
-      "name": "실행 의존성(트레이 등)",
-      "use": "트레이 아이콘 pystray, 앱 창 pywebview",
-      "license": "LGPL-3.0 외 MIT",
-      "cond": "동봉 안 함, LGPL 전문 동봉, 교체 가능",
-      "src": "https://github.com/moses-palmer/pystray",
-      "tip": "트레이 아이콘은 pystray(LGPL-3.0)를 씁니다. pystray 는 와스크에 들어 있지 않고 설치할 때 PyPI 에서 받으며, 사용자는 다른 버전으로 바꿀 수 있습니다. LGPL-3.0 전문은 저장소의 LICENSE-LGPL-3.0 에 있습니다. 앱 창은 pywebview(BSD-3-Clause)를 쓰고 따라오는 패키지는 MIT·BSD·PSF 계열입니다.",
-      "files": [
-        "LICENSE-LGPL-3.0"
-      ],
-      "section": "실행 의존성",
-      "terms": [
-        "트레이 아이콘은 pystray(LGPL-3.0)를 씁니다",
-        "다른 버전으로 바꿀 수 있다",
-        "`LICENSE-LGPL-3.0`"
-      ],
-      "licenseLine": "pystray LGPL-3.0, 나머지는 MIT·BSD 계열"
-    },
-    {
       "id": "wanted-sans",
       "name": "Wanted Sans",
       "use": "대시보드 글꼴, 인게임 선택 글꼴",
@@ -250,6 +231,25 @@
       ],
       "licenseLine": "데이터 라이선스 없음",
       "row": "azeroth.wiki"
+    },
+    {
+      "id": "runtime-deps",
+      "name": "실행 의존성(트레이 등)",
+      "use": "트레이 아이콘 pystray, 앱 창 pywebview",
+      "license": "LGPL-3.0 외 MIT",
+      "cond": "동봉 안 함, LGPL 전문 동봉, 교체 가능",
+      "src": "https://github.com/moses-palmer/pystray",
+      "tip": "트레이 아이콘은 pystray(LGPL-3.0)를 씁니다. pystray 는 와스크에 들어 있지 않고 설치할 때 PyPI 에서 받으며, 사용자는 다른 버전으로 바꿀 수 있습니다. LGPL-3.0 전문은 저장소의 LICENSE-LGPL-3.0 에 있습니다. 앱 창은 pywebview(BSD-3-Clause)를 쓰고 따라오는 패키지는 MIT·BSD·PSF 계열입니다.",
+      "files": [
+        "LICENSE-LGPL-3.0"
+      ],
+      "section": "실행 의존성",
+      "terms": [
+        "트레이 아이콘은 pystray(LGPL-3.0)를 씁니다",
+        "다른 버전으로 바꿀 수 있다",
+        "`LICENSE-LGPL-3.0`"
+      ],
+      "licenseLine": "pystray LGPL-3.0, 나머지는 MIT·BSD 계열"
     },
     {
       "id": "wowf-io",

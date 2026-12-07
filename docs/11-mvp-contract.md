@@ -1562,7 +1562,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 ### 39.1 항목과 근거
 
-- 항목은 `NOTICE.md` 의 `##` 절마다 하나씩 12개다: 와스크(GPL-3.0), Wanted Sans(SIL OFL 1.1), QuestieDB·Questie, wago.tools DB2, OpenMap, wowsims/forever, What's Training, forever-db, Leatrix Maps, Blizzard UI 문서·API, azeroth.wiki, wowf.io. 각 항목은 이름, 쓰는 곳, 라이선스, 조건 한 줄, 출처(이름 또는 URL), 자세한 설명(툴팁), 전문 파일 위치를 가진다.
+- 항목은 `NOTICE.md` 의 `##` 절마다 하나씩 13개다: 와스크(GPL-3.0), Wanted Sans(SIL OFL 1.1), QuestieDB·Questie, wago.tools DB2, OpenMap, wowsims/forever, What's Training, forever-db, Leatrix Maps, Blizzard UI 문서·API, azeroth.wiki, 실행 의존성(pystray LGPL-3.0 등), wowf.io. 각 항목은 이름, 쓰는 곳, 라이선스, 조건 한 줄, 출처(이름 또는 URL), 자세한 설명(툴팁), 전문 파일 위치를 가진다.
 - 사실은 `NOTICE.md` 와 `licenses/` 파일에서만 가져온다. 확인하지 못한 것은 조건 줄에 `확인 필요` 로 쓰고 경고색으로 칠한다(Leatrix Maps 의 All Rights Reserved, QuestieDB 와 OpenMap, forever-db 의 라이선스 확인 대기, wago.tools 의 재배포 허락).
 - wago.tools(Blizzard 게임 데이터): 이 데이터를 가공한 값이 압축 데이터 팩에 들어가 배포되며, 고지 전문은 오픈소스 라이선스를 주장하지 않고 권리자가 요청하면 해당 내용을 뺀 새 버전을 낸다고 적는다. wago.tools 나 Blizzard 의 재배포 허락은 확인하지 못했다(`NOTICE.md` 의 `[미검증]`, 조건 줄 `확인 필요`).
 - 와스크 항목은 GPL-3.0 배포만 말하고 단정하지 않는다: Leatrix Maps 같은 일부 원천은 허락이나 조건이 달라 아래 항목을 보게 한다. NOTICE.md 는 Leatrix 추출 값(`tools/wowf_db/vendor/leatrix/`, 저작자 허락 미확인)이 저장소에 있다고 적고 코드도 그렇다(`git ls-files`, 빌드의 Leatrix 단계). `docs/27` 의 서술은 이에 맞춰 고쳤다.
@@ -1585,7 +1585,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 ### 39.4 시험과 확인
 
-- 시험: `run_tests.py --only license_tab`(항목 12개와 순서, 필수 항목 사실, 첫 쪽 내용, 읽기 전용 입력칸, 넘기기, 휠, 높이와 겹침, 두 글꼴 선택에서의 글자 폭, 확인 필요 표기, 툴팁, 슬래시와 별칭, 탭 버튼 5개의 폭), `license_tab` 의 오류 대체(`A.BuildLicenseTab` 가 오류를 내도 설정 창은 5개 탭으로 만들어지고 라이선스 탭만 안내 한 줄, `A.ReportError` 로 보고), `settings_tabs`(5개 탭), `font`(글꼴 버튼 폭 검사를 버튼의 `_text` 기준으로 고쳐 두 선택 상태를 모두 본다). `python -X utf8 -m unittest tools.wowf_ask.test_addon_licenses`(NOTICE 와 JSON, 생성 파일, TOC 순서 일치).
+- 시험: `run_tests.py --only license_tab`(항목 13개와 순서, 필수 항목 사실, 첫 쪽 내용, 읽기 전용 입력칸, 넘기기, 휠, 높이와 겹침, 두 글꼴 선택에서의 글자 폭, 확인 필요 표기, 툴팁, 슬래시와 별칭, 탭 버튼 5개의 폭), `license_tab` 의 오류 대체(`A.BuildLicenseTab` 가 오류를 내도 설정 창은 5개 탭으로 만들어지고 라이선스 탭만 안내 한 줄, `A.ReportError` 로 보고), `settings_tabs`(5개 탭), `font`(글꼴 버튼 폭 검사를 버튼의 `_text` 기준으로 고쳐 두 선택 상태를 모두 본다). `python -X utf8 -m unittest tools.wowf_ask.test_addon_licenses`(NOTICE 와 JSON, 생성 파일, TOC 순서 일치).
 - `[미검증]` 인게임 확인 항목(오프라인 mock 은 글꼴 경로를 보지 않고 글자 폭을 근사한다): (1) 와스크 글꼴과 게임 공통 글꼴 두 선택에서 이름, 라이선스, 쓰는 곳, 조건 줄이 칸 안에서 잘리거나 겹치지 않는지, (2) 출처 입력칸을 눌러 Ctrl+C 로 복사가 되고 고쳐지지 않는지, (3) 마우스 휠이 목록 위에서 한 항목씩 움직이는지, (4) 툴팁 위치와 길이(설명 최대 324자 + 파일 목록 최대 약 220자라 길면 화면 위쪽을 넘을 수 있다), (5) 최소 창(640x520)에서 탭 본문이 넘치지 않는지, (6) 탭 버튼 5개가 겹치지 않는지.
 
 
