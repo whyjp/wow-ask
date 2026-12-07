@@ -175,7 +175,7 @@ class Route:
 | `codex.cli` | `cli_default` | CLI 기본 모델 | `None`(`--model` 을 주지 않는다) | 예. 관문에서 목록을 정한다 `[미검증]` |
 | `gemini.agy` | `cli_default` | CLI 기본 모델 | `None` | 예. 관문에서 정한다 `[미검증]` |
 
-- 등급(`빠름/표준/깊음`)은 모델을 고르는 화면 라벨이다. 하네스의 tier(`deep`, `fast`, `salvage`, `verify`)와 다른 축이다. 지금처럼 **고른 모델 하나를 모든 tier 에 쓴다**(현행 동작과 같다, A-10). P5a 설정의 `tiers`(tier 별 제공자·모델)는 이 문서의 화면이 쓰지 않는다. `tiers` 가 비어 있지 않으면 runtime 은 무시하고 카드에 "고급 설정의 tier 별 지정은 아직 반영하지 않습니다"를 보인다(A-10).
+- 등급(`빠름/표준/깊음`)은 모델을 고르는 화면 라벨이다. 하네스의 tier(`deep`, `fast`, `salvage`, `verify`)와 다른 축이다. 지금처럼 **고른 모델 하나를 서비스가 부르는 모든 tier(deep, fast, salvage)에 쓴다**(현행 동작과 같다, A-10. verify 는 서비스가 부르지 않는다, A-35). P5a 설정의 `tiers`(tier 별 제공자·모델)는 이 문서의 화면이 쓰지 않는다. `tiers` 가 비어 있지 않으면 runtime 은 무시하고 카드에 "고급 설정의 tier 별 지정은 아직 반영하지 않습니다"를 보인다(A-10).
 - `claude-*-5-5` 세 id 가 구독 OAuth 토큰으로 Messages 에서 쓸 수 있는지는 `[미검증]`(아침 시험 항목). 단가는 `executors/claude_cli.PRICE_PER_MTOK` 에 이미 있다 `[관찰 claude_cli.py:430]`.
 
 ### 2.6 설정 스키마
@@ -255,6 +255,7 @@ class ConnectRuntime:
 | `claude_runner.py` `ask_stream` | `executor.caps.web == "none"` 이면 `req.tools` 에서 `WebSearch`·`WebFetch` 를 빼고 `req.system` **끝**에 `WEB_OFF_PROMPT` 를 붙인다(36a 6절). `caps.partial` 이 False 면 워치독 모델 멈춤 한도를 60초로 늘린다 |
 | `prompts.py` | 새 상수 `WEB_OFF_PROMPT`(접미, 바이트 고정). `SYSTEM_PROMPT` 는 그대로 |
 
+- 모델을 부르는 길이 `ask_fn` 하나뿐인지 확인했다 `[관찰 a88c39d]`: 서비스의 deep·fast·salvage 는 모두 `self.ask_fn(...)` 을 지나고(1822, 2598, 2844행), `claude_runner.verify_answers`·`build_verify_cmd`(verify tier)는 서비스·`memory.py`·`persona.py`·`wowdb.py` 어디에서도 부르지 않는다. 패키지 안에서 `claude` 실행 파일을 직접 찾는 곳은 `cli.py` 의 `wask doctor`(`shutil.which`, 모델 호출 없음)뿐이다. 그래서 질의별 스냅샷만으로 "한 질의는 한 회사"(36b 8절)가 지켜진다. 이후 서비스가 verify 를 부르게 되면 같은 `Resolved.ask_fn` 을 지나게 하고, 비 Claude 경로에서는 끈다(A-35).
 - 자식 환경(인증 변수 제거)과 Job Object 는 **이 커밋에 넣지 않는다.** `claude_runner.ask` 가 이미 받는 `popen`·`runner` 주입점으로 runtime 이 감싼 함수를 넘긴다(B2). `executors/claude_cli.py` 의 바이트는 바꾸지 않는다.
 - runtime 의 비 Claude 경로 ask 함수는 늘 스트리밍 경로(`on_event` 를 준다)로 부른다. 비스트리밍 `ask()` 분기(`runner=subprocess.run`)는 `claude.cli` 에만 남는다.
 - 새 실행기는 `RunResult.extras` 에 `timing`(dict)과 `estimate`(`cost_usd`, `turns`, `usage`)를 반드시 채운다. `ask_stream` 이 두 키를 읽는다 `[관찰 claude_runner.py:856]`.
@@ -549,6 +550,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | `tray_app.py`, `test_tray.py` | 메뉴 이름, 상태 줄 | B4 |
 | `dashboard/dev_mock.py` | `/api/providers*` 목업 | B4 |
 | `testdata/wheel_files.txt` | 새 파일 목록 | B1 |
+| `test_cache_route.py` | `DEV_DIRS` 에 `testdata` 를 더한다. 분류 시험(`package_modules`)은 `tools/wowf_ask` 아래 `.py` 를 모두 훑으므로 `testdata/fake_cli/fake_cli.py`, `testdata/mock_oauth.py`, `testdata/mock_messages.py` 가 분류 대상이 되기 때문이다 `[관찰 test_cache_route.py:161-175]`. 지금 `testdata/` 에는 `.py` 가 없다 | B1 |
 | `test_prompt_hashes.py` 골든 | `WEB_OFF_PROMPT` 추가 | B1 |
 
 ### 6.3 의존 방향
@@ -729,6 +731,8 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-32 | 터미널 | `wt` 우선, 없으면 `cmd /k`, 창을 남김 | 닫히게 하면 결과를 못 봄 | B2 | 열림 | |
 | A-33 | CLI 최소·시험한 최고 버전 값 | B2 가 이 PC 의 실제 버전으로 채우고 `loginExpiresAt` 근거로 Claude 최소 2.1.318 | 값만 | B2 | 열림 | 36b 6.1 |
 | A-34 | 명령줄 길이가 80% 를 넘을 때 stdin 전달 | 이번 범위에서 하지 않고 계측만(바꾸면 argv 골든·epoch 이동) | `executors/claude_cli.py`, 골든 | 계측 결과 뒤 | 열림 | R21 |
+| A-35 | `ask_fn` 밖에서 모델을 부르는 길 | 지금은 없다(2.7절 관찰). verify tier 를 서비스가 부르게 되면 `Resolved.ask_fn` 을 지나게 하고 비 Claude 경로에서는 끈다. `wask doctor` 는 `claude` 만 찾으므로 B2 가 네 경로의 설치·버전 점검을 더한다 | 새 호출 지점이 생기면 그 묶음이 이 규칙을 따른다 | 해당 지점이 생길 때 | 열림 | 36b 8 |
+| A-36 | K-01~K-04 를 누가 언제 확인하는가 | 지시자가 B3a 착수 전에 확인 담당을 정한다(이 문서의 작성자는 웹 조사를 하지 않았다). 확인 전에는 B3a·B3b 가 모의 서버까지만 간다 | 확인되지 않으면 아침 O1·O2 라이브 시험을 할 수 없다 | B3a 착수 전 | 열림 | U3 |
 | K-01 | Anthropic OAuth 승인·토큰·폐기 주소 | 구현 전 확인 `[미검증]` | `adapters.py` | B3a 착수 전 | 열림 | 36b 13 |
 | K-02 | 클라이언트 식별자(어댑터 (가) 등록 정보, (나) 값) | 구현 전 확인 `[미검증]`. 저장소 문서에 적지 않는다 | `adapters.py` | B3a 착수 전 | 열림 | 36b 13 |
 | K-03 | scope 와 승인 뒤 코드 전달 방식(루프백·붙여넣기) | 구현 전 확인 `[미검증]` | `adapters.py`, `receive.py` | B3a 착수 전 | 열림 | 36b 13 |
