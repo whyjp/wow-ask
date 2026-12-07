@@ -458,11 +458,17 @@ class FailureTest(Base):
 
 class ServiceStateTest(Base):
     def test_install_and_submit_keep_cache_signature(self):
-        svc = self.make()
-        before = (svc.cache_epoch, svc.cache_route)
+        store = CountingStore(self.tmp / "slots", variant="dev")
+        svc = sv.AskService(self.tmp / "no-game", store, CountingCache(None), sv.CostLog(None), ask_fn=self.ask,
+                            log=self.logs.append, route_id="fake", model="haiku", cache_epoch="e0e0e0e0e0e0")
+        before = (svc.cache_epoch, svc.cache_route)        # install 전
+        self.assertEqual(before, ("e0e0e0e0e0e0", "fake|haiku"))
+        self.entrance = pg.install(svc)
+        self.assertEqual((svc.cache_epoch, svc.cache_route), before, "install 이 답 캐시 서명을 바꿨다")
+        svc.start()
+        self.addCleanup(svc.stop)
         self.run_one(ask_req(options={"cache_read": True, "cache_write": True}))
-        self.assertEqual((svc.cache_epoch, svc.cache_route), before)
-        self.assertEqual(svc.cache_route, "fake|haiku")
+        self.assertEqual((svc.cache_epoch, svc.cache_route), before, "submit 이 답 캐시 서명을 바꿨다")
 
     def test_record_key_is_the_harness_cache_key(self):
         self.make()
