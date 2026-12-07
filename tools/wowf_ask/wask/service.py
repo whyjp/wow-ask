@@ -399,6 +399,7 @@ EPOCH_EXCLUDED = {
     "wask/write_guard.py": "대시보드 쓰기 요청의 보안 판정(W1~W7, docs/22 5.2). 답 경로가 import 하지 않는다",
     "wask/settings_store.py": "설정 파일 settings.json 저장소(docs/22 4.2). 질의 경로가 아직 읽지 않는다",
     "wask/audit_log.py": "쓰기 API 감사 로그 audit.jsonl(docs/22 4.7). 답 경로가 import 하지 않는다",
+    "wask/playground.py": "playground 입구(질의를 큐에 넣고 슬롯 쓰기를 막는다). 답 조립 순서를 바꾸지 않는다",
     "wask/iconstore.py": "아이콘 저장소(대시보드)",
     "wask/iconstore_blp.py": "아이콘 변환(대시보드)",
     "persona_cases.py": "시험 자료",
@@ -3873,6 +3874,8 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
         profiles_dir=paths.profiles_dir, history_path=paths.history,
         days=a.retention_days, enabled=not a.no_retention)
     svc.retention.busy = svc.busy_tids
+    import wask.playground as playground
+    playground.install(svc)   # playground 입구(docs/36f 2절): 슬롯 쓰기 차단 래퍼, svc.playground
     print(f"[ask] 스레드 메모리: {a.thread_memory}, 보관 정리: "
           f"{'끔' if a.no_retention else f'{a.retention_days:g}일'}")
     server = None
