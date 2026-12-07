@@ -1046,6 +1046,8 @@ def profile_summary(p):
 #   set=<route>:<state>[,...]  경로 상태를 덮어쓴다(state 는 status.state 값)   env=<route>:<KEY>[,...]  환경 변수 이름 표시
 #   receive=paste|loopback  oauth 로그인 받기 방식   hold=1  로그인 진행 상태를 끝내지 않는다   termfail=1  터미널 열기 실패(501)
 #   adapter=0|1  claude.oauth 어댑터 유무(0 이면 상태 unavailable·사유 adapter_missing, 모든 쓰기가 409). 기본은 first·ready 에서 0, oauth·allok 에서 1
+#   url=1  로그인 응답에 인증 주소(url)를 넣는다   web=1  CLI 경로도 터미널 창 없는 웹 로그인(kind=browser, 받는 쪽 loopback)으로 답한다
+#   urlkind=http  url 을 http 주소로 준다(화면은 링크로 쓰지 않아야 한다)
 #   conflict=1  다음 select 가 rev_conflict   tiers=1  tiers_ignored   days=<n>  만료까지 일수
 import wask.connect.models as _cmodels  # noqa: E402
 import wask.connect.notices as _cnotices  # noqa: E402
@@ -1103,7 +1105,8 @@ def prov_reset(scenario="first", q=None):
     PROV.clear()
     PROV.update({"scenario": scenario, "rev": 7 if scenario != "first" else 1, "selection": sel, "acks": acks, "status": st,
                  "receive": one("receive", "loopback"), "hold": one("hold") == "1", "termfail": one("termfail") == "1",
-                 "conflict": one("conflict") == "1", "tiers": one("tiers") == "1", "logins": {}})
+                 "conflict": one("conflict") == "1", "tiers": one("tiers") == "1", "logins": {},
+                 "url": one("url") == "1", "web": one("web") == "1", "urlkind": one("urlkind", "https")})
 
 
 def _prov_setup():
@@ -1216,22 +1219,26 @@ def prov_post(path, body):
                     return _perr("notice_required", "안내 확인이 필요합니다.", 409, route=r.id, group=nk[0], version=_cnotices.current(*nk)["version"])
                 if st["state"] == "not_installed":
                     return _perr("not_installed", "CLI 가 설치돼 있지 않습니다.", 409)
-                if _croutes.login_kind(r) == "terminal":
+                extra = {}
+                if PROV["url"] or PROV["urlkind"] != "https":
+                    extra["url"] = f"{PROV['urlkind']}://auth.example.invalid/oauth?mock=1"
+                if _croutes.login_kind(r) == "terminal" and not PROV["web"]:
                     cmd = PROV_TERMINAL_CMD[r.id][0]
                     if PROV["termfail"]:
                         return _perr("terminal_unavailable", "터미널 창을 열 수 없습니다.", 501, command=cmd)
                     st["state"] = "logging_in"
                     PROV["logins"]["term:" + r.id] = time.time()
-                    return 202, {"schema": 1, "kind": "terminal", "command": cmd}
+                    return 202, {"schema": 1, "kind": "terminal", "command": cmd, **extra}
                 lid = "mockLogin" + str(len(PROV["logins"]) + 1).zfill(3)
                 PROV["logins"][lid] = {"route": r.id, "t0": time.time(), "state": "awaiting_code" if PROV["receive"] == "paste" else "awaiting_browser"}
                 st["state"] = "logging_in"
-                return 202, {"schema": 1, "kind": "browser", "login_id": lid, "receive": PROV["receive"], "expires_at": int(time.time() + 600)}
+                return 202, {"schema": 1, "kind": "browser", "login_id": lid, "receive": PROV["receive"], "expires_at": int(time.time() + 600), **extra}
             if act == "logout":
                 if _croutes.login_kind(r) == "terminal":
                     cmd = PROV_TERMINAL_CMD[r.id][1]
                     if PROV["termfail"]:
                         return _perr("terminal_unavailable", "터미널 창을 열 수 없습니다.", 501, command=cmd)
+                    st.update(_pst("logged_out"))   # 터미널에서 로그아웃을 마쳤다고 보고 다음 상태 읽기에서 반영한다
                     return 202, {"schema": 1, "kind": "terminal", "command": cmd}
                 st.update(_pst("logged_out"))
                 return 200, {"schema": 1, "revoked": True, "deleted": True}

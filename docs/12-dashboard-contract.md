@@ -99,7 +99,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 | `stats` | 탭 이름 `통계`. 오늘 비용, 질의 수, 캐시 적중률, 평균·p95 응답 시간, 의도별 건수, 슬롯 진행(`남음` 표시는 서버가 주는 값이 있을 때만). 간단한 막대/스파크라인(SVG, 직접 그림) |
 | `memory` | 탭 이름 `메모리`. 플레이어 상태(프로필 카테고리), 전체 메모리, 대화 메모리 세 탭. `?tab=state|notes|threads`. API 는 2절의 `/api/profile*`, `/api/thread*`(docs/11 17·26절) |
 | `persona` | 탭 이름 `페르소나`. 호칭·말투 설정(`/api/persona`, docs/11 38절). 격자에는 없고 단독 보기만 있다 |
-| `providers` | 탭 이름 `모델 선택`. 경로 카드 넷(Claude · 구독 로그인, Claude · 로컬 CLI, Gemini · agy, OpenAI · Codex), 경로별 모델, 상태, 로그인·로그아웃·상태 확인 버튼, 위험·외부 전송 고지 대화상자. 격자에는 없고 단독 보기만 있다. 서비스 첫 실행에는 가드가 이 보기로 보낸다(`?view=providers&from=setup`). `dashboard/providers.js` 가 `WaskDash.registerView` 로 등록한다(4.1 아래) |
+| `providers` | 탭 이름 `모델 선택`. 연결된 경로 행(Claude · 구독 로그인, Claude · 로컬 CLI, Gemini · agy, OpenAI · Codex 중 로그인 정보가 있거나 활성인 경로)과 `+ 추가` 팝오버, 행의 `⋯` 메뉴(재인증·연결 해제), 경로별 모델, 상태, 상태 확인 버튼, 위험·외부 전송 고지 대화상자. 격자에는 없고 단독 보기만 있다. 서비스 첫 실행에는 가드가 이 보기로 보낸다(`?view=providers&from=setup`). `dashboard/providers.js` 가 `WaskDash.registerView` 로 등록한다(4.1 아래) |
 | (없음) | **대시보드**: `report`, `queries`, `console`, `stats`, `memory` 를 한 화면에 반응형 격자로. 각 패널 제목에 `새 창으로 열기` 버튼(`window.open(url, '_blank', 'popup,width=520,height=720')`) |
 - 상단 바에 게임 연결 상태(`game.connected`), 서버 시간, 진행 중 질의 수. SSE 끊김 시 자동 재연결과 "연결 끊김" 배지. `connect.ready=false` 이면 `모델 선택 필요` 배지(누르면 `providers` 보기)가 붙는다.
 - **보기 등록부.** `app.js` 가 `window.WaskDash = Object.freeze({registerView, writeFetch, onSse})` 를 노출하고(`createRegistry`, `makeWriteFetch`), 별도 파일의 보기는 `WaskDash.registerView('<id>', mount)` 로 등록한다. 보기 파일은 자기 `EventSource` 를 열지 않고 `onSse` 를 쓰며, 쓰기 요청은 `writeFetch` 가 토큰을 붙인다. 현재 등록하는 보기는 `providers` 하나다. `/api/playground*` 와 `playground` 보기는 없다(docs/36f 는 설계).

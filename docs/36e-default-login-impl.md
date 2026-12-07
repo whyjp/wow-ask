@@ -51,8 +51,8 @@
 | 36b 2절 Route 표 | id `claude.oauth`, 정책 `experimental`, `selectable=True`(A-02, A-08) |
 | 36b 3절 Gate | 검사 시점은 선택·로그인·추론과 OAuth 토큰 교환 확인이다(2.4절) |
 | 36b 5절 설치 감지·로그아웃 행 | 사용자 지정 경로가 먼저이고 질의 경로는 `.exe` 만이다(A-41). CLI 경로의 로그아웃은 터미널에서 벤더 명령을 연다(A-16) |
-| 36b 9.1 E5, 12절 | `claude.oauth` 는 카드 넷 중 하나이고 `openai.siwc` 만 접힌 구역에 둔다. `claude.oauth` 는 위험 고지 확인 뒤 활성 경로로 고를 수 있다(A-08) |
-| 36b 15절 | 카드 넷(5.3절). API 의 정본은 이 문서 6.1절 |
+| 36b 9.1 E5, 12절 | `claude.oauth` 는 경로 넷 중 하나이고 `openai.siwc` 만 접힌 구역에 둔다. `claude.oauth` 는 위험 고지 확인 뒤 활성 경로로 고를 수 있다(A-08) |
+| 36b 15절 | 경로 넷의 행 목록(5.3절). API 의 정본은 이 문서 6.1절 |
 | 36c 11.2 메뉴 | `모델 선택…`, 상태 줄에 선택 경로의 준비 여부(A-23) |
 | 22 4.3 API 표 | 제공자 API 의 정본은 이 문서 6.1절 |
 | 12 대시보드 계약 | `providers` 보기, `/api/providers*`, `connect` 요약, 보기 등록부, 첫 실행 가드, 확장 쓰기 규칙 |
@@ -128,7 +128,7 @@ class Route:
 준비 판정(`GET /api/providers` 의 `ready`, `setup`):
 
 - `setup.needed=true` 이고 `reason` 은 다음 순서로 첫 번째 해당 값이다: `no_selection`(설정에 `selection.route` 없음) → `adapter_missing`(선택 경로의 어댑터가 이 빌드에 없음) → `not_eligible`(손으로 고친 설정의 관문 전 경로) → `notice_required`(선택 경로의 고지 확인 없음) → `not_installed` → `version_unsupported` → `policy_blocked`(차단 스위치가 걸린 경로는 상태를 이 값으로 본다) → `logged_out` → `expired` `[관찰 runtime._setup]`.
-- `unknown`·`expiring`·`logging_in`·`rate_limited` 는 `setup.needed=false` 다. 카드에 안내만 보인다(`agy` 는 첫 질의 전까지 늘 `unknown` 이므로 막으면 영원히 막힌다).
+- `unknown`·`expiring`·`logging_in`·`rate_limited` 는 `setup.needed=false` 다. 행에 안내만 보인다(`agy` 는 첫 질의 전까지 늘 `unknown` 이므로 막으면 영원히 막힌다).
 - 모든 경로의 `status` 객체에는 `state`, `reason`, `message`, `version`, `expires_at`, `checked_at`, `env_keys`, `notes` 키가 항상 있다(값이 없으면 `null` 또는 빈 목록). `notes` 는 실행을 막지 않는 경고 코드(예: `version_above_tested`, `cli_unsupported_install`)다 `[관찰 status.RouteStatus.view]`.
 - 어댑터 유무는 `wask/connect/routes.py` 의 `ADAPTERS`(Route id → 있음 여부) 한 곳에서 정한다. `False` 인 Route 는 선택·로그인·추론 세 시점의 Gate 가 모두 `adapter_missing` 으로 거부하고, `ack` 를 뺀 `select`·`login`·`check`·`logout`·`login/{id}/code`·`login/{id}/cancel` 은 409 `adapter_missing` 이다(로그인 상태 조회 GET 은 흐름이 없어 404 `not_found`) `[관찰]`.
 - `ready = not setup.needed`.
@@ -151,7 +151,7 @@ class Route:
 | `adapter_missing` | 이 빌드에 그 Route 의 인증 어댑터가 없음(`routes.ADAPTERS`) | 실행 전 차단, salvage 없음 | "이 빌드에는 고른 경로의 연결 어댑터가 없습니다"와 모델 선택으로 가는 안내 |
 | `cmdline_too_long` | 조립한 명령줄이 Windows 한도(32,767자)를 넘음(`claude.cli`) | 실행하지 않음. **salvage 는 건너뛰지 않는다**(증거 요약만의 짧은 요청은 될 수 있다) | "질문이 너무 길어…" |
 | `cli_unsupported_install` | `.cmd`·`.bat`·확장자 없는 래퍼 설치(npm 설치 등). 질의 경로는 `.exe` 만 받는다 | 실행하지 않음, salvage 도 같은 CLI 라 건너뜀 | "claude.exe 로 설치된 Claude Code 가 필요합니다"(상태·로그인은 된다) |
-| `login_cancelled`, `login_timeout`, `login_state_mismatch` | PKCE 흐름 | 질의와 무관 | 로그인 카드 |
+| `login_cancelled`, `login_timeout`, `login_state_mismatch` | PKCE 흐름 | 질의와 무관 | 로그인 행 |
 
 - 질의 결과 dict 에 `error_kind` 를 더하는 것은 `connect/runtime.py` 의 ask 래퍼다. 서비스는 `error_kind ∈ errors.SALVAGE_SKIP = {auth_required, rate_limited, policy_blocked, cli_missing, cli_version_unsupported, adapter_missing, cli_unsupported_install}` 이면 salvage 를 건너뛴다(B1 이 `AskService._salvage` 첫머리에 한 줄, A-29). `cmdline_too_long` 은 이 집합에 없다 `[관찰 errors.py]`.
 - 실패 뒤 상태 재확인: `cli_owned` 경로의 질의가 `no result`·`exit N` 으로 끝나면 상태 명령을 한 번(제공자당 10초에 1회 한도 안에서) 다시 돌린다. 로그아웃·만료면 `auth_required`, 로그인됨이면 그대로 "알 수 없는 실행 오류"다. Claude 의 경우 36b 6.1 의 "`--bare` 기본값 변경 의심"을 함께 기록한다.
@@ -185,7 +185,7 @@ class Route:
 | `codex.cli` | `cli_default` | CLI 기본 모델 | `None`(`--model` 을 주지 않는다) | 예. 관문에서 목록을 정한다 `[미검증]` |
 | `gemini.agy` | `cli_default` | CLI 기본 모델 | `None` | 예. 관문에서 정한다 `[미검증]` |
 
-- 등급(`빠름/표준/깊음`)은 모델을 고르는 화면 라벨이다. 하네스의 tier(`deep`, `fast`, `salvage`, `verify`)와 다른 축이다. 지금처럼 **고른 모델 하나를 서비스가 부르는 모든 tier(deep, fast, salvage)에 쓴다**(현행 동작과 같다, A-10. verify 는 서비스가 부르지 않는다, A-35). P5a 설정의 `tiers`(tier 별 제공자·모델)는 이 문서의 화면이 쓰지 않는다. `tiers` 가 비어 있지 않으면 runtime 은 무시하고 카드에 "고급 설정의 tier 별 지정은 아직 반영하지 않습니다"를 보인다(A-10).
+- 등급(`빠름/표준/깊음`)은 모델을 고르는 화면 라벨이다. 하네스의 tier(`deep`, `fast`, `salvage`, `verify`)와 다른 축이다. 지금처럼 **고른 모델 하나를 서비스가 부르는 모든 tier(deep, fast, salvage)에 쓴다**(현행 동작과 같다, A-10. verify 는 서비스가 부르지 않는다, A-35). P5a 설정의 `tiers`(tier 별 제공자·모델)는 이 문서의 화면이 쓰지 않는다. `tiers` 가 비어 있지 않으면 runtime 은 무시하고 활성 행에 "고급 설정의 tier 별 지정은 아직 반영하지 않습니다"를 보인다(A-10).
 - `claude-*-5-5` 세 id 가 구독 OAuth 토큰으로 Messages 에서 쓸 수 있는지는 `[미검증]`(아침 시험 항목). 단가는 `executors/claude_cli.PRICE_PER_MTOK` 에 이미 있다 `[관찰 claude_cli.py:430]`.
 
 ### 2.6 설정 스키마
@@ -378,7 +378,7 @@ docs/33 7.1 의 기준으로 `anthropic` 패키지를 평가했다.
 
 | 시점 | 화면 | 기록 |
 |---|---|---|
-| `claude.oauth` 카드에서 `이 경로 사용` 또는 `로그인` 을 처음 누를 때 | 대화상자: 이 경로가 하는 일(공식 CLI 를 거치지 않고 이 앱이 받은 토큰으로 직접 호출, 토큰은 이 PC 의 vault 에 보관), 약관 금지 문구와 집행 이력의 사실 요약, **당신의 구독 계정에 계정 조치(정지 등) 가능성**, 공식 CLI 경로(`claude.cli`)가 따로 있다는 점, 끄는 방법과 로그아웃 때 지워지는 것. 확인란 체크 뒤 `확인` | `POST /api/providers/claude.oauth/ack {group:"notice", version}` → `ack.notice.claude.oauth` |
+| `claude.oauth` 를 사용 선택하거나 `+ 추가`·`재인증` 으로 로그인을 처음 시작할 때 | 대화상자: 이 경로가 하는 일(공식 CLI 를 거치지 않고 이 앱이 받은 토큰으로 직접 호출, 토큰은 이 PC 의 vault 에 보관), 약관 금지 문구와 집행 이력의 사실 요약, **당신의 구독 계정에 계정 조치(정지 등) 가능성**, 공식 CLI 경로(`claude.cli`)가 따로 있다는 점, 끄는 방법과 로그아웃 때 지워지는 것. 확인란 체크 뒤 `확인` | `POST /api/providers/claude.oauth/ack {group:"notice", version}` → `ack.notice.claude.oauth` |
 | Codex·Gemini 를 처음 고를 때 | 외부 전송 고지(36d 7절 공통 문안 + 제공자 덧붙임) | `ack.transfer.openai`, `ack.transfer.google` |
 | 고지 문안 버전이 바뀐 뒤 | 같은 대화상자를 다시 보인다 | 새 버전으로 기록 |
 
@@ -396,7 +396,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | 부품 | 파일 | 내용 |
 |---|---|---|
 | 실행 파일 찾기·버전 | `wask/connect/cli_locate.py` | 설정의 사용자 지정 경로가 **가장 먼저**(지정했는데 쓸 수 없으면 다른 곳을 뒤지지 않고 설치 안 됨, A-41) → `shutil.which` → 알려진 설치 위치(36b 5절). `.exe` 를 먼저 찾고 없을 때만 `.cmd`·`.bat`·확장자 없는 래퍼를 찾아 `cli_unsupported_install` 로 돌려준다(상태·로그인은 인자가 상수라 쓸 수 있고, **질의 경로는 `.exe` 만** 실행한다). `--version` 파싱, 최소 버전과 시험한 최고 버전(A-33) |
-| 자식 환경 | `wask/connect/child_env.py` | 36b 7절 (1) 인증 변수 거부 목록을 먼저 적용. (2) 최소 허용 목록은 CLI 마다 `--version`·상태 명령 성공을 시험으로 확인한 뒤 켠다(`ALLOWLIST_VERIFIED`, 지금은 어느 CLI 도 켜지 않았다). 환경에 있던 인증 변수는 **이름만** 카드 경고로 보낸다 |
+| 자식 환경 | `wask/connect/child_env.py` | 36b 7절 (1) 인증 변수 거부 목록을 먼저 적용. (2) 최소 허용 목록은 CLI 마다 `--version`·상태 명령 성공을 시험으로 확인한 뒤 켠다(`ALLOWLIST_VERIFIED`, 지금은 어느 CLI 도 켜지 않았다). 환경에 있던 인증 변수는 **이름만** 행 경고로 보낸다 |
 | Job Object | `wask/connect/jobobj.py` | 실행마다 job, `KILL_ON_JOB_CLOSE`, 취소는 `TerminateJobObject`, 실패 시 `taskkill /T /F` |
 | 생성 래퍼 | `wask/connect/spawn.py` | `popen`·`runner` 를 감싸 `env=child_env(...)` 로 바꾸고 job 에 넣는다. runtime 이 `claude_runner.ask(popen=…, runner=…)` 로 넘긴다(2.7절). 실행을 거부하는 경우: 찾지 못함(`cli_missing`), `.cmd`·`.bat`·확장자 없는 설치(`cli_unsupported_install`), 벤더 이름의 다른 파일, 명령줄이 32,767자 이상(`cmdline_too_long`, 운영체제 오류 206 대신). 사유는 `take_refusal()` 이 같은 스레드에서 돌려준다 |
 | 터미널 열기 | `wask/connect/terminal.py` | `wt.exe` 가 있고 실행 파일 경로에 공백이 없으면 `wt cmd.exe /d /k <실행 파일> <인자>`, 아니면 `cmd.exe /d /c start "" cmd.exe /d /k "<실행 파일> <인자>"`. 인자는 매니페스트 상수뿐(영숫자·`-`·`_` 32자 이하)이고 실행 파일 경로에 cmd·wt 특수 문자가 있으면 열지 않는다(`terminal_unavailable`). 자식 환경 적용, job 밖(`CREATE_BREAKAWAY_FROM_JOB`, 실패하면 그 플래그 없이 한 번 더). 로그인 뒤 결과를 볼 수 있게 창을 남긴다(A-32). 실제 창이 열리는 동작은 시험하지 않았다(열기 함수를 가짜로 바꿔 시험) `[미검증]` |
@@ -420,7 +420,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 
 ### 4.4 관문 전 표시 규칙
 
-- `routes.py` 의 `GATE` 상수(Route → 통과한 CLI 버전 범위와 날짜)가 비어 있으면 그 Route 는 `selectable=False`, 배지 `확인 전`, 카드 설명 "유료 관문 확인 전입니다. 시험은 플레이그라운드에서 할 수 있습니다"다.
+- `routes.py` 의 `GATE` 상수(Route → 통과한 CLI 버전 범위와 날짜)가 비어 있으면 그 Route 는 `selectable=False`, 배지 `확인 전`, 행 설명 "유료 관문 확인 전입니다. 시험은 플레이그라운드에서 할 수 있습니다"다.
 - 로그인·로그아웃·`연결 확인` 은 관문과 무관하게 된다(아침 라이브 시험에 필요하다).
 - 사용자가 관문을 확인하면 B5·B6 의 후속 커밋이 `GATE` 의 자기 행만 고친다.
 
@@ -432,7 +432,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 
 - 질의 경로는 `claude.cli` 를 암묵 기본으로 쓴다(지금 동작과 같고 답 캐시 서명도 같다, A-04). CLI 가 없으면 지금처럼 `claude CLI not found` 로 끝난다.
 - `GET /api/providers` 는 `setup={needed:true, reason:"no_selection"}` 를 준다.
-- 서비스 시작 때 설치된 CLI 의 상태 명령을 한 번 돌려 카드가 바로 상태를 보이게 한다(A-21).
+- 서비스 시작 때 설치된 CLI 의 상태 명령을 한 번 돌려 행이 바로 상태를 보이게 한다(A-21).
 
 ### 5.2 FE 가드
 
@@ -447,7 +447,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 
 ### 5.3 모델 선택 뷰
 
-1280px, 라이트·다크 두 테마, 와스크 CSS 토큰. 모바일 폭은 보지 않는다.
+1280px, 라이트·다크 두 테마, 와스크 CSS 토큰. 모바일 폭은 보지 않는다. 연결 상태가 토글이다: 연결 안 된 경로는 `+ 추가` 에서 고르면 로그인이 시작되고, 연결된 경로는 `⋯` 메뉴에서 재인증(로그인을 다시 수행)하거나 연결 해제(로그아웃)한다. 로그인·로그아웃 버튼 쌍은 없다.
 
 ```
 +------------------------------------------------------------------------------------------+
@@ -455,33 +455,30 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 +------------------------------------------------------------------------------------------+
 | (처음 실행) 처음 쓰기 전에 모델을 고르고 로그인하세요.                         [나중에]  |
 | 질문과 맥락은 고른 회사로 전송됩니다. [전송 내용 보기]                                    |
-+--------------------------------------------+---------------------------------------------+
-| (o) Claude · 구독 로그인(OAuth)  [실험]    | ( ) Claude · 로컬 CLI  [권장] [사용 중]     |
-| 상태: 로그아웃                             | 상태: 로그인됨 · 만료 41일 전 · v2.1.3xx    |
-| 이 앱이 브라우저 로그인으로 받은 토큰으로  | Claude Code CLI 를 실행합니다.              |
-| Claude 를 직접 부릅니다. [위험 안내 보기]  |                                             |
-| 모델: (o)빠름 ( )표준 ( )깊음              | 모델: (o)빠름 ( )표준 ( )깊음               |
-| [브라우저에서 로그인] [로그아웃]           | [터미널에서 로그인] [연결 확인] [로그아웃]  |
-|                         [이 경로 사용]     |                           [이 경로 사용]    |
-+--------------------------------------------+---------------------------------------------+
-| ( ) Gemini · agy  [확인 전]                | ( ) OpenAI · Codex  [확인 전]               |
-| 상태: 확인 안 됨(첫 질문 뒤 표시)          | 상태: 설치 안 됨 · [설치 안내]              |
-| 유료 관문 확인 전입니다. 시험은 플레이그라 | 유료 관문 확인 전입니다.                    |
-| 운드에서 할 수 있습니다.                   |                                             |
-| 모델: CLI 기본                             | 모델: CLI 기본                              |
-| [터미널에서 로그인] [연결 확인(호출 1회)]  | [터미널에서 로그인] [연결 확인]             |
-|               [이 경로 사용](비활성)       |                [이 경로 사용](비활성)       |
-+--------------------------------------------+---------------------------------------------+
+| 연결된 경로                                                                               |
+| +--------------------------------------------------------------------------------------+ |
+| | (o) [C] Claude · 로컬 CLI [권장][사용 중]        (o)빠름 ( )표준 ( )깊음 [연결 확인] [⋯] | |
+| |         로그인됨 · 만료 41일 전 · v2.1.3xx                                             | |
+| |         이 PC 에 설치된 Claude Code CLI 를 실행합니다.                                 | |
+| +--------------------------------------------------------------------------------------+ |
+| | ( ) [G] Gemini · agy [확인 전]         CLI 기본 [전송 안내 보기] [연결 확인(호출 1회)] [⋯] | |
+| |         로그인됨 · v0.9.1 / 연결 확인은 모델 호출 1회가 한도에서 차감됩니다.            | |
+| +--------------------------------------------------------------------------------------+ |
+| [+ 추가]  (누르면 검색 칸과 "구독" 구분 아래 아직 연결되지 않은 경로)                       |
 | 저장됨 · rev 7 · 마지막 기록: 경로 선택 성공                                              |
 +------------------------------------------------------------------------------------------+
 ```
 
-- 카드 넷은 2×2 격자다. `사용 중` 배지는 활성 경로에만 붙는다. 카드 전체가 `role="radio"` 묶음이고 화살표 키로 옮겨 다닌다. 버튼은 모두 키보드로 쓸 수 있다.
-- 어댑터가 없는 카드(`status.state=unavailable`, 이 빌드의 `claude.oauth`)는 `status.message` 를 상태 줄에 보이고 모델 라디오, `이 경로 사용`, 로그인, 확인, 로그아웃이 모두 꺼진다. 고지 보기(`위험 안내 보기`)만 열려 있다 `[관찰 providers.js]`.
-- `이 경로 사용` 은 `POST /api/providers/select {route, model, rev}`. 고지가 필요하면 409 `notice_required` 를 받고 대화상자를 연 뒤 다시 보낸다. 409 `rev_conflict` 면 다시 읽고 알린다.
-- 모델 라디오를 바꾸면 그 카드가 활성 경로일 때만 바로 저장하고, 아니면 `이 경로 사용` 때 함께 저장한다.
-- 환경에 인증 변수가 있으면 해당 카드에 "환경 변수 `ANTHROPIC_API_KEY` 가 있어 실행 때 뺍니다"처럼 **이름만** 보인다.
-- 오류·진행 문구는 버튼 옆 한 줄(`aria-live="polite"`)이다.
+- **행의 조건.** 로그인 정보가 있는 경로(상태 `logged_in`, `expiring`, `expired`, `rate_limited`), 지금 쓰는 경로(연결이 풀렸어도 남아 로그인을 안내한다), 로그인·로그아웃 흐름이 진행 중인 경로가 행이다. 나머지는 `+ 추가` 목록에 있다. 이 판정은 `providers.js` 의 순수 함수 `isRow`·`addItems` 가 한다(`@pure-start rows`, node 시험).
+- **행의 구성.** 왼쪽부터 사용 선택 단추(`aria-pressed`, 활성 경로가 ◉), 이름 첫 글자 아이콘, 이름·배지·상태 줄·설명, 모델 라디오(모델이 하나뿐이면 글자), 안내 보기 단추, `연결 확인`, `⋯` 단추. 사용 선택 단추를 누르면 `POST /api/providers/select` 가 바로 간다(고지가 필요하면 대화상자, 409 `notice_required`·`rev_conflict` 는 아래 선택 규칙). 선택 불가 경로(`status.state=unavailable`, 관문 전, 차단)는 이 단추가 꺼지고 사유가 행에 보인다. 모델 라디오를 바꾸면 그 경로가 활성 경로일 때만 바로 저장하고, 아니면 사용 선택 때 함께 저장한다.
+- **`⋯` 메뉴.** 항목은 `재인증`(`POST …/login`)과 `연결 해제`(`POST …/logout`, 빨간색) 둘이다. 연결이 안 된 행(활성이지만 로그아웃)은 `재인증` 이 `로그인` 으로 보이고 `연결 해제` 는 꺼진다. 로그인 진행 중, 설치 안 됨, 지원하지 않는 버전, 차단, 어댑터 없음에서는 로그인 항목이 꺼진다. **활성 경로를 연결 해제할 때만** 확인 대화상자를 보인다("지금 질문에 쓰는 경로입니다…", 취소에 포커스). 서버가 거부하면 그 오류를 행의 줄에 보인다. 항목 구성은 순수 함수 `menuModel` 이 정한다.
+- **`+ 추가` 팝오버.** 검색 칸(`경로 검색`)과 구분 제목 `구독`, 그 아래 행이 아닌 경로(아이콘+이름)가 나온다. API 구분은 없다(구독 로그인 전용). 항목을 고르면 그 경로의 로그인이 시작되고 행으로 올라온다. 어댑터 없음(`claude.oauth` 의 이 빌드), 차단, 지원하지 않는 버전 경로는 같은 목록에서 `aria-disabled` 와 사유 문구로 보이며 고를 수 없다(행으로는 올라오지 않는다). 설치 안 됨은 고를 수 있고, 로그인이 `not_installed` 로 거절되면 설치 안내 문구를 보인다. 행이 없는 경로의 진행·오류 문구는 `+ 추가` 아래 줄(`aria-live="polite"`)에 `이름 · 문구` 로 보인다.
+- **키보드.** `⋯` 단추는 Enter·Space·ArrowDown 으로 열고 첫 항목에 포커스가 간다. 열린 메뉴·팝오버 안에서는 ArrowDown·ArrowUp 이 처음과 끝을 이어 돌고, Home·End 는 양 끝, Tab·Shift+Tab 은 안쪽에서만 돈다. 팝오버의 검색 칸에서는 ArrowDown·ArrowUp 만 목록으로 옮기고 Home·End 는 글자 이동이다. Esc 는 닫고 포커스를 `⋯` 또는 `+ 추가` 단추로 돌린다. 밖을 누르면 닫는다. 이동·순환 계산은 순수 함수 `stepIndex`·`cycleIndex` 다.
+- 어댑터가 없는 경로(`claude.oauth`)의 위험 안내는 행이 없으므로 위쪽 `전송 내용 보기` 로 본다.
+- `연결 확인` 은 CLI 가 로그인을 소유하는 경로(`auth=cli_owned`)의 행에 있다. `gemini.agy` 는 `연결 확인(호출 1회)` 와 "연결 확인은 모델 호출 1회가 한도에서 차감됩니다." 줄이 함께 보인다.
+- `사용 중` 배지는 활성 경로에만 붙는다. 환경에 인증 변수가 있으면 해당 행에 "환경 변수 `ANTHROPIC_API_KEY` 가 있어 실행 때 뺍니다"처럼 **이름만** 보인다.
+- 선택(사용 선택 단추)은 `POST /api/providers/select {route, model, rev}`. 고지가 필요하면 409 `notice_required` 를 받고 대화상자를 연 뒤 다시 보낸다. 409 `rev_conflict` 면 다시 읽고 알린다.
+- 오류·진행 문구는 행 아래 한 줄(`aria-live="polite"`)이다.
 
 ### 5.4 트레이 메뉴
 
@@ -492,10 +489,16 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 
 ### 5.5 로그인·취소·재시도·로그아웃
 
-| 경로 | 로그인 | 진행 표시 | 취소 | 재시도 | 로그아웃 |
+로그인은 `+ 추가` 에서 경로를 고르거나 행의 `⋯` > `재인증` 으로 시작하고, 로그아웃은 `⋯` > `연결 해제` 다.
+
+| 경로 | 로그인 | 진행 표시 | 취소 | 재시도 | 연결 해제(로그아웃) |
 |---|---|---|---|---|---|
-| `claude.oauth` | 시스템 브라우저(3.2절) | 상태 폴링, 붙여넣기 칸 | `취소` 버튼 | `다시 시도`(새 흐름) | vault 레코드 삭제와 원격 폐기 시도 |
-| CLI 셋 | 새 터미널 창에서 벤더 명령 | "터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요". 상태를 `logging_in` 으로 두고, 이후 상태 재확인은 서버가 한다(아래) | 해당 없음(창을 닫는다) | `터미널에서 로그인` 다시 | 새 터미널 창에서 벤더 로그아웃 명령(A-16) |
+| `claude.oauth` | 시스템 브라우저(3.2절) | 상태 폴링, 붙여넣기 칸 | `취소` 버튼 | `다시 시도`(새 흐름), `닫기` | vault 레코드 삭제와 원격 폐기 시도 |
+| CLI 셋(터미널 방식) | 새 터미널 창에서 벤더 명령 | "터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요". 상태를 `logging_in` 으로 두고, 이후 상태 재확인은 서버가 한다(아래) | `닫기`(기다림만 멈춘다) | `⋯` > `재인증` | 새 터미널 창에서 벤더 로그아웃 명령(A-16) |
+| CLI 셋(웹 방식) | CLI 가 브라우저를 직접 열고 인증 주소를 login 응답의 `url` 로 돌려준다 | "브라우저에서 로그인을 마치면 자동으로 이어집니다". 상태 폴링 | `닫기` | `⋯` > `재인증` | 경로가 정한 방식 |
+
+- 응답의 `url` 이 `https:` 주소(아이디·비밀번호가 없고 2,048자 이하)이면 진행 표시에 "브라우저가 열리지 않으면 이 주소를 여세요" 링크(`rel="noopener noreferrer"`, 새 탭)를 보인다. 그 밖의 주소는 링크로 쓰지 않는다. 터미널 안내 문구는 응답 `kind` 가 `terminal` 일 때만 보인다.
+- 활성 경로의 `연결 해제` 는 확인 대화상자를 거치고, 서버 거부는 행의 줄에 보인다(5.3절).
 
 터미널을 열 수 없으면 501 `terminal_unavailable` 과 함께 `명령 복사` 를 보인다.
 
@@ -626,7 +629,7 @@ settings_store  ◀── (검증기 주입) ── service
 | **B2** `claude.cli` 상태·로그인·환경 | `cli_locate`, `child_env`(거부 목록), `jobobj`, `spawn`, `terminal`, `claude_cli_auth`, 실패 뒤 재확인, 명령줄 길이 계측 | B1 | B2 행 파일, 시험, `testdata/fake_cli/` | 가짜 CLI 시나리오 전부(8절), 자식 환경에 인증 변수 없음, 구성한 환경에서 `--version`·상태 명령 성공(가짜), 취소 뒤 자식 프로세스 0, 길이 계측 보고. `executors/claude_cli.py`·`claude_runner.py` 바이트 불변 | 8.1 | M | 2 | 낮음 |
 | **B3a** OAuth 엔진·vault·갱신 | PKCE, 받기(루프백·붙여넣기), 어댑터 틀 (가)(나), DPAPI vault, 갱신 coordinator, `claude_oauth_auth`, 고지 문안, 모의 인증 서버 | B1 | B3a 행 파일 | 36b T01·T02·T04·T05·T11(모의), 로그인 취소·시간 초과, 로그아웃 뒤 vault 파일 없음, 비밀 문자열이 vault 밖에 없음 | 8.3 | L | 4 | 낮음 |
 | **B3b** 전송·`ToolLoop`·도구 호스트 | Messages 전송(표준 라이브러리), `LoopExecutor`, `ToolHost`(프로세스 안, stdio 폴백), 모의 Messages 서버 | B1(B3a 와 병렬. 토큰은 콜백 가짜로 시험) | B3b 행 파일 | 모의 서버로 `--fake` 와 같은 모양의 결과, 도구 5개 디스패치, 구조화 답·스키마 거부·턴 상한·취소·401 갱신·429 분류, import 경계 | 8.3 | L | 5 | 낮음 |
-| **B4** FE 모델 선택 뷰·가드·트레이 | `app.js` 변경(5.6), `providers.js`, `dashboard-providers.css`, `index.html` 한 줄씩, `dev_mock.py`, 트레이 이름·상태 줄 | B1(API 계약) | B4 행 파일 | 두 테마 1280px 화면, 가드(고리 없음, `나중에`), 키보드 조작, 카드 넷 상태별 화면, 고지 대화상자, 트레이 메뉴 7항목 | 8.5 | M | 3 | 중간(`app.js`·`index.html` 은 36f G3 도 고친다. 7.2 규칙) |
+| **B4** FE 모델 선택 뷰·가드·트레이 | `app.js` 변경(5.6), `providers.js`, `dashboard-providers.css`, `index.html` 한 줄씩, `dev_mock.py`, 트레이 이름·상태 줄 | B1(API 계약) | B4 행 파일 | 두 테마 1280px 화면, 가드(고리 없음, `나중에`), 키보드 조작, 경로별 상태 화면, 고지 대화상자, 트레이 메뉴 7항목 | 8.5 | M | 3 | 중간(`app.js`·`index.html` 은 36f G3 도 고친다. 7.2 규칙) |
 | **B5** Codex 어댑터 | `codex_auth`, `codex_cli` 실행기, 가짜 codex | B2 | B5 행 파일, `routes.py` 의 `GATE` 행(관문 뒤) | 가짜 CLI 로 상태·이벤트·격리 위반 폐기, `selectable=False` 동안 선택 거부 | 8.4 | L | 6 | 낮음 |
 | **B6** `agy` 어댑터 | `agy_auth`, `agy_cli` 실행기, 가짜 agy, salvage 끔 | B2 | B6 행 파일, `GATE` 행 | B5 와 같음 + `unknown` 에서 질의 결과로 상태 갱신, `연결 확인` 호출 1회 | 8.4 | L | 7 | 낮음 |
 | **B7** 다른 앱 자격 증명 읽기(C18b) | 동의 뒤 읽기, 원문 비보존 | B3a | `connect/oauth/import_creds.py`(새) | 동의 없으면 읽지 않음, 원문이 어디에도 없음 | 36b T07 | M | 9 | 낮음 |
@@ -674,7 +677,7 @@ settings_store  ◀── (검증기 주입) ── service
 | `expiring` | 만료 2일 뒤 | `expiring`, 강조, `ready=true` |
 | `expired` | 만료 지남 | `expired` |
 | `api_key` | `authMethod:"api_key"` | `policy_blocked` |
-| `env_key` | 부모 환경에 `ANTHROPIC_API_KEY` | 자식 환경에 없음, 카드에 이름만, 값은 어디에도 없음 |
+| `env_key` | 부모 환경에 `ANTHROPIC_API_KEY` | 자식 환경에 없음, 행에 이름만, 값은 어디에도 없음 |
 | `version_low` | `--version` 이 최소 미만 | `version_unsupported`, 실행 전 차단 |
 | `version_high` | 시험한 최고 초과 | 경고만, 실행 |
 | `rate_limit` | 질의 실패 + 상태 로그인됨 | "알 수 없는 실행 오류"(문구 픽스처가 모이기 전), salvage 함 |
@@ -706,7 +709,7 @@ settings_store  ◀── (검증기 주입) ── service
 
 - `dev_mock.py` 에 `/api/providers*` 목업(시나리오 쿼리로 상태를 바꾼다)을 더하고 로컬 http 서버로 띄워 playwright 로 연다. `file:` 주소는 막혀 있으므로 쓰지 않는다.
 - 1280px, 라이트·다크, 테마 자동·호드·얼라이언스. 스크린숏은 임시 폴더(`D:/work-github/tmp/<작업명>/`)에 두고 저장소에 넣지 않는다.
-- 확인 항목: 가드 이동과 `나중에`, 고리 없음(목업 404 때), 카드 넷의 상태별 문구, 고지 대화상자의 확인란·버튼 활성, `rev_conflict` 처리, 키보드만으로 선택·로그인, `check_layout_stability.py` 통과. 모바일 폭은 보지 않는다.
+- 확인 항목: 가드 이동과 `나중에`, 고리 없음(목업 404 때), 행·`+ 추가` 목록의 상태별 문구, `⋯` 메뉴와 팝오버 키보드 조작, 활성 경로 연결 해제 확인, 고지 대화상자의 확인란·버튼 활성, `rev_conflict` 처리, 키보드만으로 선택·로그인·해제, `check_layout_stability.py` 통과. 모바일 폭은 보지 않는다.
 
 ## 9. 사용자 아침 라이브 시험 체크리스트
 
@@ -714,19 +717,19 @@ settings_store  ◀── (검증기 주입) ── service
 
 - 개발 체크아웃에서 평소처럼 서비스를 띄우고(`tools/wowf_ask` 에서 `python -X utf8 -m wask serve`, 창은 `wask app` 또는 브라우저로 대시보드 주소) 대시보드를 연다.
 - 로그 위치: 서비스 로그는 `%LOCALAPPDATA%\wask\logs`(dev 변형 `wask-dev`), 쓰기 감사는 `<쓰기 위치>\ask\audit.jsonl`, 설정은 `<쓰기 위치>\ask\settings.json`.
-- **이 빌드에서 할 수 있는 단계**: 0, 0b, C1, C2 뿐이다. O1~O3 은 `claude.oauth` 카드가 `unavailable`(`adapter_missing`)이라 할 수 없고, X1·X2·G1·G2 는 인증 공급자·실행기가 빈 틀이라 로그인 버튼이 501 `not_implemented` 로 끝난다. 아래 표는 B3a·B5·B6 가 들어간 뒤의 체크리스트다.
+- **이 빌드에서 할 수 있는 단계**: 0, 0b, C1, C2 뿐이다. O1~O3 은 `claude.oauth` 가 `unavailable`(`adapter_missing`)이라 `+ 추가` 에서 고를 수 없고, X1·X2·G1·G2 는 인증 공급자·실행기가 빈 틀이라 로그인이 501 `not_implemented` 로 끝난다. 아래 표는 B3a·B5·B6 가 들어간 뒤의 체크리스트다.
 - **주의**: 브라우저 승인 화면과 터미널 창에는 코드·주소·계정 정보가 보인다. 화면 공유나 녹화를 끄고 하고, 코드·토큰을 대화나 이슈에 붙여 넣지 않는다. 로그에는 비밀이 남지 않아야 하므로 실패 보고에는 감사 줄과 오류 코드만 보낸다.
 
 | 단계 | 할 일 | 기대 화면 | 실패하면 볼 것 |
 |---|---|---|---|
-| 0 | 설정 파일이 없는 상태(새 dev 쓰기 위치)에서 대시보드를 연다 | 모델 선택 뷰로 이동, "처음 쓰기 전에…" 띠, 카드 넷 | 브라우저 콘솔, `GET /api/providers` 응답 |
+| 0 | 설정 파일이 없는 상태(새 dev 쓰기 위치)에서 대시보드를 연다 | 모델 선택 뷰로 이동, "처음 쓰기 전에…" 띠, 연결된 행(또는 빈 목록 안내)과 `+ 추가` | 브라우저 콘솔, `GET /api/providers` 응답 |
 | 0b | 트레이 `모델 선택…` | 같은 뷰가 열린다 | 트레이 로그 |
-| C1 `claude.cli` | `터미널에서 로그인` → 터미널에서 로그인 완료 → `연결 확인` | `로그인됨`, 만료 표시 | 상태가 `unknown` 이면 CLI 버전(`claude --version`) |
-| C2 | `이 경로 사용`(빠름) → 게임 또는 playground 에서 질문 1개 | 답이 오고 질문 상세의 경로 표시가 `claude_cli` | 질문 상세의 오류 코드 |
-| O1 `claude.oauth` | `이 경로 사용` → 위험 고지 확인 → `브라우저에서 로그인` | 시스템 브라우저가 열림. 루프백이면 자동 완료, 붙여넣기면 코드 입력 칸 | 로그인 상태 `failed` 의 `error_code`, 감사 줄 `provider_login` |
+| C1 `claude.cli` | (행이 없으면) `+ 추가` > `Claude · 로컬 CLI`, 있으면 `⋯` > `재인증` → 터미널에서 로그인 완료 → `연결 확인` | `로그인됨`, 만료 표시 | 상태가 `unknown` 이면 CLI 버전(`claude --version`) |
+| C2 | 행의 사용 선택 단추(빠름) → 게임 또는 playground 에서 질문 1개 | 답이 오고 질문 상세의 경로 표시가 `claude_cli` | 질문 상세의 오류 코드 |
+| O1 `claude.oauth` | 사용 선택 단추 → 위험 고지 확인 → `+ 추가` 또는 `⋯` > `재인증` 으로 브라우저 로그인 | 시스템 브라우저가 열림. 루프백이면 자동 완료, 붙여넣기면 코드 입력 칸 | 로그인 상태 `failed` 의 `error_code`, 감사 줄 `provider_login` |
 | O2 | 질문 1개(빠름), 이어서 표준 1개 | 답, 도구 호출이 질문 상세에 보임 | `auth_required`(401) → 모델 id·헤더 조건 확인 항목, `entitlement_missing` |
-| O3 | `로그아웃` | `로그아웃` 상태, vault 파일 없음(`<쓰기 위치>\vault`) | 감사 줄 `provider_logout` |
-| X1 Codex | (설치돼 있으면) `터미널에서 로그인` → `연결 확인` | `로그인됨`, 배지 `확인 전`, `이 경로 사용` 비활성 | `unknown` 이면 `codex login status` 출력 형식 |
+| O3 | `⋯` > `연결 해제` | 행에서 `로그아웃` 상태(활성 경로면 확인 대화상자 뒤), vault 파일 없음(`<쓰기 위치>\vault`) | 감사 줄 `provider_logout` |
+| X1 Codex | (설치돼 있으면) `+ 추가` > `OpenAI · Codex` → `연결 확인` | `로그인됨`, 배지 `확인 전`, 사용 선택 단추 비활성 | `unknown` 이면 `codex login status` 출력 형식 |
 | X2 | playground 에서 Codex 경로를 지정해 질문 1~3개(유료 관문, 36b 6.2 항목) | 도구 이벤트가 보이고 셸 실행 이벤트 0 | `isolation_violation`, 이벤트 녹화 |
 | G1 Gemini | `터미널에서 로그인`(`agy` 대화형 실행) | 상태 `확인 안 됨` 유지(정상) | |
 | G2 | `연결 확인(호출 1회)` 또는 playground 질문 | `로그인됨` 으로 바뀜 | `authentication required` → 로그인 다시 |
@@ -745,7 +748,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-03 | 새 경로 답 서명의 어댑터 해시 | `cache_id` 에 `ROUTE_SIG_FILES` 해시 8자 | 전역 `EPOCH_FILES` 로 넣으면 어댑터 수정 때 전 경로 캐시 무효 | B1 | 확정(2026-12-08, 지시자 기본값 승인) | 2.8 |
 | A-04 | 선택이 없을 때 질의 경로 | `claude.cli` 암묵 기본(현행 동작) | 질의 거부로 바꾸면 기존 사용자의 질문이 설정 전까지 실패 | B1 | 확정(2026-12-08, 지시자 기본값 승인) | U4 |
 | A-05 | 첫 실행 가드의 강도 | 이동 + 세션 동안 `나중에` 허용 | 강제로 바꾸면 고리·막힘 위험 | B4 | 열림 | U4 |
-| A-06 | 카드 순서 | 사용자 지시 순서(claude oauth, claude local, gemini, codex) | C12 순서로 바꾸면 `routes.py` 순서만 | B4 | 열림 | U2, C12 |
+| A-06 | 경로 순서 | 사용자 지시 순서(claude oauth, claude local, gemini, codex) | C12 순서로 바꾸면 `routes.py` 순서만 | B4 | 열림 | U2, C12 |
 | A-07 | `권장` 배지 | `claude.cli` 에 단다(36 Q21 의 읽기: 기본 안내는 CLI) | 문구만 | B4 | 열림 | Q21 |
 | A-08 | `claude.oauth` 를 활성 경로로 고를 수 있는가, 고지의 강도 | 고를 수 있다. 선택·로그인 전에 위험 고지 확인 한 번(36b 12 의 "막지 않는 안내"보다 강함) | 막지 않는 안내로 바꾸면 `notice_required` 코드 제거 | B1·B4 | 열림 | U2, 36b 12, 결정 10 |
 | A-09 | 위험 고지 범위 | 36 Q6 권고(약관 금지 문구·집행 이력·계정 위험, 자격 증명 읽기 범위는 B7 때) | `notices.py` 문안, 버전 올리면 재확인 | B3a 병합 전 | 열림 | Q6(C32 iii) |
@@ -760,7 +763,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-18 | `agy` 의 사용 범위 | CLI 가 루프를 소유하는 실행만, salvage 끔 | salvage 를 켜면 runtime 의 `agy` ask 함수 한 곳 | B6 병합 전 | 열림 | Q3(C14) |
 | A-19 | 관문 결과에 따른 기본 제공자 | 기본 제공자를 자동으로 정하지 않는다. 사용자가 고르고, 없으면 A-04 | 자동 추천을 넣으면 FE 문구 | B4 | 열림 | |
 | A-20 | 도구 호스트 방식 | 프로세스 안 디스패치, 생성이 확인되지 않은 서버만 stdio | 전부 stdio 로 하면 기동 시간 증가 | B3b | 열림 | 36a 5 |
-| A-21 | 시작 때 상태 확인 | 설치된 CLI 상태 명령 1회(모델 호출 없음, `agy` 제외) | 끄면 카드가 처음엔 `확인 안 됨` | B2 | 열림 | |
+| A-21 | 시작 때 상태 확인 | 설치된 CLI 상태 명령 1회(모델 호출 없음, `agy` 제외) | 끄면 행이 처음엔 `확인 안 됨` | B2 | 열림 | |
 | A-22 | FE 보기 분리 방식 | 36f 4절의 등록부 `WaskDash.registerView` 하나를 36e·36f 가 같이 쓴다. 보기 파일 `providers.js`·`playground.js` 와 `index.html` 한 줄씩. 등록부는 B4·G3 중 먼저 통합되는 쪽이 넣는다 | 동적 로딩으로 바꾸면 `index.html` 불변이지만 36f G3 설계를 고쳐야 한다 | B4·G3 착수 전 | 열림 | U7, 36f 4절 |
 | A-23 | 트레이 | 메뉴 항목 `모델 선택…`, 상태 줄에 준비 안 됨 표시 | 36c 11.2, `test_tray.py` | B4 | 열림 | U4 |
 | A-24 | 문서 개정 주체 | B8 한 묶음 | 묶음마다 하면 문서 충돌 | B8 | 확정(1.3절의 문서에 반영됨) | U7 |
@@ -778,7 +781,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-36 | K-01~K-04 를 누가 언제 확인하는가 | 지시자가 맡긴 별도 조사 에이전트가 확인하고 결과를 B3a 구현 에이전트에게 직접 전한다. 값은 저장소 문서에 적지 않는다. 결과가 오기 전에는 B3a·B3b 가 모의 서버까지만 간다 | 결과가 늦으면 아침 O1·O2 라이브 시험을 할 수 없다 | B3a 착수 전 | 확정(담당 지정, 2026-12-08) | U3 |
 | A-37 | 오류 본문 형식 | 연결 계층은 `{schema, error, message, …}`, W1~W7 거부는 `{error, message}`(`schema` 없음), 그 밖의 404 는 `{error}` 한 키. 통일하지 않았다 | `dashboard_server.py`, `connect/errors.py`, FE 오류 매핑, 시험 | 36e 후속 | 열림 | 구현 중 발견 |
 | A-38 | P5a 쓰기 보안 시험의 공백 | 구현 중 확인한 빈틈은 `[미검증]`(보고 원문의 세부를 이 문서에 옮기지 못했다). 시험을 더하는 일은 이 묶음 밖 | `test_write_security.py`, `testdata/security_cases.json` | P5a 후속 | 열림 | 구현 중 발견 |
-| A-39 | 터미널 폴링 후속 | 기본은 5.5절 그대로. 남은 것: (1) 로그아웃 직후 폴링과의 경쟁으로 카드 상태가 최대 5초 낡을 수 있다, (2) 세대 번호 판정과 상태 명령 예외 처리를 바꾸는 변이 시험이 없다, (3) 서비스 종료 때 폴링 스레드를 멈추는 장치가 없다(daemon 스레드) | `connect/runtime.py` `start_poll`, 시험 | 36e 후속 | 열림 | 구현 중 발견 |
+| A-39 | 터미널 폴링 후속 | 기본은 5.5절 그대로. 남은 것: (1) 로그아웃 직후 폴링과의 경쟁으로 행 상태가 최대 5초 낡을 수 있다, (2) 세대 번호 판정과 상태 명령 예외 처리를 바꾸는 변이 시험이 없다, (3) 서비스 종료 때 폴링 스레드를 멈추는 장치가 없다(daemon 스레드) | `connect/runtime.py` `start_poll`, 시험 | 36e 후속 | 열림 | 구현 중 발견 |
 | A-40 | 도구 호스트 후속 | 도구 인자의 `input_schema` 사전 검사는 보류(서버 오류 본문으로 대신). `tool_host_factory` 가 `ctx.spawn` 의 `runner_kw()["popen"]` 으로 stdio 자식을 띄우는 경로를 서비스 실행에서 확인하지 않았다 `[미검증]` | `tool_host.py`, `executors/loop.py` | B3b 후속 | 열림 | 구현 중 발견 |
 | A-41 | 사용자 지정 CLI 경로의 우선순위 | 지정 경로가 **가장 먼저**이고, 지정했는데 쓸 수 없으면 다른 곳을 뒤지지 않고 설치 안 됨(36b 5절의 마지막 순서는 PATH 의 다른 CLI 가 지정 경로를 가리는 문제가 있다) | `connect/cli_locate.py`, 36b 5절 | B2 | 열림(구현이 이 값을 따른다) | 구현 중 발견 |
 | A-42 | 첫 실행 가드의 `나중에` 키 | 키가 설정 문서 전체 `rev` 라 선택과 무관한 설정 저장에도 가드가 다시 뜬다. 선택 관련 값만 키로 삼으면 줄어든다 | `app.js` `guardTarget`, `providers.js` `later()` | B4 | 열림 | 구현 중 발견, A-05 |

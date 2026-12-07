@@ -618,6 +618,23 @@ class ProvidersViewTest(unittest.TestCase):
         code, body = m.prov_post("/api/providers/claude.cli/login", {})
         self.assertEqual((code, body["error"], body["command"]), (501, "terminal_unavailable", "claude auth login"))
 
+    def test_mock_login_url_and_web_options(self):
+        m = self.mock
+        m.prov_reset("allok", {"url": ["1"], "web": ["1"]})
+        code, body = m.prov_post("/api/providers/codex.cli/login", {})
+        self.assertEqual((code, body["kind"], body["url"].startswith("https://")), (202, "browser", True))
+        self.assertTrue(body["login_id"])
+        m.prov_reset("allok", {"url": ["1"]})
+        code, body = m.prov_post("/api/providers/codex.cli/login", {})
+        self.assertEqual((code, body["kind"], body["command"], body["url"].startswith("https://")), (202, "terminal", "codex login", True))
+        m.prov_reset("allok", {"urlkind": ["http"]})
+        self.assertTrue(m.prov_post("/api/providers/codex.cli/login", {})[1]["url"].startswith("http://"))
+        m.prov_reset("allok")
+        self.assertNotIn("url", m.prov_post("/api/providers/codex.cli/login", {})[1])
+        m.prov_reset("allok")
+        self.assertEqual(m.prov_post("/api/providers/codex.cli/logout", {})[0], 202)
+        self.assertEqual(m.prov_view()["routes"][3]["status"]["state"], "logged_out")
+
 
 class ViewRegistryNodeTests(unittest.TestCase):
     """app.js·providers.js 의 `@pure-start` 구간(첫 실행 가드 판정, 보기 등록부, 쓰기 요청, 안내 확인 규칙)을 node 로 실행해 동작을 단언한다.
@@ -752,13 +769,119 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertIn("needsAck(r, 'select') && !(await ensureAck(r))", self.pjs)
         self.assertIn("needsAck(r, 'login') && !(await ensureAck(r))", self.pjs)
         self.assertIn("window.WaskDash = Object.freeze({ registerView, writeFetch, onSse });", self.app)
-        # 카드 그리기: 어댑터 없음(unavailable)은 로그인·확인·로그아웃·사용·모델 선택을 모두 끄고, 모르는 상태에서는 로그아웃을 끈다. 활성 경로 머리에 aria-current
-        act = self.pjs.split("function actions(r, active)", 1)[1].split("function installBox", 1)[0]
-        for frag in ("unavail || noCli || inFlow", "() => check(r), 'btn-ghost', unavail)", "unavail || loggedOut", "'unknown'].includes(st)", "const blocked = unavail ||"):
-            self.assertIn(frag, act, frag)
+        # 행 그리기: 사용 선택 단추는 선택 불가 경로(어댑터 없음·관문 전·차단)에서 꺼진다. 활성 경로 표시는 aria-pressed
+        use = self.pjs.split("function useButton(r, active)", 1)[1].split("function row(r)", 1)[0]
+        for frag in ("isUnavailable(r) || !r.selectable || (r.gate && r.gate.passed === false) || st === 'policy_blocked'",
+                     "disabled: !!P.busy[r.id] || blocked", "'aria-pressed': String(active)", "if (!same) useRoute(r)"):
+            self.assertIn(frag, use, frag)
         self.assertIn("|| isUnavailable(r);", self.pjs.split("function modelRow(r)", 1)[1].split("return h('div', { class: 'pv-models', role: 'radiogroup'", 1)[0])
-        self.assertIn("'aria-current': active ? 'true' : null", self.pjs)
         self.assertIn("str(st.message) ||", self.pjs.split("function stateText(r)", 1)[1].split("// ----", 1)[0])
+
+    def test_rows_connected_states_and_add_list(self):
+        """행은 연결됨(만료 포함)·활성·진행 중인 경로, 추가 목록은 그 나머지만. 고를 수 없는 상태는 disabled, 검색어는 이름·id 로 거른다."""
+        r = self._run(["p:rows"], """
+          const R = (id, state, label) => ({ id, label: label || id, status: { state } });
+          const routes = [R('claude.oauth', 'unavailable', 'Claude 구독'), R('claude.cli', 'logged_in', 'Claude 로컬'), R('gemini.agy', 'unknown', 'Gemini agy'),
+                          R('codex.cli', 'not_installed', 'OpenAI Codex')];
+          const states = {};
+          for (const s of ['logged_in', 'expiring', 'expired', 'rate_limited', 'logged_out', 'logging_in', 'unknown', 'not_installed', 'version_unsupported', 'policy_blocked', 'unavailable']) states[s] = isConnected(R('x', s));
+          return {
+            states, nullC: isConnected(null),
+            rows: routes.filter((x) => isRow(x, null, {})).map((x) => x.id),
+            rowsActiveOut: routes.filter((x) => isRow(x, 'codex.cli', {})).map((x) => x.id),
+            rowsFlow: routes.filter((x) => isRow(x, null, { 'gemini.agy': { kind: 'terminal' } })).map((x) => x.id),
+            rowsLogging: isRow(R('a', 'logging_in'), null, {}),
+            add: addItems(routes, null, {}, ''),
+            addFlow: addItems(routes, null, { 'gemini.agy': {} }, '').map((x) => x.id),
+            addActive: addItems(routes, 'codex.cli', {}, '').map((x) => x.id),
+            q1: addItems(routes, null, {}, '  GEM ').map((x) => x.id), q2: addItems(routes, null, {}, 'codex.').map((x) => x.id), q3: addItems(routes, null, {}, 'zzz'),
+            bad: addItems(null, null, null, null),
+            blocked: ['unavailable', 'policy_blocked', 'version_unsupported', 'not_installed', 'logged_out'].map((s) => addItems([R('z', s)], null, {}, '')[0].disabled),
+          };""")
+        self.assertEqual(r["states"], {"logged_in": True, "expiring": True, "expired": True, "rate_limited": True, "logged_out": False, "logging_in": False,
+                                       "unknown": False, "not_installed": False, "version_unsupported": False, "policy_blocked": False, "unavailable": False})
+        self.assertFalse(r["nullC"])
+        self.assertEqual(r["rows"], ["claude.cli"])
+        self.assertEqual(r["rowsActiveOut"], ["claude.cli", "codex.cli"])        # 활성 경로는 연결이 풀려도 행으로 남는다
+        self.assertEqual(r["rowsFlow"], ["claude.cli", "gemini.agy"])             # 로그인 흐름이 진행 중이면 행으로 올라온다
+        self.assertTrue(r["rowsLogging"])
+        self.assertEqual([x["id"] for x in r["add"]], ["claude.oauth", "gemini.agy", "codex.cli"])   # 연결된 경로는 추가 목록에 없다
+        self.assertEqual([x["disabled"] for x in r["add"]], [True, False, False])  # 어댑터 없음만 비활성
+        self.assertEqual(r["addFlow"], ["claude.oauth", "codex.cli"])
+        self.assertEqual(r["addActive"], ["claude.oauth", "gemini.agy"])
+        self.assertEqual((r["q1"], r["q2"], r["q3"]), (["gemini.agy"], ["codex.cli"], []))
+        self.assertEqual(r["bad"], [])
+        self.assertEqual(r["blocked"], [True, True, True, False, False])
+
+    def test_menu_model_and_keyboard_helpers(self):
+        """`⋯` 메뉴는 재인증(로그인 호출)과 연결 해제(로그아웃 호출) 둘뿐이고 순서가 고정이다. 확인은 활성 경로를 해제할 때만. 키 이동은 순환한다."""
+        r = self._run(["p:rows"], """
+          const R = (id, state) => ({ id, status: { state } });
+          const m = (id, state, active, flow) => menuModel(R(id, state), active, flow).map((i) => [i.id, i.label, i.danger, i.disabled, i.confirm]);
+          return {
+            ok: m('a', 'logged_in', 'b', false), active: m('a', 'logged_in', 'a', false), expired: m('a', 'expired', null, false),
+            out: m('a', 'logged_out', 'a', false), gone: m('a', 'unavailable', null, false), flow: m('a', 'logged_in', null, true),
+            nocli: m('a', 'not_installed', null, false), logging: m('a', 'logging_in', null, false), blockedState: m('a', 'policy_blocked', null, false),
+            step: [stepIndex(0, 3, 'ArrowDown'), stepIndex(2, 3, 'ArrowDown'), stepIndex(0, 3, 'ArrowUp'), stepIndex(1, 3, 'Home'), stepIndex(0, 3, 'End'), stepIndex(0, 3, 'x'), stepIndex(0, 0, 'ArrowDown')],
+            cyc: [cycleIndex(0, 3, false), cycleIndex(2, 3, false), cycleIndex(0, 3, true), cycleIndex(2, 3, true), cycleIndex(-1, 3, false), cycleIndex(-1, 3, true), cycleIndex(0, 0, false)],
+          };""")
+        self.assertEqual(r["ok"], [["reauth", "재인증", False, False, False], ["disconnect", "연결 해제", True, False, False]])
+        self.assertEqual(r["active"][1], ["disconnect", "연결 해제", True, False, True])
+        self.assertEqual(r["expired"], [["reauth", "재인증", False, False, False], ["disconnect", "연결 해제", True, False, False]])   # 만료됨도 해제할 수 있다
+        self.assertEqual(r["out"], [["reauth", "로그인", False, False, False], ["disconnect", "연결 해제", True, True, True]])      # 연결 안 된 활성 경로는 로그인만
+        self.assertEqual([x[3] for x in r["gone"]], [True, True])
+        self.assertEqual([x[3] for x in r["flow"]], [True, False])
+        self.assertEqual([x[3] for x in r["nocli"]], [True, True])
+        self.assertEqual([x[3] for x in r["logging"]], [True, True])
+        self.assertEqual([x[3] for x in r["blockedState"]], [True, True])
+        self.assertEqual(r["step"], [1, 0, 2, 0, 2, None, None])
+        self.assertEqual(r["cyc"], [1, 0, 2, 1, 0, 2, None])
+
+    def test_auth_url_is_a_link_only_when_https(self):
+        r = self._run(["p:rows"], """
+          const u = ['https://auth.example.invalid/x?a=1&b=2', 'http://auth.example.invalid/x', 'javascript:alert(1)', 'https://user:pw@auth.example.invalid/', 'data:text/html,x', '//auth.example.invalid/', '', null, 5,
+                     'https://a.example.invalid/' + 'x'.repeat(2100)];
+          return u.map(safeHttpsUrl);""")
+        self.assertEqual(r[0], "https://auth.example.invalid/x?a=1&b=2")
+        self.assertEqual(r[1:], [""] * 9)
+
+    def test_row_wiring_menu_add_and_url_link(self):
+        """DOM 쪽 배선은 문자열로 본다: 메뉴 항목과 호출 연결, 연결 해제 확인, 키 조작, 추가 팝오버의 구분, 링크 속성."""
+        pjs = self.pjs
+        self.assertIn("const MENU_ACTIONS = { reauth: (r) => login(r), disconnect: (r) => disconnect(r) };", pjs)
+        self.assertIn("return MENU_ACTIONS[item.id](r);", pjs)
+        dis = pjs.split("async function disconnect(r)", 1)[1].split("const MENU_ACTIONS", 1)[0]
+        self.assertIn("menuModel(r, activeId(), false)[1]", dis)
+        self.assertIn("if (item.confirm && !(await confirmDisconnect(r))) return;", dis)
+        self.assertLess(dis.index("confirmDisconnect"), dis.index("await logout(r)"))
+        keys = pjs.split("function overlayKeys(", 1)[1].split("function menuEl", 1)[0]
+        for frag in ("e.key === 'Escape'", "closeOverlays(closeKey)", "cycleIndex(i, list.length, e.shiftKey)", "stepIndex(i, list.length, e.key)", "tagName === 'INPUT'"):
+            self.assertIn(frag, keys, frag)
+        close = pjs.split("function closeOverlays(focusKey)", 1)[1].split("function openMenu", 1)[0]
+        self.assertIn("P.forceFk = focusKey", close)                         # 닫으면 포커스를 열었던 단추로 돌린다
+        menu = pjs.split("function menuEl(r, active)", 1)[1].split("// ----- 행", 1)[0]
+        for frag in ("role: 'menu'", "role: 'menuitem'", "'aria-haspopup': 'menu'", "'aria-expanded': String(open)", "closeOverlays(`menu:${r.id}`)", "`menu:${r.id}`"):
+            self.assertIn(frag, menu, frag)
+        add = pjs.split("function addEl()", 1)[1].split("// 목록에 행이 없는 경로", 1)[0]
+        self.assertIn("text: '구독'", add)
+        self.assertNotIn("'API'", add)                                         # 구독 로그인 전용: API 구분 없음
+        self.assertIn("closeOverlays('add')", add)
+        fill = pjs.split("function fillAddList(ul)", 1)[1].split("function addEl()", 1)[0]
+        self.assertIn("addItems(arr(P.data && P.data.routes), activeId(), P.flow, P.addq)", fill)
+        self.assertIn("if (!it.disabled && !P.busy[it.id]) addRoute(it.id)", fill)
+        self.assertIn("'aria-disabled': it.disabled ? 'true' : null", fill)
+        link = pjs.split("function urlHint(r, f)", 1)[1].split("function flowBox", 1)[0]
+        for frag in ("target: '_blank'", "rel: 'noopener noreferrer'", "브라우저가 열리지 않으면"):
+            self.assertIn(frag, link, frag)
+        self.assertEqual(pjs.count("safeHttpsUrl(b.url)"), 1)                   # 응답 주소는 한 곳에서만 받고 https 만 통과
+        # 터미널 안내 문구는 터미널 방식의 흐름에서만
+        login = pjs.split("async function login(r)", 1)[1].split("function stopLoginPoll", 1)[0]
+        term = login.split("b.kind === 'terminal'", 1)[1].split("} else if", 1)[0]
+        self.assertIn("터미널 창에서 로그인을 마친 뒤", term)
+        self.assertNotIn("터미널 창에서 로그인을 마친 뒤", login.split("b.kind === 'terminal'", 1)[1].split("} else if", 1)[1])
+        # 연결 확인은 모델 호출이 차감되는 경로의 보조 동작으로 남고 문구를 함께 보인다
+        self.assertIn("'gemini.agy': '연결 확인은 모델 호출 1회가 한도에서 차감됩니다.'", pjs)
+        self.assertIn("연결 확인(호출 1회)", pjs)
 
 
 class LayoutStabilityTest(unittest.TestCase):
