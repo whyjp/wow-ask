@@ -189,7 +189,7 @@ def validate_install_steps(data):
     """install_steps.json 을 읽은 값(data)을 검사해 (단계 목록, 오류 목록)을 돌려준다. 예외를 던지지 않는다.
     단계 = {id, group, state, cmd?, ko: {title, desc}, en: {title, desc}}.
     id 는 `^[a-z][a-z0-9-]*$` 이고 겹치지 않는다(HTML id 로 그대로 쓰인다). state 는 now 또는 soon, group 은 정수,
-    ko 와 en 모두 title 과 desc 가 있고, cmd 는 있으면 문자열이며 준비 중(soon) 단계에는 없다."""
+    ko 와 en 모두 title 과 desc 가 있고, cmd 는 있으면 문자열이며 준비 중(soon) 단계에는 없다. cfPending 은 있으면 {ko, en} 문자열 한 쌍이다."""
     errors = []
     steps = data.get("steps") if isinstance(data, dict) else None
     if not isinstance(steps, list):
@@ -222,6 +222,10 @@ def validate_install_steps(data):
             for key in ("title", "desc"):
                 if not isinstance(tx.get(key), str) or not tx[key].strip():
                     errors.append(f"install_steps.json: {tag}: {lang}.{key} 가 없다")
+        if "cfPending" in s:   # 승인 심사 안내 한 줄(CurseForge 승인 뒤 이 필드만 지운다). 두 언어 모두 있어야 한다
+            cp = s["cfPending"]
+            if not isinstance(cp, dict) or set(cp) != set(STEP_LANGS) or not all(isinstance(cp[k], str) and cp[k].strip() for k in STEP_LANGS):
+                errors.append(f"install_steps.json: {tag}: cfPending 은 ko 와 en 이 모두 비어 있지 않은 문자열인 객체다")
         if "cmd" in s:
             if not isinstance(s["cmd"], str) or not s["cmd"].strip():
                 errors.append(f"install_steps.json: {tag}: cmd 는 비어 있지 않은 문자열이다")

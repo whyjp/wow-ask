@@ -39,7 +39,7 @@ import publish_pages as pp  # noqa: E402
 
 BASE = "https://whyjp.github.io/wow-ask/"
 GUIDE_DATE = "2026-12-04"        # 가이드의 기능 기준일
-INSTALL_DATE = "2026-12-05"      # 설치 단계(install_steps.json)를 마지막으로 확인한 날
+INSTALL_DATE = "2026-12-07"      # 설치 단계(install_steps.json)를 마지막으로 확인한 날
 LANGS = ("ko", "en")
 # 한 줄에 문장 하나: 문장 끝 마침표 뒤에 <br> 를 넣는다(코드, 제목, 버튼, 스크립트 안과 태그 속성은 건드리지 않는다).
 SKIP = {"code", "pre", "script", "style", "h1", "h2", "h3", "button", "title", "desc", "text", "noscript"}
@@ -210,12 +210,14 @@ def install_html(lang, tab, steps):
             i = html.escape(s["id"])   # id 는 형식 검사를 거치지만 속성에 들어가므로 한 번 더 이스케이프한다
             title, desc = s[lang]["title"], s[lang]["desc"]
             soon = s["state"] == "soon"
-            badge = f'<span class="badge b-wip">{tr(tab, "inst.soon")}</span>' if soon else f'<span class="badge b-ok">{tr(tab, "inst.now")}</span>'
-            sep = "" if ko else " "
+            badge = f'<span class="badge b-wip">{tr(tab, "inst.soon")}</span>' if soon else ""   # 지금 가능한 단계에는 표지를 달지 않는다(준비 중인 단계만)
+            sep = "" if ko or not badge else " "
             block = f'<div class="step" id="step-{i}"><div class="who">{html.escape(who, quote=False)}</div><h3>{html.escape(title, quote=False)}</h3><p>{badge}{sep}{html.escape(desc, quote=False)}</p>'
             if s.get("cmd"):
                 block += (f'<div class="cmd"><pre tabindex="0"><code id="cmd-{i}">{html.escape(s["cmd"], quote=False)}</code></pre>'
                           f'<button type="button" class="cmd-copy" data-for="cmd-{i}" aria-label="{tr(tab, "inst.copy")}: {html.escape(title)}"></button></div>')
+            if s.get("cfPending"):   # CurseForge 승인 심사 안내(승인되면 install_steps.json 에서 cfPending 만 지운다)
+                block += f'<p class="note" id="cf-pending">{html.escape(s["cfPending"][lang], quote=False)}</p>'
             items.append("    " + block + "</div>")
         groups_out.append(f'<h3 class="h">{html.escape(who, quote=False)}</h3>\n  <p class="sub" style="margin-top:0">{html.escape(tr(tab, f"inst.g{gn}.d"), quote=False)}</p>\n  <div class="flow flow-cmd">\n' + "\n".join(items) + "\n  </div>")
     return "\n  ".join(groups_out)

@@ -175,71 +175,51 @@ It uses only a Claude subscription login, with no API key.</figcaption>
   <h2>2. Install and start</h2>
   <p class="sub">You install only once.<br>
 After that, just keep the service running whenever you start the game.<br>
-Install and uninstall steps are on this page (as of 2026-12-05).<br>
+Install and uninstall steps are on this page (as of 2026-12-07).<br>
 In the game, the <code>설치 방법</code> (install guide) button on the 설정 &gt; 기본 tab (Settings &gt; Basic) shows the address of this page.<br>
-There is no automatic installer, only text and commands to copy.<br>
-Checked on Windows.<br>
-Status labels: <span class="badge b-ok">available now</span> ready to use now · <span class="badge b-wip">in preparation</span> the command is not decided yet, so it cannot be used.</p>
-  <p class="note" style="margin:0 0 14px">Cloning the repository (<code>git clone</code>) works with the public repository address.<br>
-The page itself opens once the GitHub Pages setting (Source set to GitHub Actions) is done.<br>
+Copy the commands below with the copy button and paste them into PowerShell.<br>
+For Windows.</p>
+  <p class="note" style="margin:0 0 14px">Requirements, options and troubleshooting are in <a href="https://github.com/whyjp/wow-ask/blob/main/docs/install-troubleshooting.md" rel="noopener">Install details and troubleshooting (GitHub, Korean)</a>.<br>
+If you work from a repository checkout, see <a href="https://github.com/whyjp/wow-ask/blob/main/CONTRIBUTING.md" rel="noopener">CONTRIBUTING</a>.<br>
 The service connection status is shown on the in-game 설정 &gt; 기본 tab (Settings &gt; Basic).<br>
 The paths of the install folder and the DB file can contain your Windows user name, so the game does not show them.</p>
   <h3 class="h">Prerequisites</h3>
-  <p class="sub" style="margin-top:0">Skip any tool you already have. uv is optional.</p>
+  <p class="sub" style="margin-top:0">Skip any tool you already have.</p>
   <div class="flow flow-cmd">
-    <div class="step" id="step-uv"><div class="who">Prerequisites</div><h3>1. Install uv (optional, Windows PowerShell)</h3><p><span class="badge b-ok">Available now</span> Used by the upcoming uv tool install method.<br>
-You can skip it for the current method.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv">powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv" aria-label="Copy command: 1. Install uv (optional, Windows PowerShell)"></button></div></div>
-    <div class="step" id="step-uv-winget"><div class="who">Prerequisites</div><h3>1. Install uv (optional, with winget instead)</h3><p><span class="badge b-ok">Available now</span> An alternative if you use winget.<br>
-The command is from the official uv installation docs.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv-winget">winget install --id=astral-sh.uv  -e</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv-winget" aria-label="Copy command: 1. Install uv (optional, with winget instead)"></button></div></div>
-    <div class="step" id="step-claude"><div class="who">Prerequisites</div><h3>2. Install claude</h3><p><span class="badge b-ok">Available now</span> Wask uses a Claude Code subscription login (no API key).<br>
+    <div class="step" id="step-uv"><div class="who">Prerequisites</div><h3>1. Install uv (Windows PowerShell)</h3><p>The tool that installs the service.<br>
+The command is from the official uv installation docs.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv">powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv" aria-label="Copy command: 1. Install uv (Windows PowerShell)"></button></div></div>
+    <div class="step" id="step-claude"><div class="who">Prerequisites</div><h3>2. Install claude</h3><p>Wask uses a Claude Code subscription login (no API key).<br>
 One line in PowerShell.</p><div class="cmd"><pre tabindex="0"><code id="cmd-claude">irm https://claude.ai/install.ps1 | iex</code></pre><button type="button" class="cmd-copy" data-for="cmd-claude" aria-label="Copy command: 2. Install claude"></button></div></div>
-    <div class="step" id="step-claude-login"><div class="who">Prerequisites</div><h3>2. Log in to claude with your subscription</h3><p><span class="badge b-ok">Available now</span> After installing, run this in a new PowerShell and log in as the browser prompts.</p><div class="cmd"><pre tabindex="0"><code id="cmd-claude-login">claude</code></pre><button type="button" class="cmd-copy" data-for="cmd-claude-login" aria-label="Copy command: 2. Log in to claude with your subscription"></button></div></div>
-    <div class="step" id="step-python"><div class="who">Prerequisites</div><h3>3-0. Install Python 3.10 or later (needed for the current method)</h3><p><span class="badge b-ok">Available now</span> Install 3.10 or later (confirmed on 3.13) from the page below.<br>
-No install command was verified for this method.</p><div class="cmd"><pre tabindex="0"><code id="cmd-python">https://www.python.org/downloads/</code></pre><button type="button" class="cmd-copy" data-for="cmd-python" aria-label="Copy command: 3-0. Install Python 3.10 or later (needed for the current method)"></button></div></div>
-    <div class="step" id="step-gh"><div class="who">Prerequisites</div><h3>3-0. Install GitHub CLI (gh) (needed to build the local DB)</h3><p><span class="badge b-ok">Available now</span> The command is from the official gh docs (Windows, WinGet).</p><div class="cmd"><pre tabindex="0"><code id="cmd-gh">winget install --id GitHub.cli --source winget</code></pre><button type="button" class="cmd-copy" data-for="cmd-gh" aria-label="Copy command: 3-0. Install GitHub CLI (gh) (needed to build the local DB)"></button></div></div>
-    <div class="step" id="step-gh-login"><div class="who">Prerequisites</div><h3>3-0. Log in to gh</h3><p><span class="badge b-ok">Available now</span> After installing, run this in a new PowerShell and log in to GitHub as prompted.</p><div class="cmd"><pre tabindex="0"><code id="cmd-gh-login">gh auth login</code></pre><button type="button" class="cmd-copy" data-for="cmd-gh-login" aria-label="Copy command: 3-0. Log in to gh"></button></div></div>
+    <div class="step" id="step-claude-login"><div class="who">Prerequisites</div><h3>3. Log in to claude with your subscription</h3><p>After installing, run this in a new PowerShell and log in as the browser prompts.</p><div class="cmd"><pre tabindex="0"><code id="cmd-claude-login">claude</code></pre><button type="button" class="cmd-copy" data-for="cmd-claude-login" aria-label="Copy command: 3. Log in to claude with your subscription"></button></div></div>
   </div>
-  <h3 class="h">Get the repository and install the service</h3>
-  <p class="sub" style="margin-top:0">Prepare once, with the game closed.<br>
-After getting the repository, run the commands in PowerShell inside the downloaded folder.</p>
+  <h3 class="h">Addon</h3>
+  <p class="sub" style="margin-top:0">Install it from CurseForge.</p>
   <div class="flow flow-cmd">
-    <div class="step" id="step-repo"><div class="who">Get the repository and install the service</div><h3>3-0. Get the repository</h3><p><span class="badge b-ok">Available now</span> Downloads the repository.<br>
-If git is missing, install it from git-scm.com.<br>
-Run the following steps in PowerShell inside the downloaded wow-ask folder.</p><div class="cmd"><pre tabindex="0"><code id="cmd-repo">git clone https://github.com/whyjp/wow-ask.git</code></pre><button type="button" class="cmd-copy" data-for="cmd-repo" aria-label="Copy command: 3-0. Get the repository"></button></div></div>
-    <div class="step" id="step-slots"><div class="who">Get the repository and install the service</div><h3>3-1. Create slots</h3><p><span class="badge b-ok">Available now</span> Run in the repository folder.<br>
-The command moves into tools\wowf_ask, runs the slot module and comes back.<br>
-Creates 256 slots for delivering answers.</p><div class="cmd"><pre tabindex="0"><code id="cmd-slots">pushd tools\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd</code></pre><button type="button" class="cmd-copy" data-for="cmd-slots" aria-label="Copy command: 3-1. Create slots"></button></div></div>
-    <div class="step" id="step-db"><div class="who">Get the repository and install the service</div><h3>3-2. Build the local DB</h3><p><span class="badge b-ok">Available now</span> Run in the same folder.<br>
-You must be logged in to gh.<br>
-Downloading a prebuilt data pack is in preparation.</p><div class="cmd"><pre tabindex="0"><code id="cmd-db">python -X utf8 tools\wowf_db\build.py build</code></pre><button type="button" class="cmd-copy" data-for="cmd-db" aria-label="Copy command: 3-2. Build the local DB"></button></div></div>
-    <div class="step" id="step-link"><div class="who">Get the repository and install the service</div><h3>3-3. Link the addon (with the game closed)</h3><p><span class="badge b-ok">Available now</span> Creates 257 entries in the AddOns folder (the WowAsk-dev folder and 256 slot links; no copying).<br>
-If AddOns holds release-name links made by this repository (WowAsk, WowAskSlot*), run Uninstall 1 first (a note appears if WowAsk or WowAskSlot001 is present).<br>
-If the game folder is not the default, append -GameRoot &lt;path&gt;.</p><div class="cmd"><pre tabindex="0"><code id="cmd-link">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-link" aria-label="Copy command: 3-3. Link the addon (with the game closed)"></button></div></div>
-    <div class="step" id="step-run"><div class="who">Get the repository and install the service</div><h3>4. Run the service</h3><p><span class="badge b-ok">Available now</span> Run in the repository folder.<br>
-The command moves into tools\wowf_ask and starts the service (wask serve).<br>
-Change the path if your game folder differs.<br>
-While the service runs, the dashboard address is printed when the service starts (the port changes between runs).</p><div class="cmd"><pre tabindex="0"><code id="cmd-run">pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"</code></pre><button type="button" class="cmd-copy" data-for="cmd-run" aria-label="Copy command: 4. Run the service"></button></div></div>
+    <div class="step" id="step-addon"><div class="who">Addon</div><h3>4. Install WowAsk from CurseForge</h3><p>Install WowAsk in the CurseForge app or on the website.</p><p class="note" id="cf-pending">While it is under approval review it may not appear in search.<br>
+In that case you can skip this step, and wask install in step 6 links the addon.</p></div>
   </div>
-  <h3 class="h">Methods in preparation</h3>
-  <p class="sub" style="margin-top:0">Their commands are not decided yet, so they cannot be used.<br>
-The steps above are the current way to install.</p>
+  <h3 class="h">Service</h3>
+  <p class="sub" style="margin-top:0">Install once, with the game closed.<br>
+Run the commands in PowerShell.</p>
   <div class="flow flow-cmd">
-    <div class="step" id="step-uv-tool"><div class="who">Methods in preparation</div><h3>Install the service with uv tool install</h3><p><span class="badge b-wip">Preparing</span> A one-step install with uv.<br>
-The command is not decided yet because there is no package to install.</p></div>
-    <div class="step" id="step-wask"><div class="who">Methods in preparation</div><h3>Run with the wask command</h3><p><span class="badge b-wip">Preparing</span> A way to start the service and window with a single wask command after installing.<br>
-The command name is provisional.</p></div>
-    <div class="step" id="step-shortcut"><div class="who">Methods in preparation</div><h3>Desktop shortcut (recommended)</h3><p><span class="badge b-wip">Preparing</span> We recommend keeping a shortcut that starts the service on your desktop.<br>
-Creating the shortcut is planned for wask install (in preparation).</p></div>
+    <div class="step" id="step-uv-tool"><div class="who">Service</div><h3>5. Install the service</h3><p>Installs the wow-ask package from PyPI (code, addon and data in one package) and creates the wask command.<br>
+If the wask command is not found, run uv tool update-shell and open a new PowerShell.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv-tool">uv tool install wow-ask</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv-tool" aria-label="Copy command: 5. Install the service"></button></div></div>
+    <div class="step" id="step-wask-install"><div class="who">Service</div><h3>6. Create the links (with the game closed)</h3><p>Unpacks the data and creates links in the game's AddOns folder (no copying).<br>
+It asks for confirmation before creating them, so answer y.<br>
+If a different folder or link already exists, it stops without overwriting.<br>
+After the first install, fully restart the game client.<br>
+If the game folder is not the default, append --game-root &lt;path&gt;.</p><div class="cmd"><pre tabindex="0"><code id="cmd-wask-install">wask install</code></pre><button type="button" class="cmd-copy" data-for="cmd-wask-install" aria-label="Copy command: 6. Create the links (with the game closed)"></button></div></div>
+    <div class="step" id="step-wask-serve"><div class="who">Service</div><h3>7. Run the service</h3><p>Keep it running while you play.<br>
+The dashboard address is printed when the service starts and is also shown by wask doctor (the port changing between runs is normal).</p><div class="cmd"><pre tabindex="0"><code id="cmd-wask-serve">wask serve</code></pre><button type="button" class="cmd-copy" data-for="cmd-wask-serve" aria-label="Copy command: 7. Run the service"></button></div></div>
   </div>
   <h3 class="h">Uninstall</h3>
-  <p class="sub" style="margin-top:0">Remove the links first, then delete the folder and the DB file.</p>
+  <p class="sub" style="margin-top:0">Remove the links first, then the program and the addon.</p>
   <div class="flow flow-cmd">
-    <div class="step" id="step-uninstall"><div class="who">Uninstall</div><h3>Uninstall 1. Remove the links (with the game closed)</h3><p><span class="badge b-ok">Available now</span> Removes the 257 addon entries in AddOns (the WowAsk-dev folder and 256 slot links).<br>
-The repository itself is not deleted.<br>
-If the game folder differs, append -GameRoot &lt;path&gt;.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uninstall">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-uninstall" aria-label="Copy command: Uninstall 1. Remove the links (with the game closed)"></button></div></div>
-    <div class="step" id="step-remove"><div class="who">Uninstall</div><h3>Uninstall 2. Delete the folder and the DB file</h3><p><span class="badge b-ok">Available now</span> Stop the service, remove the links with Uninstall 1, then delete the wow-ask folder you cloned.<br>
-The local DB file (local.sqlite) is inside this folder under data\db, so it is deleted with it.<br>
-If you delete only the folder without removing the links, 257 broken links stay in AddOns.</p></div>
+    <div class="step" id="step-wask-uninstall"><div class="who">Uninstall</div><h3>Uninstall 1. Remove the links (with the game closed)</h3><p>Removes only the links in AddOns that wask install created.<br>
+If the game folder is not the default, append --game-root &lt;path&gt;.</p><div class="cmd"><pre tabindex="0"><code id="cmd-wask-uninstall">wask uninstall</code></pre><button type="button" class="cmd-copy" data-for="cmd-wask-uninstall" aria-label="Copy command: Uninstall 1. Remove the links (with the game closed)"></button></div></div>
+    <div class="step" id="step-uv-uninstall"><div class="who">Uninstall</div><h3>Uninstall 2. Remove the program</h3><p>Run it after Uninstall 1.<br>
+If you remove the program without removing the links first, broken links stay in AddOns.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv-uninstall">uv tool uninstall wow-ask</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv-uninstall" aria-label="Copy command: Uninstall 2. Remove the program"></button></div></div>
+    <div class="step" id="step-addon-remove"><div class="who">Uninstall</div><h3>Uninstall 3. Remove the addon</h3><p>Remove the addon in CurseForge.</p></div>
   </div>
   <h3 class="h">Start the game and open the window</h3>
   <p class="sub" style="margin-top:0">Start the game with the service running.<br>

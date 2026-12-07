@@ -527,6 +527,14 @@ class SiteCase(unittest.TestCase):
         errs = self.step_errors(lambda d: d["steps"][0].update(cmd=""))
         self.assertTrue(any("[uv]" in e and "cmd" in e for e in errs), errs)
 
+    def test_steps_schema_cf_pending(self):
+        ok = {"ko": "승인 심사 중입니다", "en": "Under review"}
+        self.assertEqual(self.step_errors(lambda d: d["steps"][0].update(cfPending=ok)), [])
+        for bad in ("문자열", {"ko": "가"}, {"ko": "가", "en": " "}, {"ko": "가", "en": "x", "fr": "y"}, {"ko": 1, "en": "x"}, None):
+            with self.subTest(bad=bad):
+                errs = self.step_errors(lambda d: d["steps"][0].update(cfPending=bad))
+                self.assertTrue(any("[uv]" in e and "cfPending" in e for e in errs), errs)
+
     def test_steps_broken_json_is_error_list_not_traceback(self):
         p = self.tmp / "broken.json"
         for text in ("{not json", "", '{"steps": 5}', "[]", '{"steps": [1]}', '{"steps": [{}]}'):
@@ -658,76 +666,87 @@ class RealSiteCase(unittest.TestCase):
             self.assertEqual(len(re.findall(r'<button type="button" class="views-btn views-(?:prev|next)" aria-label="[^"]+" hidden>', page)), 2, rel)
 
     def test_install_steps_shape(self):
+        """정식 설치 안내: 4묶음(준비물, 애드온, 서비스, 제거). 저장소 받기·Python·gh 같은 개발자 절차는 사용자 안내에 없다."""
         steps = pp.load_install_steps(pp.STEPS_JSON)
-        self.assertEqual(len(steps), 17)
-        self.assertEqual([s["id"] for s in steps if s["state"] == "soon"], ["uv-tool", "wask", "shortcut"])
+        self.assertEqual([s["id"] for s in steps],
+                         ["uv", "claude", "claude-login", "addon", "uv-tool", "wask-install", "wask-serve", "wask-uninstall", "uv-uninstall", "addon-remove"])
+        self.assertEqual(sorted({s["group"] for s in steps}), [1, 2, 3, 4])
         self.assertEqual(len({s["id"] for s in steps}), len(steps), "단계 id 가 겹친다")
+        self.assertEqual([s["id"] for s in steps if s["state"] == "soon"], [])
         for s in steps:
             self.assertIn(s["state"], ("now", "soon"), s["id"])
             for lang in ("ko", "en"):
                 self.assertTrue(s[lang]["title"].strip() and s[lang]["desc"].strip(), (s["id"], lang))
             if s["state"] == "soon":
                 self.assertNotIn("cmd", s, "준비 중 단계에는 명령을 쓰지 않는다")
-        repo = [s for s in steps if s["id"] == "repo"][0]
-        self.assertEqual(repo["cmd"], "git clone https://github.com/whyjp/wow-ask.git")
+        for gone in ("repo", "python", "gh", "gh-login", "slots", "db", "link", "run", "uninstall", "remove"):
+            self.assertNotIn(gone, [s["id"] for s in steps], "개발 체크아웃 절차는 CONTRIBUTING 으로 옮겼다")
+        # 승인 심사 안내는 addon 단계의 cfPending 한 곳이다(승인 뒤 이 필드만 지운다)
+        self.assertEqual([s["id"] for s in steps if "cfPending" in s], ["addon"])
 
     def test_install_steps_match_sources(self):
-        """설치 명령은 공식 문서 원문과 저장소의 실제 스크립트·README 를 따른다(게임 안 설치 탭에 있던 검사를 옮겼다)."""
+        """설치 명령은 공식 문서 원문과 README·CONTRIBUTING 의 명령을 따른다(개발 체크아웃 명령은 실제 스크립트로 확인한다)."""
         by = {s["id"]: s for s in pp.load_install_steps(pp.STEPS_JSON)}
         cmd = {k: s.get("cmd") for k, s in by.items()}
         # uv 공식 설치 문서(docs.astral.sh/uv/getting-started/installation)와 Claude Code 설치 문서(code.claude.com/docs/en/setup)의 원문
         self.assertEqual(cmd["uv"], 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"')
-        self.assertEqual(cmd["uv-winget"], "winget install --id=astral-sh.uv  -e")   # 공백 두 칸 포함 원문
         self.assertEqual((cmd["claude"], cmd["claude-login"]), ("irm https://claude.ai/install.ps1 | iex", "claude"))
-        self.assertEqual((cmd["gh"], cmd["gh-login"]), ("winget install --id GitHub.cli --source winget", "gh auth login"))
-        self.assertEqual(cmd["python"], "https://www.python.org/downloads/")
+        # 정식 설치(PyPI): uv tool install wow-ask -> wask install -> wask serve, 제거는 wask uninstall -> uv tool uninstall wow-ask -> CurseForge 에서 애드온 제거
+        self.assertEqual([cmd[k] for k in ("uv-tool", "wask-install", "wask-serve", "wask-uninstall", "uv-uninstall")],
+                         ["uv tool install wow-ask", "wask install", "wask serve", "wask uninstall", "uv tool uninstall wow-ask"])
+        self.assertEqual([by[k]["group"] for k in ("uv", "claude", "claude-login")], [1, 1, 1])
+        self.assertEqual(by["addon"]["group"], 2)
+        self.assertEqual([by[k]["group"] for k in ("uv-tool", "wask-install", "wask-serve")], [3, 3, 3])
+        self.assertEqual([by[k]["group"] for k in ("wask-uninstall", "uv-uninstall", "addon-remove")], [4, 4, 4])
+        self.assertTrue(all(c is None for k, c in cmd.items() if k in ("addon", "addon-remove")))   # CurseForge 단계는 명령이 아니다
+        for k in ("addon", "addon-remove"):
+            for lang in ("ko", "en"):
+                self.assertIn("CurseForge", by[k][lang]["title"] + by[k][lang]["desc"], (k, lang))
+        readme = (pp.REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        readme_en = (pp.REPO_ROOT / "README.en.md").read_text(encoding="utf-8")
+        for r in (readme, readme_en):
+            for k in ("uv", "claude", "uv-tool", "wask-install", "wask-serve", "wask-uninstall", "uv-uninstall"):
+                self.assertIn(cmd[k], r, k)
+        for k in ("wask-install", "wask-uninstall"):
+            for lang in ("ko", "en"):
+                self.assertIn("--game-root", by[k][lang]["desc"], (k, lang))
+        self.assertIn("update-shell", by["uv-tool"]["ko"]["desc"])   # 설치 직후 wask 가 PATH 에 없을 때의 안내(docs/36c 7절)
+        self.assertIn("update-shell", by["uv-tool"]["en"]["desc"])
+        # 개발 체크아웃 명령(저장소 받기, 슬롯, DB, install.ps1, 서비스 실행)은 CONTRIBUTING 에 있고 실제 스크립트가 그 명령을 받는다
+        contrib = (pp.REPO_ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+        for c in ("git clone https://github.com/whyjp/wow-ask.git",
+                  "pushd tools\\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd",
+                  "python -X utf8 tools\\wowf_db\\build.py build",
+                  "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\install.ps1",
+                  "pushd tools\\wowf_ask; python -X utf8 -m wask serve --game-root",
+                  "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\uninstall.ps1"):
+            self.assertIn(c, contrib, c)
         pyproject = (pp.REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn('requires-python = ">=3.10"', pyproject)
-        self.assertIn("3.10", by["python"]["ko"]["title"])
-        self.assertIn("3.10", by["python"]["en"]["title"])
-        # 지금 되는 명령은 README 와 같고, 아직 없는 명령(uv tool, 설치 환경의 `wask` 명령)은 명령 칸에 쓰지 않는다.
-        # 저장소 체크아웃의 `wask` 는 tools\wowf_ask 폴더에서 모듈로 실행한다(`python -X utf8 -m wask …`)
-        readme = (pp.REPO_ROOT / "README.md").read_text(encoding="utf-8")
-        for k in ("slots", "db", "run"):
-            self.assertIn(cmd[k], readme, k)
-        self.assertIn("tools\\wowf_ask\\install.ps1", cmd["link"])
-        self.assertTrue(cmd["run"].startswith("pushd tools\\wowf_ask; python -X utf8 -m wask serve --game-root"))
-        self.assertTrue(cmd["slots"].startswith("pushd tools\\wowf_ask; python -X utf8 -m wask.slots init"))
-        self.assertFalse([c for c in cmd.values() if c and ("uv tool" in c or re.search(r"(^|;\s*)wask\b", c))])
-        # 설치 탭에 있던 문구 검사: uv 는 선택, 바로가기는 준비 중이고 바탕화면과 wask install 을 말하며, 저장소 받기는 git 설치처를 안내한다
-        self.assertIn("선택", by["uv"]["ko"]["title"])
-        self.assertIn("optional", by["uv"]["en"]["title"])
-        self.assertIn("건너뛰어도 됩니다", by["uv"]["ko"]["desc"])
-        self.assertIn("skip", by["uv"]["en"]["desc"])
-        self.assertEqual(by["shortcut"]["state"], "soon")
-        self.assertTrue("바탕화면" in by["shortcut"]["ko"]["desc"] and "wask install" in by["shortcut"]["ko"]["desc"], by["shortcut"]["ko"]["desc"])
-        self.assertTrue("desktop" in by["shortcut"]["en"]["desc"] and "wask install" in by["shortcut"]["en"]["desc"], by["shortcut"]["en"]["desc"])
-        for lang in ("ko", "en"):
-            self.assertIn("git-scm.com", by["repo"][lang]["desc"], lang)
+        self.assertIn("Python 3.10", contrib)
         # 제거: uninstall.ps1 이 있고 -GameRoot 를 받으며, 연결 257개 = install.ps1 의 애드온 1 + 슬롯 1..256 (WowfAskData 는 연결하지 않는다)
         ins = (pp.REPO_ROOT / "tools" / "wowf_ask" / "install.ps1").read_text(encoding="utf-8")
         unins = (pp.REPO_ROOT / "tools" / "wowf_ask" / "uninstall.ps1").read_text(encoding="utf-8")
-        self.assertEqual(cmd["uninstall"], "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\uninstall.ps1")
         for src in (ins, unins):
             self.assertIn("[string]$GameRoot", src)
         # install.ps1 은 tools/addon_deploy.py 로 dev 변형(WowAsk-dev + WowAskDevSlot001..256 = 257)을 놓는다. 정식 이름(-Variant prod)도 고를 수 있다
         self.assertTrue("addon_deploy.py" in ins and "'dev'" in ins and "ValidateSet('dev', 'prod')" in ins and "WowfAskData" not in ins)
         self.assertTrue("1..256" in unins and "'WowAsk-dev'" in unins and "'WowAsk'" in unins and "WowAskDevSlot{0:D3}" in unins)
         self.assertIn("'WowfAskData'", unins)   # 남아 있는 데이터 폴더 연결은 제거 스크립트가 지운다
-        for k in ("link", "uninstall", "remove"):
-            for lang in ("ko", "en"):
-                self.assertIn("257", by[k][lang]["desc"], (k, lang))
-        for k in ("link", "uninstall"):
-            for lang in ("ko", "en"):
-                self.assertIn("-GameRoot", by[k][lang]["desc"], (k, lang))
-        # 제거 2는 게임 안 경로 칸이 아니라 폴더 위치로 안내하고, DB 위치는 빌드 스크립트의 경로와 같다
+        self.assertIn("-Variant prod", contrib)
+        self.assertIn("257", contrib)
+        # DB 위치는 빌드 스크립트의 경로와 같다(개발 체크아웃 제거 안내가 지우라고 하는 파일)
         build = (pp.REPO_ROOT / "tools" / "wowf_db" / "build.py").read_text(encoding="utf-8")
         self.assertIn('DB_PATH = REPO_ROOT / "data" / "db" / "local.sqlite"', build)
-        for lang in ("ko", "en"):
-            d = by["remove"][lang]["desc"]
-            self.assertTrue("wow-ask" in d and "data\\db" in d and "local.sqlite" in d, d)
-            self.assertNotIn("설치 경로", d)
-            self.assertNotIn("Install tab", d)
+        self.assertIn("data/db/local.sqlite", contrib)
+
+    def test_install_steps_cf_pending_rendered_only_when_present(self):
+        """cfPending 이 있는 단계에만 승인 심사 안내가 붙고, 없으면 페이지에 그 안내가 없다(승인 뒤 필드를 지워도 시험이 깨지지 않는다)."""
+        steps = pp.load_install_steps(pp.STEPS_JSON)
+        want = sum(1 for s in steps if "cfPending" in s)
+        for rel in ("index.html", "en/index.html"):
+            page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
+            self.assertEqual(page.count('id="cf-pending"'), want, rel)
 
     def test_no_plain_email_in_site(self):
         for p in pp.SITE_DIR.rglob("*"):
@@ -780,7 +799,7 @@ class RealSiteCase(unittest.TestCase):
     def test_copy_buttons_are_icon_only(self):
         for rel in ("index.html", "en/index.html"):
             page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
-            self.assertEqual(len(re.findall(r'<button type="button" class="cmd-copy" data-for="cmd-[a-z-]+" aria-label="[^"]+"></button>', page)), 13, rel)
+            self.assertEqual(len(re.findall(r'<button type="button" class="cmd-copy" data-for="cmd-[a-z-]+" aria-label="[^"]+"></button>', page)), 8, rel)
         self.assertTrue((pp.SITE_DIR / "css" / "assets" / "ic-copy.svg").is_file())
 
     def test_notice_and_privacy_links(self):
