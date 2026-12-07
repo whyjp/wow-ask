@@ -310,7 +310,7 @@ P0·P1 의 선행 컨펌(C1·C23)은 2026-12-06 에 확정됐다(9.5). P1 은 �
 | 항목 | 내용 |
 |---|---|
 | 목표 | 제공자 화면에서 세 CLI 의 설치·로그인 상태를 보고 터미널 로그인을 열고 등급별 모델을 지정한다. 구독 한도와 만료가 분류돼 안내된다 |
-| 변경 범위 | 5a(구현됨, 독립 검수 전): 쓰기 API 보안 W1~W7(`wask/write_guard.py`, `dashboard_server.py`), 설정 저장소(`wask/settings_store.py`, `PUT /api/settings`), 감사 로그(`wask/audit_log.py`, `GET /api/audit`), `app.js` 의 `writeFetch`. 구현된 모양은 docs/12 2.5. 5b: 연결 계층(Route, Gate, 상태, 오류 분류), Claude 상태 파서, 자식 환경 구성, Job Object. 5c: 제공자 화면(`app.js`, API). 5d: Codex 실행기. 5e: `agy` 실행기 |
+| 변경 범위 | 5a(구현됨, 독립 검수 지적 반영): 쓰기 API 보안 W1~W7(`wask/write_guard.py`, `dashboard_server.py`), 설정 저장소(`wask/settings_store.py`, `PUT /api/settings`), 감사 로그(`wask/audit_log.py`, `GET /api/audit`), `app.js` 의 `writeFetch`. 구현된 모양은 docs/12 2.5. 5b: 연결 계층(Route, Gate, 상태, 오류 분류), Claude 상태 파서, 자식 환경 구성, Job Object. 5c: 제공자 화면(`app.js`, API). 5d: Codex 실행기. 5e: `agy` 실행기 |
 | 수용 기준 | 5a: docs/22 5.2 의 부정 시험 표 전부, 설정 파일의 원자적 쓰기, 감사 로그에 비밀 없음. 5b: 가짜 CLI 로 상태·오류 시나리오(로그아웃, 만료, 키 환경 변수, 버전 미달, 한도), 허용 필드만 노출, 자식 환경에 인증 변수 없음, **구성한 환경에서 각 CLI 의 `--version` 과 상태 명령이 성공**, 취소 뒤 자식 프로세스 0, 명령줄 길이 계측(R21). Claude argv 의 의도한 변경은 골든을 고쳐 기록. 5c: 두 테마 1280px 화면, 키보드 조작. 5d·5e: 유료 관문(36b 6.2, 6.3)을 통과한 뒤 어댑터, 그다음 docs/21 6.2 의 평가 기준 |
 | 시험 | 추가: UD 의 T08, T10, T11(36b 14절), Gate 표 시험, 마스킹 시험. 변이: 인증 변수 제거를 빼면 시험이 실패하는지 |
 | 롤백 | 설정에서 Route 를 끈다. 실행기는 파일 단위로 뺄 수 있다. 환경 구성과 Job Object 는 옵션으로 지금 동작에 돌아갈 수 있게 한 릴리스 동안 둔다 |

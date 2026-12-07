@@ -2936,6 +2936,7 @@
   function psSetNote(text, kind) { PS.note = text || ''; PS.noteKind = kind || ''; mark('persona'); }
   // 쓰기 요청(docs/22 5.2 W5): 서비스가 기동마다 만드는 토큰을 GET /api/csrf 로 받아 X-Wowf-Token 헤더에 싣는다. 토큰은 메모리에만 둔다.
   // 서비스를 다시 띄우면 토큰이 바뀌므로, 토큰 거부(403 bad_token)를 받으면 한 번만 새로 받아 다시 보낸다.
+  // <write-fetch>
   // @pure-start write  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. fetch 는 주입받는다)
   // 쓰기 요청 한 벌(P5a W5): 토큰을 받아 X-Wowf-Token 에 싣고, bad_token 403 이면 토큰을 다시 받아 한 번 더 보낸다. init 은 생략할 수 있다.
   function makeWriteFetch(fetchFn) {
@@ -2961,6 +2962,7 @@
   }
   // @pure-end write
   const writeFetch = makeWriteFetch((...a) => fetch(...a));
+  // </write-fetch>
   async function psSend(method, payload) {
     PS.busy = true; mark('persona');
     try {
