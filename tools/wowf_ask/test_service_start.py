@@ -446,6 +446,12 @@ class FailureShownTest(tas.TmpCase):
             self.ensure(p, spawn, wait_s=1, clock=lambda: now.__setitem__(0, now[0] + 0.6) or now[0])
         self.assertIn("1초 안에 준비되지 않았습니다", str(cm.exception))
         self.assertIn("데이터를 푸는 중", str(cm.exception))
+        self.assertIsInstance(cm.exception, app.ServiceTimeout)                  # 아직 뜨는 중일 수 있는 경우(설치가 "다시 시작" 대신 기다리라고 안내한다)
+
+    def test_a_service_that_exited_is_not_a_timeout(self):
+        with self.assertRaises(app.ServiceError) as cm:
+            self.ensure(self.paths(), self.dead_spawn(OPENSSL_LINE))
+        self.assertNotIsInstance(cm.exception, app.ServiceTimeout)
 
     def test_message_box_text_and_app_log_carry_the_tail(self):
         """창 없는 실행(`waskw`)의 흐름: `run` 이 실패를 `show_error` 로 알리면 상자 글과 로그(표준 출력 = app.log)에 같은 줄이 있다."""
