@@ -1,7 +1,7 @@
 # 36b. 로그인·자격 증명 계층 설계 (36 부록)
 
 ## 문서 정보
-- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 3절. 작성 2026-12-05. 상태: **일부 확정(29/31), 열린 항목 2개와 열린 질문은 36 의 7.3**. Route 이름과 구현 범위는 [36e](36e-default-login-impl.md) 가 정하고(Claude OAuth 경로의 Route id 는 `claude.oauth`), 통합 브랜치 `integ/p5-login` 에서 `claude.cli`·연결 계층·`claude.oauth` 의 전송·도구 루프가 구현돼 있다. `claude.oauth` 의 인증(PKCE·vault·갱신·어댑터)과 `codex.cli`·`gemini.agy` 는 빈 틀이다(36e 12절).
+- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 3절. 작성 2026-12-05. 상태: **일부 확정(29/31), 열린 항목 2개와 열린 질문은 36 의 7.3**. Route 이름과 구현 범위는 [36e](36e-default-login-impl.md) 가 정하고(Claude OAuth 경로의 Route id 는 `claude.oauth`), 통합 브랜치 `integ/p5-login` 의 `claude.oauth` 는 인증(PKCE·vault·갱신·어댑터, 36e B3a)이 빈 틀이라 이 빌드에서 쓸 수 없다. `codex.cli`·`gemini.agy` 도 빈 틀이다. `claude.cli`·연결 계층과, `claude.oauth` 용 Messages 전송·도구 루프(36e B3b)는 구현돼 있다(36e 12절).
 - 근거: 구독 로그인 재조사 보고서(이하 LG, 웹 조사, 접속일 2026-12-05, 로그인·토큰 시험 없음), 패키징 조사 보고서(이하 PK), 하네스 결합도 보고서(이하 HN), 사용자 설계 문서 `llm-connect-design.md`(이하 UD, Go 개념 문서), `docs/22-subscription-login-and-rust.md`, `docs/21-providers.md`. 보고서와 UD 의 위치는 36의 9절이다.
 - 표기: `[인용 LG]` 보고서가 인용한 외부 문서, `[관찰]` 이 저장소 코드에서 확인, `[추정]`, `[미검증]`, `[설계 판단]`. 약관에 관한 서술은 사실과 필자 해석을 나눠 적으며 **법률 자문이 아니다**.
 - 인용 정확도(LG 서두 그대로): `code.claude.com` 의 문서와 GitHub 원본 코드는 원문이다. Antigravity·Gemini CLI 약관, OpenAI 문서, SIWC 문서, Consumer Terms 는 가져오기 도구의 요약이고 따옴표는 요약 안에 있던 짧은 조각이다. 구현 전에 원문을 다시 연다.
@@ -101,7 +101,7 @@ class Route:
 
 ## 3. Policy Gate
 
-검사 시점은 넷이다(UD 6절의 셋에 36e 가 선택 시점을 더했다).
+검사 시점은 선택, 로그인 전, 토큰 교환 전(oauth 만), 매 추론 전의 넷이다(선택 시점은 36e 2.4).
 
 | 시점 | 검사 | 실패 시 |
 |---|---|---|
@@ -147,7 +147,7 @@ oauth_pkce (UD 8절 그대로):
 | 읽는 필드 | 허용 목록만 파싱하고 나머지 출력은 즉시 버린다(이메일, 조직, 등급 등) | docs/22 I3 유지 |
 | 다른 인증 변수 | 상태 명령과 추론을 **같은 환경**(허용 목록, 7절)에서 실행한다. 환경에 API 키 변수가 있으면 이름의 존재만 카드에 경고로 보이고 자식 환경에서 뺀다 | `-p` 는 `ANTHROPIC_API_KEY` 가 있으면 항상 그 키를 쓴다 `[인용 LG A3]`. 구독 표시가 거짓이 되고 과금이 바뀐다(docs/22 I6) |
 | 만료 감시 | 상태에 만료 시각이 있으면 `만료 N일 전` 을 보이고 3일 전부터 강조한다 | docs/22 2.4 유지 |
-| 로그아웃 | CLI 경로는 새 터미널 창에서 벤더 로그아웃 명령을 연다(`POST /api/providers/{id}/logout`, 202 `{kind:"terminal", command}`). 와스크는 그 입출력을 읽지 않고 이후 상태를 서버가 5초 간격 최대 5분 동안 다시 확인한다(36e 5.5, A-16) | 로그아웃 API 를 두지 않는다던 docs/22 4.3 을 36e 6.1 이 대체한다 |
+| 로그아웃 | CLI 경로는 새 터미널 창에서 벤더 로그아웃 명령을 연다(`POST /api/providers/{id}/logout`, 202 `{kind:"terminal", command}`). 와스크는 그 입출력을 읽지 않고 이후 상태를 서버가 5초 간격 최대 5분 동안 다시 확인한다(36e 5.5, A-16) | API 의 정본은 36e 6.1 이다 |
 
 ## 6. 제공자별 설계
 

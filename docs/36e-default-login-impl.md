@@ -34,9 +34,9 @@
 
 ### 1.2 이미 결정된 것과의 관계
 
-- **(i) Claude OAuth 를 기본 경로의 선택지로 당긴다.** 36 결정 3·10 과 C11~C21 은 Claude OAuth 를 실험 경로(`claude.oauth.research`)로 두고 P6 의 6a·6b·6d 에서 만들도록 적는다. 이번 지시(U1·U2)는 이를 **P5 의 선택지**로 당긴다. 이 문서는 그 Route 를 `claude.oauth` 로 부르고, 36b 의 부품 설계(PKCE, vault, 갱신 coordinator, `ToolLoop`/`LoopExecutor`, 두 어댑터)는 그대로 쓴다.
+- **(i) Claude OAuth 는 기본 경로의 선택지다.** 36 결정 3·10 과 C11~C21 은 Claude OAuth 의 설계(부품, 약관 위험, 설계 제약)를 정하고, 2026-12-08 지시(U1·U2)가 그 Route 를 **P5 의 선택지**로 둔다(36 결정 12). 이 문서는 그 Route 를 `claude.oauth` 로 부르고, 36b 의 부품 설계(PKCE, vault, 갱신 coordinator, `ToolLoop`/`LoopExecutor`, 두 어댑터)는 그대로 쓴다.
 - **(ii) C21(API 키 경로를 도입하지 않는다)은 유지한다.** `claude.oauth` 가 쓰는 것은 사용자가 브라우저에서 로그인해 받은 구독 OAuth 토큰이고 API 키가 아니다. API 키 입력 UI 는 만들지 않는다. 36b 13절의 약관 위험과, 사용자가 확정한 설계 제약 둘(결정 10: 다른 앱의 자격 증명 읽기는 동의 뒤에만 하고 원문을 남기지 않는다, 첫 사용 때 위험을 고지한다)은 그대로 지킨다.
-- **(iii) 메모리 방침 "Claude SDK 구독 모드 미채택"은 이번 지시로 대체된다.** 사용자가 말한 "Claude SDK(OAuth)"는 구독 OAuth 토큰으로 Claude 를 직접 부르는 경로로 읽는다 `[설계 판단]`. 구현은 `anthropic` 패키지나 Agent SDK 가 아니라 표준 라이브러리 HTTP 다(3.5절, A-12).
+- **(iii) Claude SDK(OAuth) 구독 경로는 2026-12-08 지시가 정한 방향이다(메모리 방침 "Claude SDK 구독 모드 미채택"은 이 지시와 맞지 않는다).** 사용자가 말한 "Claude SDK(OAuth)"는 구독 OAuth 토큰으로 Claude 를 직접 부르는 경로로 읽는다 `[설계 판단]`. 구현은 `anthropic` 패키지나 Agent SDK 가 아니라 표준 라이브러리 HTTP 다(3.5절, A-12).
 - 유지: Route 매니페스트는 코드 상수이고 설정은 고르기와 끄기만 한다(36b 2절). 자동 폴백 없음(36b 8절). 터미널 로그인, 상태 명령 허용 필드만 읽기, 인증 변수 제거, Job Object 정리(36b 5·7절). `openai.siwc` 는 이 문서의 범위가 아니다(P6 그대로).
 
 ### 1.3 이 문서가 정본인 내용과 반영 위치
@@ -58,7 +58,7 @@
 | 12 대시보드 계약 | `providers` 보기, `/api/providers*`, `connect` 요약, 보기 등록부, 첫 실행 가드, 확장 쓰기 규칙 |
 | privacy | 이 빌드에서 질문이 나가는 경로는 `claude -p` 뿐이고 OAuth 토큰 보관과 Anthropic 직접 호출은 어댑터가 들어올 때 표에 더한다 |
 | 36d 7절 고지 문안 | 코드의 현재 문안(`36e-risk-1`, `36d-7.2-1`)과 7.3 의 필수 문구 차이(A-45) |
-| 메모리 `binary-ui-mac-sdk-direction` | "Claude SDK 구독 모드 미채택"은 2026-12-08 지시로 대체됐다(1.2 iii). 메모리 갱신은 지시자가 한다 |
+| 메모리 `binary-ui-mac-sdk-direction` | "Claude SDK 구독 모드 미채택"은 2026-12-08 지시와 맞지 않는다(1.2 iii). 메모리 갱신은 지시자가 한다 |
 
 ### 1.4 범위 밖
 
