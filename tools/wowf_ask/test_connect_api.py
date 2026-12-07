@@ -16,6 +16,7 @@ sys.path.insert(0, str(HERE))
 
 import wask.dashboard_server as ds  # noqa: E402
 import wask.service as sv  # noqa: E402
+import wask.connect.spawn  # noqa: E402,F401  (모듈 안에서 subprocess.Popen 을 가드 함수로 바꾸기 전에 jobobj 가 진짜 Popen 을 상속하도록 먼저 불러 둔다)
 import wask.write_guard as wg  # noqa: E402
 from wask.audit_log import FIELDS, AuditLog  # noqa: E402
 from wask.connect import notices, selection  # noqa: E402

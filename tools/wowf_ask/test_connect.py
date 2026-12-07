@@ -13,6 +13,7 @@ sys.path.insert(0, str(HERE))
 
 import wask.claude_runner as cr  # noqa: E402
 import wask.service as sv  # noqa: E402
+import wask.connect.spawn  # noqa: E402,F401  (모듈 안에서 subprocess.Popen 을 가드 함수로 바꾸기 전에 jobobj 가 진짜 Popen 을 상속하도록 먼저 불러 둔다)
 from wask.connect import errors, gate, models, notices, routes, selection  # noqa: E402
 from wask.connect.errors import ConnectError  # noqa: E402
 from wask.connect.runtime import ConnectRuntime, RunDefaults  # noqa: E402
