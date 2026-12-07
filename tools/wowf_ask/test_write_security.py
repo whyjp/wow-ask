@@ -99,6 +99,11 @@ class Env:
         self.srv.guard.limiter = wg.RateLimiter(self.rate_clock or __import__("time").monotonic)
 
     @property
+    def settings_rev(self) -> int:
+        assert self.srv.settings is not None
+        return self.srv.settings.rev
+
+    @property
     def token(self):
         return self.srv.guard.token
 
@@ -126,6 +131,7 @@ class Env:
         return request(self.port, "GET", path, list(h.items()))
 
     def audit_rows(self):
+        assert self.srv.audit is not None
         return self.srv.audit.tail(200)
 
     def close(self):
@@ -218,13 +224,13 @@ class SecurityCases(unittest.TestCase):
                         self.assertEqual(r.getheader("Allow"), allow)
                     if case.get("noeffect"):
                         self.assertEqual(self.e.svc.calls, [], "쓰기가 서비스에 닿았다")
-                        self.assertEqual(self.e.srv.settings.rev, 0, "설정이 바뀌었다")
+                        self.assertEqual(self.e.settings_rev, 0, "설정이 바뀌었다")
                         self.assertFalse((self.e.tmp / "settings.json").exists(), "설정 파일이 만들어졌다")
                     elif r.status == 200:
                         if name.startswith("persona"):
                             self.assertEqual(len(self.e.svc.calls), 1)
                         else:
-                            self.assertEqual(self.e.srv.settings.rev, 1)
+                            self.assertEqual(self.e.settings_rev, 1)
                     if "audit" in exp:
                         rows = self.e.audit_rows()
                         self.assertEqual([(x["action"], x["result"]) for x in rows], [(name, exp["audit"])])
@@ -274,7 +280,7 @@ class RateLimit(unittest.TestCase):
             r, out = e.write("PUT", "/api/persona", {"name": "형"})
             self.assertEqual(r.status, 429)
             self.assertEqual(json.loads(out)["error"], "rate_limited")
-            self.assertEqual(int(r.getheader("Retry-After")), 60)
+            self.assertEqual(int(r.getheader("Retry-After") or 0), 60)
             self.assertEqual(len(e.svc.calls), 3)
             r, _ = e.write("DELETE", "/api/persona")               # 전역 한도라 경로가 달라도 같다
             self.assertEqual(r.status, 429)
@@ -294,6 +300,7 @@ class RateLimit(unittest.TestCase):
         self.assertIsNone(g.check_rate("login_start", (3, 60.0)))
         self.assertIsNone(g.check_rate("login_start", (3, 60.0)))
         rej = g.check_rate("login_start", (3, 60.0))
+        assert rej is not None
         self.assertEqual((rej.status, rej.code), (429, "rate_limited"))
         self.assertIsNone(g.check_rate("check", (3, 60.0)))        # 다른 키는 따로 센다
         for i in range(200):
@@ -527,6 +534,7 @@ class SettingsStoreTest(unittest.TestCase):
         self.assertEqual(SettingsStore(self.path).snapshot()["future"], {"a": [1, 2]})
 
     def test_broken_file_is_moved_aside_never_overwritten(self):
+        s = SettingsStore(self.path)
         for i, content in enumerate(("{not json", json.dumps({"schema": 9, "rev": 1}), json.dumps([1]),
                                      json.dumps({**defaults(), "default_provider": "evil"}),
                                      json.dumps({**defaults(), "fallback": {"enabled": True, "provider": "codex"}}))):
@@ -604,6 +612,68 @@ class SettingsStoreTest(unittest.TestCase):
             self.assertEqual([k for k in keys if word in k.lower()], [], word)
 
 
+class NoPathAndExtension(unittest.TestCase):
+    """경로가 None(메모리만)일 때와, 키를 더하는 법(SECTIONS 한 줄)이 호환되는지."""
+
+    def test_stores_without_a_path_work_in_memory_and_touch_no_file(self):
+        s = SettingsStore(None)
+        doc, changed = s.put({"rev": 0, "default_provider": "codex"})
+        self.assertEqual((doc["rev"], changed, s.snapshot()["default_provider"]), (1, ["default_provider"], "codex"))
+        s.patch({"limits": {"daily_usd": 1, "daily_tokens": None}})
+        self.assertEqual(s.rev, 2)
+        a = AuditLog(None)
+        a.record("persona_put", "ok")
+        self.assertEqual((a.tail(5), a.prune(), a.failed), ([], 0, 0))
+
+    def test_patch_is_server_side_update_without_rev(self):
+        tmp = Path(tempfile.mkdtemp(prefix="wowf_patch_"))
+        try:
+            s = SettingsStore(tmp / "settings.json")
+            s.put({"rev": 0})
+            doc, changed = s.patch({"default_provider": "gemini"})
+            self.assertEqual((doc["rev"], changed), (2, ["default_provider"]))
+            for bad in ({"rev": 9}, {"ack": {}}, {"schema": 1}, {"updated_at": 1}, {"future": 1}, [1]):
+                with self.assertRaises(Invalid):
+                    s.patch(bad)  # type: ignore[arg-type]
+            with self.assertRaises(Invalid):
+                s.patch({"default_provider": "evil"})
+            self.assertEqual(SettingsStore(tmp / "settings.json").snapshot()["default_provider"], "gemini")
+        finally:
+            for p in tmp.glob("*"):
+                p.unlink()
+            tmp.rmdir()
+
+    def test_adding_a_section_is_one_line_and_compatible_both_ways(self):
+        import wask.settings_store as ss
+        tmp = Path(tempfile.mkdtemp(prefix="wowf_ext_"))
+        path = tmp / "settings.json"
+        try:
+            old_code = SettingsStore(path)
+            old_code.put({"rev": 0, "default_provider": "codex"})                 # 키가 더해지기 전 코드가 쓴 파일
+            sec = ss.Section(lambda: {"done": False}, lambda v: {"done": bool(v["done"])} if isinstance(v, dict) and set(v) == {"done"} else (_ for _ in ()).throw(Invalid("onboarding", "type")))
+            ss.SECTIONS["onboarding"] = sec
+            ss.KNOWN_KEYS = ss.SERVER_KEYS + tuple(ss.SECTIONS)
+            try:
+                new_code = SettingsStore(path)                                      # 새 코드가 옛 파일을 읽으면 기본값
+                self.assertEqual(new_code.snapshot()["onboarding"], {"done": False})
+                self.assertEqual(new_code.rev, 1)
+                new_code.patch({"onboarding": {"done": True}})
+                with self.assertRaises(Invalid):
+                    new_code.put({"rev": 2, "onboarding": {"done": 1, "x": 1}})
+            finally:
+                del ss.SECTIONS["onboarding"]
+                ss.KNOWN_KEYS = ss.SERVER_KEYS + tuple(ss.SECTIONS)
+            older = SettingsStore(path)                                             # 키를 모르는 코드는 새 파일을 읽고 그 키를 보존한다
+            self.assertEqual(older.snapshot()["onboarding"], {"done": True})
+            older.put({"rev": 2, "default_provider": "gemini"})
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["onboarding"], {"done": True})
+            self.assertEqual(older.snapshot()["schema"], 1)
+        finally:
+            for p in tmp.glob("*"):
+                p.unlink()
+            tmp.rmdir()
+
+
 class SettingsApi(unittest.TestCase):
     def setUp(self):
         self.e = Env()
@@ -637,7 +707,7 @@ class SettingsApi(unittest.TestCase):
         r, out = self.e.write("PUT", "/api/settings", {"rev": 0, "tiers": {SENTINEL: {}}})
         self.assertEqual(r.status, 422)
         self.assertNotIn(SENTINEL, out.decode("utf-8"))
-        self.assertEqual(self.e.srv.settings.rev, 0)
+        self.assertEqual(self.e.settings_rev, 0)
 
     def test_save_failure_is_500_without_path_and_keeps_state(self):
         e = self.e
@@ -646,7 +716,7 @@ class SettingsApi(unittest.TestCase):
         d = json.loads(out)
         self.assertEqual((r.status, d["error"]), (500, "settings_save_failed"))
         self.assertNotIn(str(e.tmp), out.decode("utf-8"))
-        self.assertEqual(e.srv.settings.rev, 0)
+        self.assertEqual(e.settings_rev, 0)
         self.assertEqual([x["result"] for x in e.audit_rows()], ["settings_save_failed"])
         self.assertEqual(list(e.tmp.glob("settings.json*")), [])
 

@@ -66,14 +66,15 @@ class AuditLog:
             try:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 if self.path.is_file() and self.path.stat().st_size >= self.max_bytes:
-                    self._rotate()
+                    self._rotate(self.path)
                 with open(self.path, "a", encoding="utf-8", newline="\n") as f:
                     f.write(line)
             except OSError:
                 self.failed += 1
 
-    def _rotate(self) -> None:
-        os.replace(self.path, self.path.with_name(self.path.name + ".1"))
+    @staticmethod
+    def _rotate(path: Path) -> None:
+        os.replace(path, path.with_name(path.name + ".1"))
 
     def tail(self, limit: int = 50) -> list:
         """가장 최근 limit 줄(오래된 것부터). 읽을 수 없거나 깨진 줄은 건너뛴다."""
@@ -97,10 +98,11 @@ class AuditLog:
 
     def prune(self) -> int:
         """`days` 일보다 오래된 줄을 현재 파일과 `.1` 에서 지운다. 지운 줄 수."""
-        if self.path is None:
+        path = self.path
+        if path is None:
             return 0
         with self.lock:
-            return sum(self._prune_file(p) for p in (self.path, self.path.with_name(self.path.name + ".1")))
+            return sum(self._prune_file(p) for p in (path, path.with_name(path.name + ".1")))
 
     def _prune_file(self, p: Path) -> int:
         if not p.is_file():
