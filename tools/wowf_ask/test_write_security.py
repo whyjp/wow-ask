@@ -890,6 +890,161 @@ class RequestTimeout(unittest.TestCase):
                 e.close()
 
 
+class AfterAuthRejectionsAndDrain(unittest.TestCase):
+    """인증 뒤 거부는 줄이지 않고 모두 남는다. 거부한 요청의 본문 읽어 버리기와 연결 전체 마감. 깊이 경계. 묶음 표의 한도."""
+
+    def test_every_post_auth_rejection_leaves_one_line(self):
+        e = Env()
+        try:
+            for _ in range(3):
+                r, _o = e.write("PUT", "/api/settings", {"rev": 0}, **{"Content-Type": "text/plain"})
+                self.assertEqual(r.status, 415)
+            for _ in range(2):
+                r, _o = e.write("PUT", "/api/settings", b"x" * (16 * 1024 + 1))
+                self.assertEqual(r.status, 413)
+            r, _o = e.write("PUT", "/api/settings", {"rev": 0}, **{"Content-Length": None})
+            self.assertEqual(r.status, 411)
+            self.assertEqual([x["result"] for x in e.audit_rows()],
+                             ["unsupported_media_type"] * 3 + ["body_too_large"] * 2 + ["length_required"])
+            self.assertTrue(all("count" not in x for x in e.audit_rows()))
+        finally:
+            e.close()
+
+    def test_every_rate_limited_request_leaves_one_line(self):
+        clock = FakeClock()
+        e = Env(rate=(1, 60.0), rate_clock=clock)
+        try:
+            self.assertEqual(e.write("PUT", "/api/persona", {"name": "형"})[0].status, 200)
+            for _ in range(4):
+                self.assertEqual(e.write("PUT", "/api/persona", {"name": "형"})[0].status, 429)
+            self.assertEqual([x["result"] for x in e.audit_rows()], ["ok"] + ["rate_limited"] * 4)
+        finally:
+            e.close()
+
+    @staticmethod
+    def raw(port, headers_extra, cl, first=b""):
+        import socket
+        s = socket.create_connection(("127.0.0.1", port), timeout=5)
+        head = (f"PUT /api/settings HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\n"
+                f"X-Wowf-Token: bad\r\nContent-Type: application/json\r\nContent-Length: {cl}\r\n{headers_extra}\r\n").encode()
+        s.sendall(head + first)
+        return s
+
+    def test_rejected_body_is_read_and_discarded_then_the_connection_closes(self):
+        import time
+        e = Env()
+        try:
+            body = b"x" * 3000
+            s = self.raw(e.port, "", len(body), body[:10])                       # 본문의 일부만 먼저 보낸다
+            s.settimeout(5)
+            t0 = time.monotonic()
+            data = b""
+            while b"\r\n\r\n" not in data:
+                data += s.recv(4096)
+            self.assertTrue(data.startswith(b"HTTP/1.1 403"), data[:60])
+            time.sleep(0.2)                                                       # 서버는 나머지 본문을 기다리며 읽어 버린다
+            s.sendall(body[10:])                                                  # 안 읽고 닫았다면 여기서 연결이 끊긴다
+            while True:
+                chunk = s.recv(4096)                                              # 끊김 없이 EOF 까지
+                if not chunk:
+                    break
+                data += chunk
+            self.assertIn(b"bad_token", data)
+            self.assertLess(time.monotonic() - t0, 2.0)
+            s.close()
+        finally:
+            e.close()
+
+    def test_slow_trickle_cannot_hold_the_connection_past_the_overall_deadline(self):
+        import socket
+        import time
+        with mock.patch.object(ds, "DRAIN_TIMEOUT_S", 0.6):
+            e = Env()
+            try:
+                s = self.raw(e.port, "", 5000)                                    # 본문을 약속만 하고 천천히 보낸다
+                s.settimeout(0.2)
+                t0 = time.monotonic()
+                closed = None
+                while time.monotonic() - t0 < 4:
+                    try:
+                        s.sendall(b"x")
+                    except OSError:
+                        closed = time.monotonic() - t0
+                        break
+                    try:
+                        if s.recv(4096) == b"":                                   # 서버가 닫았다
+                            closed = time.monotonic() - t0
+                            break
+                    except socket.timeout:
+                        pass
+                    except OSError:
+                        closed = time.monotonic() - t0
+                        break
+                    time.sleep(0.15)
+                s.close()
+                self.assertIsNotNone(closed, "서버가 마감 뒤에도 연결을 붙잡고 있다")
+                self.assertLess(closed, 2.0)                                      # 한 바이트가 0.15초마다 와도 0.6초 마감 + 여유
+            finally:
+                e.close()
+
+    def test_deadline_is_a_single_overall_limit_in_the_source(self):
+        src = (HERE / "wask" / "dashboard_server.py").read_text(encoding="utf-8")
+        body = src[src.index("def _drain_unread"):src.index("def _reject_unread")]
+        self.assertIn("time.monotonic()", body)
+        self.assertNotIn("settimeout(DRAIN_TIMEOUT_S)", body)
+
+    def test_depth_limit_boundary_32_ok_33_rejected(self):
+        from wask.settings_store import DEPTH_MAX, _depth_ok
+
+        def nest(d):                       # 깊이 d 인 중첩 리스트(d=1 은 빈 리스트)
+            v = []
+            for _ in range(d - 1):
+                v = [v]
+            return v
+        self.assertEqual(DEPTH_MAX, 32)
+        self.assertTrue(_depth_ok(nest(32)))
+        self.assertFalse(_depth_ok(nest(33)))
+        self.assertTrue(_depth_ok({"a": {"b": [1, 2]}}))
+        tmp = Path(tempfile.mkdtemp(prefix="wowf_depth_"))
+        try:
+            s = SettingsStore(tmp / "settings.json")
+            with self.assertRaises(Invalid) as cm:
+                s.put({"rev": 0, "future": nest(31)})                            # 본문 전체 깊이 32: 깊이 검사는 통과(모르는 키라 거절)
+            self.assertEqual((cm.exception.field, cm.exception.reason), ("body", "unknown_key"))
+            with self.assertRaises(Invalid) as cm:
+                s.put({"rev": 0, "future": nest(32)})                            # 33
+            self.assertEqual((cm.exception.field, cm.exception.reason), ("body", "too_deep"))
+            self.assertEqual(s.rev, 0)
+            with self.assertRaises(Invalid):
+                s.patch({"future": nest(40)})
+        finally:
+            for p in tmp.glob("*"):
+                p.unlink()
+            tmp.rmdir()
+
+    def test_pending_table_is_bounded_and_flushes_summaries(self):
+        import wask.audit_log as al
+        clock = FakeClock()
+        clock.t = 1_800_000_000.0
+        self.assertEqual(al.PENDING_MAX, 64)
+        tmp = Path(tempfile.mkdtemp(prefix="wowf_pend_"))
+        try:
+            a = AuditLog(tmp / "audit.jsonl", clock=clock)
+            for i in range(al.PENDING_MAX):
+                a.record_denied(f"act{i}", "bad_token")
+                a.record_denied(f"act{i}", "bad_token")                           # 하나씩 센다
+            self.assertEqual(len(a.pending), al.PENDING_MAX)
+            a.record_denied("overflow", "bad_token")                              # 표가 가득: 요약을 먼저 쓰고 비운다
+            self.assertEqual(list(a.pending), [("overflow", "bad_token")])
+            rows = a.tail(500)
+            self.assertEqual(sum(1 for r in rows if r.get("count") == 1), al.PENDING_MAX)
+            self.assertEqual(len(rows), al.PENDING_MAX * 2 + 1)
+        finally:
+            for p in tmp.glob("*"):
+                p.unlink()
+            tmp.rmdir()
+
+
 class DeepJsonAndUnreadableFile(unittest.TestCase):
     """깊게 중첩된 JSON(RecursionError)과 읽기 오류(정상 파일을 .bad 로 옮기지 않는다)."""
 
