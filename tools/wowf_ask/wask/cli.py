@@ -58,7 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--dry-run", action="store_true", help="할 일만 보이고 게임 폴더와 데이터 폴더에 아무것도 쓰지 않는다")
     u = sub.add_parser("uninstall", help="`wask install` 이 만든 게임 AddOns 의 연결만 제거한다(연결 기록에 있는 것만. 실제 폴더, 남의 연결, 데이터와 슬롯은 지우지 않는다)")
     _layout_options(u)
-    _game_options(u)
+    _game_options(u, uninstall=True)
     u.add_argument("--dry-run", action="store_true", help="할 일만 보이고 아무것도 지우지 않는다")
     sub.add_parser("serve", add_help=False, help="서비스(WowAskService, dev 변형은 WowAskService-dev) 실행(옵션은 `wask serve --help`)")
     return p
@@ -71,8 +71,11 @@ def _layout_options(p: argparse.ArgumentParser) -> None:
                    help="서비스 변형(기본: 환경 변수 WASK_VARIANT, 없으면 설치 환경은 prod, 개발 체크아웃은 dev)")
 
 
-def _game_options(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--game-root", default=None, help="게임 클라이언트 루트(기본: 연결 기록의 값, 환경 변수 WOWF_GAME_ROOT, 그다음 기본 경로)")
+def _game_options(p: argparse.ArgumentParser, uninstall: bool = False) -> None:
+    if uninstall:
+        p.add_argument("--game-root", default=None, help="게임 클라이언트 루트(기본: 연결 기록에 적힌 AddOns 폴더. 환경 변수 WOWF_GAME_ROOT 와 기본 경로는 보지 않는다)")
+    else:
+        p.add_argument("--game-root", default=None, help="게임 클라이언트 루트(기본: 연결 기록의 값, 환경 변수 WOWF_GAME_ROOT, 그다음 기본 경로)")
     p.add_argument("--yes", "-y", action="store_true", help="확인 질문에 예로 답한다")
 
 
@@ -370,6 +373,9 @@ def _addon_link_checks(out: list, addons: Path, paths, installed: bool, marker, 
     import wask.addon_link as al
     items = al.inspect_links(al.expected_entries(addons, paths))
     total = len(items)
+    # 개발 체크아웃의 `wask install` 은 안내만 하고 끝나므로(종료 코드 2) 체크아웃의 정식 변형 연결은 install.ps1 로 만든다
+    inst = "`wask install`" if installed else "`powershell -ExecutionPolicy Bypass -File tools" + chr(92) + "wowf_ask" + chr(92) + "install.ps1 -Variant prod`"
+    uninst = "`wask uninstall`" if installed else "`tools" + chr(92) + "wowf_ask" + chr(92) + "uninstall.ps1`"
     by = {s: [(e, d) for e, st, d in items if st == s] for s in ("ok", "missing", "broken", "wrong", "external")}
     ok, ext = len(by["ok"]), len(by["external"])
     head = f"연결 {ok}/{total}" + (", WowAsk 는 링크가 아닌 폴더(CurseForge 등 다른 방법으로 설치됨)" if ext else "")
@@ -381,14 +387,14 @@ def _addon_link_checks(out: list, addons: Path, paths, installed: bool, marker, 
     if by["missing"] and ok + ext:
         parts.append(f"없음 {len(by['missing'])}개(예: {by['missing'][0][0].name})")
     if by["broken"]:
-        state, fix = FAIL, "게임을 끄고 `wask install`(원본이 옮겨진 우리 연결은 다시 연결합니다). 연결을 걷어내려면 `wask uninstall`"
+        state, fix = FAIL, f"게임을 끄고 {inst}(원본이 옮겨진 우리 연결은 다시 연결합니다). 연결을 걷어내려면 {uninst}"
     elif ok + ext == total:
         state, fix = OK, None
     elif ok + ext == 0 and not by["wrong"]:
-        state, fix = WARN, "wask install"
+        state, fix = WARN, inst.strip("`")
         parts = [f"연결 없음({addons})"]
     else:
-        state, fix = WARN, "게임을 끄고 `wask install`(다른 것이 있으면 덮어쓰지 않고 멈추니 겹치는 폴더를 먼저 정리하세요)"
+        state, fix = WARN, f"게임을 끄고 {inst}(다른 것이 있으면 덮어쓰지 않고 멈추니 겹치는 폴더를 먼저 정리하세요)"
     detail = ", ".join(parts) if state != OK else head.replace("연결 ", "연결됨 ", 1) + f" → {paths.addon_dir} 와 {paths.slots_root}"
     _check(out, "애드온 연결", state, detail, fix)
     if not installed:

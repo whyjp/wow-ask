@@ -532,6 +532,24 @@ class UninstallTest(Base):
         self.assertTrue(all(al.is_link(self.addons / n) for n in names))
         self.assertIn("건드리지 않음 2", out)
 
+    def test_slot_numbers_outside_1_to_256_are_not_ours(self):
+        """000 과 257 은 이름 모양은 맞지만 범위 밖이다: 기록과 대상이 정확해도 지우지 않는다(경계 번호 001·256 은 지운다)."""
+        for n, ok in (("WowAskSlot000", False), ("WowAskSlot001", True), ("WowAskSlot256", True), ("WowAskSlot257", False), ("WowAskSlot999", False),
+                      ("WowAskSlot01", False), ("WowAskSlot0001", False)):
+            self.assertEqual(al.expected_name(n), ok, n)
+        outside = ["WowAskSlot000", "WowAskSlot257"]
+        links = al.marker_links(self.marker())
+        for n in outside:
+            tgt = self.user / "slots" / n                                   # 정확한 `<슬롯 루트>/<이름>`
+            mkjunction(self.addons / n, tgt)
+            links[n] = str(tgt)
+        al.save_marker(al.marker_path(self.paths), self.addons, links, "prod", "0")
+        rc, out = self.uninstall()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.names(), outside)
+        self.assertTrue(all(al.is_link(self.addons / n) for n in outside))
+        self.assertIn("건드리지 않음 2", out)
+
     def test_wowask_that_became_a_curseforge_folder_is_only_dropped_from_the_record(self):
         link = self.addons / "WowAsk"
         al.remove_link(link)
@@ -730,6 +748,31 @@ class DoctorLinkTest(Base):
 
 
 class DevCheckoutTest(unittest.TestCase):
+    def test_doctor_in_a_checkout_points_to_install_ps1_not_wask_install(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("WASK_TEST_TMP") or None) as d:
+            (Path(d) / "game" / "Interface" / "AddOns").mkdir(parents=True)
+            a = SimpleNamespace(resource_dir=None, data_dir=str(Path(d) / "user"), variant="prod", game_root=str(Path(d) / "game"), port=1, json=True)
+            with mock.patch.object(cli.wask_paths, "packaged_resource_dir", return_value=None), mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop(wp.ENV_RESOURCE_DIR, None)
+                c = {x["name"]: x for x in cli.doctor_checks(a)}
+            fix = c["애드온 연결"]["fix"]
+            self.assertIn("install.ps1 -Variant prod", fix)
+            self.assertNotIn("wask install", fix)
+            self.assertNotIn("연결 기록", c)                                  # 체크아웃에는 연결 기록이 없다
+
+    def test_uninstall_help_says_what_it_really_reads(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), self.assertRaises(SystemExit):
+            cli.main(["uninstall", "--help"])
+        text = " ".join(buf.getvalue().split())
+        self.assertIn("연결 기록에 적힌 AddOns 폴더", text)
+        self.assertIn("환경 변수 WOWF_GAME_ROOT 와 기본 경로는 보지 않는다", text)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), self.assertRaises(SystemExit):
+            cli.main(["install", "--help"])
+        self.assertIn("환경 변수 WOWF_GAME_ROOT", " ".join(buf.getvalue().split()))
+
+
     def test_install_in_a_checkout_exits_2_and_writes_nothing(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get("WASK_TEST_TMP") or None) as d:
             data = Path(d) / "user"

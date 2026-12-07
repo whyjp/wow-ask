@@ -660,7 +660,9 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 
 `uv tool install` 직후에는 `wask` 가 PATH 에 없을 수 있다 `[시험 PK 1.3]`. 설치 안내에 `uv tool update-shell` 과 "새 터미널 열기"를 넣는다.
 
-## 8. 바로가기와 아이콘 (C8 확정, 권고대로)
+## 8. 바로가기와 아이콘 (C8 확정, 권고대로. 미구현, 설계)
+
+이 절은 구현할 설계다. 지금의 `wask install`(7절)은 데이터 해제, 슬롯, AddOns 연결 257개만 만들고, 바로가기(`.lnk`)·`.ico` 복사·`waskw`·설치 중 바로가기 질문은 없다. 아래 표의 "설치 때"는 바로가기를 구현하는 단계의 `wask install` 을 뜻한다.
 
 | 항목 | 설계 | 근거 |
 |---|---|---|
