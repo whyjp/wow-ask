@@ -34,6 +34,7 @@ HERE = Path(__file__).resolve().parent            # 이 패키지 폴더(wask/)
 CODE_DIR = HERE.parent                             # 코드 폴더(wask 의 부모). 개발 체크아웃은 tools/wowf_ask(dashboard/ 정적 파일, 시험, 개발·평가 도구), wheel 설치 환경은 site-packages
 DEV_REPO = CODE_DIR.parent.parent                  # 개발 체크아웃의 저장소 루트(이 파일 기준)
 
+PROFILE_ENV_VARS = ("LOCALAPPDATA", "APPDATA", "USERPROFILE")     # 값에 사용자 이름이 든 환경 변수(로그에 경로를 적기 전에 이름으로 바꾼다, file_log.redact_home)
 LEGACY_SANDBOX_DIR = "wowf_ask"                    # 개발 체크아웃 정식 변형의 샌드박스 폴더 이름(%LOCALAPPDATA% 아래)
 
 DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
@@ -332,6 +333,27 @@ class Paths:
     @property
     def log_dir(self) -> Path:
         return self.shell_dir / "logs"
+
+    # 로그는 프로세스의 역할마다 한 파일이다(docs/36c 10.3). 파일 이름은 여기 한 곳에서만 정한다.
+    @property
+    def tray_log(self) -> Path:
+        """트레이 프로세스(`waskw`·`wask app` 의 기본 동작)."""
+        return self.log_dir / "tray.log"
+
+    @property
+    def window_log(self) -> Path:
+        """창 프로세스(`--window-only`, 트레이가 띄운다)."""
+        return self.log_dir / "window.log"
+
+    @property
+    def install_log(self) -> Path:
+        """`wask install` 의 출력."""
+        return self.log_dir / "install.log"
+
+    @property
+    def service_log(self) -> Path:
+        """서비스(`wask serve` 분리 프로세스)의 출력."""
+        return self.log_dir / "service.log"
 
     @property
     def webview_dir(self) -> Path:

@@ -799,10 +799,10 @@ AddOns 폴더가 없을 때(게임을 지웠거나 옮김): 기록에 바로가�
 |---|---|---|---|
 | `tray.log` | 트레이 프로세스: `waskw`·`wask app` 의 기본 동작(`--no-window` 포함). `waskw` 는 표준 입출력이 없어 `file_log.ensure_stdio` 가 `sys.stdout`·`sys.stderr` 를 이 파일로 바꿔 끼운다 | `file_log.say` 진행 줄, 트레이 오류, 처리하지 못한 예외의 추적, `show_error` 가 남기는 줄 | 1MB(1,000,000 B)를 넘으면 **열 때** `tray.log.1` 로 넘기고 새로 시작한다. 한 세대만 둔다 |
 | `window.log` | 창 프로세스: `--window-only`. 트레이가 띄운 창은 트레이가 연 핸들을 `stdout`·`stderr` 로 물려받고(`tray_app.spawn_window`), 직접 실행한 `waskw --window-only` 는 스스로 연다. 둘째 트레이와 트레이를 못 쓰는 폴백에서 창 일을 맡은 프로세스도 이 파일로 옮겨 쓴다(아래 둘째 실행) | 창 흐름의 진행 줄(대시보드 주소, 창을 닫음, 폴백 사유), 예외 추적 | `tray.log` 와 같다 |
-| `install.log` | `wask install` 프로세스(콘솔에서 실행). 콘솔에 나가는 `print` 와 오류 출력을 같은 줄 그대로 시각을 붙여 따로 기록한다 | 설치 절차의 출력, 시작과 끝 표시줄(`--- wask install 시작 ---`, `--- wask install 끝(종료 코드 N) ---`) | `tray.log` 와 같다 |
+| `install.log` | `wask install` 프로세스(콘솔에서 실행). 콘솔에 나가는 `print` 와 오류 출력을 같은 줄 그대로 시각을 붙여 따로 기록한다 | 설치 절차의 출력, 시작과 끝 표시줄(`--- wask install 시작 ---`, `--- wask install 끝(종료 코드 N) ---`, 예외로 끝나면 `--- wask install 예외로 끝남(예외 종류) ---`. 예외의 문장은 적지 않는다) | `tray.log` 와 같다 |
 | `service.log` | `wask serve` 분리 프로세스: 앱 셸·트레이·설치가 서비스를 띄울 때 `app.spawn_service` 가 여는 핸들이 서비스의 `stdout`·`stderr` 다. 시작 표시줄(`--- wask app 이 서비스를 시작합니다 ---`, 설치가 띄우면 `wask install`)은 띄우는 쪽이 쓴다 | 서비스의 모든 출력 | 서비스를 띄울 때 연 시점에만 순환한다. 서비스가 사는 동안에는 순환하지 않는다(아래 순환) |
 
-콘솔에서 실행한 `wask app`, `wask serve`, `wask doctor`, `wask uninstall` 은 표준 출력이 콘솔이라 파일을 쓰지 않는다(`ensure_stdio` 는 표준 입출력이 `None` 일 때만 바꾼다). `wask install` 만 콘솔 출력을 파일로도 남긴다. `--dry-run` 은 아무것도 쓰지 않는 약속이라 `install.log` 도 만들지 않는다.
+콘솔에서 실행한 `wask app`, `wask serve`, `wask doctor`, `wask uninstall` 은 표준 출력이 콘솔이라 파일을 쓰지 않는다(`ensure_stdio` 는 표준 입출력이 `None` 일 때만 바꾼다). `wask install` 만 콘솔 출력을 파일로도 남긴다. `--dry-run` 은 아무것도 쓰지 않는 약속이라 `install.log` 도 만들지 않는다. 데이터 폴더가 생기기 전에 멈추는 처음 설치(게임 실행 중, AddOns 폴더 없음, 겹침, 질문에 아니오)도 같은 약속을 지키려고 파일과 로그 폴더를 만들지 않는다: 줄을 메모리에 모아 두었다가 데이터 폴더가 있게 되는 순간(`Paths.write_root` 가 생김) 한꺼번에 쓰고 이어서 쓴다. 데이터 폴더가 이미 있는 두 번째 이후의 실행은 멈춰도 기록한다. 개발 체크아웃의 `wask install`(데이터 팩이 없어 안내만 하고 끝난다)도 쓰지 않는다. 입력한 답은 기록하지 않는다(콘솔에서 실행하면 질문 문구도 기록되지 않고, 출력을 파일로 돌려 실행하면 질문 문구는 기록된다). 줄은 시각을 붙이고 ANSI 시퀀스와 제어 문자를 지우고 빈 줄은 적지 않는다(`file_log.tee_stdio`).
 
 **같은 파일에 쓰는 프로세스가 둘 이상인 경우를 모두 따졌다.** 파일을 역할별로 나눠도 겹침이 남는다.
 

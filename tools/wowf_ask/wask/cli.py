@@ -132,8 +132,8 @@ def main(argv: list | None = None, *, gui: bool = False) -> int:
 
 
 def main_gui(argv: list | None = None) -> int:
-    """`waskw`(`[project.gui-scripts]`): 콘솔 창이 없는 `wask app`. 표준 입출력이 없는 프로세스라 진입 직후 로그 파일로 대체하고
-    (`file_log.ensure_stdio`), 실패는 메시지 상자와 로그로 알린다. 인자는 `wask app` 과 같다."""
+    """`waskw`(`[project.gui-scripts]`): 콘솔 창이 없는 `wask app`. 표준 입출력이 없는 프로세스라 진입 직후 역할별 로그 파일로 대체하고
+    (`file_log.ensure_stdio`, `--window-only` 는 window.log, 그 밖은 tray.log), 실패는 메시지 상자와 로그로 알린다. 인자는 `wask app` 과 같다."""
     import wask.file_log as file_log
     wask_paths.scrub_process_env()                   # `main` 도 지우지만 로그 준비 전에 먼저 지운다
     args = list(sys.argv[1:] if argv is None else argv)
@@ -146,22 +146,27 @@ def main_gui(argv: list | None = None) -> int:
     except BaseException:                            # noqa: BLE001  (창 없는 프로세스의 예외는 아무에게도 안 보인다)
         import traceback
         import wask.app as app
-        text = traceback.format_exc()
+        text = file_log.scrub(traceback.format_exc())            # 경로의 사용자 이름과 비밀 모양 값은 로그에 남기지 않는다
         sys.stderr.write(text)
         app.show_error("와스크", f"예기치 않은 오류로 끝났습니다. 로그: {log}")
         return 1
 
 
 def _gui_log_path(args: list) -> Path:
-    """`waskw` 의 로그 파일(`<앱 폴더>/logs/app.log`). 배치 옵션을 먼저 읽고(해석하지 못하면 기본 배치) 파서 오류가 표준 오류(없음)로 가지 않게 한다."""
+    """`waskw` 의 로그 파일: `--window-only`(창 프로세스)는 `<앱 폴더>/logs/window.log`, 그 밖(트레이와 `--no-window`)은 `tray.log`(docs/36c 10.3).
+    배치 옵션을 먼저 읽고(해석하지 못하면 기본 배치) 파서 오류가 표준 오류(없음)로 가지 않게 한다."""
     probe = argparse.ArgumentParser(add_help=False, exit_on_error=False)
     for flag in ("--resource-dir", "--data-dir", "--variant"):
         probe.add_argument(flag, default=None)
+    probe.add_argument("--window-only", action="store_true")
+    name = "tray.log"
     try:
         o, _ = probe.parse_known_args(args)
-        return _paths(o.resource_dir, o.data_dir, o.variant).log_dir / "app.log"
+        name = "window.log" if o.window_only else "tray.log"
+        paths = _paths(o.resource_dir, o.data_dir, o.variant)
+        return paths.window_log if o.window_only else paths.tray_log
     except (argparse.ArgumentError, ValueError, OSError):
-        return wask_paths.user_data_root() / "logs" / "app.log"
+        return wask_paths.user_data_root() / "logs" / name
 
 
 # ---------------------------------------------------------------- 배치
@@ -268,10 +273,15 @@ def _cmd_tray(a, paths, forward, rest, wait_s, notify) -> int:
         except app.ServiceError as ex:
             raise tray_app.ServiceUnavailable(str(ex)) from ex
 
+    def run_window():
+        """이 프로세스가 창 일을 맡는다(둘째 트레이, 트레이를 쓸 수 없는 폴백). 창 일의 줄은 window.log 로 옮긴다(창 없는 실행에서만. docs/36c 10.3)."""
+        file_log.redirect_stdio(paths.window_log)
+        return app.run(paths, backend=a.backend, wait_s=wait_s, forward=forward, serve_args=rest, notify=notify)
+
     deps = tray_app.Deps(
         acquire=lambda: app_lock.AppLock.acquire(tray_app.tray_mutex_name(app_lock.mutex_name(paths))),
         ensure_service=ensure_service,
-        run_window=lambda: app.run(paths, backend=a.backend, wait_s=wait_s, forward=forward, serve_args=rest, notify=notify),
+        run_window=run_window,
         open_log=file_log.open_log, read_app_info=app_lock.read_info, say=file_log.say, notify_error=notify)
     return tray_app.run(paths, forward=forward, serve_args=rest, backend=a.backend, wait_s=wait_s, notify=notify, deps=deps)
 
@@ -358,7 +368,30 @@ def _shortcut_plan(a, paths, marker):
     return items, exe
 
 
+def _install_paths(a) -> "wask_paths.Paths | None":
+    """`wask install` 이 로그를 남길 배치. 설치 환경에서 실제로 쓰는 실행에만 있다: 개발 체크아웃, `--dry-run`(아무것도 쓰지 않는다는 약속), 잘못된 배치 옵션은 None."""
+    if getattr(a, "dry_run", False) or _resource_dir(a.resource_dir) is None:
+        return None
+    try:
+        return _paths(a.resource_dir, a.data_dir, a.variant)
+    except ValueError:
+        return None
+
+
 def cmd_install(a) -> int:
+    """`wask install`. 콘솔 출력은 `install.log` 에도 남긴다(docs/36c 10.3). 데이터 폴더가 생기기 전에 멈추는 실행(게임 실행 중, 겹침, 취소)은 아무것도 쓰지 않는 약속을
+    지키려고 파일을 만들지 않는다: 줄은 데이터 폴더가 생기는 순간 한꺼번에 기록한다."""
+    paths = _install_paths(a)
+    if paths is None:
+        return _cmd_install(a)
+    import wask.file_log as file_log
+    with file_log.tee_stdio(paths.install_log, "wask install", when=paths.write_root.exists) as note:
+        rc = _cmd_install(a)
+        note(f"--- wask install 끝(종료 코드 {rc}) ---")
+    return rc
+
+
+def _cmd_install(a) -> int:
     res = _resource_dir(a.resource_dir)
     if res is None:
         try:
@@ -533,12 +566,12 @@ def start_service_after_install(paths, forward=(), serve_args=(), *, ensure=None
             print(f"[wask]   {ln}")
         return "pending"
     except Exception as ex:                                                  # noqa: BLE001  (ServiceError 와 시작 중 OSError 모두 설치를 되돌리지 않는다)
-        text = str(ex) if isinstance(ex, app.ServiceError) else f"서비스를 시작하지 못했습니다({type(ex).__name__}: {ex}). 로그: {paths.log_dir / 'service.log'}"
+        text = str(ex) if isinstance(ex, app.ServiceError) else f"서비스를 시작하지 못했습니다({type(ex).__name__}: {ex}). 로그: {paths.service_log}"
         print("[wask] 서비스: 설치는 끝났지만 서비스를 시작하지 못했습니다.")
         for ln in text.splitlines():
             print(f"[wask]   {ln}")
         return "failed"
-    print(f"[wask] 서비스: {paths.service_name} 를 시작했습니다(대시보드 {url}). 로그: {paths.log_dir / 'service.log'}")
+    print(f"[wask] 서비스: {paths.service_name} 를 시작했습니다(대시보드 {url}). 로그: {paths.service_log}")
     return "started"
 
 
