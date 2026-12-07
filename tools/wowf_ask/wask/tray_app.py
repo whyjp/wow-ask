@@ -209,13 +209,15 @@ class Controller:
         try:
             fh = self.d.open_log(self.paths.log_dir / "app.log")
         except OSError as ex:
-            self.d.notify_error(self.title, f"창 프로세스의 로그를 열지 못했습니다({ex})")
+            self.d.say(f"창 프로세스의 로그를 열지 못했습니다: {type(ex).__name__}: {ex}")            # 상세(경로 포함)는 로그에만
+            self.d.notify_error(self.title, "창 프로세스의 로그를 열지 못했습니다. 로그 폴더의 권한을 확인하세요.")
             return None
         try:
             proc = self.d.spawn(self.window_command(view), stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT,
                                 cwd=str(self.paths.shell_dir), env=env, close_fds=True, creationflags=CREATE_NO_WINDOW)
         except OSError as ex:
-            self.d.notify_error(self.title, f"창을 열지 못했습니다({ex})")
+            self.d.say(f"창을 열지 못했습니다: {type(ex).__name__}: {ex}")
+            self.d.notify_error(self.title, "창을 열지 못했습니다. 자세한 내용은 로그 폴더의 app.log 에 있습니다.")
             return None
         finally:
             fh.close()
@@ -247,7 +249,8 @@ class Controller:
         try:
             self.d.open_folder(self.paths.log_dir)
         except OSError as ex:
-            self._balloon(f"로그 폴더를 열지 못했습니다({ex})")
+            self.d.say(f"로그 폴더를 열지 못했습니다: {type(ex).__name__}: {ex}")
+            self._balloon("로그 폴더를 열지 못했습니다.")
 
     def check_update(self):
         self._balloon(UPDATE_TEXT)
@@ -300,8 +303,8 @@ class Controller:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps({"schema": NOTICE_SCHEMA, "first_run_notice": time.time()}) + "\n", encoding="utf-8")
-        except OSError:
-            pass
+        except OSError as ex:
+            self.d.say(f"첫 실행 안내 기록을 쓰지 못했습니다(다음 실행에서 안내가 다시 나옵니다): {type(ex).__name__}: {ex}")
         return True
 
     def on_ready(self, _tray=None) -> None:

@@ -35,8 +35,56 @@ def tmpdir() -> str:
     return tempfile.mkdtemp(prefix="wask_tray_", dir=os.environ.get("WASK_TEST_TMP") or None)
 
 
+TOUCHED: list = []          # 시험이 사용자의 화면(메시지 상자, 트레이 아이콘, 풍선 알림, 탐색기, 브라우저)에 닿으려 한 기록. 시험이 끝날 때 비어 있어야 한다
+
+
+class _GuardPystray:
+    """실제 `pystray` 대신 sys.modules 에 두는 감시 모듈: 아이콘·메뉴를 만들려는 순간을 기록하고 막는다(진짜 트레이 아이콘과 풍선 알림이 뜨지 않게)."""
+    __name__ = "pystray"
+
+    class Icon:
+        def __init__(self, *a, **k):
+            TOUCHED.append(("진짜 트레이 아이콘",))
+            raise RuntimeError("시험이 진짜 트레이 아이콘을 만들려 했다")
+
+    class Menu:
+        SEPARATOR = object()
+
+        def __init__(self, *a, **k):
+            TOUCHED.append(("진짜 트레이 메뉴",))
+            raise RuntimeError("시험이 진짜 트레이 메뉴를 만들려 했다")
+
+    class MenuItem:
+        def __init__(self, *a, **k):
+            TOUCHED.append(("진짜 트레이 메뉴 항목",))
+            raise RuntimeError("시험이 진짜 트레이 메뉴 항목을 만들려 했다")
+
+
+def guard_real_world(case: unittest.TestCase) -> None:
+    """이 시험이 진짜 메시지 상자(`app.show_error`→MessageBoxW), 진짜 트레이 아이콘·알림(`pystray`), 탐색기(`os.startfile`), 기본 브라우저에 닿으면
+    막고 기록한다. 끝날 때 기록이 비어 있지 않으면 시험이 실패한다. 진짜 pywebview 창은 창 프로세스(`wask app --window-only`)를 띄워야 열리므로
+    `spawn` 을 가짜로 두는 것으로 막는다(`TrayProcessTest.deps` 가 단언한다)."""
+    import types
+    import webbrowser
+    import wask.app as app
+
+    def check():
+        got, TOUCHED[:] = list(TOUCHED), []
+        case.assertEqual(got, [], "시험이 사용자 화면에 닿으려 했다")
+    case.addCleanup(check)                                  # 가장 먼저 등록해 가장 나중에 실행된다
+    guard = types.ModuleType("pystray")
+    guard.Icon, guard.Menu, guard.MenuItem = _GuardPystray.Icon, _GuardPystray.Menu, _GuardPystray.MenuItem
+    for p in (mock.patch.object(app, "show_error", lambda t, x: TOUCHED.append(("메시지 상자", t, x))),
+              mock.patch.object(os, "startfile", lambda path, *a, **k: TOUCHED.append(("탐색기", str(path))), create=True),
+              mock.patch.object(webbrowser, "open", lambda url, *a, **k: TOUCHED.append(("브라우저", url)) or True),
+              mock.patch.dict(sys.modules, {"pystray": guard})):
+        p.start()
+        case.addCleanup(p.stop)
+
+
 class TmpCase(unittest.TestCase):
     def setUp(self):
+        guard_real_world(self)
         self.td = Path(tmpdir())
         self.addCleanup(self._rm)
 
@@ -162,6 +210,34 @@ class ServiceControlTest(TmpCase):
         t[0] += 1
         service_control.send(self.p, "stop", 3.0)
         self.assertEqual(rx.poll(), "stop")
+
+    def test_seq_outside_a_sane_range_is_ignored_and_does_not_shadow_later_commands(self):
+        """4000자리 seq 나 2^53 을 넘는 값, 음수는 받지 않는다(받으면 마지막 seq 가 거대해져 뒤의 정상 명령이 무시된다)."""
+        t = [0.0]
+        rx = service_control.Receiver(self.path, 3.0, clock=lambda: t[0])
+        for seq in (10 ** 4000 if False else int("9" * 3000), 2 ** 53 + 1, 2 ** 63, -1, -(2 ** 70)):
+            t[0] += 1
+            self.path.write_text('{"schema": 1, "started": 3.0, "seq": %d, "cmd": "stop"}' % seq, encoding="utf-8")
+            self.assertIsNone(rx.poll(), str(seq)[:20])
+        t[0] += 1
+        service_control.send(self.p, "pause", 3.0)
+        self.assertEqual(rx.poll(), "pause")
+        t[0] += 1
+        service_control.send(self.p, "resume", 3.0)
+        self.assertEqual(rx.poll(), "resume")
+
+    def test_the_largest_accepted_seq_is_the_limit_itself(self):
+        t = [0.0]
+        rx = service_control.Receiver(self.path, 3.0, clock=lambda: t[0])
+        for seq, ok in ((0, True), (service_control.SEQ_MAX, True)):
+            t[0] += 1
+            self.path.write_text('{"schema": 1, "started": 3.0, "seq": %d, "cmd": "pause"}' % seq, encoding="utf-8")
+            self.assertEqual(rx.poll(), "pause" if ok else None)
+
+    def test_written_seq_stays_in_range_and_grows(self):
+        a = json.loads(service_control.send(self.p, "pause", 3.0).read_text(encoding="utf-8"))["seq"]
+        b = json.loads(service_control.send(self.p, "resume", 3.0).read_text(encoding="utf-8"))["seq"]
+        self.assertTrue(0 <= a < b <= service_control.SEQ_MAX)
 
     def test_the_writer_survives_a_hostile_previous_file(self):
         for label, body in self.hostile_bodies().items():
@@ -346,6 +422,30 @@ class ServicePauseTest(unittest.TestCase):
         service_control.send(mock.Mock(lock=self.e.tmp / "lock"), "stop", 9.0)
         t.join(5)
         self.assertFalse(t.is_alive())
+        self.assertTrue(svc.stop_event.is_set())
+
+    def test_stop_ends_the_claude_children_of_running_questions_with_the_cancel_path(self):
+        """서비스가 끝날 때 진행 중인 질문의 claude(와 그 자식)가 고아로 남지 않게 기존 트리 종료 경로(`claude_runner.kill_tree`)로 끝낸다."""
+        import wask.claude_runner as cr
+        svc = self.e.svc
+        st = sv.MultiState("sid")
+        procs = [mock.Mock(pid=111, **{"poll.return_value": None}), mock.Mock(pid=222, **{"poll.return_value": None})]
+        st.procs["fast"].append(procs[0])
+        st.procs["deep"].append(procs[1])
+        svc._active["q1"] = st
+        seen = []
+        with mock.patch.object(cr, "kill_tree", lambda p: seen.append(p.pid)):
+            svc.stop()
+        self.assertEqual(sorted(seen), [111, 222])
+
+    def test_a_failing_child_cleanup_does_not_block_stop(self):
+        import wask.claude_runner as cr
+        svc = self.e.svc
+        st = sv.MultiState("sid")
+        st.procs["deep"].append(mock.Mock(pid=5))
+        svc._active["q1"] = st
+        with mock.patch.object(cr, "kill_tree", side_effect=OSError("거부")):
+            svc.stop()
         self.assertTrue(svc.stop_event.is_set())
 
     def test_state_has_the_paused_flag_by_default(self):
@@ -764,7 +864,9 @@ class MenuTest(Rig):
         ctl = self.controller()
         ctl.d.spawn = mock.Mock(side_effect=OSError("없음"))
         ctl.open_window()
-        self.assertTrue(any(e.startswith("error:") and "없음" in e for e in self.events))
+        errs = [e for e in self.events if e.startswith("error:")]
+        self.assertEqual(errs, ["error:창을 열지 못했습니다. 자세한 내용은 로그 폴더의 app.log 에 있습니다."])
+        self.assertTrue(any(e.startswith("say:") and "없음" in e for e in self.events))     # 상세는 로그로
 
     def test_pause_and_resume_toggle_with_the_service_run_id(self):
         ctl = self.controller()
@@ -840,6 +942,15 @@ class FirstRunNoticeTest(Rig):
         (self.p.shell_dir / tray_app.NOTICE_FILE).write_text("깨진 파일", encoding="utf-8")
         a = self.controller()
         self.assertTrue(a.first_run_notice())
+
+    def test_a_failed_record_write_repeats_the_notice_next_run_and_is_logged(self):
+        self.p.shell_dir.mkdir(parents=True, exist_ok=True)
+        (self.p.shell_dir / tray_app.NOTICE_FILE).mkdir()            # 파일 자리에 폴더: 쓰기가 OSError 로 실패한다
+        a = self.controller()
+        self.assertTrue(a.first_run_notice())
+        self.assertTrue(any(e.startswith("say:") and "다시 나옵니다" in e for e in self.events))
+        b = self.controller()
+        self.assertTrue(b.first_run_notice())                         # 기록이 없으니 또 나온다
 
     def test_on_ready_shows_the_notice_and_opens_the_first_window_once(self):
         ctl = self.controller()
@@ -1201,6 +1312,80 @@ class CliTrayTest(TmpCase):
 
 
 
+
+class NoticeTextTest(Rig):
+    """풍선 알림과 메시지 상자에는 고정 문구만 쓴다: 예외 문자열(경로와 사용자 이름이 든 OSError)은 로그에만 남긴다."""
+    SECRET = r"C:\\Users\\someone\\AppData\\Local\\wask\\logs"
+
+    def ctl_with(self, **over):
+        ctl = tray_app.Controller(self.p, self.deps(**over), forward=["--data-dir", "D"])
+        ctl.tray = FakeTray(items=ctl.items())
+        return ctl
+
+    def test_open_logs_failure_balloon_has_no_exception_text(self):
+        def boom(_p):
+            raise OSError(2, f"찾을 수 없음: {self.SECRET}")
+        ctl = self.ctl_with(open_folder=boom)
+        ctl.open_logs()
+        self.assertEqual(ctl.tray.notes, [("로그 폴더를 열지 못했습니다.", ctl.title)])
+        self.assertTrue(any(self.SECRET in e for e in self.events if e.startswith("say:")), "상세는 로그에 남는다")
+
+    def test_spawn_failure_message_box_has_no_exception_text(self):
+        ctl = self.ctl_with(spawn=mock.Mock(side_effect=OSError(5, f"접근 거부: {self.SECRET}")))
+        ctl.open_window()
+        errs = [e for e in self.events if e.startswith("error:")]
+        self.assertEqual(errs, ["error:창을 열지 못했습니다. 자세한 내용은 로그 폴더의 app.log 에 있습니다."])
+        self.assertFalse(any(self.SECRET in e for e in errs))
+        self.assertTrue(any(self.SECRET in e for e in self.events if e.startswith("say:")))
+
+    def test_log_open_failure_message_box_has_no_exception_text(self):
+        ctl = self.ctl_with(open_log=mock.Mock(side_effect=OSError(13, f"권한 없음: {self.SECRET}")))
+        ctl.open_window()
+        errs = [e for e in self.events if e.startswith("error:")]
+        self.assertEqual(len(errs), 1)
+        self.assertNotIn(self.SECRET, errs[0])
+        self.assertNotIn("OSError", errs[0])
+
+    def test_no_notice_in_the_tray_modules_formats_an_exception(self):
+        """알림·메시지 상자 호출(`_balloon`, `notify_error`, `notify`)의 인자에 예외 변수를 끼우는 f-문자열이 없다."""
+        tree = ast.parse((HERE / "wask" / "tray_app.py").read_text(encoding="utf-8"))
+        bad = []
+        for fn in ast.walk(tree):
+            # ServiceUnavailable 은 앱이 만든 정리된 문구(원인과 로그 위치)라 그대로 보여 준다. 그 밖의 예외(OSError 등)는 문구에 넣지 않는다
+            if isinstance(fn, ast.ExceptHandler) and fn.name and not (isinstance(fn.type, ast.Name) and fn.type.id == "ServiceUnavailable"):
+                for call in ast.walk(fn):
+                    if isinstance(call, ast.Call):
+                        name = call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, "id", "")
+                        if name in ("_balloon", "notify_error", "notify"):
+                            for sub in ast.walk(call):
+                                if isinstance(sub, ast.Name) and sub.id == fn.name:
+                                    bad.append(call.lineno)
+        self.assertEqual(bad, [])
+
+
+class GuardTest(TmpCase):
+    def test_guard_records_every_way_to_reach_the_users_screen(self):
+        import webbrowser
+        import wask.app as app
+        app.show_error("제목", "내용")
+        os.startfile(self.td)
+        webbrowser.open("http://127.0.0.1:1/")
+        import pystray
+        for make in (lambda: pystray.Icon("n"), lambda: pystray.Menu(), lambda: pystray.MenuItem("a", None)):
+            with self.assertRaises(RuntimeError):
+                make()
+        self.assertEqual([t[0] for t in TOUCHED], ["메시지 상자", "탐색기", "브라우저", "진짜 트레이 아이콘", "진짜 트레이 메뉴", "진짜 트레이 메뉴 항목"])
+        TOUCHED.clear()                                     # 이 시험은 일부러 닿았으므로 기록을 비운다
+
+    def test_the_real_tray_wrapper_with_the_guard_module_never_shows_anything(self):
+        """감시 모듈이 `sys.modules` 에 있으면 `tray.Tray.run` 은 TrayUnavailable 로 끝나고 진짜 아이콘 시도는 기록된다(기록이 있으면 시험이 실패한다)."""
+        t = tray.Tray("n", "제목", None, [tray.Item("열기", lambda: None)], imaging=fake_imaging())
+        with self.assertRaises(tray.TrayUnavailable):
+            t.run()
+        self.assertTrue(TOUCHED)
+        TOUCHED.clear()
+
+
 # ---------------------------------------------------------------- 프로세스 정체(pid 재사용 방지)
 @unittest.skipUnless(WIN, "Windows")
 class ProcIdentityTest(TmpCase):
@@ -1346,7 +1531,7 @@ class LazyImportTest(TmpCase):
                 elif isinstance(n, ast.ImportFrom) and n.module:
                     out |= {n.module} | {f"{n.module}.{a.name}" for a in n.names}
             return out
-        users = {"wask.tray": set(), "wask.tray_app": set(), "pystray": set()}
+        users = {"wask.tray": set(), "wask.tray_app": set(), "pystray": set(), "PIL": set()}
         for f in (HERE / "wask").glob("*.py"):
             mods = imports(f)
             for name in users:
@@ -1355,6 +1540,8 @@ class LazyImportTest(TmpCase):
         self.assertEqual(users["wask.tray"], {"tray_app"})              # 트레이 모듈은 tray_app 만 부른다
         self.assertEqual(users["wask.tray_app"], {"cli"})               # tray_app 은 명령 진입점만 부른다
         self.assertEqual(users["pystray"], {"tray"})                    # R24: pystray 를 쓰는 곳은 한 모듈이다
+        # Pillow 는 함수 안의 import 까지 센다: 트레이 쪽에서는 tray 한 모듈이고, 그 밖에 아이콘 BLP 변환(iconstore, 없으면 순수 파이썬 디코더)이 쓴다
+        self.assertEqual(users["PIL"], {"tray", "iconstore"})
         shell = {"wask.app", "wask.app_lock", "wask.app_window", "wask.webview2", "wask.window_state", "wask.file_log"}
         self.assertEqual(imports(HERE / "wask" / "tray_app.py") & shell, set())     # 조립은 cli 가 한다(셸 모듈을 직접 부르지 않는다)
         self.assertEqual(imports(HERE / "wask" / "tray.py") & shell, set())
@@ -1457,12 +1644,13 @@ class TrayProcessTest(TmpCase):
                 raise tray_app.ServiceUnavailable(str(ex)) from ex
 
         def spawn(cmd, **kw):
-            c = subprocess.Popen(window_cmd or cmd, **kw)
+            self.assertIsNotNone(window_cmd, "시험이 진짜 창 프로세스(pywebview 창)를 띄우려 했다")
+            c = subprocess.Popen(window_cmd, **kw)
             self.pids.add(c.pid)
             children.append(c)
             return c
         d = tray_app.Deps(acquire=lambda: mock.Mock(), ensure_service=ensure, run_window=lambda: 0, open_log=file_log.open_log,
-                          read_app_info=lambda p: None, say=file_log.say, notify_error=lambda t, x: None, make_tray=tray_cls, spawn=spawn)
+                          read_app_info=lambda p: None, say=file_log.say, notify_error=lambda t, x: TOUCHED.append(("메시지 상자", t, x)), make_tray=tray_cls, spawn=spawn)
         return d, children
 
     def test_exit_stops_the_detached_service_through_the_control_file_and_leaves_nothing(self):

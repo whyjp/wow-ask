@@ -23,6 +23,7 @@ FILE_NAME = "control.json"
 COMMANDS = ("pause", "resume", "stop")
 CHECK_EVERY_S = 0.25           # 서비스 루프는 0.02초마다 돈다. 파일은 이 간격보다 자주 보지 않는다
 MAX_BYTES = 64 * 1024          # 제어 파일은 수백 바이트다. 이보다 크면 읽지 않고 무시한다
+SEQ_MAX = 2 ** 53              # seq 는 0 이상 이 값 이하의 정수만 받는다(거대한 값이 이후의 정상 명령을 가리지 못하게). 쓸 때는 마이크로초 시각을 쓴다
 REPLACE_TRIES = 5              # 수신자가 읽는 순간 os.replace 가 PermissionError 일 수 있다(Windows 공유 위반)
 REPLACE_WAIT_S = 0.02
 
@@ -40,7 +41,7 @@ def send(paths, cmd: str, started: float, *, now=time.time, sleep=time.sleep) ->
     path = control_path(paths)
     prev = _read(path)
     t = now()
-    seq = max(time.time_ns(), (prev["seq"] + 1) if prev else 0)
+    seq = min(max(time.time_ns() // 1000, (prev["seq"] + 1) if prev else 0), SEQ_MAX)
     body = {"schema": SCHEMA, "started": started, "seq": seq, "cmd": cmd, "t": t}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{FILE_NAME}.{os.getpid()}.tmp")
@@ -81,7 +82,8 @@ def _load(path: Path) -> "dict | None":
         d = json.loads(text)
     except (ValueError, RecursionError, OverflowError):
         return None
-    if not (isinstance(d, dict) and d.get("schema") == SCHEMA and isinstance(d.get("seq"), int) and not isinstance(d.get("seq"), bool)):
+    if not (isinstance(d, dict) and d.get("schema") == SCHEMA and isinstance(d.get("seq"), int) and not isinstance(d.get("seq"), bool)
+            and 0 <= d["seq"] <= SEQ_MAX):
         return None
     return d
 

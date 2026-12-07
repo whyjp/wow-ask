@@ -3468,8 +3468,19 @@ class AskService:
         if not self.worker.is_alive():
             self.worker.start()
 
+    def kill_inflight(self) -> None:
+        """진행 중인 질문의 claude 와 그 자식(MCP 서버)을 기존 취소 경로의 트리 종료(`claude_runner.kill_tree`)로 끝낸다. 서비스가 끝난 뒤 고아로 남지 않게 한다."""
+        for st in list(self._active.values()):
+            for tier in ("fast", "deep"):
+                for p in list(st.procs.get(tier) or []):
+                    try:
+                        claude_runner.kill_tree(p)
+                    except Exception:   # noqa: BLE001  (정리 실패가 종료를 막지 않는다)
+                        pass
+
     def stop(self, wait: float = 2.0):
         self.stop_event.set()
+        self.kill_inflight()
         for b in list(self._beats.values()):
             b.stop()
         if self.worker.is_alive():
