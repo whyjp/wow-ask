@@ -125,7 +125,7 @@
 | 이름 | import·명령·패키지 폴더 `wask`, PyPI 프로젝트 `wow-ask`(2절) | |
 | 빌드 백엔드 | hatchling | 3.2 가 요구하는 "저장소의 다른 폴더(`css/`, `dev/WowAsk/`, `wiki/`, `datapack/`)를 패키지 안 경로로 대응시키고 일부(`tests/`)를 빼는" 일이 `force-include`·`exclude` 선언이다. setuptools 는 패키지 밖 폴더를 담으려면 심볼릭 링크나 `build_py` 확장이 필요하다. 같은 일을 setuptools 로 해 보고 비교하지는 않았다 `[미검증]` |
 | `pyproject.toml` 골격 | `[build-system] hatchling`, `[project] dynamic = ["version"]`, `[project.scripts] wask = "wask.cli:main"`, `[tool.hatch.build.targets.wheel] packages = ["tools/wowf_ask/wask"]`. 이름, 설명, `requires-python`(`>=3.11`), `dependencies`, 선택 의존성은 그대로 | css·애드온·데이터 폴더의 대응과 제외, 라이선스 표기, 의존 추가는 P3b 의 일이다 |
-| 버전 | `wask/__init__.py` 의 `__version__`(`0.0.1`) 한 곳. `pyproject.toml` 은 이 파일을 가리킨다 | 값을 두 곳에 두면 어긋난다 |
+| 버전 | `wask/__init__.py` 의 `__version__` 한 곳. `pyproject.toml` 은 이 파일을 가리킨다 | 값을 두 곳에 두면 어긋난다 |
 | 진입점 | `wask/cli.py` 의 `main`(지금은 `--version`), `python -m wask`(`wask/__main__.py`) | 하위 명령(`doctor`, `serve`, `install`)은 P3b 이후 |
 | `wask_paths` | 이름을 바꾸지 않고 `wask/wask_paths.py` 로 옮긴다(`wask.wask_paths`). `Paths.code_dir` 는 `wask_paths.CODE_DIR`(= `tools/wowf_ask`, `wask` 의 부모. 패키지 밖에 남는 서비스 시작 파일·K5 모듈·`dashboard/` 정적 파일·도구가 있는 폴더)이다. 서비스가 `wask/` 로 옮겨져도 이 값은 같고, 답 캐시 epoch 의 재료 이름이 이 폴더 기준이다 | 호출 지점과 시험과 문서가 이 이름을 쓴다. 이름 변경은 K5 에서 본다 |
 | import 형태 | 옮긴 모듈은 `import wask.<이름> as <이름>`(또는 `from wask.<이름> import …`) | 호출 지점(`<이름>.함수`)이 그대로이고, 답 캐시 epoch 시험의 import 스캐너가 `wask/<이름>.py` 로 푼다. 패키지 안 모듈은 절대 경로로만 가져오고 아직 옮기지 않은 최상위 모듈을 import 하지 않는다(`test_wask_package`) |
