@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
 import zipfile
@@ -516,8 +517,12 @@ class WheelInstallTest(unittest.TestCase):
         data = self.root / "user_app"
         game = self.root / "game_app"
         (game / "Logs").mkdir(parents=True)
+        sys.path.insert(0, str(HERE))
+        import test_installed_layout as til
+        til.write_frames(game / "Logs" / "General.log")
         args = [str(scripts / "waskw.exe"), "--no-window", "--data-dir", str(data), "--wait", "120", "--",
-                "--fake", "--no-local", "--no-wowdb", "--no-collect", "--game-root", str(game), "--dashboard-port", "0", "--max-seconds", "90"]
+                "--fake", "--fake-delay", "0", "--from-start", "--no-local", "--no-wowdb", "--no-collect", "--game-root", str(game),
+                "--dashboard-port", "0", "--max-seconds", "90"]
         pid = None
         try:
             r = subprocess.run(args, cwd=str(self.cwd), env=self.clean_env(), capture_output=True, timeout=240)
@@ -533,6 +538,11 @@ class WheelInstallTest(unittest.TestCase):
             self.assertEqual(r2.returncode, 0, r2.stdout.decode("utf-8", "replace"))
             self.assertEqual(json.loads((data / "service.json").read_text(encoding="utf-8"))["pid"], pid)      # 둘째 실행은 같은 서비스
             self.assertTrue((data / "logs" / "service.log").is_file())             # 설치 환경의 앱 폴더는 쓰기 루트 바로 아래
+            costs = data / "ask" / "costs.jsonl"                                   # 창 없는 시작 파일이 띄운 분리 서비스가 질의 3건을 끝까지 처리한다(가짜 실행기)
+            deadline = time.time() + 90
+            while time.time() < deadline and not (costs.is_file() and len(costs.read_text(encoding="utf-8").splitlines()) >= 3):
+                time.sleep(0.5)
+            self.assertEqual(len(costs.read_text(encoding="utf-8").splitlines()), 3)
         finally:
             if pid:
                 subprocess.run(["taskkill", "/PID", str(pid), "/F", "/T"], capture_output=True)

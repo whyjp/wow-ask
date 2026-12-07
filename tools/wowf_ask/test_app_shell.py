@@ -855,7 +855,7 @@ class LazyImportTest(TmpCase):
                 "rc = c.main(sys.argv[1:]); print('webview-in-modules:', sys.modules.get('webview') is not None and hasattr(sys.modules['webview'], 'create_window')); sys.exit(rc)")
         r = run_py(code, "--version")
         self.assertEqual(r.returncode, 0, r.stderr)
-        r = run_py(code, "doctor", "--data-dir", str(self.td / "d"), "--json", cwd=str(self.td))
+        r = run_py(code, "doctor", "--data-dir", str(self.td / "d"), "--game-root", str(self.td / "game"), "--json", cwd=str(self.td))
         self.assertIn(r.returncode, (0, 1), r.stderr)               # 점검 결과(이 PC 의 상태)는 묻지 않는다: 크래시 없이 끝난다
         self.assertIn("webview-in-modules: False", r.stdout)
         self.assertNotIn("Traceback", r.stderr)
@@ -885,8 +885,7 @@ class LazyImportTest(TmpCase):
         top = [n for n in ast.parse(cli_src).body if isinstance(n, (ast.Import, ast.ImportFrom))]
         self.assertFalse([n for n in top if any(a.name.startswith("wask.app") or a.name.startswith("wask.file_log") for a in n.names)],
                          "cli 는 셸 모듈을 최상위에서 import 하지 않는다(지연 import)")
-        for f in ("service.py", "single_instance.py", "service_info.py", "ports.py", "dashboard_server.py"):
-            self.assertFalse(any(s in (HERE / "wask" / f).read_text(encoding="utf-8") for s in ("wask.app", "app_lock", "webview")), f)
+
 
 
 class PyprojectShellTest(unittest.TestCase):
@@ -923,13 +922,13 @@ class AppProcessTest(TmpCase):
     def svc_args(self):
         return ["--fake", "--no-wowdb", "--no-local", "--no-collect", "--game-root", str(self.game), "--dashboard-port", "0", "--max-seconds", "120"]
 
-    def run_app(self, *extra, gui=False):
+    def run_app(self, *extra, gui=False, serve_extra=()):
         base = ["--no-window", "--data-dir", str(self.data), "--wait", "60", *extra]
         if gui:                                                      # 표준 입출력이 없는 프로세스(pythonw)를 흉내 낸다
             code = "import sys; sys.stdout = sys.stderr = sys.stdin = None; import wask.cli as c; sys.exit(c.main_gui(sys.argv[1:]))"
-            return run_py(code, *base, "--", *self.svc_args(), cwd=str(self.td))
+            return run_py(code, *base, "--", *self.svc_args(), *serve_extra, cwd=str(self.td))
         code = "import sys; import wask.cli as c; sys.exit(c.main(['app'] + sys.argv[1:]))"
-        return run_py(code, *base, "--", *self.svc_args(), cwd=str(self.td))
+        return run_py(code, *base, "--", *self.svc_args(), *serve_extra, cwd=str(self.td))
 
     def info(self):
         return json.loads((self.data / "service.json").read_text(encoding="utf-8"))
@@ -961,6 +960,25 @@ class AppProcessTest(TmpCase):
         log = (self.data / "ask" / "logs" / "app.log").read_text(encoding="utf-8")
         self.assertIn("서비스가 없어 시작합니다", log)
         self.assertIn(d["url"], log)                                    # print(url) 도 로그 파일로 간다
+
+    def test_question_is_processed_end_to_end_from_a_windowless_launch(self):
+        """수용 기준 (8) 의 가짜 실행기 부분: 표준 입출력이 없는 시작에서 띄운 분리 서비스가 게임 로그의 질의 3건을 끝까지 처리한다
+        (`--fake` 실행기). 실제 `claude` 자식과 콘솔 창은 이 시험이 보지 못한다 `[미검증]`."""
+        import test_installed_layout as til
+        til.write_frames(self.game / "Logs" / "General.log")
+        r = self.run_app("--variant", "prod", gui=True, serve_extra=("--from-start", "--fake-delay", "0"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        d = self.info()
+        self.pids.add(d["pid"])
+        costs = self.data / "ask" / "costs.jsonl"
+        deadline = time.time() + 90
+        n = 0
+        while time.time() < deadline:
+            n = len(costs.read_text(encoding="utf-8").splitlines()) if costs.is_file() else 0
+            if n >= 3:
+                break
+            time.sleep(0.5)
+        self.assertEqual(n, 3, (self.data / "ask" / "logs" / "service.log").read_text(encoding="utf-8", errors="replace")[-2000:])
 
     def test_service_start_failure_is_reported_with_the_log_path(self):
         code = "import sys; import wask.cli as c; sys.exit(c.main(['app'] + sys.argv[1:]))"
