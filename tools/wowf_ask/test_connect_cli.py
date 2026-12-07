@@ -431,17 +431,20 @@ class SpawnTest(unittest.TestCase):
         loc = cli_locate.CliLocator(environ={}, custom=[sys.executable, "--x"], is_file=lambda p: True)
         sp = spawn.ChildSpawner(loc, environ={"PATH": "p", "ANTHROPIC_API_KEY": "k"}, popen_cls=FakePopen)
         sp.popen(["claude", "-p", "hi"], cwd="c", env={"A": "1", "ANTHROPIC_AUTH_TOKEN": "t", "MCP_TOOL_TIMEOUT": "18000"})
-        sp.popen(["claude.exe", "-p"], env=None)
+        sp.popen([sys.executable, "-p"], env=None)
         sp.popen(["other", "claude"])
-        sp.popen("claude -p hi", env={})                    # 문자열 명령은 건드리지 않는다
+        sp.popen("python -c pass", env={})                  # 벤더 이름이 없는 문자열 명령은 건드리지 않는다
+        for refused in (["claude.exe", "-p"], "claude -p hi"):      # 벤더 이름의 다른 파일·문자열 명령은 거부한다(VendorNameRefusalTest)
+            with self.assertRaises(spawn.SpawnRefused):
+                sp.popen(refused, env={})
         (c0, k0), (c1, k1), (c2, k2), (c3, k3) = seen
         self.assertEqual(c0, [sys.executable, "--x", "-p", "hi"])
         self.assertEqual(k0["cwd"], "c")
         self.assertEqual(k0["env"], {"A": "1", "MCP_TOOL_TIMEOUT": "18000"})
-        self.assertEqual(c1, ["claude.exe", "-p"])
+        self.assertEqual(c1, [sys.executable, "-p"])
         self.assertEqual(k1["env"], {"PATH": "p"})          # env 를 주지 않으면 서비스 환경에서 뺀다
         self.assertEqual(c2, ["other", "claude"])
-        self.assertEqual(c3, "claude -p hi")
+        self.assertEqual(c3, "python -c pass")
         for _, kw in seen:
             self.assertNotIn("stdin", kw)
             self.assertNotIn("creationflags", kw)           # 질의 경로는 환경·경로·job 만 바꾼다
@@ -747,6 +750,207 @@ class RuntimeWiringTest(unittest.TestCase):
         self.assertTrue(res["ok"], res)
         names = {n.upper() for n in json.loads(rec.read_text(encoding="utf-8"))["env_names"]}
         self.assertNotIn("ANTHROPIC_API_KEY", names)
+
+
+class Boom:
+    """운영체제까지 가면 안 되는 popen 대역: 만들어지면 기록한다."""
+    made = []
+
+    def __init__(self, *a, **k):
+        Boom.made.append(a)
+
+
+def spawner_for(custom, *, popen_cls=Boom, is_file=lambda p: True, which=lambda *a, **k: None):
+    loc = cli_locate.CliLocator(environ={}, custom=custom, is_file=is_file, which=which)
+    return spawn.ChildSpawner(loc, environ={}, popen_cls=popen_cls), loc
+
+
+@unittest.skipUnless(WIN, "Windows 전용(실행 파일 확장자 규칙)")
+class UnsupportedInstallTest(unittest.TestCase):
+    """F1: npm 설치의 claude.cmd 는 cmd.exe 를 거쳐 프롬프트가 명령으로 해석된다. 질의 경로는 .exe 만 실행한다."""
+
+    def setUp(self):
+        Boom.made.clear()
+
+    def test_locator_prefers_exe_and_reports_wrappers_as_not_query_ok(self):
+        calls = {"claude.exe": "C:/b/claude.exe", "claude": "C:/a/claude.CMD"}
+        loc = cli_locate.CliLocator(environ={"PATH": "x"}, which=lambda n, path=None: calls.get(n), is_file=lambda p: False)
+        self.assertEqual((loc.find().argv, loc.find().query_ok), (("C:/b/claude.exe",), True))
+        only_cmd = cli_locate.CliLocator(environ={"PATH": "x"}, which=lambda n, path=None: calls.get(n) if n == "claude" else None, is_file=lambda p: False)
+        self.assertEqual((only_cmd.find().argv, only_cmd.find().query_ok), (("C:/a/claude.CMD",), False))
+        known = {"C:/u/.local/bin/claude.cmd", "C:/u/.local/bin/claude"}
+        env = {"USERPROFILE": "C:/u", "PATH": ""}
+        loc = cli_locate.CliLocator(environ=env, which=lambda *a, **k: None, is_file=lambda p: p.replace("\\", "/") in known)
+        self.assertFalse(loc.find().query_ok)
+        known.add("C:/u/.local/bin/claude.exe")
+        self.assertEqual(loc.find().argv[0].replace("\\", "/"), "C:/u/.local/bin/claude.exe")
+        self.assertTrue(loc.find().query_ok)
+
+    def test_cmd_install_is_refused_for_the_three_reproductions(self):
+        prompts = ['hello "&echo INJECTED&" x', "line one\nline two", "x" * 9000]
+        for custom in ("C:/n/claude.cmd", "C:/n/claude.BAT", "C:/n/claude"):             # 사용자 지정 경로에도 같은 규칙
+            sp, loc = spawner_for(custom)
+            for p in prompts:
+                with self.subTest(custom=custom, prompt=p[:12]):
+                    with self.assertRaises(spawn.SpawnRefused):
+                        sp.popen(["claude", "-p", p], stdout=subprocess.PIPE)
+                    self.assertEqual(sp.take_refusal(), "cli_unsupported_install")
+                    self.assertIsNone(sp.take_refusal())             # 한 번 읽으면 지워진다
+        self.assertEqual(Boom.made, [])
+
+    def test_a_real_cmd_file_is_never_executed_by_the_query_path(self):
+        with tempfile.TemporaryDirectory(dir=TMP_ROOT) as d:
+            marker = Path(d) / "ran.txt"
+            shim = Path(d) / "claude.cmd"
+            shim.write_text(f'@echo off\r\necho ran > "{marker}"\r\n', encoding="ascii")
+            loc = cli_locate.CliLocator(environ={}, custom=str(shim))
+            sp = spawn.ChildSpawner(loc, environ={})                     # 진짜 JobPopen: 거부가 빠지면 안전장치(test_support_guard)가 막는다
+            with self.assertRaises(spawn.SpawnRefused):
+                sp.popen(["claude", "-p", 'hello "&echo INJECTED&" x'], stdout=subprocess.PIPE)
+            with self.assertRaises(spawn.SpawnRefused):
+                sp.run(["claude", "-p", "x"], capture_output=True)
+            self.assertFalse(marker.exists())
+
+    def test_executor_sees_not_found_and_the_reason_is_available_to_the_wrapper(self):
+        sp, loc = spawner_for("C:/n/claude.cmd")
+        res = cr.ask(GOOD, on_event=lambda e: None, popen=sp.popen)
+        self.assertEqual(res["error"], "claude CLI not found")
+        self.assertEqual(sp.take_refusal(), "cli_unsupported_install")
+        self.assertEqual(Boom.made, [])
+
+    def test_status_still_works_and_carries_the_reason(self):
+        class Stub:
+            def probe(self, located, args, timeout=None):
+                if args == ("--version",):
+                    return spawn.Probe(0, "2.1.337 (Claude Code)")
+                return spawn.Probe(0, json.dumps({"authMethod": "claude.ai"}))
+        loc = cli_locate.CliLocator(environ={}, custom="C:/n/claude.cmd", is_file=lambda p: True)
+        ctx = AuthContext(clock=lambda: 1000.0, environ={}, locate=loc, spawn=Stub())
+        a = claude_cli_auth.ClaudeCliAuth(ctx)
+        self.assertTrue(loc.inspect(Stub().probe).unsupported_install)
+        s = a.status()
+        self.assertEqual(s.state, "logged_in")                          # 상태·로그인은 래퍼로도 된다
+        if "notes" in getattr(RouteStatus, "__dataclass_fields__", {}):
+            self.assertIn("cli_unsupported_install", s.notes)
+        ok = cli_locate.CliLocator(environ={}, custom="C:/n/claude.exe", is_file=lambda p: True)
+        self.assertFalse(ok.inspect(Stub().probe).unsupported_install)
+
+
+class VendorNameRefusalTest(unittest.TestCase):
+    """F2: locator 가 없거나 locator 가 찾은 파일이 아니면 벤더 CLI 를 질의 경로로 실행하지 않는다."""
+
+    def setUp(self):
+        Boom.made.clear()
+
+    def test_without_a_locator_nothing_vendor_runs(self):
+        sp = spawn.ChildSpawner(None, environ={}, popen_cls=Boom)
+        for cmd in (["claude", "-p", "x"], ["claude.exe"], ["C:/x/CLAUDE.EXE", "-p"], ["codex"], ["agy.cmd"], ["/usr/bin/gemini"],
+                    "claude -p x", 'cmd /c "C:/a b/claude.exe" -p x', ("claude",)):
+            with self.subTest(cmd=cmd):
+                with self.assertRaises(spawn.SpawnRefused):
+                    sp.popen(cmd)
+                self.assertEqual(sp.take_refusal(), "cli_missing")
+        self.assertEqual(Boom.made, [])
+
+    def test_direct_exe_path_only_when_the_locator_gave_it(self):
+        sp, loc = spawner_for("C:/real/claude.exe")
+        with self.assertRaises(spawn.SpawnRefused):
+            sp.popen(["C:/other/claude.exe", "-p", "x"])
+        with self.assertRaises(spawn.SpawnRefused):
+            sp.popen(["codex", "x"])
+        self.assertEqual(Boom.made, [])
+        sp.popen(["C:/real/claude.exe", "-p", "x"])                     # 찾은 그 파일은 된다
+        sp.popen(["claude", "-p", "x"])
+        self.assertEqual([m[0][0] for m in Boom.made], ["C:/real/claude.exe", "C:/real/claude.exe"])
+
+    def test_other_programs_are_untouched(self):
+        sp, loc = spawner_for("C:/real/claude.exe")
+        sp.popen([sys.executable, "-c", "pass"])
+        self.assertEqual(Boom.made[0][0][0], sys.executable)
+
+
+@unittest.skipUnless(WIN, "Windows 전용(CreateProcess 명령줄 상한)")
+class CmdlineLengthTest(unittest.TestCase):
+    """F3: 명령줄이 상한을 넘으면 운영체제 오류 206(FileNotFoundError) 대신 사유가 있는 거부로 낸다."""
+
+    def setUp(self):
+        Boom.made.clear()
+
+    def test_over_the_limit_is_refused_before_the_os_and_under_it_is_not(self):
+        sp, loc = spawner_for("C:/real/claude.exe")
+        base = len(subprocess.list2cmdline(["C:/real/claude.exe", "-p", "x"])) - 1      # 글자 하나를 뺀 길이
+        fits = ["claude", "-p", "x" * (spawn.CMDLINE_LIMIT - 1 - base)]
+        sp.popen(fits)
+        self.assertEqual(len(Boom.made), 1)
+        self.assertIsNone(sp.take_refusal())
+        over = ["claude", "-p", "x" * (spawn.CMDLINE_LIMIT - base)]
+        with self.assertRaises(spawn.SpawnRefused):
+            sp.popen(over)
+        self.assertEqual(sp.take_refusal(), "cmdline_too_long")
+        self.assertEqual(len(Boom.made), 1)
+
+    def test_os_error_206_is_mapped_to_the_same_reason(self):
+        class TooLong:
+            def __init__(self, *a, **k):
+                e = OSError("too long")
+                e.winerror = 206
+                raise e
+        sp, loc = spawner_for("C:/real/claude.exe", popen_cls=TooLong)
+        with self.assertRaises(spawn.SpawnRefused):
+            sp.popen(["claude", "-p", "x"])
+        self.assertEqual(sp.take_refusal(), "cmdline_too_long")
+
+    def test_runner_path_and_a_real_process_over_the_limit(self):
+        loc = cli_locate.CliLocator(environ={}, custom=fake_argv("logged_in"))
+        sp = spawn.ChildSpawner(loc, environ={})
+        with self.assertRaises(spawn.SpawnRefused):
+            sp.run(["claude", "-p", "x" * 40000], capture_output=True)
+        self.assertEqual(sp.take_refusal(), "cmdline_too_long")
+        res = sp.run(["claude", "-p", "x" * 2000, "--output-format", "json"], capture_output=True, text=True)    # 상한 안은 진짜로 돈다
+        self.assertEqual(res.returncode, 0)
+        self.assertIsNone(sp.take_refusal())
+
+    def test_executor_gets_a_refusal_not_a_crash(self):
+        sp, loc = spawner_for("C:/real/claude.exe")
+        with mock.patch.object(spawn, "CMDLINE_LIMIT", 100):
+            res = cr.ask(GOOD, on_event=lambda e: None, popen=sp.popen)
+        self.assertEqual(res["error"], "claude CLI not found")           # 동결 실행기의 말. 사유는 take_refusal 로 갈린다
+        self.assertEqual(sp.take_refusal(), "cmdline_too_long")
+
+
+class FollowUpGapsTest(unittest.TestCase):
+    """검수가 짚은 살아남은 변이와 빠진 시나리오."""
+
+    def test_unsafe_terminal_arguments_never_reach_popen(self):
+        calls = []
+
+        def popen(cmd, **kw):
+            calls.append(cmd)
+        unsafe = (("C:\\a&b\\claude.exe", "auth", "login"), ("C:\\a\\claude.exe", "auth&login"), ("C:\\a\\claude.exe", "auth|login"),
+                  ("C:\\a\\claude.exe", "a^b"), ("C:\\a\\cl%PATH%.exe", "auth"), ("C:\\a\\claude.exe", "auth!"), ("C:\\a\\claude.exe", "auth\nx"),
+                  ("C:\\a\\claude.exe;x", "auth"), ("C:\\a\\claude.exe", "<in"), ("C:\\a\\claude.exe", ">out"), ("C:\\a\\claude.exe", 'a"b'))
+        for argv in unsafe:
+            with self.subTest(argv=argv):
+                with self.assertRaises(ConnectError):
+                    terminal.open_terminal(argv, "claude auth login", environ={}, which=lambda n: "C:\\wt.exe", popen=popen)
+        self.assertEqual(calls, [])
+
+    def test_login_then_logout_clears_the_login_window(self):
+        a, ctx = make("logged_in", terminal_fn=lambda argv, display=None: None)
+        a.login()
+        self.assertTrue(a.in_progress())
+        a.logout()
+        self.assertFalse(a.in_progress())
+
+    def test_status_json_with_a_stderr_warning_is_still_read(self):
+        a, ctx = make("logged_in_stderr_warning")
+        s = a.status()
+        self.assertEqual((s.state, s.version), ("logged_in", "2.1.337"))
+        self.assertNotIn("deprecated", repr(s))
+
+    def test_status_garbage_on_stdout_plus_warning_stays_unknown(self):
+        a, ctx = make("status_garbage_stderr_warning")
+        self.assertEqual(a.status().state, "unknown")
 
 
 class SettingsPathTest(unittest.TestCase):

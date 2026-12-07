@@ -6,6 +6,7 @@
 - 판정(`parse_status`): 종료 코드 0 과 `authMethod` `claude.ai` 만 구독 로그인이다. `none`(종료 코드 1)은 `logged_out`.
   `api_key`·`api_key_helper`·`oauth_token`·`third_party` 는 `policy_blocked`(구독 경로가 아니다). 그 밖의 값, 파싱 실패, 시간 초과는 `unknown`(막지 않는다).
   `loginExpiresAt` 이 지났으면 `expired`, 3일 안이면 `expiring`. 형식(ISO 8601 문자열, 초·밀리초 숫자)은 확인하지 못해 모두 받는다 `[미검증]`.
+- 찾은 설치가 `.cmd`·`.bat`·확장자 없는 래퍼이면 상태·로그인은 그대로 되지만 질의는 spawn 이 거부한다. 상태의 `notes` 에 `cli_unsupported_install` 을 담는다.
 - 로그인·로그아웃은 새 터미널 창에서 벤더 명령을 실행하고 우리 프로세스는 그 창에 연결하지 않는다(36b 5절). 창이 닫혔는지는 알 수 없으므로
   `in_progress()` 는 터미널을 연 뒤 `LOGIN_WINDOW_S` 동안, 또는 상태 확인이 로그인됨을 보기 전까지만 참이다(영구히 막지 않는다).
 - 실패 뒤 재확인(36e 2.3): `should_recheck(res)` 로 대상을 고르고(`no result`·`exit N`), runtime 이 상태 캐시로 다시 확인한 `RouteStatus` 를
@@ -18,7 +19,7 @@ import re
 import threading
 from datetime import datetime, timezone
 
-from wask.connect import child_env, errors
+from wask.connect import child_env, cli_locate, errors
 from wask.connect.errors import ConnectError
 from wask.connect.status import BaseAuth, RouteStatus
 
@@ -32,6 +33,7 @@ LOGIN_WINDOW_S = 60.0                   # 터미널을 연 뒤 login.in_progress
 SUBSCRIPTION = "claude.ai"
 BLOCKED_METHODS = frozenset({"api_key", "api_key_helper", "oauth_token", "third_party"})
 _METHOD_OK = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
+NOTE_UNSUPPORTED_INSTALL = cli_locate.UNSUPPORTED_INSTALL     # status.notes: 찾은 설치(.cmd·.bat·확장자 없음)는 질의 경로가 쓸 수 없다(상태·로그인은 된다)
 HINT_BARE = "bare_default_suspected"    # 36b 6.1: CLI 기본 동작 변경 의심(--bare 가 -p 의 기본값이 되면 구독 로그인을 못 읽는다)
 _FAIL_TEXT = re.compile(r"^(no result|exit \d+)")
 
@@ -120,7 +122,8 @@ class ClaudeCliAuth(BaseAuth):
         if state == "logged_in":
             with self._lock:
                 self._login_at = None
-        return _status(state, ins.version, exp, now, env_keys, notes=("version_above_tested",) if ins.above_tested else ())
+        notes = (("version_above_tested",) if ins.above_tested else ()) + ((NOTE_UNSUPPORTED_INSTALL,) if ins.unsupported_install else ())
+        return _status(state, ins.version, exp, now, env_keys, notes=notes)
 
     # ---------- 로그인·로그아웃(터미널) ----------
     def _terminal(self, args: tuple, display: str) -> dict:

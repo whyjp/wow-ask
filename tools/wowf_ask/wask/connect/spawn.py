@@ -5,6 +5,8 @@
   - `argv[0]` 이 CLI 이름(`claude`)과 정확히 같으면 locator 가 찾은 경로로 바꾼다(PATH 에 없는 설치 위치, 사용자 지정 경로, 시험의 가짜 CLI). 찾지 못하면
     `FileNotFoundError` 를 낸다(실행기가 `claude CLI not found` → `cli_missing` 으로 옮긴다). 이름만 남겨 운영체제의 PATH 탐색에 맡기지 않는다:
     CreateProcess 는 자식 `env` 가 아니라 이 프로세스의 PATH 로 찾으므로, 지정한 경로나 가짜 CLI 대신 실제 CLI 가 실행될 수 있다.
+  - 거부(`SpawnRefused`, FileNotFoundError 하위): locator 없음·못 찾음(`cli_missing`), `.cmd`·`.bat`·확장자 없는 설치(`cli_unsupported_install`),
+    벤더 이름의 다른 파일·문자열 명령, 명령줄 32,767자 이상(`cmdline_too_long`). 사유는 `take_refusal()` 이 같은 스레드에서 돌려준다.
   - 프로세스는 `JobPopen` 으로 만든다(job 에 넣고, `kill()` 은 손자까지 끝낸다). `runner` 는 `subprocess.run` 과 같은 계약(CompletedProcess, TimeoutExpired)이다.
   - stdin·creationflags 는 건드리지 않는다(지금 동작 그대로).
 - 상태·버전 확인(`probe`)은 창 없이(`CREATE_NO_WINDOW`), stdin 없이(`DEVNULL`), 시간 제한과 같은 환경으로 돈다. 출력은 호출자가 읽은 만큼만 돌려주고 어디에도 쓰지 않는다.
@@ -14,10 +16,11 @@ from __future__ import annotations
 
 import os
 import subprocess
+import threading
 from dataclasses import dataclass
 from typing import Sequence
 
-from wask.connect import child_env, cli_locate, jobobj, terminal
+from wask.connect import child_env, cli_locate, errors, jobobj, terminal
 from wask.connect.status import AuthContext
 
 PROBE_TIMEOUT_S = 10.0
@@ -32,30 +35,79 @@ class Probe:
     error: str | None = None    # 예외 종류 이름만("OSError" 등). 메시지는 남기지 않는다
 
 
+CMDLINE_LIMIT = 32767           # CreateProcess 의 명령줄 상한(글자 수, 끝 널 포함)
+REFUSE_MISSING = errors.CLI_MISSING
+REFUSE_UNSUPPORTED = cli_locate.UNSUPPORTED_INSTALL
+REFUSE_CMDLINE = "cmdline_too_long"
+
+
+class SpawnRefused(FileNotFoundError):
+    """질의 경로가 프로세스를 만들지 않고 거부했다. 동결된 실행기는 FileNotFoundError 를 `claude CLI not found` 로 옮기므로 이 클래스도
+    그 예외로 받는다. 구체적인 사유는 `ChildSpawner.take_refusal()` 이 같은 스레드에서 돌려준다(B1 의 ask 래퍼가 결과 분류에 쓴다)."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
 class ChildSpawner:
     def __init__(self, locator: cli_locate.CliLocator | None = None, *, environ=None, popen_cls=jobobj.JobPopen):
         self.locator = locator
         self.environ = os.environ if environ is None else environ
         self._popen_cls = popen_cls
+        self._tls = threading.local()
 
     @property
     def cli(self) -> str | None:
         return self.locator.spec.name if self.locator is not None else None
 
+    def take_refusal(self) -> str | None:
+        """이 스레드의 마지막 질의 spawn 이 거부된 사유(`cli_missing`·`cli_unsupported_install`·`cmdline_too_long`)를 돌려주고 지운다."""
+        code = getattr(self._tls, "refusal", None)
+        self._tls.refusal = None
+        return code
+
+    def _refuse(self, code: str):
+        self._tls.refusal = code
+        raise SpawnRefused(code)
+
     # ---------- 질의 경로 ----------
     def _prepare(self, cmd, kw: dict):
-        if isinstance(cmd, (list, tuple)) and cmd and self.locator is not None and cmd[0] == self.locator.spec.name:
-            loc = self.locator.find()
-            if loc is None:     # 운영체제의 PATH 탐색에 맡기지 않는다(자식 env 가 아니라 이 프로세스의 PATH 로 찾아 엉뚱한 CLI 를 실행할 수 있다)
-                raise FileNotFoundError(self.locator.spec.name)
-            cmd = [*loc.argv, *cmd[1:]]
+        """실행 파일을 정한다. 이 경로가 실행하는 것은 locator 가 찾은 `.exe` 뿐이다:
+        - 맨 이름 `claude` 는 찾은 경로로 바꾼다. locator 가 없거나 못 찾으면 거부한다(PATH 탐색에 맡기지 않는다).
+        - 벤더 CLI 이름의 파일을 직접 가리키면 locator 가 찾은 그 파일일 때만 허용한다(그 밖은 거부). 문자열 명령에 벤더 이름이 있어도 거부한다.
+        - `.cmd`·`.bat`·확장자 없는 설치는 cmd.exe 를 거쳐 인자가 명령으로 해석되므로 거부한다(`cli_unsupported_install`).
+        - 명령줄이 상한을 넘으면 거부한다(`cmdline_too_long`, 운영체제 오류 206 대신)."""
+        self._tls.refusal = None
+        if isinstance(cmd, (list, tuple)) and cmd:
+            first = os.fspath(cmd[0]) if isinstance(cmd[0], (str, os.PathLike)) else ""
+            spec = self.locator.spec.name if self.locator is not None else None
+            if first and (first == spec or cli_locate.vendor_of(first)):
+                loc = self.locator.find() if self.locator is not None else None
+                if loc is None:
+                    self._refuse(REFUSE_MISSING)
+                if first == spec:
+                    cmd = [*loc.argv, *cmd[1:]]
+                elif os.path.normcase(os.path.abspath(first)) != os.path.normcase(os.path.abspath(loc.argv[0])):
+                    self._refuse(REFUSE_MISSING)
+                if not loc.query_ok:
+                    self._refuse(REFUSE_UNSUPPORTED)
+        elif isinstance(cmd, (str, bytes, os.PathLike)) and cli_locate.vendor_in_command(os.fsdecode(cmd)):
+            self._refuse(REFUSE_MISSING)
+        if os.name == "nt" and isinstance(cmd, (list, tuple)) and len(subprocess.list2cmdline([os.fsdecode(a) for a in cmd])) >= CMDLINE_LIMIT:
+            self._refuse(REFUSE_CMDLINE)
         base = kw.get("env")
         kw["env"] = child_env.build(self.environ if base is None else base, cli=self.cli).env
         return cmd
 
     def popen(self, cmd, **kw):
         cmd = self._prepare(cmd, kw)
-        return self._popen_cls(cmd, **kw)
+        try:
+            return self._popen_cls(cmd, **kw)
+        except OSError as e:
+            if getattr(e, "winerror", None) == 206:         # 길이 확인을 지나쳤지만 운영체제가 거부했다
+                self._refuse(REFUSE_CMDLINE)
+            raise
 
     def run(self, cmd, *, input=None, capture_output=False, timeout=None, check=False, **kw):
         """`subprocess.run` 과 같은 계약(CompletedProcess, 시간 초과는 TimeoutExpired, check)."""

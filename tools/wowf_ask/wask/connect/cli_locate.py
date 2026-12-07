@@ -4,6 +4,9 @@
   (문서의 "마지막" 순서는 PATH 의 다른 CLI 가 지정한 경로를 가리는 문제가 있다. 36e 10절 A-41). 값은 경로 문자열이거나
   argv 앞부분 목록(시험이 `[python, 가짜 CLI, --scenario, 이름]` 을 가리킨다)이다.
 - 버전: 최소 미만은 `version_unsupported`(실행 전 차단), 시험한 최고 초과는 경고만(`above_tested`)이고 실행한다. 저장하는 값은 숫자와 점뿐이다.
+- 질의 경로는 `.exe` 만 실행한다(`Located.query_ok`). npm 설치의 `claude.cmd`·`.bat`·확장자 없는 이름은 cmd.exe 를 거치므로 프롬프트의 `&` 가
+  명령이 되고 줄바꿈에서 잘리며 8191자를 넘으면 실패한다. 그래서 찾기는 `.exe` 를 먼저 찾고(PATH → 알려진 위치), 없을 때만 래퍼를 찾아
+  "지원하지 않는 설치"로 돌려준다(상태·터미널은 인자가 상수라 쓸 수 있고, 질의만 spawn 이 거부한다).
 - 이 모듈은 프로세스를 직접 만들지 않는다. 버전 확인은 호출자가 준 `probe(args) -> Probe` 로 한다(spawn.ChildSpawner.probe).
 """
 from __future__ import annotations
@@ -23,6 +26,35 @@ class CliSpec:
     exe_names: tuple            # shutil.which 에 줄 이름
     min_version: tuple          # 이 미만이면 차단
     tested_max: tuple           # 이 초과이면 경고만(CLI 가 스스로 갱신되므로 위쪽을 막으면 사용자가 계속 막힌다)
+
+
+VENDOR_NAMES = frozenset({"claude", "codex", "agy", "gemini"})
+UNSUPPORTED_INSTALL = "cli_unsupported_install"     # 질의 경로가 쓸 수 없는 설치(.cmd·.bat·확장자 없음)
+_WRAPPER_EXTS = (".exe", ".cmd", ".bat", ".com", ".ps1")
+
+
+def exe_stem(token) -> str:
+    """경로나 이름의 파일 이름 부분(소문자, 실행 확장자 제외). `C:\\x\\Claude.EXE` → `claude`."""
+    base = re.split(r"[\\/]", str(token).strip().strip('"').strip("'"))[-1].lower()
+    for ext in _WRAPPER_EXTS:
+        if base.endswith(ext):
+            return base[: -len(ext)]
+    return base
+
+
+def vendor_of(token) -> str | None:
+    """파일 이름이 벤더 CLI(claude·codex·agy·gemini)이면 그 이름."""
+    s = exe_stem(token)
+    return s if s in VENDOR_NAMES else None
+
+
+def vendor_in_command(cmd) -> str | None:
+    """한 줄 명령(문자열)에 벤더 CLI 파일 이름이 한 토큰으로라도 있으면 그 이름."""
+    for tok in re.findall(r'"[^"]*"|\S+', str(cmd)):
+        v = vendor_of(tok.strip('"'))
+        if v:
+            return v
+    return None
 
 
 # A-33: 최소는 `loginExpiresAt` 가 들어간 v2.1.318(36b 6.1), 시험한 최고는 이 값을 정할 때 이 PC 의 `claude --version`(2.1.337).
@@ -58,6 +90,13 @@ class Located:
     argv: tuple         # 실행 파일과 그 앞 인자(예: ("C:\\...\\claude.exe",))
     source: str         # "custom" | "path" | "known"
 
+    @property
+    def query_ok(self) -> bool:
+        """질의 경로가 이 실행 파일을 직접 실행해도 되는가: Windows 에서는 `.exe` 만(cmd.exe 를 거치는 래퍼는 안 된다)."""
+        if os.name != "nt":
+            return True
+        return os.path.splitext(self.argv[0])[1].lower() == ".exe"
+
 
 @dataclass(frozen=True)
 class Inspect:
@@ -65,6 +104,11 @@ class Inspect:
     located: Located | None = None
     version: str | None = None  # 숫자와 점
     above_tested: bool = False
+
+    @property
+    def unsupported_install(self) -> bool:
+        """찾았지만 질의 경로가 쓸 수 없는 설치(.cmd·.bat·확장자 없음)."""
+        return self.located is not None and not self.located.query_ok
 
 
 class CliLocator:
@@ -92,13 +136,23 @@ class CliLocator:
             path = self.environ.get("Path")
         if path is None:
             path = ""       # 주입한 환경에 PATH 가 없으면 찾지 않는다(shutil.which 의 None 은 이 프로세스의 PATH 를 뒤져 실제 CLI 를 찾는다)
-        for name in self.spec.exe_names:
+        dirs = known_dirs(self.spec, self.environ)
+        for name in self.spec.exe_names:                        # 1) .exe: PATH → 알려진 위치
+            hit = self._which(name + ".exe", path=path)
+            if hit:
+                return Located((str(hit),), "path")
+        for d in dirs:
+            for name in self.spec.exe_names:
+                p = os.path.join(d, name + ".exe")
+                if self._is_file(p):
+                    return Located((p,), "known")
+        for name in self.spec.exe_names:                        # 2) .exe 가 없을 때만 래퍼(.cmd·.bat·확장자 없음): 상태·터미널용, 질의는 거부된다
             hit = self._which(name, path=path)
             if hit:
                 return Located((str(hit),), "path")
-        for d in known_dirs(self.spec, self.environ):
+        for d in dirs:
             for name in self.spec.exe_names:
-                for ext in (".exe", ".cmd", ""):
+                for ext in (".cmd", ".bat", ""):
                     p = os.path.join(d, name + ext)
                     if self._is_file(p):
                         return Located((p,), "known")

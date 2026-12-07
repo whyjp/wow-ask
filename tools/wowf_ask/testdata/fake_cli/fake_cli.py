@@ -57,6 +57,8 @@ def main(argv):
     if argv[:2] == ["auth", "status"]:
         if spec.get("status_sleep"):
             time.sleep(spec["status_sleep"])
+        if spec.get("status_stderr"):
+            sys.stderr.write(spec["status_stderr"] + chr(10))
         if spec.get("status_raw") is not None:
             print(spec["status_raw"])
             return spec.get("status_exit", 0)

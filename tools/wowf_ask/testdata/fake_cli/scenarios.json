@@ -15,5 +15,7 @@
   "grandchild": {"query": "grandchild"},
   "expires_epoch_s": {"expires_format": "epoch_s"},
   "expires_epoch_ms": {"expires_format": "epoch_ms"},
-  "unknown_method": {"auth_method": "something_new"}
+  "unknown_method": {"auth_method": "something_new"},
+  "logged_in_stderr_warning": {"status_stderr": "warning: deprecated option in settings, see documentation"},
+  "status_garbage_stderr_warning": {"status_raw": "not json", "status_stderr": "warning: deprecated option in settings"}
 }
