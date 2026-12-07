@@ -915,7 +915,7 @@ class MenuTest(Rig):
         ctl.d.spawn = mock.Mock(side_effect=OSError("없음"))
         ctl.open_window()
         errs = [e for e in self.events if e.startswith("error:")]
-        self.assertEqual(errs, ["error:창을 열지 못했습니다. 자세한 내용은 로그 폴더의 app.log 에 있습니다."])
+        self.assertEqual(errs, ["error:창을 열지 못했습니다. 자세한 내용은 로그 폴더의 tray.log 에 있습니다."])
         self.assertTrue(any(e.startswith("say:") and "없음" in e for e in self.events))     # 상세는 로그로
 
     def test_pause_and_resume_toggle_with_the_service_run_id(self):
@@ -1393,7 +1393,7 @@ class NoticeTextTest(Rig):
         ctl = self.ctl_with(spawn=mock.Mock(side_effect=OSError(5, f"접근 거부: {self.SECRET}")))
         ctl.open_window()
         errs = [e for e in self.events if e.startswith("error:")]
-        self.assertEqual(errs, ["error:창을 열지 못했습니다. 자세한 내용은 로그 폴더의 app.log 에 있습니다."])
+        self.assertEqual(errs, ["error:창을 열지 못했습니다. 자세한 내용은 로그 폴더의 tray.log 에 있습니다."])
         self.assertFalse(any(self.SECRET in e for e in errs))
         self.assertTrue(any(self.SECRET in e for e in self.events if e.startswith("say:")))
 

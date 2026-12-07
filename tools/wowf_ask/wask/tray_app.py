@@ -210,7 +210,7 @@ class Controller:
         env["PYTHONUTF8"] = "1"
         self.paths.shell_dir.mkdir(parents=True, exist_ok=True)
         try:
-            fh = self.d.open_log(self.paths.log_dir / "app.log")
+            fh = self.d.open_log(self.paths.window_log)         # 창 프로세스의 표준 출력·오류. 그 프로세스가 끝날 때까지 이 핸들로 쓴다
         except OSError as ex:
             self.d.say(f"창 프로세스의 로그를 열지 못했습니다: {type(ex).__name__}: {ex}")            # 상세(경로 포함)는 로그에만
             self.d.notify_error(self.title, "창 프로세스의 로그를 열지 못했습니다. 로그 폴더의 권한을 확인하세요.")
@@ -220,7 +220,7 @@ class Controller:
                                 cwd=str(self.paths.shell_dir), env=env, close_fds=True, creationflags=CREATE_NO_WINDOW)
         except OSError as ex:
             self.d.say(f"창을 열지 못했습니다: {type(ex).__name__}: {ex}")
-            self.d.notify_error(self.title, "창을 열지 못했습니다. 자세한 내용은 로그 폴더의 app.log 에 있습니다.")
+            self.d.notify_error(self.title, "창을 열지 못했습니다. 자세한 내용은 로그 폴더의 tray.log 에 있습니다.")
             return None
         finally:
             fh.close()
@@ -425,7 +425,7 @@ def run(paths, *, forward=(), serve_args=(), backend: str = "auto", wait_s: floa
     notify = notify or (lambda t, x: d.say(f"{t}: {x}"))
     lock = d.acquire()
     if lock is None:
-        d.say("트레이가 이미 실행 중이라 창만 엽니다")
+        d.say(f"트레이가 이미 실행 중이라 창만 엽니다 (이 프로세스 pid {os.getpid()})")
         return d.run_window()
     try:
         try:

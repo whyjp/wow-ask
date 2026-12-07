@@ -87,8 +87,8 @@ def spawn_service(paths, forward=(), serve_args=(), *, popen=subprocess.Popen, e
     - `CREATE_NEW_PROCESS_GROUP`: 이 프로세스의 Ctrl+C 가 서비스에 가지 않는다. `CREATE_BREAKAWAY_FROM_JOB`: 부모가 job 에 묶여 있어도
       부모가 끝날 때 같이 죽지 않게 한다(job 이 허용하지 않아 접근 거부(오류 5)가 나면 플래그 없이 다시 시도한다. 그 밖의 오류와 재시도의 실패는 `ServiceError`).
     - `starter`: service.log 의 시작 표시줄에 적는 시작한 명령(기본 `wask app`, 설치가 띄우면 `wask install`).
-    - 표준 입출력은 명시한다: `stdin` 은 비움, `stdout`·`stderr` 는 `<로그 폴더>/service.log`. 작업 폴더는 앱 폴더(사용자 데이터 폴더)다."""
-    log = paths.log_dir / "service.log"
+    - 표준 입출력은 명시한다: `stdin` 은 비움, `stdout`·`stderr` 는 `<로그 폴더>/service.log`(추가 전용으로 연 핸들, 여러 실행이 동시에 열어도 줄이 덮이지 않는다). 작업 폴더는 앱 폴더(사용자 데이터 폴더)다."""
+    log = paths.service_log
     cwd = paths.shell_dir
     cwd.mkdir(parents=True, exist_ok=True)
     fh = file_log.open_log(log)
@@ -116,9 +116,9 @@ def spawn_service(paths, forward=(), serve_args=(), *, popen=subprocess.Popen, e
 
 
 def service_log_tail(paths, n: int = 2) -> str:
-    """`service.log` 에서 이번 시작 뒤의 마지막 의미 있는 줄 최대 `n` 개(줄바꿈으로 이은 문자열, 없으면 빈 문자열). 오류 상자와 `app.log` 에 같이 보여
+    """`service.log` 에서 이번 시작 뒤의 마지막 의미 있는 줄 최대 `n` 개(줄바꿈으로 이은 문자열, 없으면 빈 문자열). 오류 상자와 호출한 프로세스의 로그(`tray.log`·`window.log`)에 같이 보여
     사용자가 원인을 바로 알게 한다. 예외 추적 전체는 넣지 않는다(`file_log.meaningful_tail`)."""
-    lines = file_log.meaningful_tail(paths.log_dir / "service.log", n, after=SERVICE_LOG_MARK)
+    lines = file_log.meaningful_tail(paths.service_log, n, after=SERVICE_LOG_MARK)
     return "\n".join(lines)
 
 
@@ -140,9 +140,9 @@ def wait_for_service(paths, proc=None, *, timeout: float = SERVICE_WAIT_S, read=
             raise ServiceError("서비스가 대시보드 없이 실행 중입니다(--no-dashboard). 창을 열 수 없습니다")
         rc = proc.poll() if proc is not None else None
         if rc is not None and rc != 3:
-            raise ServiceError(with_log_tail(f"서비스가 시작하지 못하고 끝났습니다(종료 코드 {rc}). 로그: {paths.log_dir / 'service.log'}", paths))
+            raise ServiceError(with_log_tail(f"서비스가 시작하지 못하고 끝났습니다(종료 코드 {rc}). 로그: {paths.service_log}", paths))
         if clock() >= deadline:
-            raise ServiceTimeout(with_log_tail(f"서비스가 {timeout:g}초 안에 준비되지 않았습니다. 시작 중일 수 있으니 잠시 뒤 다시 실행하거나 로그를 보세요: {paths.log_dir / 'service.log'}", paths))
+            raise ServiceTimeout(with_log_tail(f"서비스가 {timeout:g}초 안에 준비되지 않았습니다. 시작 중일 수 있으니 잠시 뒤 다시 실행하거나 로그를 보세요: {paths.service_log}", paths))
         sleep(POLL_S)
 
 
@@ -255,10 +255,10 @@ def run(paths, *, backend: str = "auto", wait_s: float = SERVICE_WAIT_S, forward
 
     lock = d.acquire(app_lock.mutex_name(paths))
     if lock is None:
-        d.say("이미 열린 창이 있어 앞으로 가져옵니다")
+        d.say(f"이미 열린 창이 있어 앞으로 가져옵니다 (이 프로세스 pid {d.pid})")
         if not d.activate(paths.app_info_file):
-            d.say("기존 창을 찾지 못했습니다(시작 중이거나 창이 없는 상태일 수 있습니다)")
-            notify(title, f"이미 실행 중이거나 시작하는 중입니다. 잠시 뒤에도 창이 보이지 않으면 로그를 확인하세요: {paths.log_dir / 'app.log'}")
+            d.say(f"기존 창을 찾지 못했습니다(시작 중이거나 창이 없는 상태일 수 있습니다) (이 프로세스 pid {d.pid})")
+            notify(title, f"이미 실행 중이거나 시작하는 중입니다. 잠시 뒤에도 창이 보이지 않으면 로그를 확인하세요: {paths.window_log}")
         return EXIT_OK
     try:
         app_lock.remove_info(paths.app_info_file)    # 이전 실행이 남긴 낡은 정보(pid 재사용)를 먼저 지운다
