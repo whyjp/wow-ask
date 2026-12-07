@@ -776,7 +776,7 @@ class CliAppTest(TmpCase):
             got.update(kw, paths=paths)
             return 0
         with mock.patch.object(app, "run", fake_run):
-            rc = cli.main(["app", "--data-dir", str(self.td / "d"), "--variant", "dev", "--backend", "edge", "--wait", "9", "--",
+            rc = cli.main(["app", "--window-only", "--data-dir", str(self.td / "d"), "--variant", "dev", "--backend", "edge", "--wait", "9", "--",
                            "--fake", "--dashboard-port", "0"])
         self.assertEqual(rc, 0)
         self.assertEqual(got["forward"], ["--data-dir", str(self.td / "d"), "--variant", "dev"])
@@ -800,9 +800,9 @@ class CliAppTest(TmpCase):
     def test_gui_notify_is_a_message_box_and_console_notify_is_a_print(self):
         seen = {}
         with mock.patch.object(app, "run", lambda paths, **kw: seen.update(notify=kw["notify"]) or 0):
-            cli.main(["app", "--data-dir", str(self.td / "d")])
+            cli.main(["app", "--window-only", "--data-dir", str(self.td / "d")])
             self.assertEqual(seen["notify"], cli._notify_console)
-            cli.main(["app", "--data-dir", str(self.td / "d")], gui=True)
+            cli.main(["app", "--window-only", "--data-dir", str(self.td / "d")], gui=True)
             self.assertEqual(seen["notify"], app.show_error)
 
     def test_gui_log_path_follows_layout_options(self):
@@ -820,7 +820,7 @@ class CliAppTest(TmpCase):
             return 0
         with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", None), mock.patch.object(sys, "stdin", None), \
                 mock.patch.object(app, "run", fake_run):
-            rc = cli.main_gui(["--data-dir", str(self.td / "d")])
+            rc = cli.main_gui(["--window-only", "--data-dir", str(self.td / "d")])
             sys.stdout.close(); sys.stdin.close()
         self.assertEqual(rc, 0)
         self.assertFalse(seen["stdout_is_none"])
@@ -834,7 +834,7 @@ class CliAppTest(TmpCase):
             raise RuntimeError("뜻밖의 오류")
         with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", None), mock.patch.object(sys, "stdin", None), \
                 mock.patch.object(app, "run", boom), mock.patch.object(app, "show_error", lambda t, x: boxes.append((t, x))):
-            rc = cli.main_gui(["--data-dir", str(self.td / "d")])
+            rc = cli.main_gui(["--window-only", "--data-dir", str(self.td / "d")])
             sys.stdout.close(); sys.stdin.close()
         self.assertEqual(rc, 1)
         self.assertIn("뜻밖의 오류", log.read_text(encoding="utf-8"))
@@ -897,7 +897,7 @@ class PyprojectShellTest(unittest.TestCase):
         proj = self.cfg["project"]
         self.assertEqual(proj["gui-scripts"], {"waskw": "wask.cli:main_gui"})
         self.assertEqual(proj["scripts"], {"wask": "wask.cli:main"})
-        self.assertEqual(proj["dependencies"], ["pywebview>=6.2.1; sys_platform == 'win32'"])    # pystray 는 P4c
+        self.assertEqual(proj["dependencies"], ["pywebview>=6.2.1; sys_platform == 'win32'", "pystray>=0.19.5; sys_platform == 'win32'"])
         self.assertEqual(proj["requires-python"], ">=3.11")
         self.assertTrue(callable(cli.main_gui))
 

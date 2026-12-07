@@ -187,7 +187,7 @@ def _show(url: str, paths, backend: str, title: str, deps: Deps) -> bool:
 
 
 def run(paths, *, backend: str = "auto", wait_s: float = SERVICE_WAIT_S, forward=(), serve_args=(), no_window: bool = False,
-        notify: "Callable | None" = None, deps: "Deps | None" = None) -> int:
+        notify: "Callable | None" = None, deps: "Deps | None" = None, open_path: str = "") -> int:
     """앱 셸 본체. 종료 코드: 0 정상(창을 닫음, 이미 열린 창을 앞으로 가져옴, `--no-window` 로 서비스만 확인), 1 서비스를 못 띄움 또는 창을 못 엶, 2 이 OS 에서 쓸 수 없음.
     `notify(제목, 내용)` 은 사용자에게 보여야 하는 실패를 알리는 곳이다(콘솔 실행은 출력, 창 없는 실행은 메시지 상자)."""
     d = deps or Deps()
@@ -222,7 +222,7 @@ def run(paths, *, backend: str = "auto", wait_s: float = SERVICE_WAIT_S, forward
         except ServiceError as ex:
             notify(title, str(ex))
             return EXIT_FAIL
-        url = info["url"]
+        url = info["url"] + open_path.lstrip("/")        # 트레이의 `로그인…` 이 `/?view=providers` 로 연다(이미 열린 창은 앞으로만 가져온다)
         d.say(f"대시보드: {url}")
         if not _show(url, paths, backend, title, d):
             notify(title, "창을 열지 못했습니다. 주소를 브라우저에 직접 붙여 넣으세요: " + url)
