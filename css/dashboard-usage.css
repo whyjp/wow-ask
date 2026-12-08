@@ -40,11 +40,17 @@
 .us-main-label { font-size: 12.5px; color: var(--muted); }
 .us-msg { font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 .us-wins { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
-.us-win { display: grid; grid-template-columns: minmax(7em, auto) auto auto minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12.5px; }
-.us-win.us-basis { grid-template-columns: minmax(7em, auto) auto auto auto minmax(0, 1fr); }
+.us-win { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12.5px; }
+.us-win-label { min-width: 7em; }
 .us-win-basis { padding: 0 6px; border: 1px solid var(--gold-dim); border-radius: var(--radius-s); font-size: 11.5px; line-height: 1.5; color: var(--head-ink); }
 .us-win-label { color: var(--ink); }
 .us-win-remain { color: var(--muted); }
+.us-win-detail { font: 700 12.5px/1.3 var(--font-mono); }
+/* 한도에 닿은 창: 막대 대신 문구 */
+.us-limit { font: 700 13px/1.3 var(--font); }
+/* 이 속도면 리셋 전 소진 예상: 정보 표시일 뿐 막대 색을 바꾸지 않는다 */
+.us-win-ex { padding: 0 6px; border: 1px dashed var(--warn); border-radius: var(--radius-s); font-size: 11.5px; line-height: 1.5; color: var(--warn); cursor: default; }
+.us-note { font-size: 12px; line-height: 1.5; color: var(--muted); }
 .us-win.us-passed .us-win-label, .us-win.us-passed .us-win-remain { color: var(--muted); font-style: italic; }
 .us-foot { font-size: 12px; line-height: 1.5; color: var(--muted); }
 .us-stale .us-foot { color: var(--warn); }

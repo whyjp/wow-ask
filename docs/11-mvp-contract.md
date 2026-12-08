@@ -1892,10 +1892,11 @@ usage = {
   as_of = 1733000000, stale = false,
   binding = "5h", pct = 42, level = "ok",   -- binding: 막대에 보일 창(리셋이 가장 이른 창, 한도에 닿은 창이 있으면 그 창). level: ok | warn | danger (70% 주의, 90% 위험, binding 창 기준), 퍼센트를 모르면 생략
   warn = true,             -- 막대에 보이지 않는 다른 창이 90% 이상이거나 한도에 닿았을 때만 있다
-  windows = { { id = "5h", label = "5시간", pct = 42, resets = 1733003600, status = "ok", passed = false }, ... },
+  extra = true,            -- 추가 사용량 사용 중일 때만 있다
+  windows = { { id = "5h", label = "5시간", pct = 42, resets = 1733003600, status = "ok", passed = false, ex = true }, ... },
 }
 ```
-- 값은 정수와 짧은 문자열뿐이다(`label` 은 한국어 원문 또는 제공자가 준 종류 이름 원문, 알려진 라벨은 애드온이 `L()` 키로 번역하고 나머지는 그대로 보인다). 창 종류와 개수는 구독마다 다르다(최대 6개, 1개일 수 있다). `pct`·`resets`·`status` 는 모르면 생략한다. `passed` 가 true 인 창은 리셋 시각이 지났으나 새 값을 못 받은 창이다(0% 로 간주하지 않는다).
+- 값은 정수와 짧은 문자열뿐이다(`label` 은 한국어 원문 또는 제공자가 준 종류 이름 원문, 알려진 라벨은 애드온이 `L()` 키로 번역하고 나머지는 그대로 보인다). 창 종류와 개수는 구독마다 다르다(최대 6개, 1개일 수 있다). `pct`·`resets`·`status` 는 모르면 생략한다. `passed` 가 true 인 창은 리셋 시각이 지났으나 새 값을 못 받은 창이다(0% 로 간주하지 않고 `pct`·`status` 를 싣지 않는다). `status` 는 ok | warn | full(한도 도달). `ex` 는 이 속도면 리셋 전 소진 예상일 때만 있다. `stale` 은 명령형(codex·agy) 값이 15분을 넘었을 때만 참이고 이벤트형(claude)은 나이로 정하지 않는다.
 - 개인정보·계정 정보를 싣지 않는다. 필드 전체 크기는 약 600 B 이하다.
 - 애드온(A): `A.NoteUsage(rec.usage)` 가 읽고 `WowAskDB.usageLast` 에 남긴다. 표시는 `UI/Usage.lua`(계약 36h 6절).
 - 서비스(B): `wask/usage.py` 의 `slot_field(route 선택 정보)`, 등록은 `slots.set_extra`.

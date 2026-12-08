@@ -36,6 +36,10 @@ def tearDownModule():
     assert not tc.SPAWNED, f"벤더 CLI 실행 시도: {tc.SPAWNED}"
 
 
+def SINK(got):
+    return lambda ws, extra=None: got.append(ws)
+
+
 def win(wid, pct, resets=None, status=None, scope=None):
     return {"id": wid, "used_pct": pct, "resets_at": resets, "status": status, "scope": scope}
 
@@ -249,13 +253,15 @@ class ViewTest(unittest.TestCase):
         self.assertEqual(U.view("claude.cli", e, now=NOW, model="Opus 5.1")["binding"], "week_opus")
         self.assertEqual(U.view("claude.cli", e, now=NOW, model="Sonnet 5.5")["binding"], "week")
 
-    def test_stale_by_source(self):
+    def test_stale_only_for_command_source(self):
         e = self.entry([win("5h", 1, NOW + 9)], as_of=NOW - 1000, src="command")
         self.assertTrue(U.view("codex.cli", e, now=NOW)["stale"])
-        e["source"] = "event"
-        self.assertFalse(U.view("claude.cli", e, now=NOW)["stale"])
-        e["as_of"] = NOW - 1801
-        self.assertTrue(U.view("claude.cli", e, now=NOW)["stale"])
+        e["as_of"] = NOW - 100
+        self.assertFalse(U.view("codex.cli", e, now=NOW)["stale"])
+        e = self.entry([win("5h", 1, NOW + 9000)], as_of=NOW - 99999, src="event")      # 이벤트는 값이 바뀔 때만 오므로 나이로 오래됨을 정하지 않는다
+        v = U.view("claude.cli", e, now=NOW)
+        self.assertFalse(v["stale"])
+        self.assertEqual(v["as_of"], NOW - 99999)
 
     def test_states(self):
         self.assertEqual(U.view("x.y", None, now=NOW)["state"], "empty")
@@ -484,7 +490,7 @@ class TeeTest(unittest.TestCase):
 
     def test_pass_through_is_byte_identical(self):
         got = []
-        tee = S.TeeLines(io.StringIO("".join(self.lines())), got.append)
+        tee = S.TeeLines(io.StringIO("".join(self.lines())), SINK(got))
         self.assertEqual(list(tee), [x for x in self.lines() if x])
         self.assertEqual(got[0][0]["used_pct"], 42)
         self.assertEqual(len(got), 1)
@@ -492,7 +498,7 @@ class TeeTest(unittest.TestCase):
     def test_readline_and_attribute_delegation(self):
         got = []
         f = io.StringIO("".join(self.lines()))
-        tee = S.TeeLines(f, got.append)
+        tee = S.TeeLines(f, SINK(got))
         self.assertEqual(tee.readline(), '{"type":"system"}\n')
         tee.readline()
         self.assertEqual(len(got), 1)
@@ -512,7 +518,7 @@ class TeeTest(unittest.TestCase):
                 self.stdout = io.StringIO(claude_line() + "\n")
                 self.pid = 7
         got = []
-        popen = S.wrap_popen(lambda cmd, *a, **k: P(), got.append)
+        popen = S.wrap_popen(lambda cmd, *a, **k: P(), SINK(got))
         p1 = popen(["claude", "-p", "x", "--output-format", "json"])
         self.assertIsInstance(p1.stdout, io.StringIO)
         p2 = popen(["claude", "--output-format", "stream-json"])
@@ -621,7 +627,7 @@ class ApiTest(unittest.TestCase):
         r = {x["route"]: x for x in doc["routes"]}
         self.assertEqual(r["claude.cli"]["pct"], 12)
         self.assertEqual(r["claude.oauth"]["state"], "unsupported")
-        self.assertEqual(set(r["claude.cli"]["windows"][0]), {"id", "label", "used_pct", "resets_at", "status", "reset_passed", "scope"})
+        self.assertEqual(set(r["claude.cli"]["windows"][0]), {"id", "label", "used_pct", "resets_at", "status", "reset_passed", "scope", "exhaust"})
         txt = json.dumps(doc)
         for bad in ("@", "token", "account", "email"):
             self.assertNotIn(bad, txt.lower())
@@ -669,12 +675,12 @@ class AttachTest(unittest.TestCase):
     def test_executor_style_consumption_is_unchanged(self):
         raw = ['{"type":"system"}\n', claude_line() + "\n", '{"type":"result"}\n']
         got = []
-        tee = S.TeeLines(io.StringIO("".join(raw)), got.append)
+        tee = S.TeeLines(io.StringIO("".join(raw)), SINK(got))
         out = []
         for line in iter(tee):                                   # 실행기·정리 스레드가 쓰는 방식
             out.append(line)
         self.assertEqual(out, raw)
-        with S.TeeLines(io.StringIO("x\n"), got.append) as t2:
+        with S.TeeLines(io.StringIO("x\n"), SINK(got)) as t2:
             self.assertEqual(t2.readline(), "x\n")
         self.assertEqual(len(got), 1)
 
@@ -722,6 +728,107 @@ class DefaultCollectorsTest(unittest.TestCase):
             self.assertIsNone(cols["codex.cli"].collect())
             self.assertIsNone(cols["gemini.agy"].collect())
             self.assertEqual(sp.calls, [])
+
+
+class AdoptedRulesTest(unittest.TestCase):
+    """docs/36h 3절 정정: 창 라벨 확정 금지, 리셋 지난 창, 모델 계열, 소진 예상, 단위 고정, 추가 사용량."""
+
+    def entry(self, wins, src="event", extra=False):
+        e = {"as_of": NOW - 5, "source": src, "windows": wins}
+        if extra:
+            e["extra"] = True
+        return e
+
+    def test_overage_included_keeps_raw_id_and_label(self):
+        w = S.parse_claude_event(json.loads(claude_line("seven_day_overage_included", util=0.3)))[0]
+        self.assertEqual((w["id"], w["label"]), ("seven_day_overage_included", "seven_day_overage_included"))
+        self.assertNotIn("week_extra", U.WINDOW_LABELS)
+
+    def test_passed_window_has_no_pct_or_status(self):
+        e = self.entry([win("5h", 100, NOW - 1, "full"), win("week", 40, NOW + 9999)])
+        v = U.view("claude.cli", e, now=NOW)
+        w5 = [w for w in v["windows"] if w["id"] == "5h"][0]
+        self.assertEqual((w5["used_pct"], w5["status"], w5["reset_passed"]), (None, None, True))
+        self.assertEqual(v["binding"], "week")
+        slot = U.UsageHub(U.UsageStore(None), collectors={"claude.cli": S.EventCollector()}, clock=lambda: NOW,
+                          active=lambda: "claude.cli")
+        slot.store.update_event("claude.cli", [win("5h", 100, NOW - 1, "full"), win("week", 40, NOW + 9999)], NOW - 5)
+        f = slot.slot_field("claude.cli")
+        self.assertNotIn("pct", [w for w in f["windows"] if w["id"] == "5h"][0])
+
+    def test_other_model_family_window_does_not_warn_and_zero_group_hidden(self):
+        e = self.entry([win("5h", 10, NOW + 100), win("week_opus", 95, NOW + 9000, scope="opus")])
+        self.assertFalse(U.view("claude.cli", e, now=NOW, model="Sonnet 5.5")["warn"])
+        self.assertTrue(U.view("claude.cli", dict(e, windows=[win("5h", 10, NOW + 100), win("week", 95, NOW + 9000)]), now=NOW)["warn"])
+        e0 = self.entry([win("5h", 10, NOW + 100), win("week_opus", 0, NOW + 9000, scope="opus")])
+        self.assertEqual([w["id"] for w in U.view("claude.cli", e0, now=NOW, model="Sonnet 5.5")["windows"]], ["5h"])
+        self.assertEqual(len(U.view("claude.cli", e0, now=NOW, model="Opus 5.1")["windows"]), 2)
+
+    def test_agy_group_follows_model(self):
+        d = {"status": "SUCCESS", "command": {"data": {"groups": [
+            {"name": "Gemini Models", "buckets": [{"id": "gemini-5h", "remaining_fraction": 0.8, "reset_time": "2030-01-01T05:00:00Z"}]},
+            {"name": "Claude and GPT models", "buckets": [{"id": "cg-5h", "remaining_fraction": 0.4, "reset_time": "2030-01-01T04:00:00Z"},
+                                                          {"id": "cg-weekly", "remaining_fraction": 1.0, "reset_time": "2030-01-08T00:00:00Z"}]}]}}}
+        ws = S.parse_agy_usage(json.dumps(d))
+        self.assertEqual([w["scope"] for w in ws], ["gemini", "claude_gpt", "claude_gpt"])
+        e = self.entry(ws, src="command")
+        e["windows"] = [dict(w, resets_at=NOW + 100 + i * 100) for i, w in enumerate(ws)]
+        v = U.view("gemini.agy", e, now=NOW, model="Gemini 4 Pro")
+        self.assertEqual(v["binding"], "gemini-5h")
+        self.assertEqual({w["id"] for w in v["windows"]}, {"gemini-5h", "cg-5h"})      # 0% 인 다른 묶음의 주간 창은 접어 숨긴다
+        self.assertEqual(U.view("gemini.agy", e, now=NOW, model="Claude Sonnet")["binding"], "cg-5h")
+        self.assertFalse(U.view("gemini.agy", e, now=NOW, model="Gemini 4 Pro")["warn"])
+        self.assertEqual(U.view("gemini.agy", e, now=NOW, model=None)["binding"], "gemini-5h")      # 모델을 모르면 모든 창이 후보
+
+    def test_exhaust_forecast(self):
+        dur = 5 * 3600
+        for pct, left, want in ((30, dur - 3600, True), (9, dur - 3600, False), (10, dur - 3600, False), (60, dur // 2, True), (50, dur // 2, True),
+                                (49, dur // 2, False), (100, dur - 3600, False), (30, dur - 60, False)):
+            w = {"id": "5h", "used_pct": pct, "resets_at": NOW + left}
+            self.assertEqual(U.exhaust_forecast(w, NOW), want, (pct, left))
+        self.assertFalse(U.exhaust_forecast({"id": "weird", "used_pct": 50, "resets_at": NOW + 100}, NOW))
+        self.assertFalse(U.exhaust_forecast({"id": "5h", "used_pct": 50, "resets_at": None}, NOW))
+        v = U.view("claude.cli", self.entry([win("5h", 30, NOW + dur - 3600)]), now=NOW)
+        self.assertTrue(v["windows"][0]["exhaust"])
+        self.assertEqual(U.view("claude.cli", self.entry([win("5h", 9, NOW + dur - 3600)]), now=NOW)["level"], "ok")
+
+    def test_window_secs(self):
+        for wid, want in (("5h", 18000), ("week", 604800), ("seven_day_fable_5", 604800), ("m180", 10800), ("gpt_x.week", 604800),
+                          ("gemini-5h", 18000), ("cg-weekly", 604800), ("day", 86400), ("month", 2592000), ("overage", None)):
+            self.assertEqual(U.window_secs(wid), want, wid)
+
+    def test_units_are_fixed_per_source(self):
+        self.assertEqual(S.parse_codex_rate_limits({"rateLimits": {"primary": {"usedPercent": 150, "windowDurationMins": 300}}}), [])
+        self.assertEqual(S.parse_codex_rate_limits({"rateLimits": {"primary": {"usedPercent": -1, "windowDurationMins": 300}}}), [])
+        self.assertEqual(S.parse_codex_rate_limits({"rateLimits": {"primary": {"usedPercent": 101, "windowDurationMins": 300}}})[0]["used_pct"], 100)
+        self.assertEqual(S.parse_codex_rate_limits({"rateLimits": {"primary": {"usedPercent": 1, "windowDurationMins": 300}}})[0]["used_pct"], 1)      # 1 은 1% (0~1 비율로 보지 않는다)
+        self.assertEqual(S.parse_claude_event(json.loads(claude_line(util=0.01)))[0]["used_pct"], 1)
+        self.assertIsNone(S.parse_claude_event(json.loads(claude_line(util=-0.5)))[0]["used_pct"])
+        d = {"status": "SUCCESS", "command": {"data": {"groups": [{"name": "G", "buckets": [{"id": "a-weekly", "remaining_fraction": 1.5}]}]}}}
+        self.assertIsNone(S.parse_agy_usage(json.dumps(d))[0]["used_pct"])
+
+    def test_extra_usage_flag(self):
+        self.assertIs(S.parse_claude_extra(json.loads(claude_line(isUsingOverage=True))), True)
+        self.assertIs(S.parse_claude_extra(json.loads(claude_line(overageInUse=False))), False)
+        self.assertIsNone(S.parse_claude_extra(json.loads(claude_line(isUsingOverage="yes"))))
+        got = []
+        tee = S.TeeLines(io.StringIO(claude_line(isUsingOverage=True) + "\n"), lambda ws, extra=None: got.append((ws, extra)))
+        list(tee)
+        self.assertIs(got[0][1], True)
+        tmp = Path(tempfile.mkdtemp(prefix="wowf_usage_x_"))
+        st = U.UsageStore(tmp / "usage.json", clock=lambda: NOW)
+        st.update_event("claude.cli", [win("5h", 1, NOW + 9)], NOW, True)
+        st.update_event("claude.cli", [win("5h", 2, NOW + 9)], NOW, None)       # 모르면 이전 값 유지
+        self.assertTrue(st.get("claude.cli")["extra"])
+        st.flush()
+        self.assertTrue(U.UsageStore(tmp / "usage.json", clock=lambda: NOW).get("claude.cli")["extra"])
+        st.update_event("claude.cli", [win("5h", 3, NOW + 9)], NOW, False)
+        self.assertNotIn("extra", st.get("claude.cli"))
+        h = U.UsageHub(st, collectors={"claude.cli": S.EventCollector()}, clock=lambda: NOW, active=lambda: "claude.cli")
+        self.assertNotIn("extra", h.slot_field("claude.cli"))
+        h.feed_event("claude.cli", [win("5h", 4, NOW + 9)], True)
+        self.assertTrue(h.slot_field("claude.cli")["extra"])
+        self.assertTrue(h.view("claude.cli")["extra"])
 
 
 class NoForbiddenValuesTest(unittest.TestCase):

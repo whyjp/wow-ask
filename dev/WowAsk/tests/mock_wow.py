@@ -27,6 +27,7 @@ MOCK = { timers = {}, frames = {}, frameNo = 0, seqT = 0, loaded = {}, combat = 
 function GetTime() return PY.now() end
 function time() return PY.epoch() end
 function debugprofilestop() return PY.ms() end
+function date(fmt, t) return "D(" .. tostring(fmt) .. "," .. tostring(t) .. ")" end   -- 시험용: 형식과 시각을 그대로 보여 준다(실제 date 는 형식대로 글을 만든다)
 
 local function schedule(at, fn)
   MOCK.seqT = MOCK.seqT + 1

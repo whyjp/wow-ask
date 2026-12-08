@@ -25,7 +25,7 @@
 - CLI 2.1.339(이 PC)의 바이너리 문자열에서 확인: 스트림 메시지 종류 `rate_limit_event`(필드 `rate_limit_info`), 그 안의 상태 `allowed` / `allowed_warning` / `rejected`, `rateLimitType`(`five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`, `overage`), `utilization`, `resetsAt`(epoch 초), `surpassedThreshold`, 초과 사용(`isUsingOverage`, `overageStatus`). 내장 문서 문구: 창별 사용률은 5시간 세션·7일 주간·초과 포함 주간(모델 묶음) 구독 창이고 `anthropic-ratelimit-unified-*` 응답 헤더에서 읽으며, `utilization` 은 창을 채운 비율(보통 0~1, 한도를 넘으면 1 초과), `resetsAt` 은 epoch 초, **API 키·Bedrock·Vertex 세션에서는 늘 없다**. 창의 값은 퍼센트·리셋·상태·임계가 움직일 때마다 이벤트로 나온다.
 - 우리 쪽: `executors/claude_cli.RawEventParser.feed` 는 `rate_limit_event` 를 만들 정규 이벤트가 없어 `heartbeat` 로만 처리한다(내용 버림, 테스트 픽스처 `executor_claude_fixtures.json` 에 종류 이름만 있다). 이 파일은 바이트 불변이다.
 - **길 `[결정]`:** 연결 계층이 질의에 넘기는 `popen`(`spawn.runner_kw()` → `claude_runner.ask(popen=…)` → `ClaudeCliExecutor(popen=…)`, 확인함)을 감싸 돌려받은 프로세스의 `stdout` 만 얇은 줄 중계기로 바꾼다. 중계기는 원래 줄을 그대로 흘리고(반복·`readline`·`read`·`close` 전달), `"rate_limit_event"` 가 든 줄만 따로 읽어 `usage` 저장소에 넣는다. 실패해도 줄 전달은 그대로다. 실행기·러너 바이트는 그대로다.
-- 실제 모양 `[관찰: @anthropic-ai/claude-agent-sdk 0.3.337 타입 정의]`: `{type:"rate_limit_event", rate_limit_info:{status, resetsAt?, rateLimitType?, utilization?, overageStatus?, isUsingOverage?, surpassedThreshold?, …}}`. **이벤트 하나는 창 하나(`rateLimitType`)** 를 말하고 5시간·주간을 한 번에 주지 않는다. 그래서 저장소가 종류별로 받은 창을 누적해 병합한다. `utilization` 은 0~1 비율(출처별로 스케일을 고정하고 값으로 추정하지 않는다), `resetsAt` 은 epoch 초. 종류 값은 `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`, `seven_day_overage_included`(내장 문서는 "초과 포함 주간, 모델 묶음별"이라 부른다 `[관찰]`, 모델별 주간 창일 수 있다 `[미검증]`), `overage`(추가 사용량) 와 그 밖의 값이다. **플랜 이름(Pro·Max)을 가정하지 않는다.** 아는 종류는 id·라벨 표(3절)로, 모르는 종류는 원문을 id·라벨로 그대로 쓴다(버리지 않는다).
+- 실제 모양 `[관찰: @anthropic-ai/claude-agent-sdk 0.3.337 타입 정의]`: `{type:"rate_limit_event", rate_limit_info:{status, resetsAt?, rateLimitType?, utilization?, overageStatus?, isUsingOverage?, surpassedThreshold?, …}}`. **이벤트 하나는 창 하나(`rateLimitType`)** 를 말하고 5시간·주간을 한 번에 주지 않는다. 그래서 저장소가 종류별로 받은 창을 누적해 병합한다. `utilization` 은 0~1 비율(출처별로 스케일을 고정하고 값으로 추정하지 않는다), `resetsAt` 은 epoch 초. 종류 값은 `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`, `seven_day_overage_included`(내장 문서는 "초과 포함 주간, 모델 묶음별"이라 부른다 `[관찰]`. 모델별 버킷의 주간 창일 가능성이 높아 라벨을 확정하지 않고 id 원문을 그대로 보인다 `[미검증]`), `overage`(추가 사용량) 와 그 밖의 값이다. **플랜 이름(Pro·Max)을 가정하지 않는다.** 아는 종류는 id·라벨 표(3절)로, 모르는 종류는 원문을 id·라벨로 그대로 쓴다(버리지 않는다).
 - 스트리밍 질의에만 있다(`tier=deep` 또는 `proc_holder` 가 있는 질의. fast·salvage 는 JSON 한 덩어리라 이벤트가 없다).
 - 줄 안의 키 이름은 바이너리 문자열로만 확인했다. 파서는 관대하게 만든다: 최상위 `rateLimitType`+`utilization`+`resetsAt`+`status`, 그리고 `rate_limit_info` 안에 창별 맵(`windows` 등: 키가 `five_hour`·`seven_day`·`seven_day_opus`·`seven_day_sonnet`·`seven_day_overage_included` 인 사전 또는 `type`·`rateLimitType` 이 든 목록)이 있으면 그것도 읽는다. 읽지 못하면 무시한다.
 - 퍼센트가 없고 상태만 오면 `rejected` 는 100%, `allowed_warning` 은 퍼센트 모름·경고(주의 색), `allowed` 는 모름(정상)이다.
@@ -58,9 +58,9 @@
 usage(route) = {
   route, as_of(epoch 초|null), source: "event"|"command"|"none", stale(bool),
   state: "ok"|"empty"|"unsupported"|"not_ready",
-  windows: [ {id, label, used_pct(0~100 정수|null), resets_at(epoch 초|null), status("ok"|"warn"|"full"|null), reset_passed(bool), scope(null|"opus"|"sonnet")} ],
+  windows: [ {id, label, used_pct(0~100 정수|null), resets_at(epoch 초|null), status("ok"|"warn"|"full"|null), reset_passed(bool), scope(null|"opus"|"sonnet"|"gemini"|"claude_gpt"), exhaust(bool)} ],
   binding: <창 id|null>, pct(binding 창의 used_pct|null), level("ok"|"warn"|"danger"|null),
-  warn(bool: 막대에 보이지 않는 다른 창이 90% 이상이거나 한도에 닿았다)
+  warn(bool: 막대에 보이지 않는 다른 창이 90% 이상이거나 한도에 닿았다), extra(bool: 추가 사용량 사용 중, claude 이벤트의 불리언 하나)
 }
 ```
 - `state`: `ok` 값이 있다. `empty` 지원하는 경로인데 아직 받은 값이 없다(claude 는 질의를 한 번 하기 전, 명령형은 첫 수집 전). `unsupported` 수집기가 없는 경로(`claude.oauth`, SIWC). `not_ready` 로그인되지 않았거나 설치되지 않은 경로(값이 있어도 보이지 않는다).
@@ -71,20 +71,22 @@ usage(route) = {
 | `5h` | 5시간 | claude `five_hour`, codex 300분 |
 | `week` | 주간 | claude `seven_day`, codex 10080분, agy `weekly` |
 | `week_opus`, `week_sonnet` | 주간 Opus, 주간 Sonnet | claude `seven_day_opus`, `seven_day_sonnet`(scope 가 같은 모델일 때만 binding 에 든다) |
-| `week_extra` | 주간(추가 포함) | claude `seven_day_overage_included` |
-| 원문 | 원문 그대로 | claude 의 그 밖의 `rateLimitType`(예 `overage`, 모델별 새 종류) |
+| 원문 | 원문 그대로 | claude 의 그 밖의 `rateLimitType`(`seven_day_overage_included`, `overage`, 모델별 새 종류) |
 | `day`, `month` | 일간, 월간 | codex 1440분, agy `daily`·`monthly` |
 | `m<분>` | N일·N시간·N분 | codex 표에 없는 분 창 |
 | `<버킷>.<창>` | 버킷 이름 + 창 | codex 모델별 버킷 |
 | `<버킷 id>` | 버킷 이름 | agy 그 밖의 버킷 |
 - 사용률 표기는 정수 반올림, 0~100 으로 자른다(claude 의 1 초과는 100). 변환: claude `utilization` × 100, codex `usedPercent` 그대로, agy `(1 - remaining) × 100`.
-- `reset_passed`: `resets_at` 이 지금보다 이르거나 같다. 그 창은 0% 로 간주하지 않는다(마지막 관측값을 유지하고 "리셋됨(확인 전)" 표시, binding 에서 제외). 모든 창이 이렇다면 `binding` 은 null, `level` 은 null.
-- **binding(막대에 보일 창)** = 지나지 않은 창 중 **리셋 시각이 가장 이른 창**(다음 한도에 가장 가까운 창, 보통 5시간 창이 먼저 찬다). 퍼센트가 큰 창을 고르지 않는다. 예외: 이미 한도에 닿아 지금 질의를 막는 창(상태 `full` 또는 사용률 100 이상)이 있으면 그 창(여럿이면 리셋이 이른 창)이 우선이다. 리셋 시각을 모르는 창은 뒤로 가고, 동률이거나 모두 모르면 짧은 창 먼저(`5h` < `day` < `week` < `month`, 그 밖은 뒤). scope 가 있는 창은 지금 쓰는 모델이 그 계열일 때만 후보(모델 이름에 `opus`/`sonnet` 포함 여부). 5시간 창이 없는 구독은 남은 창 중 같은 규칙으로 정해진다.
-- **warn:** binding 이 아닌 다른 창(리셋 전)이 90% 이상이거나 한도에 닿았으면 참. 가까운 창이 한가해도 주간이 거의 찼다는 신호를 놓치지 않게 막대 옆에 작은 경고 표시를 붙인다. 모델 범위(scope)는 보지 않는다: 지금 쓰지 않는 모델의 주간 창이 차 있어도 경고가 켜진다.
+- `reset_passed`: `resets_at` 이 지금보다 이르거나 같다. 그 창은 0% 로 간주하지 않고, 새 값을 받기 전까지 이전 퍼센트와 상태를 내보내지 않는다("리셋됨(확인 전)" 표시, binding 에서 제외). 저장소에는 마지막 관측값이 남는다. 모든 창이 이렇다면 `binding` 은 null, `level` 은 null.
+- **binding(막대에 보일 창)** = 지나지 않은 창 중 **리셋 시각이 가장 이른 창**(다음 한도에 가장 가까운 창, 보통 5시간 창이 먼저 찬다). 퍼센트가 큰 창을 고르지 않는다. 예외: 이미 한도에 닿아 지금 질의를 막는 창(상태 `full` 또는 사용률 100 이상)이 있으면 그 창(여럿이면 리셋이 이른 창)이 우선이다. 리셋 시각을 모르는 창은 뒤로 가고, 동률이거나 모두 모르면 짧은 창 먼저(`5h` < `day` < `week` < `month`, 그 밖은 뒤). scope 가 있는 창은 지금 쓰는 모델이 그 계열일 때만 후보다(claude: 모델 이름에 `opus`/`sonnet` 포함 여부, agy: 묶음 "Gemini Models" → `gemini`, "Claude and GPT models" → `claude_gpt`. 후보가 없거나 모델을 모르면 리셋 전 창 전부). 지금 모델과 무관하고 사용량이 0% 인 묶음의 창은 보기에서 접어 숨긴다(저장소에는 남는다). 5시간 창이 없는 구독은 남은 창 중 같은 규칙으로 정해진다.
+- **warn:** binding 이 아닌 다른 창(리셋 전)이 90% 이상이거나 한도에 닿았으면 참. 가까운 창이 한가해도 주간이 거의 찼다는 신호를 놓치지 않게 막대 옆에 작은 경고 표시를 붙인다. 지금 모델 계열의 창만 센다(다른 모델 묶음의 창이 차 있어도 경고하지 않고 툴팁에만 보인다).
 - `level`(binding 창의 값): 70% 이상 `warn`(주의), 90% 이상 `danger`(위험) — 기존 대시보드·애드온 색 체계의 임계. 퍼센트를 모르면 상태 `warn`→`warn`, `full`→`danger`.
-- **오래됨(stale):** 관측 시각 `as_of` 가 이벤트형은 30분, 명령형은 15분(수집 주기 5분의 3배)을 넘었을 때. 오래돼도 값은 지우지 않고 막대를 흐리게 하고 "N분 전"을 툴팁에 보인다. 이벤트형은 다른 곳(대화형 CLI·다른 PC)에서 쓴 양을 모를 수 있다는 점을 툴팁에 밝힌다.
+- **오래됨(stale):** 명령형(codex·agy)은 관측 시각 `as_of` 가 15분(수집 주기 5분의 3배)을 넘으면 참이다. **이벤트형(claude)은 나이로 오래됨을 정하지 않는다**: 이벤트는 값이 바뀔 때만 오므로 "질의는 했는데 이벤트가 없다"는 오래됨의 근거가 아니다. 마지막 값을 유지하고 나이("N분 전 값")만 보인다. 이벤트형은 다른 곳(대화형 CLI·다른 PC)에서 쓴 양을 모를 수 있다는 점을 툴팁에 밝힌다. 오래됨이면 값은 지우지 않고 막대를 흐리게 한다.
+- **한도 도달 표시:** binding 창이 한도에 닿았으면(상태 `full` 또는 100%) 막대 대신 "한도 도달, N시간 M분 뒤 리셋"(리셋을 모르면 "한도 도달")을 위험 색으로 보인다. 한도에 닿았다는 신호는 퍼센트보다 우선한다(claude `rejected`, codex `rateLimitReachedType`·`ordinaryUsageAllowed=false`).
+- **소진 예상(`exhaust`):** 창 길이(id 에서 알아낸다: 5시간·주간·일·월·`m<분>`)와 리셋 시각으로 지난 비율을 구해 `사용률 ÷ 지난 비율 ≥ 100` 이고 사용 10% 이상 100% 미만, 지난 비율 2% 이상일 때만 참. 툴팁에만 "이 속도면 리셋 전 소진 예상"을 보이고 막대 색에는 쓰지 않는다. 페이스 예측(알림 포함)은 후속 후보다.
+- **단위 고정:** 값 크기로 단위를 추정하지 않는다. claude `utilization` 은 0~1 비율(음수는 버리고 1 초과는 100), codex `usedPercent` 는 0~100(0~101 밖은 다른 단위가 샌 값이라 버린다), agy `remaining_fraction` 은 0~1(밖은 모름).
 - 병합: 이벤트는 같은 id 의 창만 바꾸고 다른 창은 유지한다. 명령형은 받은 창 집합으로 통째 바꾼다.
-- 저장소(`usage.json`, 설정 폴더, 허용 키 고정): `{"schema":1, "routes": {<route>: {"as_of", "source", "windows":[{"id","used_pct","resets_at","status","scope"}]}}}` 만. 이메일·계정 id·플랜·크레딧·대화 id·토큰은 어느 단계에서도 저장하지 않는다. 8일이 지난 항목은 읽을 때 버린다.
+- 저장소(`usage.json`, 설정 폴더, 허용 키 고정): `{"schema":1, "routes": {<route>: {"as_of", "source", "windows":[{"id","used_pct","resets_at","status","scope","label"}], "extra"(참일 때만)}}}` 만. 이메일·계정 id·플랜·크레딧·대화 id·토큰은 어느 단계에서도 저장하지 않는다. 8일이 지난 항목은 읽을 때 버린다.
 
 ## 4. 수집·갱신 규칙
 - 수집기는 경로별 작은 어댑터다: `event`(claude 줄 중계기가 호출), `command`(codex·agy 가 주입된 실행 함수로 수집). 파서는 순수 함수다(입력 문자열·사전 → 창 목록).
@@ -99,10 +101,10 @@ usage(route) = {
 - 필드 모양과 한도는 계약 11 46절. 개인정보·구독 계정 정보는 보내지 않는다: 제공자 이름, 모델 표시명, 단계 라벨, 퍼센트, 리셋 시각, 창 라벨만.
 
 ## 6. 애드온 UI(`dev/WowAsk`)
-- 위치: 입력 줄 아래 상태 줄 위. 한 줄 막대 `제공자 / 모델 / 추론단계 / [막대] NN%`(막대는 binding 창의 값, `warn` 이면 퍼센트 옆에 작은 `!`). 글자 줄이 모자라면 추론단계, 모델 순으로 줄인다. 블리자드 기본 채팅은 가리지 않는다(와스크 창 안이다).
+- 위치: 입력 줄 아래 상태 줄 위. 한 줄 막대 `제공자 / 모델 / 추론단계 / [막대] NN%`(막대는 binding 창의 사용한 양, `warn` 이면 퍼센트 옆에 작은 `!`, 한도 도달이면 막대 대신 "한도 도달, N시간 M분 뒤 리셋"). 글자 줄이 모자라면 추론단계, 모델 순으로 줄인다. 블리자드 기본 채팅은 가리지 않는다(와스크 창 안이다).
 - 값: 제공자 짧은 이름(Claude, Codex, Gemini), 모델 = 해석한 모델 표시명(없으면 단계 라벨 "기본·라이트·미디엄·하이"), 추론단계 = 선택의 `efforts` 라벨(없으면 "—").
 - 막대 색: 70% 이상 주의, 90% 이상 위험(기존 `C.hot` 등 색 체계). 오래됐으면 흐리게. 정보가 없거나 미지원이면 막대 없이 "사용량 정보 없음"(회색).
-- 툴팁: 모든 창의 사용률과 리셋까지 남은 시간(막대에 보인 창에 "기준" 표시, `warn` 이면 "다른 창이 거의 찼습니다" 줄), 마지막 갱신 시각 이후 경과, 오래됨·리셋됨 표시. 영문 번역 키는 모든 한국어 문구에 같은 키로 `Locale/En_*.lua` 에 둔다.
+- 툴팁: 모든 창의 "NN% 사용 · MM% 남음"과 리셋까지 남은 시간(하루가 넘으면 날짜도, 막대에 보인 창에 "기준" 표시, 리셋된 창은 "—"와 "리셋됨(확인 전)", 소진 예상 창 이름 줄, 추가 사용량 사용 중 줄, `warn` 이면 "다른 창이 거의 찼습니다" 줄), 마지막 갱신 시각 이후 경과, 오래됨·리셋됨 표시. 영문 번역 키는 모든 한국어 문구에 같은 키로 `Locale/En_*.lua` 에 둔다.
 - 새 TOC 파일(`UI/Usage.lua`)은 /reload 만으로는 로드되지 않는다(클라이언트 재시작 필요). 파일이 없으면 창은 그대로 만들어지고 막대만 빠진다(`qpCall` 방식).
 
 ## 7. 대시보드(FE)
@@ -110,7 +112,7 @@ usage(route) = {
   1. 제공자 카드(`providers.js`): 경로 행에 binding 창의 막대와 모든 창의 사용률·리셋까지 남은 시간(binding 창에 "기준" 표시, `warn` 이면 경고 표시), 마지막 갱신 시각.
   2. 상단 상태 줄: 지금 쓰는 경로의 한 줄 요약(`제공자 · NN%`), 색은 같은 임계.
   3. playground 모델 선택 줄: 고른 경로 옆 작은 막대.
-- 표시 문구는 한국어, 리셋은 "N시간 M분 뒤"/"리셋됨(확인 전)", 오래됨은 "N분 전 값", 미지원은 "이 경로는 사용량을 알 수 없습니다", 값 없음은 "아직 받은 값이 없습니다. 질문을 한 번 하면 채워집니다"(claude) 또는 "곧 받아옵니다"(명령형).
+- 표시 문구는 한국어, 한도 도달은 "한도 도달, N시간 M분 뒤 리셋", 사용·남음은 "NN% 사용 · MM% 남음", 소진 예상은 "이 속도면 리셋 전 소진 예상", 추가 사용량은 "추가 사용량 사용 중", 리셋은 "N시간 M분 뒤"(하루가 넘으면 날짜 병기)/"리셋됨(확인 전)", 오래됨은 "N분 전 값", 미지원은 "이 경로는 사용량을 알 수 없습니다", 값 없음은 "아직 받은 값이 없습니다. 질문을 한 번 하면 채워집니다"(claude) 또는 "곧 받아옵니다"(명령형).
 
 ## 8. API 표
 | 메서드 경로 | 설명 | 응답 |
@@ -141,6 +143,20 @@ usage(route) = {
 - 애드온: `dev/WowAsk/tests/run_tests.py` 모의 환경에서 슬롯 필드 읽기, 줄 표시, 색 임계, 없음·미지원·오래됨, 영문 키 완전성(기존 시험).
 - FE: `@pure` 구간 node 시험(퍼센트·색·남은 시간·binding 표시), 페이지 시험(`test_dashboard`)과 `dev_mock` 응답.
 - 변이 시험 12종 이상(복사본), 앵커 4종, 지정 묶음과 전체 1회.
+
+## 11a. 채택한 개선과 하지 않는 것
+| 항목 | 결정 |
+|---|---|
+| 한도 닿음 신호를 퍼센트보다 우선(claude `rejected`, codex `rateLimitReachedType`·`ordinaryUsageAllowed=false`) | 채택: binding 예외 |
+| 리셋 상대 시간 + 하루 넘으면 날짜, 리셋 직후 이전 퍼센트 미표시 | 채택 |
+| 막대는 사용한 양 기준, 툴팁에 남은 양 병기, 한도 도달 문구, 쓰지 않는 0% 묶음은 숨김 | 채택 |
+| 출처별 단위 고정과 범위 밖 값 버림 | 채택 |
+| 소진 예상 한 줄(툴팁만, 사용 10% 미만 판정 안 함) | 채택 |
+| 추가 사용량 사용 중 불리언 하나 | 채택 |
+| 플랜 감지, 알림 재무장, 크레딧·잔액 금액, 쿠키·토큰 경로 | 하지 않음 |
+| claude `get_usage` 제어 요청(stream-json 입력, 실험 표시, `claude_cli.py` 입력 방식 변경 필요) | 후속 후보 |
+| codex `account/rateLimits/updated` 부분 알림 병합 | 쓰지 않음(폴링만) |
+| 페이스 예측·알림, 사용량 API 폴링(429 사례) | 후속 후보 / 하지 않음 |
 
 ## 12. 열린 항목 `[미검증]`
 1. claude `rate_limit_event` 의 실제 줄(타입 정의와 내장 문서로 모양은 알지만 이 PC 의 실제 줄은 확인하지 않았다). 실제 질의 한 번이면 확정된다.
