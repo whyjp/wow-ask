@@ -299,6 +299,14 @@ class QuestShapeNoticeTest(unittest.TestCase):
             self.assertIn(w, n)
         self.assertNotIn("{", n)
 
+    def test_golden_bytes(self):
+        """측정한 문구 바이트(docs/36a 9.1절 측정값의 전제). 의도한 변경이면 다시 재고 값을 올린다."""
+        import hashlib
+        self.assertEqual(C.QUEST_SHAPE_LABELS, ("진행 중", "받을 수 있음", "선행 필요", "받는 곳", "조건", "목표", "지역 비교", "순서",
+                                                "보상", "완료", "주의"))
+        self.assertEqual(f"{len(C.QUEST_SHAPE_NOTICE)}:{hashlib.sha256(C.QUEST_SHAPE_NOTICE.encode('utf-8')).hexdigest()}",
+                         "293:5ac05a23c59ff8f971604c37fdaabe563aa2b2652404d135a33c60a5494de5c0")
+
     def test_placed_once_after_category_modules_only_for_quest(self):
         for t in ("엘윈 숲에 공주 잡아 오라는 퀘 어디서 받아?", "공주 구출 보상 반지 뭐 받는 게 나아?", "여기서 할 만한 퀘 뭐 있어?"):
             p = C.plan_for(t)
