@@ -149,6 +149,47 @@ def clean_report(rep) -> dict:
     return out
 
 
+_LABEL = re.compile(r"^\[([^\[\]{}]{1,40})\]\s*")
+_ITEM_MARK = re.compile(r"^>*(?:·|\d{1,2}\))\s*")
+
+
+def _cut(s: str, n: int) -> str:
+    return _cut_safe(s, s[:n])
+
+
+def fill_report(rep: dict, lines: list) -> dict:
+    """정리된 report 의 빈 headline·sections 를 정리된 lines 에서 결정적으로 채운다(모델이 report 를 비워도 같은 모양이 되게).
+    headline: 첫 줄(앞의 '[소제목]'·항목 표지를 뗀 문장). sections: '[소제목] 요점' 줄마다 한 섹션(heading=소제목,
+    items=요점과 다음 소제목 전까지의 줄, 항목 표지는 뗀다). 첫 줄과 첫 소제목 앞의 줄은 섹션에 넣지 않는다.
+    모델이 채운 값은 그대로 두고 caveats·table·title 은 만들지 않는다. 한도는 clean_report 와 같다."""
+    out = dict(rep or {})
+    ls = [x for x in lines if isinstance(x, str) and x.strip()]
+    if not ls:
+        return out
+    if not out.get("headline"):
+        head = _ITEM_MARK.sub("", _LABEL.sub("", ls[0].strip()))
+        if head:
+            out["headline"] = _cut(head, 140)
+    if not out.get("sections"):
+        secs: list = []
+        for x in ls[1:]:
+            m = _LABEL.match(x)
+            if m:
+                if len(secs) >= 6:
+                    break
+                secs.append({"heading": _cut(m.group(1).strip(), 40), "items": []})
+                x = x[m.end():]
+            elif not secs:
+                continue
+            body = _ITEM_MARK.sub("", x.strip())
+            if body and len(secs[-1]["items"]) < 8:
+                secs[-1]["items"].append(_cut(body, 220))
+        secs = [s for s in secs if s["heading"] and s["items"]]
+        if secs:
+            out["sections"] = secs
+    return out
+
+
 def _table(tb) -> dict:
     """report.table 정리. 객체가 아니면 레코드 배열([{열: 값}])만 표로 바꾸고 나머지 모양은 버린다."""
     if isinstance(tb, list) and tb and all(isinstance(r, dict) for r in tb):
@@ -210,8 +251,11 @@ def parse_final(final: dict, tier: str = "deep") -> dict:
         return {"ok": False, "error": "empty answer", "meta": meta}
     conf = data.get("conf") if data.get("conf") in ("high", "mid", "low") else "low"
     rq = sanitize(clean_text(data.get("rq") or "", 120)) if isinstance(data.get("rq"), str) else ""
+    report = clean_report(data.get("report"))
+    if tier == "deep":       # 깊은 답만 report 가 있다(빠른 답·salvage 스키마에는 없다)
+        report = fill_report(report, lines)
     out = {"ok": True, "lines": lines, "src": sanitize(flat_text(data.get("src")))[:60], "conf": conf, "rq": rq,
-           "report": clean_report(data.get("report")), "sources": clean_sources(data.get("sources")), "meta": meta}
+           "report": report, "sources": clean_sources(data.get("sources")), "meta": meta}
     if cut_n:
         out["lines_truncated"] = cut_n   # ask_stream 이 timing 으로 옮긴다
     return out
