@@ -32,6 +32,10 @@ LATENCY_NOTE = ("게임 호출은 애드온이 다음 폴링 때 실행하므로
                 "필요한 호출을 미리 정해 wow_batch 한 번으로 묶어라. "
                 "결과는 서비스가 프로필에 캐시한다(ttl 초, 기본은 분류별 static 1일, character 5분, volatile 0).")
 
+# 위치 인자 하나의 모양(api_catalog.is_allowed 가 받는 값). items 없는 array 는 OpenAI·Gemini 함수 선언이 거부하므로 채운다
+ARG_ITEM = {"anyOf": [{"type": "string"}, {"type": "number"}, {"type": "boolean"}, {"type": "null"},
+                      {"type": "array", "items": {"type": "number"}}]}
+
 TOOLS = [
     {"name": "wow_api_search",
      "description": "WoW 클라이언트 공식 API 카탈로그에서 호출이 허용된 읽기 전용 함수를 이름·설명 키워드로 찾는다. "
@@ -54,7 +58,7 @@ TOOLS = [
                     "다른 플레이어·대상 정보, 이름, 채팅, 길드, 우편, 경매는 거부된다. 전투 중이면 err=combat.",
      "inputSchema": {"type": "object", "properties": {
          "api": {"type": "string"},
-         "args": {"type": "array", "description": "위치 인자. 문자열(80자), 숫자, 불리언, null, 숫자 배열(20개)만"},
+         "args": {"type": "array", "items": ARG_ITEM, "description": "위치 인자. 문자열(80자), 숫자, 불리언, null, 숫자 배열(20개)만"},
          "ttl": {"type": "integer", "minimum": 0, "description": "캐시 허용 초. 0이면 캐시 안 씀"}},
          "required": ["api"]}},
     {"name": "wow_batch",
@@ -62,7 +66,7 @@ TOOLS = [
                     " 허용 규칙에 걸린 항목은 실행하지 않고 그 항목만 오류로 돌려준다.",
      "inputSchema": {"type": "object", "properties": {
          "calls": {"type": "array", "maxItems": MAX_BATCH, "items": {"type": "object", "properties": {
-             "api": {"type": "string"}, "args": {"type": "array"}, "ttl": {"type": "integer", "minimum": 0}},
+             "api": {"type": "string"}, "args": {"type": "array", "items": ARG_ITEM}, "ttl": {"type": "integer", "minimum": 0}},
              "required": ["api"]}}},
          "required": ["calls"]}},
 ]
