@@ -57,6 +57,11 @@ class Base(unittest.TestCase):
         self.ps_guard = mock.patch.object(shortcuts, "_ps", side_effect=AssertionError("시험이 진짜 PowerShell 을 부르려 했습니다(바로가기 위치와 읽기·쓰기를 주입하세요)"))
         self.ps_guard.start()
         self.addCleanup(self.ps_guard.stop)
+        # 바로가기 모양은 Windows `.lnk` 로 고정한다: macOS 에서도 위의 막이를 지나야 하고, 진짜 `~/Desktop` 에 `.command` 를 쓰지 못한다
+        # (macOS 모양은 test_shortcuts.py 의 MacInstallTest 가 임시 바탕화면을 주입해 본다)
+        launcher = mock.patch.object(shortcuts, "launcher", lambda host=None: shortcuts.LNK)
+        launcher.start()
+        self.addCleanup(launcher.stop)
         # 설치 끝의 서비스 자동 시작(`cli.start_service_after_install`)은 진짜 서비스를 분리 실행한다. 이 파일의 시험은 연결만 보므로 막아 두고
         # 불린 횟수만 센다(자동 시작 자체는 test_service_start.py 가 본다)
         self.start_mock = mock.patch.object(cli, "start_service_after_install", return_value="started")
