@@ -45,7 +45,7 @@ def _notice(route, settings_doc) -> GateResult | None:
 
 
 def check_select(route_id, model, settings_doc: dict | None, disabled: frozenset = frozenset(),
-                 unavailable: frozenset = frozenset()) -> GateResult:
+                 unavailable: frozenset = frozenset(), effort=None) -> GateResult:
     """선택 시점. 실패 코드: invalid(모르는 Route·카탈로그 밖 모델), adapter_missing, policy_blocked, not_eligible, notice_required.
     unavailable: 이 빌드에 인증 어댑터가 없는 Route(runtime 이 routes.ADAPTERS 로 판정해 넘긴다)."""
     route = routes.get(route_id)
@@ -58,6 +58,8 @@ def check_select(route_id, model, settings_doc: dict | None, disabled: frozenset
     if not routes.selectable(route):
         return GateResult(False, "not_eligible")
     if not models.valid_model(route.id, model):
+        return GateResult(False, "invalid")
+    if effort is not None and not models.valid_effort(route.id, effort):       # 추론 깊이: 그 Route 가 지원하는 값(없으면 None = 기억된 값)
         return GateResult(False, "invalid")
     return _notice(route, settings_doc) or OK
 

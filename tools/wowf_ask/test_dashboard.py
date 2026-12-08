@@ -568,13 +568,27 @@ class ProvidersViewTest(unittest.TestCase):
             self.assertEqual(set(v), {"schema", "rev", "selection", "ready", "setup", "routes", "notices", "tiers_ignored"})
             self.assertEqual([r["id"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli"])   # 사용자 지시 순서
             for r in v["routes"]:
-                self.assertEqual(set(r), {"id", "provider", "label", "auth", "policy", "selectable", "badges", "status", "gate", "models", "model", "login", "notice"})
+                self.assertEqual(set(r), {"id", "provider", "label", "auth", "policy", "selectable", "badges", "status", "gate", "models", "model", "efforts", "effort", "login", "notice"})
                 self.assertEqual(set(r["status"]), {"state", "version", "expires_at", "checked_at", "env_keys", "reason", "message", "notes"})
         self.assertEqual(views["first"]["setup"], {"needed": True, "reason": "no_selection"})
         self.assertEqual(views["ready"]["setup"], {"needed": False, "reason": None})
         self.assertEqual(views["oauth"]["setup"], {"needed": False, "reason": None})
         m.prov_reset("ready", {"set": ["claude.cli:expired"]})
         self.assertEqual(m.prov_connect(), {"route": "claude.cli", "ready": False, "reason": "expired"})
+
+    def test_mock_efforts_follow_the_api_shape_and_select_validates_them(self):
+        m = self.mock
+        m.prov_reset("allok")
+        by = {r["id"]: r for r in m.prov_view()["routes"]}
+        self.assertEqual([e["id"] for e in by["codex.cli"]["efforts"]], ["default", "low", "medium", "high", "xhigh"])
+        self.assertEqual(set(by["codex.cli"]["efforts"][0]), {"id", "label", "default", "resolved"})
+        self.assertEqual((by["claude.cli"]["efforts"], by["claude.oauth"]["efforts"]), ([], []))          # 깊이 축이 없는 경로
+        self.assertEqual(by["codex.cli"]["effort"], "default")
+        rev = m.prov_view()["rev"]
+        code, res = m.prov_post("/api/providers/select", {"route": "claude.cli", "model": "default", "effort": "high", "rev": rev})
+        self.assertEqual((code, res["error"]), (422, "invalid"))
+        code, res = m.prov_post("/api/providers/select", {"route": "claude.cli", "model": "default", "rev": rev})                   # 깊이를 주지 않으면 기억된 값
+        self.assertEqual((code, res["selection"]), (200, {"route": "claude.cli", "model": "default", "effort": "default"}))
 
     def test_mock_oauth_adapter_missing_is_unavailable(self):
         """어댑터가 없는 빌드: claude.oauth 는 unavailable(adapter_missing)이고 쓰기는 모두 409. adapter=1 이면 이전 흐름(로그아웃 상태)이다."""
@@ -1905,6 +1919,41 @@ class PlaygroundNodeTests(unittest.TestCase):
         self.assertEqual(r["only"], [["claude.cli", True, "준비됨", 0], ["gemini.agy", False, "준비 안 됨: 고른 경로는 아직 활성 경로로 쓸 수 없습니다.", 0]])
         self.assertEqual(r["empty"], [[], []])
 
+    def test_effort_choices_selection_body_and_note(self):
+        r = self._run("""
+          const prov = { selection: { route: 'codex.cli', model: 'light', effort: 'high' }, routes: [
+            { id: 'codex.cli', label: 'OpenAI · Codex', selectable: true, status: { state: 'logged_in' }, gate: { passed: true, reason: null },
+              models: [{ id: 'default', label: '기본', default: true }, { id: 'light', label: '라이트', default: false }],
+              efforts: [{ id: 'default', label: '기본', default: true, resolved: { value: null, source: 'default', stale: false } },
+                        { id: 'high', label: '높음', default: false, resolved: { value: 'high', source: 'live', stale: false } },
+                        { id: 'xhigh', label: '최고', default: false, resolved: { value: null, source: 'fallback', stale: false } }] },
+            { id: 'claude.oauth', label: 'Claude · 구독 로그인(OAuth)', selectable: true, status: { state: 'logged_in' }, gate: { passed: true, reason: null },
+              models: [{ id: 'default', label: '기본', default: true }], efforts: [] },
+            { id: 'bad', label: '이상', selectable: true, models: [], efforts: [null, 3, { id: 7 }, { id: 'low' }] },
+          ] };
+          const ch = routeChoices(prov, null);
+          const by = (id) => ch.find((c) => c.id === id);
+          return {
+            list: by('codex.cli').efforts, none: by('claude.oauth').efforts, bad: by('bad').efforts.map((e) => e.id), noField: routeChoices({ routes: [{ id: 'a.b', selectable: true }] }, null)[0].efforts,
+            keep: routeSelection(ch, 'codex.cli', 'light', 'xhigh'), badEff: routeSelection(ch, 'codex.cli', 'light', 'nope'), noEff: routeSelection(ch, 'codex.cli', 'light', null),
+            oauth: routeSelection(ch, 'claude.oauth', 'default', 'high'),
+            body: askBody({ text: 'q', route: 'codex.cli', model: 'light', effort: 'high' }).options, bodyNull: askBody({ text: 'q', route: 'codex.cli', model: 'light', effort: null }).options,
+            bodyDefaultRoute: askBody({ text: 'q', route: '', model: null, effort: 'high' }).options,
+            note: routeNote(ch, 'codex.cli', 'light', prov, 'high'), noteDef: routeNote(ch, 'codex.cli', 'light', prov, 'default'), noteNone: routeNote(ch, 'codex.cli', 'light', prov),
+          };""")
+        self.assertEqual(r["list"], [{"id": "default", "label": "기본", "def": True, "res": ""}, {"id": "high", "label": "높음", "def": False, "res": ""},
+                                     {"id": "xhigh", "label": "최고", "def": False, "res": "적용 안 됨"}])
+        self.assertEqual((r["none"], r["noField"], r["bad"]), ([], [], ["low"]))
+        self.assertEqual(r["keep"], {"route": "codex.cli", "model": "light", "effort": "xhigh"})
+        self.assertEqual(r["badEff"]["effort"], "default")                                    # 목록에 없는 깊이는 기본
+        self.assertEqual(r["noEff"]["effort"], "default")
+        self.assertEqual(r["oauth"], {"route": "claude.oauth", "model": "default", "effort": None})
+        self.assertEqual(r["body"], {"route": "codex.cli", "model": "light", "effort": "high"})
+        self.assertEqual(r["bodyNull"], {"route": "codex.cli", "model": "light"})              # 깊이가 없으면 키를 넣지 않는다
+        self.assertEqual(r["bodyDefaultRoute"], {})                                            # 기본 경로는 route·model·effort 키가 없다
+        self.assertEqual(r["note"], "이 질문은 OpenAI · Codex · 라이트 · 추론 높음 경로로 보냅니다.")
+        self.assertEqual((r["noteDef"], r["noteNone"]), ("이 질문은 OpenAI · Codex · 라이트 경로로 보냅니다.",) * 2)
+
     def test_route_selection_note_and_readiness(self):
         r = self._run(self.PROV + """
           return {
@@ -1917,12 +1966,12 @@ class PlaygroundNodeTests(unittest.TestCase):
             rBadConn: defaultReady({ ready: false, setup: { reason: 'no_selection' } }, { routes: [] }),
             setup: setupText('logged_out'), setupUnk: setupText('zzz'), setupNone: setupText(undefined),
           };""")
-        self.assertEqual(r["keep"], {"route": "claude.cli", "model": "medium"})
-        self.assertEqual(r["badModel"], {"route": "claude.cli", "model": "default"})        # 목록에 없는 단계는 기본 단계로
-        self.assertEqual(r["noModel"], {"route": "claude.oauth", "model": "default"})
+        self.assertEqual(r["keep"], {"route": "claude.cli", "model": "medium", "effort": None})          # 깊이를 못 고르는 경로는 effort 가 null
+        self.assertEqual(r["badModel"], {"route": "claude.cli", "model": "default", "effort": None})        # 목록에 없는 단계는 기본 단계로
+        self.assertEqual(r["noModel"], {"route": "claude.oauth", "model": "default", "effort": None})
         for k in ("disabled", "unknown", "empty"):
-            self.assertEqual(r[k], {"route": "", "model": None}, k)                        # 고를 수 없는 경로는 기본 경로로
-        self.assertEqual(r["ungated"], {"route": "codex.cli", "model": "default"})
+            self.assertEqual(r[k], {"route": "", "model": None, "effort": None}, k)                        # 고를 수 없는 경로는 기본 경로로
+        self.assertEqual(r["ungated"], {"route": "codex.cli", "model": "default", "effort": None})
         self.assertEqual(r["dflt"], "Claude · 로컬 CLI · 기본")
         self.assertEqual(r["none"], "설정에서 고른 경로가 없습니다")
         self.assertEqual(r["label"], "기본 경로(설정에서 고른 경로)")

@@ -132,13 +132,13 @@ class ConnectApi:
 
     def _provider_select(self, m, body):
         from wask.settings_store import Invalid, RevConflict, SaveFailed
-        if not isinstance(body, dict) or set(body) - {"route", "model", "rev"} or not isinstance(body.get("route"), str) \
+        if not isinstance(body, dict) or set(body) - {"route", "model", "effort", "rev"} or not isinstance(body.get("route"), str) \
                 or not isinstance(body.get("rev"), int) or isinstance(body.get("rev"), bool) \
-                or not (body.get("model") is None or isinstance(body.get("model"), str)):
+                or not (body.get("model") is None or isinstance(body.get("model"), str))                 or not (body.get("effort") is None or isinstance(body.get("effort"), str)):
             raise ConnectError(422, "invalid")
         audit = {"provider": body["route"]} if re.match(r"^[a-z]+\.[a-z]+$", body["route"]) else {}
         try:
-            out = self.rt.select(body["route"], body.get("model"), body["rev"])
+            out = self.rt.select(body["route"], body.get("model"), body["rev"], body.get("effort"))
         except RevConflict as e:
             raise ConnectError(409, "rev_conflict", rev=e.current)
         except GateRejected as e:

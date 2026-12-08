@@ -6,6 +6,7 @@ python -X utf8 -m unittest test_model_tiers   (tools/wowf_ask 폴더에서. 실�
 import test_support_guard as testguard
 
 testguard.install()       # 실제 벤더 CLI 실행 시도를 막는다(단독 실행에서도)
+import inspect
 import json
 import os
 import re
@@ -108,27 +109,53 @@ class ClassifyTest(unittest.TestCase):
     def test_codex_json_after_a_banner_is_still_read(self):
         self.assertEqual(picks(CODEX, "warning: x\n" + CODEX_NOW)["medium"], "gpt-6.2-sol")
 
-    def test_agy_maps_effort_to_tiers_and_leaves_xhigh_out(self):
-        self.assertEqual(picks(AGY, AGY_NOW), {"light": "gemini-4-hydrogen-low", "medium": "gemini-4-hydrogen-medium", "high": "gemini-4-hydrogen-high"})
-        self.assertNotIn("gemini-4-hydrogen-xhigh", picks(AGY, AGY_NOW).values())
+    def test_agy_family_is_the_size_and_the_suffix_is_the_depth(self):
+        """계열 하나뿐이면 모든 크기가 그 계열(깊이 기본 = medium 접미사), 깊이를 따로 정하면 접미사가 따른다. xhigh 도 깊이로 고를 수 있다."""
+        self.assertEqual(picks(AGY, AGY_NOW), {t: "gemini-4-hydrogen-medium" for t in ("light", "medium", "high")})
+        entries = mt.parse_listing(AGY, AGY_NOW)
+        for eff, want in (("low", "gemini-4-hydrogen-low"), ("medium", "gemini-4-hydrogen-medium"), ("high", "gemini-4-hydrogen-high"), ("xhigh", "gemini-4-hydrogen-xhigh")):
+            self.assertEqual(mt.resolve_pair(AGY, "medium", eff, entries)[0], want, eff)
+            self.assertEqual(mt.resolve_pair(AGY, "medium", eff, entries)[3:], (eff, "applied"))
+        self.assertEqual(mt.resolve_pair(AGY, "default", "default", entries), (None, None, "default", None, "default"))       # 크기도 깊이도 기본이면 모델 인자 없음
+        self.assertEqual(mt.resolve_pair(AGY, "default", "high", entries)[0], "gemini-4-hydrogen-high")                       # 계열이 하나면 크기 기본도 그 계열
+        self.assertEqual(mt.resolve_pair(AGY, "light", "default", entries)[:3], ("gemini-4-hydrogen-medium", "Gemini-4-Hydrogen-Medium", "listed"))
 
-    def test_agy_newest_family_wins_for_the_same_effort(self):
-        text = agy_text("gemini-4-hydrogen-high", "gemini-5-helium-high", "gemini-4.5-neon-high", "gemini-5-helium-low", "gemini-4-hydrogen-low")
-        self.assertEqual(picks(AGY, text), {"high": "gemini-5-helium-high", "light": "gemini-5-helium-low"})
+    def test_agy_two_families_use_the_family_table_and_unlisted_families_fall_back(self):
+        text = agy_text("gemini-4-hydrogen-low", "gemini-4-hydrogen-medium", "gemini-4-helium-low", "gemini-4-helium-medium", "gemini-4-helium-high")
+        entries = mt.parse_listing(AGY, text)
+        self.assertEqual(mt.resolve_pair(AGY, "medium", "default", entries)[:3], (None, None, "fallback"))       # 표가 비어 있으면 가르지 못한다
+        rule = mt.RULES[AGY]
+        table = dict(rule.group_tiers)
+        try:
+            object.__setattr__(rule, "group_tiers", {"hydrogen": mt.LIGHT, "helium": mt.HIGH})
+            self.assertEqual(mt.resolve_pair(AGY, "light", "low", entries)[0], "gemini-4-hydrogen-low")
+            self.assertEqual(mt.resolve_pair(AGY, "high", "high", entries)[0], "gemini-4-helium-high")
+            self.assertEqual(mt.resolve_pair(AGY, "high", "default", entries)[0], "gemini-4-helium-medium")
+            self.assertEqual(mt.resolve_pair(AGY, "medium", "low", entries)[:3], (None, None, "fallback"))                     # 표에 없는 크기는 풀지 않는다
+        finally:
+            object.__setattr__(rule, "group_tiers", table)
+
+    def test_agy_newest_version_wins_for_the_same_family_and_depth(self):
+        text = agy_text("gemini-4-hydrogen-high", "gemini-5-hydrogen-high", "gemini-4.5-hydrogen-high", "gemini-5-hydrogen-low")
+        self.assertEqual(mt.resolve_pair(AGY, "high", "high", mt.parse_listing(AGY, text))[0], "gemini-5-hydrogen-high")
         tie = agy_text("gemini-4-b-high", "gemini-4-a-high")
-        self.assertEqual(picks(AGY, tie), {"high": "gemini-4-b-high"})                  # 같은 버전이면 목록에서 먼저 나온 것
+        self.assertEqual(mt.resolve_pair(AGY, "default", "high", mt.parse_listing(AGY, tie))[:3], (None, None, "fallback"))  # 계열이 둘이고 표에 없다
 
     def test_agy_ignores_banner_unparseable_and_blank_lines(self):
         text = "Fetching available models...\n\nnonsense\nnoid\t\n\tonly-label\ngemini-4-hydrogen-low\tLow\n   \nclaude-sonnet-4-6\tx\nmodel with space\ty\n"
-        self.assertEqual(picks(AGY, text), {"light": "gemini-4-hydrogen-low"})
+        self.assertEqual([e.id for e in mt.parse_listing(AGY, text)], ["gemini-4-hydrogen-low"])
         for bad in (None, "", "Fetching available models...\n", "a b c\n"):
             self.assertIsNone(mt.parse_listing(AGY, bad), bad)
 
     def test_agy_hyphenated_family_names_parse(self):
-        self.assertEqual(mt.describe(AGY, "gemini-4-flash-lite-high"), ((4,), "high"))
-        self.assertEqual(mt.describe(AGY, "gemini-4.1-hydrogen-xhigh"), ((4, 1), "xhigh"))
+        self.assertEqual(mt.describe(AGY, "gemini-4-flash-lite-high"), ((4,), "flash-lite"))
+        self.assertEqual(mt.effort_of(AGY, "gemini-4-flash-lite-high"), "high")
+        self.assertEqual(mt.describe(AGY, "gemini-4.1-hydrogen-xhigh"), ((4, 1), "hydrogen"))
+        self.assertEqual(mt.effort_of(AGY, "gemini-4.1-hydrogen-xhigh"), "xhigh")
+        self.assertIsNone(mt.effort_of(AGY, "gemini-4-hydrogen-turbo"))                 # 모르는 접미사는 깊이가 아니다
         self.assertIsNone(mt.describe(AGY, "gemini-hydrogen-high"))
         self.assertIsNone(mt.describe(AGY, None))
+        self.assertIsNone(mt.effort_of(CODEX, "gpt-6-sol"))                             # suffix 형이 아니다
 
     def test_resolve_static_table(self):
         listed = mt.parse_listing(CODEX, CODEX_NOW)
@@ -145,12 +172,14 @@ class ClassifyTest(unittest.TestCase):
         rows = [(CLAUDE, "haiku", "light"), (CLAUDE, "sonnet", "medium"), (CLAUDE, "opus", "high"), (CLAUDE, "claude-opus-5-5", "high"),
                 (CLAUDE, "high", "high"), (CLAUDE, None, None), (CLAUDE, "gpt", None), (CLAUDE, 3, None),
                 (CODEX, None, "default"), (CODEX, "gpt-6-sol", "medium"), (CODEX, "default", "default"),
-                (AGY, "gemini-4-hydrogen-low", "light"), (AGY, "gemini-4-hydrogen-medium", "medium"), (AGY, "gemini-4-hydrogen-high", "high"),
-                (AGY, "gemini-4-hydrogen-xhigh", None), (AGY, None, None), (AGY, "x", None),
+                (AGY, "gemini-4-hydrogen-low", "default"), (AGY, "gemini-4-hydrogen-high", "default"), (AGY, "light", "light"), (AGY, "high", "high"),
+                (AGY, "gemini-4-hydrogen", None), (AGY, None, None), (AGY, "x", None),
                 ("claude.oauth", "claude-opus-5-5", "high"), ("claude.oauth", "claude-haiku-5-5", "light"), ("claude.oauth", "claude-sonnet-4-5-20250929", "medium"),
                 ("claude.oauth", "haiku", "light"), ("claude.oauth", "high", "high"), ("claude.oauth", None, None), ("claude.oauth", "claude-fable-5-2", None)]
         for rid, old, want in rows:
             self.assertEqual(mt.legacy_tier(rid, old), want, (rid, old))
+        self.assertEqual([mt.legacy_effort(AGY, f"gemini-4-hydrogen-{e}") for e in ("low", "medium", "high", "xhigh")], ["low", "medium", "high", "xhigh"])
+        self.assertEqual([mt.legacy_effort(r, v) for r, v in ((AGY, "high"), (AGY, None), (CODEX, "gpt-6-sol"), (CLAUDE, "opus"))], [None] * 4)
         self.assertEqual(mt.exact_alias_tier(CLAUDE, "haiku"), "light")
         self.assertIsNone(mt.exact_alias_tier(CLAUDE, "claude-haiku-5-5"))
         self.assertIsNone(mt.exact_alias_tier(CODEX, "haiku"))
@@ -303,7 +332,7 @@ class DirectoryTest(unittest.TestCase):
         self.assertEqual(lister.calls, [])
         d.run()
         self.assertEqual(lister.calls, [(CODEX, ("debug", "models")), (AGY, ("models",)), (OAUTH, ("GET", "/v1/models"))])    # 읽기 전용 목록만, 별칭형은 부르지 않는다
-        self.assertEqual((d.resolve(AGY, "high").model, d.resolve(CODEX, "light").model), ("gemini-4-hydrogen-high", "gpt-6-luna"))
+        self.assertEqual((d.resolve(AGY, "high", None, "high").model, d.resolve(CODEX, "light").model), ("gemini-4-hydrogen-high", "gpt-6-luna"))
 
     def test_single_flight_with_real_threads(self):
         gate, started = threading.Event(), threading.Event()
@@ -343,6 +372,21 @@ class DirectoryTest(unittest.TestCase):
         self.assertTrue(all(set(m) == {"id", "label"} for m in rec["models"]))
         self.assertEqual([p.name for p in self.tmp.iterdir()], ["model_cache.json"])              # 임시 파일이 남지 않는다
         self.assertNotIn("base_instructions", path.read_text(encoding="utf-8"))
+
+    def test_supported_depths_survive_the_cache_file_and_unreadable_ones_are_ignored(self):
+        path = self.tmp / "model_cache.json"
+        clk = Clock(5000.0)
+        directory(Lister(CODEX_LV), clk, path).refresh(CODEX)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual({m["id"]: m["levels"] for m in doc["routes"][CODEX]["models"]}["gpt-6-luna"], ["low", "medium", "high"])
+        d = directory(Lister(None), clk, path)                                                    # 새 프로세스: 파일에서 읽는다
+        self.assertEqual(d.resolve_pair(CODEX, "light", "high")[1].value, "high")
+        self.assertEqual(d.resolve_pair(CODEX, "light", "xhigh")[1].source, "fallback")           # luna 는 xhigh 를 지원하지 않는다는 사실이 파일에 남았다
+        for bad in ("x", 3, [3, None]):
+            doc["routes"][CODEX]["models"][0]["levels"] = bad
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            d2 = directory(Lister(None), clk, path)
+            self.assertEqual(d2.resolve_pair(CODEX, "medium", "high")[1].source, "fallback", bad)   # 읽을 수 없는 값은 모르는 것으로 본다
 
     def test_a_new_process_reads_the_cache_file_as_cache_and_refreshes(self):
         path = self.tmp / "model_cache.json"
@@ -502,13 +546,13 @@ class RuntimeTest(unittest.TestCase):
         st = store(self.tmp)
         rt = self.rt(st=st)
         out = rt.select(CLAUDE, "opus", rt._doc()["rev"])                                        # 예전 별칭
-        self.assertEqual(out["selection"], {"route": CLAUDE, "model": "high"})
+        self.assertEqual(out["selection"], {"route": CLAUDE, "model": "high", "effort": "default"})
         self.assertEqual(st.snapshot()["selection"]["models"], {CLAUDE: "high"})
         self.assertEqual(rt.snapshot().cache_route, "claude_cli|opus")
         out = rt.select(CLAUDE, None, out["rev"])                                                # 모델 없이 고르면 기억된 단계
         self.assertEqual(out["selection"]["model"], "high")
         legacy = {"route": CLAUDE, "models": {CLAUDE: "sonnet", CODEX: None, AGY: "gemini-4-hydrogen-xhigh"}}
-        self.assertEqual(selection.lenient(legacy), {"route": CLAUDE, "models": {CLAUDE: "medium", CODEX: "default"}})
+        self.assertEqual(selection.lenient(legacy), {"route": CLAUDE, "models": {CLAUDE: "medium", CODEX: "default", AGY: "default"}, "efforts": {AGY: "xhigh"}})
 
     def test_providers_view_gives_tiers_with_resolved(self):
         rt = self.rt(defaults=RunDefaults(model="haiku"))
@@ -545,15 +589,15 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(len(self.lister.calls), 1)
         rt.check(CODEX)                                                                          # 연결 확인은 새로 받는다
         self.assertEqual(len(self.lister.calls), 2)
-        rt.select(AGY, "light", rt._doc()["rev"])
+        rt.select(AGY, "light", rt._doc()["rev"], "low")
         self.assertEqual([c[0] for c in self.lister.calls], [CODEX, CODEX, AGY])
-        self.assertEqual(rt.resolve(AGY).model, "gemini-4-hydrogen-low")                         # 기억된 단계(light)를 푼다
-        self.assertEqual(rt.resolve(AGY, "high").model, "gemini-4-hydrogen-high")
+        self.assertEqual(rt.resolve(AGY).model, "gemini-4-hydrogen-low")                         # 기억된 크기(light)와 깊이(low)를 푼다
+        self.assertEqual(rt.resolve(AGY, "high", "high").model, "gemini-4-hydrogen-high")
 
     def test_a_failed_listing_does_not_fail_selection_or_check(self):
         rt = self.rt(Lister(RuntimeError("boom")))
         out = rt.select(CODEX, "high", rt._doc()["rev"])
-        self.assertEqual(out["selection"], {"route": CODEX, "model": "high"})
+        self.assertEqual(out["selection"], {"route": CODEX, "model": "high", "effort": "default"})
         self.assertEqual(rt.check(CODEX).state, "logged_in")
         self.assertIsNone(rt.resolve(CODEX).model)
 
@@ -739,7 +783,7 @@ class OauthRuntimeTest(unittest.TestCase):
         rt = self.rt(None)
         with oauth_adapter_present():
             doc = rt.select(OAUTH, "high", rt._doc()["rev"])
-            self.assertEqual(doc["selection"], {"route": OAUTH, "model": "high"})                   # 선택은 된다
+            self.assertEqual(doc["selection"], {"route": OAUTH, "model": "high", "effort": "default"})   # 선택은 된다
             r = rt.resolve(OAUTH)
             self.assertEqual((r.gate.passed, r.gate.reason, r.model), (False, "model_unresolved", None))
             res = r.ask_fn({})
@@ -840,8 +884,8 @@ class BoundaryTest(unittest.TestCase):
         self.assertTrue(d.refresh(AGY))
         self.assertEqual({t: d.resolve(CODEX, t).model for t in ("light", "medium", "high")},
                          {"light": "gpt-6-luna", "medium": "gpt-6.2-sol", "high": "gpt-6.2-astra"})
-        self.assertEqual((d.resolve(AGY, "light").model, d.resolve(AGY, "high").model, d.resolve(AGY, "medium").model),
-                         ("gemini-4-hydrogen-low", "gemini-4-hydrogen-high", None))
+        self.assertEqual((d.resolve(AGY, "light", None, "low").model, d.resolve(AGY, "light").model, d.resolve(AGY, "default").model),
+                         ("gemini-4-hydrogen-low", None, None))       # 이 가짜 목록에는 medium 접미사가 없다: 기본 깊이는 풀지 못해 모델 인자 없음
 
     def test_failure_exit_timeout_and_oversize_are_none(self):
         self.assertIsNone(self.rt("--fail")._list_models(CODEX, ("debug", "models")))
@@ -878,6 +922,201 @@ class BoundaryTest(unittest.TestCase):
         rt2.ctx.locate = None
         self.assertIsNone(rt2._list_models(CODEX, ("debug", "models")))                          # 연결되지 않은 컨텍스트는 아무것도 만들지 않는다
 
+
+# ---------------------------------------------------------------- 두 번째 축: 추론 깊이
+def codex_levels_json(**levels) -> str:
+    """slug → 지원 깊이 목록(None 이면 필드 없음)인 `codex debug models` 모양."""
+    rows = []
+    for slug, lv in levels.items():
+        row = {"slug": slug.replace("_", "-").replace("P", "."), "display_name": slug, "visibility": "list", "priority": len(rows) + 1}
+        if lv is not None:
+            row["supported_reasoning_levels"] = [{"effort": e, "description": "d"} for e in lv]
+        rows.append(row)
+    return json.dumps({"models": rows})
+
+
+ALL_LV = ("low", "medium", "high", "xhigh", "max", "ultra")
+CODEX_LV = codex_levels_json(gpt_6P2_sol=ALL_LV, gpt_6P2_astra=ALL_LV, gpt_6_luna=("low", "medium", "high"))
+
+
+class EffortAxisTest(unittest.TestCase):
+    """모델 크기(단계)와 추론 깊이는 독립이다. 깊이는 Route 마다 방법이 다르고(codex 인자, agy 모델 id 접미사, claude.oauth 없음), 걸 수 없으면 덮어쓰지 않는다."""
+
+    def test_levels_are_read_from_the_codex_listing_and_unreadable_ones_are_unknown(self):
+        es = {e.id: e.levels for e in mt.parse_listing(CODEX, CODEX_LV)}
+        self.assertEqual(es["gpt-6-luna"], ("low", "medium", "high"))
+        self.assertEqual(es["gpt-6.2-sol"], ALL_LV)
+        for bad in (None, "x", {}, 3):
+            self.assertIsNone(mt._levels(bad), bad)
+        self.assertEqual(mt._levels([]), ())                                                     # 알려 줬는데 비어 있다: 아무 깊이도 지원하지 않는다
+        self.assertEqual(mt._levels(["low", {"effort": "high"}, {"effort": 3}, "Bad Name", "low"]), ("low", "high"))
+        none = mt.parse_listing(CODEX, codex_levels_json(gpt_6_sol=None))
+        self.assertIsNone(none[0].levels)
+
+    def test_codex_depth_is_limited_to_what_the_chosen_model_supports(self):
+        es = mt.parse_listing(CODEX, CODEX_LV)
+        self.assertEqual(mt.resolve_pair(CODEX, "high", "xhigh", es), ("gpt-6.2-astra", "gpt_6P2_astra", "listed", "xhigh", "applied"))
+        self.assertEqual(mt.resolve_pair(CODEX, "light", "high", es)[3:], ("high", "applied"))
+        self.assertEqual(mt.resolve_pair(CODEX, "light", "xhigh", es)[3:], (None, "fallback"))       # luna 는 xhigh 를 지원하지 않는다: 덮어쓰지 않는다
+        self.assertEqual(mt.resolve_pair(CODEX, "light", "xhigh", es)[0], "gpt-6-luna")               # 모델은 그대로 풀린다
+        self.assertEqual(mt.resolve_pair(CODEX, "medium", "default", es)[3:], (None, "default"))
+        self.assertEqual(mt.allowed_levels(CODEX, es, "gpt-6-luna"), frozenset({"low", "medium", "high"}))
+        self.assertEqual(mt.allowed_levels(CODEX, es, "gpt-6.2-sol"), frozenset({"low", "medium", "high", "xhigh"}))      # max·ultra 는 두 번째 축이 내지 않는다
+        self.assertEqual(mt.allowed_levels(CODEX, es, "gpt-nope"), frozenset())
+
+    def test_codex_default_size_uses_only_depths_every_listed_model_supports(self):
+        es = mt.parse_listing(CODEX, CODEX_LV)
+        self.assertEqual(mt.resolve_pair(CODEX, "default", "medium", es), (None, None, "default", "medium", "applied"))
+        self.assertEqual(mt.resolve_pair(CODEX, "default", "xhigh", es)[3:], (None, "fallback"))      # luna 가 지원하지 않아 모델이 정해지지 않은 상태에서는 걸지 않는다
+
+    def test_unknown_levels_do_not_override(self):
+        es = mt.parse_listing(CODEX, codex_levels_json(gpt_6_sol=None, gpt_6_luna=None))
+        self.assertEqual(mt.resolve_pair(CODEX, "medium", "high", es)[3:], (None, "fallback"))
+        self.assertEqual(mt.resolve_pair(CODEX, "medium", "high", None)[3:], (None, "fallback"))       # 목록이 없다
+
+    def test_claude_oauth_and_unknown_routes_have_no_depth_axis(self):
+        self.assertEqual(models.efforts_for(OAUTH), ())
+        self.assertEqual(models.effort_view(OAUTH), [])
+        self.assertTrue(models.valid_effort(OAUTH, "default"))
+        self.assertFalse(models.valid_effort(OAUTH, "high"))
+        self.assertEqual(mt.resolve_pair(OAUTH, "light", "high", None)[3:], (None, "fallback"))
+        self.assertEqual(mt.resolve_pair("nope.x", "light", "high", None)[3:], (None, "fallback"))
+
+    def test_depth_choices_are_exactly_what_each_route_supports(self):
+        ids = lambda rid: [e.id for e in models.efforts_for(rid)]               # noqa: E731
+        self.assertEqual(ids(CODEX), ["default", "low", "medium", "high", "xhigh"])
+        self.assertEqual(ids(AGY), ["default", "low", "medium", "high", "xhigh"])
+        self.assertEqual([e.label for e in models.efforts_for(CODEX)], ["기본", "낮음", "중간", "높음", "최고"])
+        self.assertEqual([e.default for e in models.efforts_for(CODEX)], [True, False, False, False, False])
+        for rid in (CODEX, AGY):
+            self.assertFalse(models.valid_effort(rid, "max"))
+            self.assertFalse(models.valid_effort(rid, None))
+            self.assertFalse(models.valid_effort(rid, 3))
+
+    def test_codex_argv_carries_the_depth_only_when_asked(self):
+        req = RunRequest(system="S", prompt="P", tools=(), mcp_servers=(), schema=None, model="gpt-6-sol", tier="deep")
+        plain = codex_cli.build_argv(req, workdir="C:/x")
+        deep = codex_cli.build_argv(req, workdir="C:/x", effort="xhigh")
+        self.assertNotIn("model_reasoning_effort", " ".join(plain))
+        i = deep.index("-c", deep.index("-m"))
+        self.assertEqual(deep[i:i + 2], ["-c", 'model_reasoning_effort="xhigh"'])
+        without = list(deep)
+        del without[i:i + 2]
+        self.assertEqual(without, plain)                                         # 깊이 인자 둘만 늘어난다
+        self.assertEqual(codex_cli.build_argv(req, workdir="C:/x", effort=None), plain)
+        self.assertEqual(codex_cli.CodexCliExecutor(effort="high").effort, "high")
+        self.assertIn("effort", inspect.signature(codex_cli.CodexCliExecutor.for_runtime).parameters)
+
+
+class EffortRuntimeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="wowf_effort_rt_", dir=TMP_ROOT))
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self._gate = dict(routes.GATE)
+        routes.GATE["codex.cli"] = {"versions": "x", "date": "2026-12-09"}
+        routes.GATE["gemini.agy"] = {"versions": "x", "date": "2026-12-09"}
+        self.addCleanup(lambda: (routes.GATE.clear(), routes.GATE.update(self._gate)))
+
+    def rt(self, lister=None, **kw):
+        lister = lister or Lister(lambda rid: CODEX_LV if rid == CODEX else AGY_NOW)
+        self.lister = lister
+        self.d = directory(lister)
+        rt = ConnectRuntime(kw.pop("st", store(self.tmp)), None, cache_route=sv.cache_route, environ={}, runner=GuardRunner(), model_dir=self.d, **kw)
+        for rid in (CLAUDE, CODEX, AGY):
+            rt._auth[rid] = LoggedIn(rt.ctx)
+        self.d.refresh(CODEX)
+        self.d.refresh(AGY)
+        return rt
+
+    def test_the_selected_depth_is_stored_per_route_and_reaches_the_resolved_route(self):
+        st = store(self.tmp)
+        rt = self.rt(st=st)
+        out = rt.select(CODEX, "high", rt._doc()["rev"], "xhigh")
+        self.assertEqual(out["selection"], {"route": CODEX, "model": "high", "effort": "xhigh"})
+        self.assertEqual(st.snapshot()["selection"]["efforts"], {CODEX: "xhigh"})
+        r = rt.resolve(CODEX)
+        self.assertEqual((r.model, r.effort, r.effort_resolution["value"], r.effort_resolution["source"]), ("gpt-6.2-astra", "xhigh", "xhigh", "live"))
+        out = rt.select(CODEX, "medium", out["rev"])                                           # 깊이를 주지 않으면 기억된 값 그대로
+        self.assertEqual(out["selection"]["effort"], "xhigh")
+        out = rt.select(CODEX, None, out["rev"], "default")                                    # default 로 돌리면 기록을 지운다
+        self.assertEqual(out["selection"]["effort"], "default")
+        self.assertNotIn("efforts", st.snapshot()["selection"])
+
+    def test_invalid_depths_are_rejected_without_changing_the_selection(self):
+        rt = self.rt()
+        rev = rt._doc()["rev"]
+        for rid, bad in ((CODEX, "max"), (CODEX, "nope"), (OAUTH, "high"), (CLAUDE, "high"), (CODEX, 3)):
+            with self.assertRaises((ConnectError, selection.GateRejected)) as cm:
+                rt.select(rid, "default", rev, bad)
+        self.assertEqual(rt._doc()["rev"], rev)
+        with self.assertRaises(ConnectError) as cm:
+            rt.resolve(CODEX, "high", "max")
+        self.assertEqual((cm.exception.status, cm.exception.code, cm.exception.extra), (422, "invalid", {"field": "effort"}))
+        with self.assertRaises(ConnectError) as cm:
+            rt.resolve(CODEX, "gpt-6-sol")
+        self.assertEqual(cm.exception.extra, {"field": "model"})
+
+    def test_signature_is_unchanged_at_default_depth_and_gets_a_plus_suffix_otherwise(self):
+        rt = self.rt()
+        base = rt.resolve(CODEX, "high").cache_route
+        self.assertRegex(base, r"^codex_cli\.[0-9a-f]{8}\|gpt-6\.2-astra$")                    # 예전 서명 그대로(이전 캐시 보존)
+        self.assertEqual(rt.resolve(CODEX, "high", "default").cache_route, base)
+        deep = rt.resolve(CODEX, "high", "xhigh").cache_route
+        self.assertEqual(deep, base + "+xhigh")
+        self.assertNotEqual(rt.resolve(CODEX, "high", "high").cache_route, deep)
+        luna = rt.resolve(CODEX, "light", "xhigh")                                             # 걸 수 없는 깊이는 덮어쓰지 않으므로 서명도 그대로
+        self.assertEqual((luna.effort_resolution["source"], luna.cache_route), ("fallback", rt.resolve(CODEX, "light").cache_route))
+        self.assertRegex(rt.resolve(CODEX, "default").cache_route, r"\|~default$")
+        self.assertRegex(rt.resolve(CODEX, "default", "high").cache_route, r"\|~default\+high$")
+        sig = lambda r: r.cache_route.rsplit("|", 1)[1]                                        # noqa: E731
+        self.assertEqual(sig(rt.resolve(AGY, "default")), "~default")
+        self.assertEqual(sig(rt.resolve(AGY, "default", "high")), "gemini-4-hydrogen-high+high")
+
+    def test_only_a_real_depth_reaches_the_executor(self):
+        rt = self.rt()
+        seen = []
+        rt._ask_fn = lambda route, model, *eff: seen.append((route.id, model, eff)) or (lambda *a, **k: None)
+        rt.resolve(CODEX, "high")
+        rt.resolve(CODEX, "high", "xhigh")
+        rt.resolve(CODEX, "light", "xhigh")                                                    # 걸 수 없다
+        rt.resolve(AGY, "default", "high")                                                     # 접미사형은 모델 id 에 들어 있어 따로 넘기지 않는다
+        self.assertEqual(seen, [(CODEX, "gpt-6.2-astra", ()), (CODEX, "gpt-6.2-astra", ("xhigh",)), (CODEX, "gpt-6-luna", ()),
+                                (AGY, "gemini-4-hydrogen-high", ())])
+
+    def test_providers_view_lists_only_supported_depths_with_resolved(self):
+        rt = self.rt()
+        rt.select(CODEX, "light", rt._doc()["rev"], "high")
+        rows = {r["id"]: r for r in rt.providers_view()["routes"]}
+        codex = rows[CODEX]
+        self.assertEqual((codex["effort"], [e["id"] for e in codex["efforts"]]), ("high", ["default", "low", "medium", "high", "xhigh"]))
+        by = {e["id"]: e for e in codex["efforts"]}
+        self.assertEqual(set(by["low"]), {"id", "label", "default", "resolved"})
+        self.assertEqual(by["high"]["resolved"], {"value": "high", "source": "live", "stale": False})
+        self.assertEqual(by["xhigh"]["resolved"]["source"], "fallback")                       # 고른 모델(luna)이 지원하지 않는다
+        self.assertEqual(by["default"]["resolved"]["source"], "default")
+        self.assertEqual((rows[OAUTH]["efforts"], rows[OAUTH]["effort"]), ([], "default"))
+        self.assertEqual(rt.providers_view()["selection"], {"route": CODEX, "model": "light", "effort": "high"})      # 활성 경로의 기억된 값
+
+    def test_old_selection_files_read_as_default_depth_and_agy_ids_keep_their_depth(self):
+        old = {"route": CODEX, "models": {CODEX: "high"}}
+        self.assertEqual(selection.lenient(old), old)
+        self.assertEqual(selection.normalize(old), old)
+        self.assertNotIn("efforts", selection.normalize({"route": None, "models": {}, "efforts": {}}))
+        self.assertEqual(selection.lenient({"route": None, "models": {}, "efforts": {CODEX: "high", OAUTH: "high", "nope.x": "low", CLAUDE: 3}})["efforts"], {CODEX: "high"})
+        for bad in ({CODEX: "max"}, {OAUTH: "high"}, {"nope.x": "low"}, [1]):
+            with self.assertRaises(selection.SelectionInvalid):
+                selection.normalize({"route": None, "models": {}, "efforts": bad})
+        self.assertEqual(selection.effort_for({"selection": {"route": None, "models": {}, "efforts": {CODEX: "low"}}}, CODEX), "low")
+        self.assertEqual(selection.effort_for({}, CODEX), "default")
+        mig = selection.lenient({"route": AGY, "models": {AGY: "gemini-4-hydrogen-high"}, "efforts": {AGY: "low"}})
+        self.assertEqual((mig["models"], mig["efforts"]), ({AGY: "default"}, {AGY: "low"}))      # 따로 적은 깊이가 우선
+
+    def test_a_listing_failure_never_raises_and_leaves_the_depth_unapplied(self):
+        rt = self.rt(Lister(RuntimeError("boom")))
+        rt.select(CODEX, "high", rt._doc()["rev"], "high")
+        r = rt.resolve(CODEX)
+        self.assertEqual((r.model, r.effort_resolution["value"], r.effort_resolution["source"]), (None, None, "fallback"))
+        self.assertRegex(r.cache_route, r"\|~default$")
 
 if __name__ == "__main__":
     unittest.main()

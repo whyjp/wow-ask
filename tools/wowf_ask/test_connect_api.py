@@ -264,12 +264,14 @@ class ProviderApiTest(unittest.TestCase):
         self.assertEqual((code, out["rev"], out["ack"]["version"]), (200, 1, RISK_V))
         self.assertEqual(e.post("/api/providers/select", {"route": "claude.oauth", "model": None, "rev": 0})[1]["error"], "rev_conflict")
         code, out = e.post("/api/providers/select", {"route": "claude.oauth", "model": None, "rev": 1})
-        self.assertEqual((code, out["selection"], out["rev"]), (200, {"route": "claude.oauth", "model": "default"}, 2))
+        self.assertEqual((code, out["selection"], out["rev"]), (200, {"route": "claude.oauth", "model": "default", "effort": "default"}, 2))
         self.assertEqual(e.store.snapshot()["default_provider"], "claude")
         for body, want in (({"route": "claude.cli", "model": "gpt", "rev": 2}, (422, "invalid")),
                            ({"route": "nope.x", "model": None, "rev": 2}, (422, "invalid")),
                            ({"route": "codex.cli", "model": None, "rev": 2}, (409, "not_eligible")),
                            ({"route": "claude.cli", "rev": 2, "extra": 1}, (422, "invalid")),
+                           ({"route": "claude.oauth", "effort": "high", "rev": 2}, (422, "invalid")),         # 깊이 축이 없는 Route
+                           ({"route": "claude.cli", "effort": 3, "rev": 2}, (422, "invalid")),
                            ({"route": "claude.cli", "rev": "2"}, (422, "invalid"))):
             with self.subTest(body=body):
                 code, out = e.post("/api/providers/select", body)

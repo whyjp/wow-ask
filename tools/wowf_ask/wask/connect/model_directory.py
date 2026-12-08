@@ -31,6 +31,11 @@ def _spawn_thread(fn: Callable) -> None:
     threading.Thread(target=fn, name="wask-model-list", daemon=True).start()
 
 
+def _eff_source(kind: str, fresh: str) -> str:
+    """깊이 종류 → 해석 출처. 적용했으면 모델과 같은 신선도(alias 는 고정 목록), 덮어쓰지 않았으면 default, 걸 수 없었으면 fallback."""
+    return {"default": "default", "fallback": mt.SRC_FALLBACK}.get(kind, fresh)
+
+
 class _State:
     __slots__ = ("entries", "fetched_at", "from_file", "failed_at", "flight", "scheduled")
 
@@ -90,9 +95,10 @@ class ModelDirectory:
             entries = []
             for it in items[:mt.LIST_MAX]:
                 if isinstance(it, dict) and isinstance(it.get("id"), str) and mt.describe(rid, it["id"]) is not None:
-                    lab, cr = it.get("label"), it.get("created")
+                    lab, cr, lv = it.get("label"), it.get("created"), it.get("levels")
                     entries.append(mt.Entry(it["id"], lab if isinstance(lab, str) and lab else it["id"],
-                                            float(cr) if isinstance(cr, (int, float)) and not isinstance(cr, bool) and cr > 0 else None))
+                                            float(cr) if isinstance(cr, (int, float)) and not isinstance(cr, bool) and cr > 0 else None,
+                                            tuple(x for x in lv[:16] if isinstance(x, str)) if isinstance(lv, list) else None))
             if entries:
                 st = self._state(rid)
                 st.entries, st.fetched_at, st.from_file = tuple(entries), min(float(at), now), True
@@ -101,8 +107,8 @@ class ModelDirectory:
         if self.cache_path is None:
             return
         doc = {"schema": CACHE_SCHEMA, "routes": {
-            rid: {"fetched_at": st.fetched_at, "models": [{"id": e.id, "label": e.label, **({"created": e.created} if e.created is not None else {})}
-                                                       for e in st.entries]}
+            rid: {"fetched_at": st.fetched_at, "models": [{"id": e.id, "label": e.label, **({"created": e.created} if e.created is not None else {}),
+                                                    **({"levels": list(e.levels)} if e.levels is not None else {})} for e in st.entries]}
             for rid, st in self._st.items() if st.entries and st.fetched_at is not None}}
         tmp = self.cache_path.with_name(self.cache_path.name + ".tmp")
         try:
@@ -121,21 +127,31 @@ class ModelDirectory:
             self._load_file()
             return self._state(route_id).entries
 
-    def resolve(self, route_id: str, tier: str, service_default: str | None = None) -> mt.Resolution:
-        """단계 → 모델. 기다리지 않는다. 목록이 필요한데 없거나 낡았으면 갱신을 시작해 두고 지금 값(없으면 fallback)으로 답한다."""
+    def resolve(self, route_id: str, tier: str, service_default: str | None = None, effort: str = mt.EFFORT_DEFAULT) -> mt.Resolution:
+        """단계(와 깊이) → 모델. 기다리지 않는다. 목록이 필요한데 없거나 낡았으면 갱신을 시작해 두고 지금 값(없으면 fallback)으로 답한다.
+        suffix 형 Route(agy)는 깊이가 모델 id 를 정하므로 `effort` 가 결과에 들어간다."""
+        return self.resolve_pair(route_id, tier, effort, service_default)[0]
+
+    def resolve_pair(self, route_id: str, tier: str, effort: str = mt.EFFORT_DEFAULT, service_default: str | None = None) -> tuple:
+        """(모델 해석, 깊이 해석). 기다리지 않는다(위 `resolve` 와 같다)."""
         rule = mt.RULES.get(route_id)
-        model, label, kind = mt.resolve_static(route_id, tier, self.entries(route_id) if mt.is_listing(route_id) else None, service_default)
-        if not mt.is_listing(route_id) or (tier == mt.DEFAULT and not (rule is not None and rule.default_tier)):
-            return mt.Resolution(model, label, kind)
+        model, label, kind, ev, ek = mt.resolve_pair(route_id, tier, effort, self.entries(route_id) if mt.is_listing(route_id) else None, service_default)
+        listing = mt.is_listing(route_id)
+        if not listing or (tier == mt.DEFAULT and effort == mt.EFFORT_DEFAULT and not (rule is not None and rule.default_tier)):
+            return mt.Resolution(model, label, kind), mt.EffortResolution(ev, _eff_source(ek, mt.SRC_ALIAS))
         self.ensure_fresh(route_id)
         with self._lock:
             st = self._state(route_id)
             now = self._now()
             aged = st.fetched_at is not None and now - st.fetched_at > self.ttl_s
             stale = bool(st.failed_at is not None or aged)
-            if kind == "listed":
-                return mt.Resolution(model, label, mt.SRC_LIVE if (not st.from_file and not aged) else mt.SRC_CACHE, stale)
-        return mt.Resolution(None, None, mt.SRC_UNRESOLVED if rule is not None and rule.requires_model else mt.SRC_FALLBACK, stale)
+            fresh = mt.SRC_LIVE if (not st.from_file and not aged) else mt.SRC_CACHE
+        er = mt.EffortResolution(ev, _eff_source(ek, fresh), stale)
+        if kind == "listed":
+            return mt.Resolution(model, label, fresh, stale), er
+        if kind in (mt.SRC_ALIAS, mt.SRC_DEFAULT):          # 목록 없이 정해지는 모델(별칭·기본 단계): 깊이만 목록이 필요했다
+            return mt.Resolution(model, label, kind, False), er
+        return mt.Resolution(None, None, mt.SRC_UNRESOLVED if rule is not None and rule.requires_model else mt.SRC_FALLBACK, stale), er
 
     def ensure_fresh(self, route_id: str) -> bool:
         """값이 없거나 TTL 이 지났으면 백그라운드 갱신을 시작한다(이미 진행 중이거나 실패 직후면 하지 않는다). 시작했으면 True."""

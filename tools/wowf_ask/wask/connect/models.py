@@ -1,6 +1,9 @@
 """모델 단계 표(docs/36e 2.5). 설정·API·화면이 말하는 모델은 **단계**(`default`·`light`·`medium`·`high`)이고, 모든 Route 가 같은 id 를 쓴다.
 실제 모델 id 는 코드에 두지 않는다(단계 → 제공자 실시간 해석은 `model_tiers`·`model_directory`, 런타임이 `Resolved.model` 에 넣는다).
 
+두 번째 축은 **추론 깊이**(`default·low·medium·high·xhigh`, 화면 "기본·낮음·중간·높음·최고")다. 모델 크기(단계)와 독립이고 Route 가 지원하는 깊이만 낸다
+(`efforts_for`, 규칙 표의 `Rule.efforts`). 깊이를 모르는 Route(`claude.oauth`)는 목록이 비어 있다.
+
 등급 `class`(`cli_default` 기본, `fast` 라이트, `standard` 미디엄, `deep` 하이)는 화면 라벨이다. 하네스의 tier(deep, fast, salvage)와 다른 축이고,
 고른 단계 하나를 서비스가 부르는 모든 tier 에 쓴다(A-10). 해석한 모델 id 는 답 캐시 서명에 들어간다(같은 경로라도 모델이 다르면 답을 다시 만든다).
 """
@@ -19,6 +22,19 @@ class ModelEntry:
     default: bool = False
 
 
+@dataclass(frozen=True)
+class EffortEntry:
+    id: str
+    label: str
+    default: bool = False
+
+
+def _effort_entries(rule) -> tuple:
+    if rule is None or not rule.efforts:
+        return ()
+    return tuple(EffortEntry(e, mt.EFFORT_LABELS[e], e == mt.EFFORT_DEFAULT) for e in mt.EFFORTS if e == mt.EFFORT_DEFAULT or e in rule.efforts)
+
+
 TIER_ENTRIES: tuple = tuple(ModelEntry(t, mt.TIER_LABELS[t], mt.TIER_CLASS[t], t == mt.DEFAULT) for t in mt.TIERS)
 
 DROP = object()         # migrate 가 "버린다"를 돌려주는 값
@@ -26,6 +42,20 @@ DROP = object()         # migrate 가 "버린다"를 돌려주는 값
 
 def models_for(route_id: str) -> tuple:
     return TIER_ENTRIES if mt.tiered(route_id) else ()
+
+
+def efforts_for(route_id: str) -> tuple:
+    """그 Route 가 내는 추론 깊이 선택지(기본 포함). 깊이 축이 없는 Route 는 빈 튜플."""
+    return _effort_entries(mt.RULES.get(route_id))
+
+
+def default_effort(route_id: str) -> str:
+    return mt.EFFORT_DEFAULT
+
+
+def valid_effort(route_id: str, effort) -> bool:
+    """깊이 값이 그 Route 에서 받을 수 있는가. `default` 는 모든 Route 가 받는다(덮어쓰지 않음)."""
+    return effort == mt.EFFORT_DEFAULT or any(e.id == effort for e in efforts_for(route_id))
 
 
 def default_model(route_id: str) -> str | None:
@@ -46,12 +76,26 @@ def migrate(route_id: str, value):
     return DROP if t is None else t
 
 
+def migrate_effort(route_id: str, value):
+    """예전 모델 저장값에 든 깊이(agy 의 예전 모델 id 접미사). 없으면 None."""
+    return mt.legacy_effort(route_id, value)
+
+
 def canonical(route_id: str, value):
     """받은 값이 예전 별칭(정확히 일치)이면 단계로, 아니면 그대로(그 뒤 `valid_model` 이 판정한다). 단계 id 가 아닌 임의 문자열을 단계로 바꾸지 않는다."""
     if mt.tiered(route_id) and isinstance(value, str) and not mt.valid_tier(value):
         t = mt.exact_alias_tier(route_id, value)
         return value if t is None else t
     return value
+
+
+def effort_view(route_id: str, resolve=None) -> list:
+    """`GET /api/providers` 의 efforts 목록(Route 가 지원하는 깊이만; 없으면 빈 목록). `resolve(route_id, effort) -> EffortResolution` 이 있으면 `resolved` 를 채운다."""
+    out = []
+    for e in efforts_for(route_id):
+        res = resolve(route_id, e.id) if resolve is not None else mt.EffortResolution(None, "default" if e.default else mt.SRC_FALLBACK)
+        out.append({"id": e.id, "label": e.label, "default": e.default, "resolved": res.view()})
+    return out
 
 
 def view(route_id: str, resolve=None) -> list:
