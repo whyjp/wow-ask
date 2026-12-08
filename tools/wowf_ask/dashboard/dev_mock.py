@@ -1426,8 +1426,10 @@ def pg_ask(req):
             if raw_opts.get("model") is not None:          # 모델은 경로와 함께만 받는다
                 raise _pg.PlaygroundError("bad_query", "options.model")
             raw_opts = {k: v for k, v in raw_opts.items() if k not in ("route", "model")}
-        _pg.Entrance._options({**req, "options": raw_opts})       # 실제 입구와 같은 검증(경로 지정 전에는 route·model 이 null 이 아니면 거절)
-        qi = _pg.Entrance._query_input(req)
+        if not PGM["g6"] and isinstance(raw_opts, dict) and (raw_opts.get("route") is not None or raw_opts.get("model") is not None):
+            raise _pg.PlaygroundError("bad_query", "options.route")          # 경로 지정을 모르는 옛 서비스 흉내(`g6=0`)
+        _pg.Entrance._options({**req, "options": raw_opts})       # 실제 입구와 같은 검증
+        qi, bare = _pg.Entrance._query_input(req)
     except _pg.PlaygroundError as e:
         return e.status, e.as_dict(), {}
     now = time.time()
@@ -1457,7 +1459,7 @@ def pg_ask(req):
         PGM["last"] = {"qid": qid, "options": dict(req.get("options") or {}), "keys": sorted(req), "has_ctx": "ctx" in req}
     pg_new_record(qid, qi, req.get("text") or "")
     threading.Thread(target=pg_run, args=(qid, qi, route_req, (req.get("options") or {}).get("local_data")), daemon=True).start()
-    return 202, {"qid": qid, "session": code, "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": _pg.CTX_LABEL_HEAD,
+    return 202, {"qid": qid, "session": code, "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": None if bare else _pg.CTX_LABEL_HEAD,
                  "tools": pg_caps()["tools"]}, {}
 
 
