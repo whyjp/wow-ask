@@ -87,13 +87,13 @@ SCEN = {
                                        msg_item("contextCompaction", "cc1", {})] + answer_steps() + OK_END},
     "web": {"steps": USER + [msg_item("webSearch", "w1", {"query": "q", "action": {"type": "search", "query": "오그리마", "queries": ["오그리마"]}}),
                              msg_item("webSearch", "w2", {"query": "", "action": {"type": "openPage", "url": "https://example.org/a"}})] + answer_steps() + OK_END},
-    "dynamic": {"steps": USER + [msg_item("dynamicToolCall", "d1", {"tool": "mcp__wowlocal__local_place", "arguments": {"name": "x"}, "status": "inProgress"},
+    "dynamic": {"steps": USER + [msg_item("dynamicToolCall", "d1", {"tool": "wowlocal__local_place", "arguments": {"name": "x"}, "status": "inProgress"},
                                           done=False),
-                                 {"req": "item/tool/call", "p": {"callId": "d1", "namespace": None, "tool": "mcp__wowlocal__local_place", "arguments": {"name": "x"}}},
-                                 msg_item("dynamicToolCall", "d1", {"tool": "mcp__wowlocal__local_place", "arguments": {"name": "x"}, "status": "completed",
+                                 {"req": "item/tool/call", "p": {"callId": "d1", "namespace": None, "tool": "wowlocal__local_place", "arguments": {"name": "x"}}},
+                                 msg_item("dynamicToolCall", "d1", {"tool": "wowlocal__local_place", "arguments": {"name": "x"}, "status": "completed",
                                                                     "success": True, "contentItems": [{"type": "inputText", "text": "tool body"}]})]
                 + answer_steps() + OK_END},
-    "dynamic_outside": {"steps": USER + [{"req": "item/tool/call", "p": {"callId": "d1", "namespace": None, "tool": "mcp__wowgame__game_cmd", "arguments": {}}}]
+    "dynamic_outside": {"steps": USER + [{"req": "item/tool/call", "p": {"callId": "d1", "namespace": None, "tool": "wowgame__game_cmd", "arguments": {}}}]
                         + answer_steps() + OK_END},
     "mcp_fail": {"mcp_fail": ["wowwiki"], "steps": USER + answer_steps() + OK_END},
     "no_model_list": {"no_model_list": True, "steps": USER + answer_steps() + OK_END},

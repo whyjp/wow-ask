@@ -77,6 +77,17 @@ _NET_INFO = ("httpConnectionFailed", "responseStreamConnectionFailed", "response
              "internalServerError")
 
 
+def dynamic_name(canon: str) -> str:
+    """정규 이름 `mcp__<서버>__<도구>` → 동적 도구 이름 `<서버>__<도구>`(app-server 는 `mcp__` 로 시작하는 동적 도구 이름을 거부한다 [관찰 0.172])."""
+    return canon[5:] if canon.startswith("mcp__") else canon
+
+
+def canon_name(tool, namespace=None) -> str:
+    """동적 도구 호출의 (namespace, tool) → 정규 이름."""
+    name = f"{namespace}__{tool}" if isinstance(namespace, str) and namespace else str(tool or "")
+    return f"mcp__{name}" if name else ""
+
+
 def dynamic_enabled(environ=None) -> bool:
     return (os.environ if environ is None else environ).get(DYNAMIC_ENV, "") == "1"
 
@@ -612,7 +623,7 @@ class EventParser:
         if kind == "websearch" and WEB_SEARCH in self.allowed:
             return self._web(done, it)
         if kind == "dynamictoolcall" and self.dynamic:
-            return self._tool(done, it, str(it.get("tool") or ""), it.get("success") is True and it.get("status") == "completed",
+            return self._tool(done, it, canon_name(it.get("tool"), it.get("namespace")), it.get("success") is True and it.get("status") == "completed",
                               _content_text(it.get("contentItems")))
         if kind not in ALLOWED_ITEMS:
             self.violation = it.get("type") if isinstance(it.get("type"), str) and _NAME_OK.match(it["type"]) else "unknown_item"
@@ -849,7 +860,7 @@ class CodexAppServerExecutor:
             defs = []
         wf = web_fetch_server(req, self.web_mcp)
         want = set(req.tools) | ({f"mcp__{wf.name}__{WEB_MCP_TOOL}"} if wf is not None and WEB_FETCH in req.tools else set())
-        return [{"type": "function", "name": d.name, "description": d.description, "inputSchema": d.input_schema} for d in defs if d.name in want]
+        return [{"type": "function", "name": dynamic_name(d.name), "description": d.description, "inputSchema": d.input_schema} for d in defs if d.name in want]
 
     def _spawn_error(self, e: BaseException) -> RunResult:
         code = None
@@ -1006,9 +1017,7 @@ class CodexAppServerExecutor:
             parser.violation = "commandExecution" if "command" in m else "fileChange"
             return False, 0
         if m == "item/tool/call":
-            name = p.get("tool") if isinstance(p.get("tool"), str) else ""
-            if p.get("namespace"):
-                name = f"{p['namespace']}__{name}"
+            name = canon_name(p.get("tool"), p.get("namespace"))
             canon = parser.aliases.get(name, name)
             if host is None or canon not in parser.allowed:
                 srv.respond(rid, {"contentItems": [{"type": "inputText", "text": "허용되지 않은 도구입니다."}], "success": False})

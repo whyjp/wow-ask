@@ -538,7 +538,7 @@ class DynamicTest(unittest.TestCase):
         res = r.run()
         self.assertEqual(res.end, "completed", r.everything())
         th = r.sent("thread/start")[0]
-        self.assertEqual([d["name"] for d in th["dynamicTools"]], ["mcp__wowlocal__local_place"])     # 요청에 없는 도구는 주지 않는다
+        self.assertEqual([d["name"] for d in th["dynamicTools"]], ["wowlocal__local_place"])     # 요청에 없는 도구는 주지 않는다(이름에 mcp__ 를 쓰지 않는다)
         self.assertFalse([k for k in th["config"] if k.startswith("mcp_servers.")])
         self.assertEqual(r.host.calls, [("mcp__wowlocal__local_place", {"name": "x"})])
         self.assertEqual(r.replies()["item/tool/call"], {"contentItems": [{"type": "inputText", "text": "tool body"}], "success": True})
@@ -554,6 +554,12 @@ class DynamicTest(unittest.TestCase):
         r.run()
         self.assertEqual(r.host.calls, [])
         self.assertFalse(r.replies()["item/tool/call"]["success"])
+
+    def test_dynamic_names(self):
+        self.assertEqual(ap.dynamic_name("mcp__wowlocal__local_place"), "wowlocal__local_place")
+        self.assertEqual(ap.canon_name("wowlocal__local_place"), "mcp__wowlocal__local_place")
+        self.assertEqual(ap.canon_name("local_place", "wowlocal"), "mcp__wowlocal__local_place")
+        self.assertEqual(ap.canon_name(None), "")
 
     def test_env_switch(self):
         self.assertTrue(ap.dynamic_enabled({ap.DYNAMIC_ENV: "1"}))
