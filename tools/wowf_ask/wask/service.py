@@ -2845,7 +2845,10 @@ class AskService:
             res = self._finalize(res, job.q, rec, remote=False, pid=self.sid_pid.get(job.sid))
             if not res.get("lines"):
                 return
-            tools_used = claude_runner.evidence_count(getattr(prog, "evidence", None)) if prog is not None else                 sum((rec or {}).get("tools", {}).values()) if rec else 0
+            if prog is not None:      # 근거는 본문 있는 도구 결과 수(G2)
+                tools_used = claude_runner.evidence_count(getattr(prog, "evidence", None))
+            else:
+                tools_used = sum((rec or {}).get("tools", {}).values()) if rec else 0
             if tools_used == 0 and res.get("conf") in ("mid", "high"):
                 res["conf"] = "low"
             self._ground(job, rec, res, prog)

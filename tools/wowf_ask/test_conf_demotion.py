@@ -111,6 +111,31 @@ class ServiceDemoteTest(unittest.TestCase):
                 self.assertIn('conf = "low"', txt)
                 self.assertTrue(demoted)
 
+    def run_early(self, events):
+        seen = {}
+
+        def ask_fn(q, on_event=None, on_lines=None, **_kw):
+            for ev in events:
+                on_event(ev)
+            on_lines(["답"], "high", "x")
+            seen["early"] = read_slot(self.e.store.root, 1)
+            return {"ok": True, "lines": ["답"], "conf": "high", "src": "x", "tool_counts": {}}
+        self.e.svc.ask_fn = ask_fn
+        self.e.frame("Q", **ASK, text="아우버다인 어디", qid=f"{QC}-001", slot="1")
+        self.e.settle()
+        return seen["early"]
+
+    def test_early_lines_bodyless_results_demote(self):
+        """G2: 줄 먼저 쓰기(_on_lines)도 본문 없는 도구 결과만 있으면 강등한다."""
+        ev = [{"type": "tool_use", "id": "t0", "name": "mcp__wowlocal__local_npc", "input": "x"},
+              {"type": "tool_result", "id": "t0", "ok": True, "bytes": 2, "body": "[]"}]
+        self.assertIn('conf = "low"', self.run_early(ev))
+
+    def test_early_lines_body_keeps(self):
+        ev = [{"type": "tool_use", "id": "t0", "name": "mcp__wowlocal__local_npc", "input": "x"},
+              {"type": "tool_result", "id": "t0", "ok": True, "bytes": 14, "body": '{"name": "가"}'}]
+        self.assertIn('conf = "high"', self.run_early(ev))
+
     def test_no_events_demotes_even_without_tool_counts(self):
         txt, demoted = self.run_ask([], {"ok": True, "lines": ["답"], "conf": "high"})
         self.assertIn('conf = "low"', txt)
