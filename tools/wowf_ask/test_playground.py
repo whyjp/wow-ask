@@ -1087,6 +1087,218 @@ class LocalDataOptionTest(LocalBase):
         self.assertEqual((cap["local_data"]["present"], cap["local_data"]["reason"] or ""), (wl["active"], wl["reason"]))
 
 
+PID = "0a1b2c3d"                 # 시험용 합성 프로필 id(실제 계정·캐릭터와 무관)
+QUEST_TITLE = "합성퀘스트제목SENTINEL"   # 프로필 레코드 값: 기록·응답·로그에 나오면 안 된다
+
+
+def make_profiles(root: Path, pid: str = PID):
+    """합성 프로필 하나가 든 실제 프로필 저장소(`ProfileLink(ProfileStore)`). 애드온 STATE 조각과 같은 형식으로 넣는다."""
+    import wask.profiles as P
+    store = P.ProfileStore(root)
+    t = int(time.time())
+    store.apply_part(pid, "quests", 1, t, 1, 1, f"101,5,0,합성지역,{QUEST_TITLE},목표")
+    store.apply_part(pid, "money", 1, t, 1, 1, "12345")
+    return sv.ProfileLink(store, root, module=P)
+
+
+class ProfileOptionTest(LocalBase):
+    """`options.profile`: 적재된 프로필을 애드온 질의와 같은 경로(`AskService.bind_profile`)로 싣는다."""
+
+    def make_prof(self, **kw):
+        self.prof_root = self.tmp / "data" / "profiles"
+        self.link = make_profiles(self.prof_root)
+        return self.make_local(profiles=self.link, **kw)
+
+    def prof_req(self, pid=PID, **kw):
+        opts = {"profile": pid, **kw.pop("options", {})}
+        return ask_req(options=opts, **kw)
+
+    def test_profile_attaches_state_like_addon_query(self):
+        svc = self.make_prof()
+        r, rec = self.run_one(self.prof_req())
+        self.assertEqual(rec["status"], "done")
+        call = self.ask.calls[-1]
+        q, kw = call["q"], call["kw"]
+        self.assertEqual(q["state_index"], self.link.index(PID))                       # 애드온 질의와 같은 목차
+        self.assertTrue(q["state_index"])
+        snap = self.tmp / "data" / pg.SNAPSHOT_DIR / r["qid"]
+        self.assertEqual(kw["state_mcp"], sv.ProfileLink(object(), snap).state_mcp(PID))   # wowfstate 는 질의별 사본
+        self.assertNotIn(str(self.prof_root), json.dumps(kw["state_mcp"]))
+        largs = kw["local_mcp"]["args"]
+        self.assertEqual(largs[largs.index("--profile") + 1], str(self.link.profile_path(PID)))   # wowlocal 은 실제 프로필을 읽기만
+        self.assertEqual(svc.sid_pid[pg.SID_PREFIX + r["session"]], PID)
+        self.assertTrue({t["name"]: t for t in r["tools"]}["wowfstate"]["active"])
+        self.assertEqual(r["profile"], {"used": True, "id6": PID[:6]})
+        self.assertEqual(svc.get_query(r["qid"])["profile"], {"used": True, "id6": PID[:6]})
+        # 실행기에 가는 요청: 프롬프트에 저장 상태 목차, 허용 도구에 wowfstate
+        prompt = cr.build_prompt(q)
+        self.assertIn("[저장된 플레이어 정보]", prompt)
+        argv = " ".join(cr.build_cmd(prompt, state_mcp=kw["state_mcp"], local_mcp=kw["local_mcp"]))
+        self.assertIn("mcp__wowfstate__player_state", argv)
+
+    def test_uses_the_service_bind_profile(self):
+        """복제 구현이 아니라 애드온 질의(`on_q`)와 같은 메서드를 부르고, 갱신 요청(want)은 계산하지 않는다."""
+        svc = self.make_prof()
+        seen = []
+        real = svc.bind_profile
+        svc.bind_profile = lambda qid, pid, qi, **k: (seen.append((qid, pid, sorted(k), k.get("sv"))), real(qid, pid, qi, **k))[1]
+        r, _ = self.run_one(self.prof_req())
+        self.assertEqual(seen, [(r["qid"], PID, ["mcp_link"], None)])
+        self.assertFalse((self.prof_root / f"{PID}.wants.json").exists())
+        self.assertEqual(json.loads((self.prof_root / f"{PID}.json").read_text(encoding="utf-8"))["wants"], [])
+
+    def test_without_profile_nothing_changes_and_session_pid_is_cleared(self):
+        svc = self.make_prof()
+        r, _ = self.run_one(self.prof_req())
+        sid = pg.SID_PREFIX + r["session"]
+        self.assertIn(sid, svc.sid_pid)
+        r2, rec2 = self.run_one(ask_req(session=r["session"]))
+        call = self.ask.calls[-1]
+        self.assertNotIn("state_mcp", call["kw"])
+        self.assertNotIn("state_index", call["q"])
+        self.assertNotIn("--profile", call["kw"]["local_mcp"]["args"])
+        self.assertNotIn(sid, svc.sid_pid)
+        self.assertIsNone(r2["profile"])
+        self.assertIsNone(svc.get_query(r2["qid"])["profile"])
+        self.assertNotIn("profile", qhistory.persist_view(rec2))
+        self.assertFalse({t["name"]: t for t in r2["tools"]}["wowfstate"]["active"])
+
+    def test_rejections_are_classified_and_create_no_session(self):
+        self.make_prof()
+        bad = ("0A1B2C3D", "0a1b2c3", "0a1b2c3d0", "../../x", "0a1b2c3d.json", "..\\0a1b2c3d", "0a1b2c3d\n", "", 12345678, True, [PID])
+        for v in bad:
+            with self.subTest(v=v), self.assertRaises(pg.PlaygroundError) as cm:
+                self.entrance.submit(self.prof_req(v))
+            self.assertEqual((cm.exception.code, cm.exception.field, cm.exception.status), ("bad_query", "options.profile", 400))
+        with self.assertRaises(pg.PlaygroundError) as cm:
+            self.entrance.submit(self.prof_req("ffffffff"))
+        self.assertEqual((cm.exception.code, cm.exception.field, cm.exception.status), ("profile_not_found", "options.profile", 400))
+        self.assertEqual(self.entrance.sessions(), [])
+        self.assertEqual(self.ask.calls, [])
+
+    def test_no_profile_store_is_409(self):
+        self.make_local()
+        with self.assertRaises(pg.PlaygroundError) as cm:
+            self.entrance.submit(self.prof_req())
+        self.assertEqual((cm.exception.code, cm.exception.status), ("profile_unavailable", 409))
+        cap = pg.capabilities(self.svc)
+        self.assertEqual(cap["profile"], {"available": False, "reason": pg.PROFILE_NONE})
+        self.assertEqual({t["name"]: t for t in cap["tools"]}["wowfstate"]["reason"], pg.PROFILE_NONE)
+
+    def test_record_response_and_log_carry_no_state_values(self):
+        svc = self.make_prof()
+        r, rec = self.run_one(self.prof_req())
+        idx = self.link.index(PID)
+        persisted = json.dumps(qhistory.persist_view(rec), ensure_ascii=False)
+        self.assertIn('"profile": {"used": true, "id6": "0a1b2c"}', persisted)
+        blobs = {"persisted": persisted, "response": json.dumps(r, ensure_ascii=False),
+                 "detail": json.dumps(svc.get_query(r["qid"]), ensure_ascii=False), "logs": "\n".join(map(str, self.logs))}
+        for name, blob in blobs.items():
+            with self.subTest(name=name):
+                self.assertNotIn(QUEST_TITLE, blob)
+                self.assertNotIn(PID, blob, "프로필 id 전체가 아니라 앞 6자리만")
+                for line in idx:
+                    self.assertNotIn(line, blob)
+        self.assertTrue(any(f"프로필 {PID[:6]}" in str(x) for x in self.logs))
+
+    def test_snapshot_keeps_model_writes_off_the_real_profile(self):
+        """모델이 wowfstate 로 메모·갱신 요청을 써도 실제 프로필과 애드온 요청 파일은 그대로다. 사본은 쓰기 차단이 풀릴 때 지운다."""
+        import wask.state_mcp as smcp
+        self.make_prof()
+        real = self.prof_root / f"{PID}.json"
+        before = real.read_bytes()
+        r, _ = self.run_one(self.prof_req())
+        args = self.ask.calls[-1]["kw"]["state_mcp"]["args"]
+        server = smcp.StateServer(Path(args[args.index("--profile") + 1]), Path(args[args.index("--wants") + 1]))
+        self.assertIn("quests", server.player_state_index({}))
+        self.assertIn(QUEST_TITLE, server.player_state({"category": "quests"}))      # 사본이 같은 상태를 읽는다
+        server.remember({"note": "시험 메모"})
+        server.request_state({"categories": ["bags"]})
+        self.assertEqual(real.read_bytes(), before)
+        self.assertFalse((self.prof_root / f"{PID}.wants.json").exists())
+        snap = self.tmp / "data" / pg.SNAPSHOT_DIR / r["qid"]
+        self.assertTrue(snap.is_dir())
+        self.entrance._qids[r["qid"]]["final_t"] -= pg.GATE_GRACE_S + 1
+        self.entrance.pending()
+        self.assertFalse(snap.exists())
+
+    def test_install_clears_stale_snapshots(self):
+        stale = self.tmp / "data" / pg.SNAPSHOT_DIR / "PL0AAA-001"
+        stale.mkdir(parents=True)
+        (stale / f"{PID}.json").write_text("{}", encoding="utf-8")
+        self.make_prof()
+        self.assertFalse(stale.exists())
+
+    def test_profile_queries_never_touch_answer_cache(self):
+        self.make_prof()
+        for intent in ("ask", "hunt"):
+            req = self.prof_req(options={"cache_write": True, "cache_read": True})
+            req["intent"] = intent
+            if intent != "ask":
+                req.pop("text")
+            self.run_one(req)
+        self.assertEqual((self.cache.puts, self.cache.gets), (0, 0))
+
+    def test_capabilities_and_trace_summary(self):
+        svc = self.make_prof()
+        cap = pg.capabilities(svc)
+        self.assertEqual(cap["profile"], {"available": True, "reason": None})
+        fs = {t["name"]: t for t in cap["tools"]}["wowfstate"]
+        self.assertEqual((fs["active"], fs["reason"]), (False, pg.PROFILE_PICK))
+        r, _ = self.run_one(self.prof_req())
+        self.assertEqual(self.entrance.tracer.get(r["qid"])["prompt"]["profile"], PID[:6])
+        self.assertIn("wowfstate", self.entrance.tracer.get(r["qid"])["prompt"]["tools"])
+        r, _ = self.run_one()
+        self.assertIsNone(self.entrance.tracer.get(r["qid"])["prompt"]["profile"])
+
+    def test_executor_without_state_tool(self):
+        """실행기가 state_mcp 를 받지 않으면 wowfstate 는 꺼진 채이고 상태 목차만 실린다(애드온 질의와 같다)."""
+        seen = []
+
+        def ask_fn(query, on_event=None, timeout=None, local_mcp=None, wiki_mcp=None, wowdb=True):
+            seen.append(query)
+            return sv.make_fake_ask(0, long=False)(query)
+
+        self.prof_root = self.tmp / "data" / "profiles"
+        self.link = make_profiles(self.prof_root)
+        svc = self.make_local(profiles=self.link, ask_fn=ask_fn)
+        fs = {t["name"]: t for t in pg.capabilities(svc)["tools"]}["wowfstate"]
+        self.assertEqual(fs["reason"], pg.NOT_ACCEPTED)
+        r, rec = self.run_one(self.prof_req())
+        self.assertEqual(rec["status"], "done")
+        self.assertFalse({t["name"]: t for t in r["tools"]}["wowfstate"]["active"])
+        self.assertTrue(seen[-1]["state_index"])
+
+
+class LocalToggleRequestTest(LocalBase):
+    """로컬 DB 기본 켬과 playground 토글: 실행기 요청(허용 도구·MCP 설정)이 두 상태에서 다르다."""
+
+    def test_on_and_off_change_the_executor_request(self):
+        self.make_local()
+        optional = [t for t in cr.LOCAL_TOOLS if t.rsplit("__", 1)[-1] in cr.OPTIONAL_LOCAL_TOOLS]
+        self.assertTrue(optional, "선택 로컬 도구가 하나도 없다(local_mcp 소스 확인)")
+        out = {}
+        for on in (True, False):
+            r, rec = self.run_one(ask_req(options={"local_data": on}))
+            self.assertEqual(rec["status"], "done")
+            kw = self.ask.calls[-1]["kw"]
+            out[on] = (" ".join(cr.build_cmd(cr.build_prompt(self.ask.calls[-1]["q"]), local_mcp=kw.get("local_mcp"),
+                                             wiki_mcp=kw.get("wiki_mcp"))), {t["name"]: t["active"] for t in r["tools"]}["wowlocal"])
+        self.assertTrue(out[True][1])
+        self.assertFalse(out[False][1])
+        for t in optional + ["mcp__wowlocal__local_search"]:
+            self.assertIn(t, out[True][0])
+            self.assertNotIn(t, out[False][0])
+        self.assertIn("mcp__wowwiki__", out[False][0])
+
+    def test_default_service_has_local_on_and_absent_reason_is_shown(self):
+        svc = self.make_local()
+        self.assertEqual(pg.capabilities(svc)["local_data"], {"present": True, "reason": None, "toggle": True})
+        r, _ = self.run_one()
+        self.assertIn("local_mcp", self.ask.calls[-1]["kw"], "옵션 없이 보낸 질의도 로컬 DB 가 붙는다")
+        self.assertTrue({t["name"]: t for t in r["tools"]}["wowlocal"]["active"])
+
+
 class AnchorTest(unittest.TestCase):
     """docs/36f 5.3·6.5: 입구는 답 캐시 앵커에 닿지 않는다.
     기준 값은 G1 착수 때(main b7b7e7a + P5a)의 값이다. 36e B1 처럼 EPOCH_FILES 바이트를 의도해 바꾸는 묶음이 병합되면

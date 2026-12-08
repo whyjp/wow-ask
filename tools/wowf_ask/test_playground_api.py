@@ -359,7 +359,7 @@ class PlaygroundApiTest(unittest.TestCase):
         e = self.e
         code, r = e.ask_post(options={"followup": False})
         self.assertEqual(code, 202)
-        self.assertEqual(set(r), {"qid", "session", "status", "queue", "ctx_label", "tools"})
+        self.assertEqual(set(r), {"qid", "session", "status", "queue", "ctx_label", "tools", "profile"})
         self.assertTrue(pg.QID_RE.match(r["qid"]) and pg.SESSION_RE.match(r["session"]))
         self.assertIsNone(r["ctx_label"])
         self.assertEqual({t["name"] for t in r["tools"]}, set(pg.TOOL_LABELS))
@@ -712,7 +712,7 @@ class PinnedRouteApiTest(unittest.TestCase):
         e = self.e
         code, r = self.pin("claude.cli", "sonnet")
         self.assertEqual(code, 202, r)
-        self.assertEqual(set(r), {"qid", "session", "status", "queue", "ctx_label", "tools"})
+        self.assertEqual(set(r), {"qid", "session", "status", "queue", "ctx_label", "tools", "profile"})
         rec = e.wait_done(r["qid"])
         self.assertEqual(rec["status"], "done")
         self.assertEqual([(c.route_id, c.model) for c in self.rt.made if c.calls], [("claude.cli", "sonnet")])
@@ -875,6 +875,50 @@ class LocalDataApiTest(unittest.TestCase):
         e.wait_done(r2["qid"])
         for row in e.audit_rows():
             self.assertNotIn(SENTINEL, json.dumps(row, ensure_ascii=False))
+
+
+class ProfileApiTest(unittest.TestCase):
+    """`options.profile` 의 HTTP 계약: 목록은 기존 `GET /api/profiles`, 거부는 분류된 코드, 감사 로그에 프로필 id 가 없다."""
+
+    def setUp(self):
+        from test_playground import PID, make_profiles
+        self.pid = PID
+        self.tmp = tmpdir()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.e = Env(profiles=make_profiles(self.tmp / "data" / "profiles"))
+        self.addCleanup(self.e.close)
+
+    def test_list_capabilities_and_profile_query(self):
+        e = self.e
+        code, rows = e.get("/api/profiles")
+        self.assertEqual((code, [r["pid"] for r in rows]), (200, [self.pid]))
+        code, caps = e.get("/api/playground/capabilities")
+        self.assertEqual(caps["profile"], {"available": True, "reason": None})
+        code, r = e.ask_post(options={"profile": self.pid})
+        self.assertEqual(code, 202, r)
+        self.assertEqual(r["profile"], {"used": True, "id6": self.pid[:6]})
+        self.assertTrue({t["name"]: t for t in r["tools"]}["wowfstate"]["active"])
+        e.wait_done(r["qid"])
+        self.assertIn("state_mcp", e.ask.calls[-1]["kw"])
+        code, rec = e.get(f"/api/query/{r['qid']}")
+        self.assertEqual(rec["profile"], {"used": True, "id6": self.pid[:6]})
+        for row in e.audit_rows():
+            self.assertNotIn(self.pid, json.dumps(row, ensure_ascii=False))
+
+    def test_rejections(self):
+        e = self.e
+        for v, want in (("../../etc", (400, "bad_query")), ("0A1B2C3D", (400, "bad_query")), (1, (400, "bad_query")),
+                        ("ffffffff", (400, "profile_not_found"))):
+            with self.subTest(v=v):
+                e.fresh_limiter()
+                code, out = e.ask_post(options={"profile": v})
+                self.assertEqual((code, out["error"], out["field"]), (*want, "options.profile"))
+                self.assertNotIn("../", json.dumps(out))
+        e2 = Env()
+        self.addCleanup(e2.close)
+        code, out = e2.ask_post(options={"profile": self.pid})
+        self.assertEqual((code, out["error"]), (409, "profile_unavailable"))
+        self.assertEqual(e2.get("/api/playground/capabilities")[1]["profile"]["available"], False)
 
 
 class TraceStoreTest(unittest.TestCase):

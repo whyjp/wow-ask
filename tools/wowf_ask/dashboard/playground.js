@@ -1,5 +1,6 @@
 /* playground 채팅 보기 (docs/36f). `?view=playground`.
  * 게임·애드온 없이 질문 한 줄을 서비스로 보내 답을 받는 일반 챗 화면이다. 캐릭터 값(컨텍스트)은 보내지 않는다.
+ * 상단의 "사용자 정보"에서 적재된 프로필(애드온 질의로 쌓인 저장 상태)을 고르면 그 id 만 보내고, 서비스가 애드온 질의와 같은 경로로 상태를 싣는다.
  * app.js 가 만든 등록부(window.WaskDash)에 자신을 등록한다. app.js 의 함수는 쓰지 않고, 도움 함수는 이 파일 안에 작게 둔다.
  * 모델·도구·서비스에서 온 문자열은 모두 textContent/텍스트 노드로만 넣는다(HTML 문자열 삽입 API, 인라인 스타일 속성 없음. CSP style-src 'self').
  * 쓰기 요청은 WaskDash.writeFetch(P5a 토큰)로만 보낸다. 서버 이벤트 연결을 따로 열지 않고 WaskDash.onSse 로 받는다.
@@ -26,11 +27,13 @@
   const fmtMs = (n) => (num(n) === null ? '-' : n >= 1000 ? `${(n / 1000).toFixed(1)}초` : `${Math.round(n)}ms`);
   const STAGE_NAME = { queued: '접수', research: '조사 중', compose: '답변 작성 중', done: '완료', error: '오류' };
   const stageName = (n) => STAGE_NAME[n] || str(n);
+  const PROFILE_RE = /^[0-9a-f]{8}$/;                                 // 적재된 프로필 id(서비스의 PID_RE 와 같은 모양)
   const EXAMPLES = ['오그리마 경매장은 어디에 있나요?', '불모의 땅에서 레벨 15쯤 갈 만한 퀘스트가 있나요?', '전사는 몇 레벨에 방어 태세를 배우나요?'];
   // @pure-end pgbase
 
   // @pure-start pgreq  (요청 본문과 키 동작)
   // 질문 본문 외의 값(캐릭터, 지역, 레벨 등)은 보내지 않는다. 기본 경로는 options 에 route·model 키를 넣지 않는다.
+  // 사용자 정보는 서버가 profile.available 을 준 경우에만, 고른 프로필 id(소문자 16진 8자리) 하나만 보낸다.
   // 경로를 지정하면 route 와 model(모델 id 또는 null)을 함께 보내고, 추론 깊이(effort)는 그 경로가 깊이를 고를 수 있을 때만 더한다. local_data 는 서버가 toggle 을 켜 준 경우에만 보낸다.
   function askOptions(o) {
     const out = {};
@@ -40,6 +43,7 @@
       if (typeof o.effort === 'string' && o.effort !== '') out.effort = o.effort;
     }
     if (o.localToggle === true) out.local_data = o.localOn !== false;
+    if (o.profileOk === true && typeof o.profile === 'string' && PROFILE_RE.test(o.profile)) out.profile = o.profile;
     return out;
   }
   function askBody(o) {
@@ -190,8 +194,37 @@
   }
   // @pure-end pglocal
 
+  // @pure-start pgprof  (사용자 정보 선택: GET /api/profiles 의 행과 capabilities.profile 을 읽는다. 프로필에는 캐릭터 이름이 없다)
+  const profileAvailable = (caps) => !!(caps && caps.profile && typeof caps.profile === 'object' && caps.profile.available === true);
+  function agoText(sec) {
+    if (num(sec) === null || sec < 0) return '시각 모름';
+    if (sec < 60) return '방금';
+    if (sec < 3600) return `${Math.floor(sec / 60)}분 전`;
+    if (sec < 86400) return `${Math.floor(sec / 3600)}시간 전`;
+    return `${Math.floor(sec / 86400)}일 전`;
+  }
+  // 목록 항목: id 앞 6자리, 저장된 정보 종류 수, 마지막 갱신(지금 기준)
+  function profileChoices(rows, nowSec) {
+    return arr(rows).filter((r) => r && typeof r.pid === 'string' && PROFILE_RE.test(r.pid)).map((r) => ({
+      id: r.pid, label: `프로필 ${r.pid.slice(0, 6)} · 정보 ${num(r.cats) === null ? '?' : r.cats}종 · 갱신 ${num(r.updated) === null ? '시각 모름' : agoText(nowSec - r.updated)}`,
+    }));
+  }
+  // 고른 프로필이 지금 목록에 있고 서비스가 받을 때만 유지한다. 아니면 '없음'(빈 값)
+  const profileSelection = (choices, pid, available) => (available && choices.some((c) => c.id === pid) ? pid : '');
+  const PROVIDER_OF = { claude: 'Anthropic', codex: 'OpenAI', gemini: 'Google' };
+  // 질문이 가는 경로(지정한 경로, 없으면 설정에서 고른 기본 경로)의 제공자. 모르면 셋을 모두 적는다(docs/privacy.md 의 경로별 목적지)
+  function providerName(route, prov) {
+    const id = route || (prov && prov.selection && typeof prov.selection.route === 'string' ? prov.selection.route : '');
+    return PROVIDER_OF[str(id).split('.')[0]] || 'Anthropic, OpenAI, Google';
+  }
+  function profileNote(pid, route, prov) {
+    if (!pid) return '';
+    return `사용자 정보: 프로필 ${pid.slice(0, 6)}의 저장 상태(목차와 모델이 도구로 읽는 항목)를 질문에 싣습니다. 이 정보가 고른 경로의 제공자(${providerName(route, prov)})로 전달됩니다.`;
+  }
+  // @pure-end pgprof
+
   // @pure-start pgerr  (오류 문구. 요청 응답의 오류와 질의 기록의 err 는 서로 다른 표다)
-  const FIELD_NAME = { body: '요청 본문', text: '질문', intent: '질문 유형', session: '대화', options: '옵션', 'options.route': '경로', 'options.model': '모델', 'options.local_data': '로컬 데이터' };
+  const FIELD_NAME = { body: '요청 본문', text: '질문', intent: '질문 유형', session: '대화', options: '옵션', 'options.route': '경로', 'options.model': '모델', 'options.local_data': '로컬 데이터', 'options.profile': '사용자 정보' };
   const fieldName = (f) => FIELD_NAME[str(f)] || str(f) || '알 수 없는 항목';
   // 경로를 지정한 질문이 서버에서 거부될 때(409)의 코드별 문구. link 는 문구 옆에 붙일 이동 링크의 종류다.
   const ROUTE_ERR = {
@@ -214,6 +247,7 @@
     if (status === 400 && code === 'bad_query') {
       if (field === 'options.route' || field === 'options.model') return out('이 서비스는 질문마다 경로를 지정받지 못합니다. 경로를 기본 경로로 두고 보내세요.');
       if (field === 'options.local_data') return out('이 서비스는 로컬 데이터 선택을 받지 못합니다. 서비스를 새 버전으로 바꾸세요.');
+      if (field === 'options.profile') return out('사용자 정보 선택을 서비스가 받지 못했습니다. 사용자 정보를 다시 고르거나 없음으로 두고 보내세요.');
       return out(`질문 형식이 올바르지 않습니다: ${fieldName(field)}`);
     }
     if (status === 409 && code === 'setup_required') {
@@ -221,6 +255,8 @@
       return out(setupText(r), 'providers');
     }
     if (ROUTE_ERR[code] && (status === 409 || status === 400)) return out(ROUTE_ERR[code][0], ROUTE_ERR[code][1]);
+    if (status === 400 && code === 'profile_not_found') return out('고른 사용자 정보를 찾지 못했습니다. 목록을 새로 읽었으니 다시 고르세요.');
+    if (status === 409 && code === 'profile_unavailable') return out('이 서비스에는 사용자 정보 저장소가 없습니다. 사용자 정보를 없음으로 두고 보내세요.');
     if (status === 409 && code === 'paused') return out('질문 처리가 멈춰 있습니다. 트레이에서 다시 시작한 뒤 보내세요.');
     if (status === 409 && code === 'busy') return out('앞 질문이 아직 끝나지 않았습니다. 끝난 뒤 다시 보내세요.');
     if (status === 409 && code === 'queue_full') return out('대기 중인 질문이 많습니다. 잠시 뒤 다시 보내세요.');
@@ -434,6 +470,7 @@
     els: {}, caps: null, capsStatus: 0, prov: null, provStatus: 0, choices: [],
     route: '', model: null, effort: null,  // 질문마다 고르는 경로(빈 값이 기본 경로)와 모델 단계·추론 깊이
     localOn: true,                         // 서버가 toggle 을 켜 준 경우에만 쓰는 스위치 값
+    profiles: [], profile: '',             // 적재된 프로필 목록(GET /api/profiles)과 고른 프로필(빈 값이 없음)
     session: null, items: [], nextId: 1, sending: false, announced: new Map(), logSig: '',
   };
   const turns = () => S.items.filter((i) => i.kind === 'turn').map((i) => i.turn);
@@ -461,6 +498,13 @@
     } catch (_) { S.provStatus = 0; S.prov = null; }
     rebuildChoices();
   }
+  async function loadProfiles() {
+    try {
+      const r = await jget('/api/profiles');
+      S.profiles = r.ok ? profileChoices(r.data, Date.now() / 1000) : [];
+    } catch (_) { S.profiles = []; }
+    S.profile = profileSelection(S.profiles, S.profile, profileAvailable(S.caps));
+  }
   function rebuildChoices() {
     S.choices = routeChoices(S.prov, connectOf());
     const sel = routeSelection(S.choices, S.route, S.model, S.effort);
@@ -468,6 +512,7 @@
   }
   async function refreshAll() {
     await Promise.all([loadCaps(), loadProviders()]);
+    await loadProfiles();
     renderAll();
   }
 
@@ -497,7 +542,8 @@
     const text = str(S.els.text.value).trim();
     S.items = S.items.filter((i) => i.kind !== 'error');
     const local = localState();
-    const body = askBody({ text, session: S.session, route: S.route, model: S.model, effort: S.effort, localToggle: local.toggle && local.present, localOn: S.localOn });
+    const body = askBody({ text, session: S.session, route: S.route, model: S.model, effort: S.effort, localToggle: local.toggle && local.present, localOn: S.localOn,
+      profileOk: profileAvailable(S.caps), profile: S.profile });
     S.sending = true;
     renderAll();
     try {
@@ -505,6 +551,7 @@
       if (!r.ok || !data || typeof data.qid !== 'string') {
         const e = askError(r.status, data, r.headers.get('Retry-After'));
         addItem({ kind: 'error', text: e.text, link: e.link });
+        if (data && (data.error === 'profile_not_found' || data.error === 'profile_unavailable')) { await loadCaps(); await loadProfiles(); }
       } else {
         const turn = newTurn(data, text);
         S.session = turn.session || S.session;
@@ -606,13 +653,17 @@
     e.model.addEventListener('change', () => { S.model = e.model.value === '' ? null : e.model.value; renderBar(); });
     e.effort = h('select', { id: 'pg-effort', class: 'pg-select', 'aria-describedby': 'pg-bar-note' });
     e.effort.addEventListener('change', () => { S.effort = e.effort.value === '' ? null : e.effort.value; renderBar(); });
+    e.profile = h('select', { id: 'pg-profile', class: 'pg-select', 'aria-describedby': 'pg-prof-note' });
+    e.profile.addEventListener('change', () => { S.profile = profileSelection(S.profiles, e.profile.value, profileAvailable(S.caps)); renderBar(); });
+    e.profNote = h('p', { class: 'pg-bar-note', id: 'pg-prof-note', hidden: true });
     e.usage = h('div', { class: 'pg-usage', hidden: true, 'aria-live': 'off' });
     e.fresh = h('button', { type: 'button', class: 'btn btn-ghost pg-new', on: { click: newChat } }, '새 대화');
     e.note = h('p', { class: 'pg-bar-note', id: 'pg-bar-note' });
     e.sessVal = null;
     e.sess = h('p', { class: 'pg-sess', hidden: true });
     return h('header', { class: 'pg-bar' },
-      h('div', { class: 'pg-bar-row' }, selectLabeled('경로', 'pg-route', e.route), selectLabeled('모델', 'pg-model', e.model), e.effortPick = selectLabeled('추론 깊이', 'pg-effort', e.effort), e.usage, e.fresh), e.note, e.sess);
+      h('div', { class: 'pg-bar-row' }, selectLabeled('경로', 'pg-route', e.route), selectLabeled('모델', 'pg-model', e.model), e.effortPick = selectLabeled('추론 깊이', 'pg-effort', e.effort),
+        e.profPick = selectLabeled('사용자 정보', 'pg-profile', e.profile), e.usage, e.fresh), e.note, e.profNote, e.sess);
   }
   // 선택한 경로(없으면 지금 쓰는 경로)의 구독 사용량 작은 막대. 값을 모르는 서비스·경로면 숨긴다
   function renderUsage() {
@@ -646,6 +697,19 @@
       e.effort.replaceChildren(...c.efforts.map((x) => h('option', { value: x.id, text: `${x.label}${x.res ? ` · ${x.res}` : ''}` })));
       e.effort.value = S.effort === null ? defaultEffort(c) : S.effort;
     }
+    // 사용자 정보: 서비스가 받을 때만 보인다. 바뀔 때만 다시 만든다(열린 목록이 주기적 새로고침에 닫히지 않게)
+    const profOk = profileAvailable(S.caps);
+    e.profPick.hidden = !profOk;
+    const psig = JSON.stringify(S.profiles);
+    if (e.profSig !== psig) {
+      e.profSig = psig;
+      e.profile.replaceChildren(h('option', { value: '', text: '없음' }), ...S.profiles.map((p) => h('option', { value: p.id, text: p.label })));
+    }
+    e.profile.value = S.profile;
+    e.profile.disabled = !S.profiles.length;
+    const pnote = profOk ? profileNote(S.profile, S.route, S.prov) : '';
+    e.profNote.textContent = pnote;
+    e.profNote.hidden = !pnote;
     const parts = [routeNote(S.choices, S.route, S.model, S.prov, S.effort)];
     if (c && c.warn) parts.push(c.warn);
     if (routeWebOff(S.choices, S.route, S.prov)) parts.push(WEB_OFF_NOTE);
@@ -807,7 +871,7 @@
     for (const name of ['query', 'stage', 'progress', 'part', 'answer']) window.WaskDash.onSse(name, onEvent(name));
     refreshAll();
     S.els.text.focus();
-    setInterval(() => { if (!document.hidden) { Promise.all([loadProviders(), loadCaps()]).then(() => { renderBar(); renderComposer(); renderLog(); }); } }, REFRESH_MS);
+    setInterval(() => { if (!document.hidden) { Promise.all([loadProviders(), loadCaps()]).then(loadProfiles).then(() => { renderBar(); renderComposer(); renderLog(); }); } }, REFRESH_MS);
     setInterval(() => {
       for (const t of turns()) if (turnActive(t) && Date.now() / 1000 - t.t0 > POLL_MS / 1000) pollTurn(t);
     }, POLL_MS);
