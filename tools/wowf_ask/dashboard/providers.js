@@ -393,6 +393,7 @@
         if (res.ok && res.body) {
           f.state = str(res.body.state);
           f.errorCode = str(res.body.error_code);
+          f.url = polledUrl(f.url, res.body);   // 인증 주소가 로그인 시작 뒤에 나오면 여기서 받는다
           if (f.state === 'succeeded') {
             delete P.flow[id];
             note(id, '로그인했습니다.', 'ok');
@@ -569,6 +570,10 @@
     if (kind === 'terminal') return '기다리는 시간이 지났습니다. 터미널에서 마친 뒤 `연결 확인`을 누르세요.';
     if (kind === 'web') return '기다리는 시간이 지났습니다. 다시 로그인하세요.';
     return '';
+  }
+  // 로그인 진행 응답(login_state)에 인증 주소가 나오면 받는다. https 만 쓰고, 없거나 안전하지 않으면 이전 값을 둔다
+  function polledUrl(prev, body) {
+    return safeHttpsUrl(body && body.url) || prev || '';
   }
   // @pure-end loginflow
 

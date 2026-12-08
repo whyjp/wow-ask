@@ -620,20 +620,29 @@ class ProvidersViewTest(unittest.TestCase):
 
     def test_mock_login_url_and_web_options(self):
         m = self.mock
-        m.prov_reset("allok", {"url": ["1"], "web": ["1"]})
-        code, body = m.prov_post("/api/providers/codex.cli/login", {})
+        m.prov_reset("allok", {"url": ["1"]})
+        code, body = m.prov_post("/api/providers/codex.cli/login", {})      # codex·agy 는 늘 웹 로그인(kind=browser)
         self.assertEqual((code, body["kind"], body["url"].startswith("https://")), (202, "browser", True))
         self.assertTrue(body["login_id"])
+        self.assertTrue(m.prov_login_state("codex.cli", body["login_id"])[1]["url"].startswith("https://"))   # 진행 응답에도 주소가 있다
+        self.assertEqual(m.prov_view()["routes"][3]["status"]["state"], "logged_in")        # 웹 로그인은 상태를 logging_in 으로 바꾸지 않는다
         m.prov_reset("allok", {"url": ["1"]})
-        code, body = m.prov_post("/api/providers/codex.cli/login", {})
-        self.assertEqual((code, body["kind"], body["command"], body["url"].startswith("https://")), (202, "terminal", "codex login", True))
+        code, body = m.prov_post("/api/providers/claude.cli/login", {})
+        self.assertEqual((code, body["kind"], body["command"], body["url"].startswith("https://")), (202, "terminal", "claude auth login", True))
+        m.prov_reset("allok", {"url": ["1"], "web": ["1"]})
+        code, body = m.prov_post("/api/providers/claude.cli/login", {})      # web=1: 터미널 경로도 웹으로
+        self.assertEqual((code, body["kind"]), (202, "browser"))
         m.prov_reset("allok", {"urlkind": ["http"]})
         self.assertTrue(m.prov_post("/api/providers/codex.cli/login", {})[1]["url"].startswith("http://"))
         m.prov_reset("allok")
-        self.assertNotIn("url", m.prov_post("/api/providers/codex.cli/login", {})[1])
+        body = m.prov_post("/api/providers/codex.cli/login", {})[1]
+        self.assertNotIn("url", body)
+        self.assertNotIn("url", m.prov_login_state("codex.cli", body["login_id"])[1])
         m.prov_reset("allok")
-        self.assertEqual(m.prov_post("/api/providers/codex.cli/logout", {})[0], 202)
+        self.assertEqual(m.prov_post("/api/providers/codex.cli/logout", {})[0], 202)      # codex 로그아웃은 터미널
         self.assertEqual(m.prov_view()["routes"][3]["status"]["state"], "logged_out")
+        code, body = m.prov_post("/api/providers/gemini.agy/logout", {})                  # agy 는 로그아웃 명령 미확인
+        self.assertEqual((code, body["error"]), (501, "not_implemented"))
 
     def test_mock_not_installed_check_and_install_after(self):
         """설치 안 됨 경로: 로그인·연결 확인이 409 not_installed. install_after 를 주면 그 뒤 연결 확인이 설치를 확인하고(logged_out) 로그인이 열린다."""
@@ -647,13 +656,13 @@ class ProvidersViewTest(unittest.TestCase):
         code, body = m.prov_post("/api/providers/codex.cli/check", {})
         self.assertEqual((code, body["status"]["state"]), (200, "logged_out"))
         code, body = m.prov_post("/api/providers/codex.cli/login", {})
-        self.assertEqual((code, body["kind"]), (202, "terminal"))
+        self.assertEqual((code, body["kind"]), (202, "browser"))
         m.prov_reset("ready")
         m.prov_post("/api/providers/gemini.agy/login", {})
-        self.assertEqual(m.prov_view()["routes"][2]["status"]["state"], "logging_in")
-        m.prov_reset("ready", {"agyunk": ["1"]})
-        m.prov_post("/api/providers/gemini.agy/login", {})
-        self.assertEqual(m.prov_view()["routes"][2]["status"]["state"], "unknown")   # 상태 명령이 없는 경로는 로그인 뒤에도 확인 안 됨
+        self.assertEqual(m.prov_view()["routes"][2]["status"]["state"], "unknown")   # 상태 명령이 없는 경로는 웹 로그인을 시작해도 확인 안 됨으로 남는다
+        m.prov_reset("ready")
+        m.prov_post("/api/providers/claude.cli/login", {})
+        self.assertEqual(m.prov_view()["routes"][1]["status"]["state"], "logging_in")      # 터미널 로그인은 상태 재확인을 기다린다
 
 
 class ViewRegistryNodeTests(unittest.TestCase):
@@ -906,6 +915,21 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertEqual((r["notInstalled"], r["notInstalledNoGuide"]), ("not_installed", "error"))
         self.assertEqual((r["other"], r["empty"], r["nobody"]), ("error", "error", "web"))
         self.assertEqual(r["give"], ["기다리는 시간이 지났습니다. 터미널에서 마친 뒤 `연결 확인`을 누르세요.", "기다리는 시간이 지났습니다. 다시 로그인하세요.", "", ""])
+
+    def test_poll_login_takes_the_auth_url_that_appears_later(self):
+        """login_state 응답의 url 을 진행 흐름이 받는다(시작 응답에는 null 이었다가 나중에 나온 주소). https 가 아니면 이전 값을 둔다."""
+        r = self._run(["p:rows", "p:loginflow"], """
+          return {
+            later: polledUrl('', { state: 'awaiting_browser', url: 'https://auth.example.invalid/oauth?x=1' }),
+            keep: polledUrl('https://a.example.invalid/', { state: 'awaiting_browser' }),
+            http: polledUrl('', { url: 'http://auth.example.invalid/x' }), httpKeep: polledUrl('https://a.example.invalid/', { url: 'javascript:alert(1)' }),
+            userinfo: polledUrl('', { url: 'https://u:p@auth.example.invalid/x' }), nul: polledUrl(null, null), nulUrl: polledUrl(undefined, { url: null }),
+          };""")
+        self.assertEqual(r["later"], "https://auth.example.invalid/oauth?x=1")
+        self.assertEqual((r["keep"], r["httpKeep"]), ("https://a.example.invalid/", "https://a.example.invalid/"))
+        self.assertEqual((r["http"], r["userinfo"], r["nul"], r["nulUrl"]), ("", "", "", ""))
+        poll = self.pjs.split("function pollLogin(id)", 1)[1][:1500]
+        self.assertIn("f.url = polledUrl(f.url, res.body)", poll)
 
     def test_login_wiring_pins_rows_and_overlays_follow_helpers(self):
         """문자열로 보는 배선: 로그인 응답은 분류 함수를 거치고, 설치 안 됨 거절은 행으로 올라와 설치 안내·연결 확인을 쓰고, 포기 문구·바깥 클릭·메뉴 포커스는 순수 함수를 쓴다."""

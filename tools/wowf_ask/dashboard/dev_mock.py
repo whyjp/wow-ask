@@ -1049,7 +1049,6 @@ def profile_summary(p):
 #   url=1  로그인 응답에 인증 주소(url)를 넣는다   web=1  CLI 경로도 터미널 창 없는 웹 로그인(kind=browser, 받는 쪽 loopback)으로 답한다
 #   urlkind=http  url 을 http 주소로 준다(화면은 링크로 쓰지 않아야 한다)
 #   install_after=<초>  설치 안 됨 경로가 그 초 뒤부터 `연결 확인` 에서 설치된 것으로 보인다(logged_out 이 된다). 기본은 끝내 설치 안 됨
-#   agyunk=1  agy 터미널 로그인 뒤에도 상태가 확인 안 됨(unknown)으로 남는다(상태 명령이 없는 경로)
 #   conflict=1  다음 select 가 rev_conflict   tiers=1  tiers_ignored   days=<n>  만료까지 일수
 import wask.connect.models as _cmodels  # noqa: E402
 import wask.connect.notices as _cnotices  # noqa: E402
@@ -1109,7 +1108,7 @@ def prov_reset(scenario="first", q=None):
                  "receive": one("receive", "loopback"), "hold": one("hold") == "1", "termfail": one("termfail") == "1",
                  "conflict": one("conflict") == "1", "tiers": one("tiers") == "1", "logins": {},
                  "url": one("url") == "1", "web": one("web") == "1", "urlkind": one("urlkind", "https"),
-                 "install_after": float(one("install_after", "-1")), "t0": time.time(), "agyunk": one("agyunk") == "1"})
+                 "install_after": float(one("install_after", "-1")), "t0": time.time()})
 
 
 def _prov_setup():
@@ -1232,15 +1231,18 @@ def prov_post(path, body):
                     cmd = PROV_TERMINAL_CMD[r.id][0]
                     if PROV["termfail"]:
                         return _perr("terminal_unavailable", "터미널 창을 열 수 없습니다.", 501, command=cmd)
-                    st["state"] = "unknown" if (PROV["agyunk"] and r.id == "gemini.agy") else "logging_in"   # agy 는 상태 명령이 없어 로그인 뒤에도 확인 안 됨으로 남을 수 있다
+                    st["state"] = "logging_in"
                     PROV["logins"]["term:" + r.id] = time.time()
                     return 202, {"schema": 1, "kind": "terminal", "command": cmd, **extra}
                 lid = "mockLogin" + str(len(PROV["logins"]) + 1).zfill(3)
                 PROV["logins"][lid] = {"route": r.id, "t0": time.time(), "state": "awaiting_code" if PROV["receive"] == "paste" else "awaiting_browser"}
-                st["state"] = "logging_in"
+                if r.auth == "oauth_pkce":      # CLI 가 인증을 하는 경로(cli_web)는 상태를 logging_in 으로 두지 않고 login_state 로 진행을 본다
+                    st["state"] = "logging_in"
                 return 202, {"schema": 1, "kind": "browser", "login_id": lid, "receive": PROV["receive"], "expires_at": int(time.time() + 600), **extra}
             if act == "logout":
-                if _croutes.login_kind(r) == "terminal":
+                if r.id == "gemini.agy":
+                    return _perr("not_implemented", "이 경로는 연결 해제를 아직 지원하지 않습니다.", 501)      # 벤더 로그아웃 명령 이름 미확인(36e K-05)
+                if r.auth != "oauth_pkce":
                     cmd = PROV_TERMINAL_CMD[r.id][1]
                     if PROV["termfail"]:
                         return _perr("terminal_unavailable", "터미널 창을 열 수 없습니다.", 501, command=cmd)
@@ -1278,7 +1280,10 @@ def prov_login_state(rid, lid):
             lg["state"] = "succeeded"
         if lg["state"] == "succeeded":
             PROV["status"][rid].update(_pst("logged_in", None, 41))
-        return 200, {"schema": 1, "state": lg["state"]}
+        out = {"schema": 1, "state": lg["state"]}
+        if PROV["url"] and lg["state"] in ("awaiting_browser", "awaiting_code"):
+            out["url"] = f"{PROV['urlkind']}://auth.example.invalid/oauth?mock=1"      # 인증 주소는 시작 응답이나 진행 응답에서 나온다
+        return 200, out
 
 
 
