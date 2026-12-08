@@ -29,9 +29,8 @@ import subprocess
 import threading
 import time
 from dataclasses import replace
-from urllib.parse import urlsplit
 
-from wask.connect import child_env, cli_locate, errors, jobobj, spawn
+from wask.connect import auth_url, child_env, cli_locate, errors, jobobj, spawn
 from wask.connect.errors import ConnectError
 from wask.connect.status import BaseAuth, RouteStatus
 
@@ -132,78 +131,6 @@ def parse_status(returncode, text) -> str:
     if re.search(r"api[\s_-]?key", low):
         return "policy_blocked"
     return "unknown"
-
-
-_URL_CANDIDATE = re.compile(r"https://\S+")
-_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
-_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?")
-_TLD = re.compile(r"[A-Za-z]{2,}|xn--[A-Za-z0-9-]*[A-Za-z0-9]")
-_NETLOC = re.compile(r"([^:@\[\]]+)(?::([0-9]{1,5}))?")
-_AUTH_HINTS = ("oauth", "auth", "accounts", "login", "authorize", "client_id", "redirect_uri")
-_TRAIL = ".,;)]}>'\""
-_PAIRS = {")": "(", "]": "[", "}": "{"}
-URL_MAX = 2048
-
-
-def valid_auth_url(u) -> bool:
-    """FE 가 링크로 보일 인증 주소의 형식 검증: https 만, 호스트는 라벨(영숫자·하이픈, 하이픈으로 시작·끝나지 않음) 둘 이상의 이름이고 마지막 라벨은 영문자뿐(숫자·16진 주소 거부)이며
-    `localhost` 와 그 하위 이름이 아니다. 포트는 비우지 않고 1~65535, 사용자 정보·제어 문자·공백 없음, 길이 한도."""
-    if not isinstance(u, str) or not u.startswith("https://") or len(u) > URL_MAX:
-        return False
-    if any(ord(c) <= 0x20 or ord(c) == 0x7F or ord(c) > 0x7E for c in u):
-        return False
-    try:
-        sp = urlsplit(u)
-        host, netloc = sp.hostname, sp.netloc
-    except ValueError:
-        return False
-    if sp.scheme != "https" or sp.username is not None or sp.password is not None or not host:
-        return False
-    m = _NETLOC.fullmatch(netloc)
-    if m is None or (m.group(2) is not None and not 1 <= int(m.group(2)) <= 65535):
-        return False
-    labels = host.split(".")
-    if len(labels) < 2 or not all(_LABEL.fullmatch(x) for x in labels) or _TLD.fullmatch(labels[-1]) is None:
-        return False
-    return labels[-1].lower() != "localhost"
-
-
-def _strip_trailing(u: str) -> str:
-    """끝의 문장 부호를 뗀다. 짝이 맞는 닫는 괄호는 주소의 일부로 남긴다(`https://x/a(b)`)."""
-    while u and u[-1] in _TRAIL:
-        opener = _PAIRS.get(u[-1])
-        if opener is not None and u.count(opener) >= u.count(u[-1]):
-            break
-        u = u[:-1]
-    return u
-
-
-def has_auth_hint(u: str) -> bool:
-    """경로·쿼리에 인증 단서(oauth·auth·accounts·login·authorize·client_id·redirect_uri)가 있는가."""
-    try:
-        sp = urlsplit(u)
-    except ValueError:
-        return False
-    low = (sp.path + "?" + sp.query).lower()
-    return any(h in low for h in _AUTH_HINTS)
-
-
-def auth_urls(line) -> list:
-    """CLI 출력 한 줄의 https 주소 후보 중 검증을 통과한 것(나온 순서)."""
-    if not isinstance(line, str):
-        return []
-    out = []
-    for m in _URL_CANDIDATE.finditer(_ANSI.sub("", line)):
-        u = _strip_trailing(m.group(0))
-        if valid_auth_url(u):
-            out.append(u)
-    return out
-
-
-def find_auth_url(line) -> str | None:
-    """CLI 출력 한 줄에서 인증 주소를 꺼낸다: 인증 단서가 있는 후보가 먼저, 없으면 처음 유효한 후보. 없으면 None."""
-    found = auth_urls(line)
-    return next((u for u in found if has_auth_hint(u)), found[0] if found else None)
 
 
 def _end(proc) -> None:
@@ -384,8 +311,8 @@ class CodexAuth(BaseAuth):
             for line in flow.proc.stdout:
                 if flow.url_hinted:
                     continue
-                found = auth_urls(line)
-                best = next((u for u in found if has_auth_hint(u)), None)
+                found = auth_url.find_auth_urls(line)
+                best = next((u for u in found if auth_url.has_auth_hint(u)), None)
                 if best is not None:
                     flow.url, flow.url_hinted = best, True
                     flow.url_seen.set()

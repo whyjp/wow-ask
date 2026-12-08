@@ -26,7 +26,7 @@ sys.path.insert(0, str(HERE))
 
 import wask.claude_runner as cr  # noqa: E402
 import wask.service as sv  # noqa: E402
-from wask.connect import agy_auth, cli_locate, errors, jobobj, notices, routes, selection, spawn  # noqa: E402
+from wask.connect import agy_auth, auth_url, cli_locate, errors, jobobj, notices, routes, selection, spawn  # noqa: E402
 from wask.connect.agy_auth import AGY, AgyAuth, AgyLocator  # noqa: E402
 from wask.connect.errors import ConnectError  # noqa: E402
 from wask.connect.runtime import ConnectRuntime  # noqa: E402
@@ -699,9 +699,9 @@ class LoginUrlTest(unittest.TestCase):
         good = ("https://accounts.example.test/o/oauth2/auth?client_id=x&state=y", "https://a.example.test:443/p", "https://a.example.test/p",
                 "https://xn--e1afmkfd.xn--p1ai/p", "https://a.b.example.test")
         for u in good:
-            self.assertEqual(agy_auth.auth_url(u), u, u)
-        self.assertEqual(agy_auth.auth_url("HTTPS://A.EXAMPLE.TEST/p"), "https://A.EXAMPLE.TEST/p")      # 스킴은 소문자로 고쳐 낸다
-        self.assertEqual(agy_auth.auth_url("Https://a.example.test/P?Q=1"), "https://a.example.test/P?Q=1")
+            self.assertEqual(auth_url.auth_url(u), u, u)
+        self.assertEqual(auth_url.auth_url("HTTPS://A.EXAMPLE.TEST/p"), "https://A.EXAMPLE.TEST/p")      # 스킴은 소문자로 고쳐 낸다
+        self.assertEqual(auth_url.auth_url("Https://a.example.test/P?Q=1"), "https://a.example.test/P?Q=1")
         bad = ("http://accounts.example.test/x", "https://u:pw@accounts.example.test/x", "https://127.0.0.1/x", "https://[::1]/x",
                "https://localhost/x", "https://a.example.test:8443/x", "javascript:alert(1)", "ftp://a.example.test/x",
                "https://a.example.test/has space", "https://a.example.test/\u00e9", "https://a.example.test/\\x", "https://a.example.test/\x07",
@@ -709,40 +709,40 @@ class LoginUrlTest(unittest.TestCase):
                "https://a.example\u3002test/x", "https://%61.example.test/x", "https://a.example.test:/x", "https://a.example.test:0443/x",
                "https://a.example.test\n", "https://[::1]:443/x", "https://[2001:db8::1]/x")
         for u in bad:
-            self.assertIsNone(agy_auth.auth_url(u), u)
+            self.assertIsNone(auth_url.auth_url(u), u)
 
     def test_host_spellings_that_reach_local_or_numeric_addresses_are_refused(self):
         for u in ("https://0x7f.0.0.1/x", "https://0177.0.0.1/x", "https://127.1/x", "https://2130706433/x", "https://0x7f.0x0.0x0.0x1/x",
                   "https://10.0.0.1/x", "https://192.168.1.1:443/x", "https://app.localhost/x", "https://a.b.localhost/x", "https://LOCALHOST/x",
                   "https://a.example.123/x", "https://a.example.0x1/x", "https://a.example.a1/x", "https://example.t/x", "https://a.example.test:/x",
                   "https://a.example.test:/", "https://a.example.test:8443/x"):
-            self.assertIsNone(agy_auth.auth_url(u), u)
+            self.assertIsNone(auth_url.auth_url(u), u)
 
     def test_length_limit_is_exactly_the_cap(self):
         head = "https://a.example.test/"
-        at_cap = head + "a" * (agy_auth.URL_MAX - len(head))
-        self.assertEqual(len(at_cap), agy_auth.URL_MAX)
-        self.assertEqual(agy_auth.auth_url(at_cap), at_cap)
-        self.assertIsNone(agy_auth.auth_url(at_cap + "a"))
-        self.assertIsNone(agy_auth.auth_url(at_cap + "a" * 2000))
+        at_cap = head + "a" * (auth_url.URL_MAX - len(head))
+        self.assertEqual(len(at_cap), auth_url.URL_MAX)
+        self.assertEqual(auth_url.auth_url(at_cap), at_cap)
+        self.assertIsNone(auth_url.auth_url(at_cap + "a"))
+        self.assertIsNone(auth_url.auth_url(at_cap + "a" * 2000))
 
     def test_an_address_with_auth_hints_beats_a_docs_address(self):
         docs, auth = "https://antigravity.google/docs/help", "https://accounts.example.test/o/oauth2/auth?client_id=x"
-        self.assertEqual(agy_auth.find_auth_url(f"Docs: {docs} Sign in: {auth}"), auth)
-        self.assertEqual(agy_auth.find_auth_url(f"Docs: {docs} and {docs}/more"), docs)           # 단서가 없으면 첫 유효 후보
-        self.assertEqual(agy_auth.find_auth_url(f"first http://bad.example.test/x then {docs}"), docs)
-        self.assertEqual(agy_auth.find_auth_urls(f"{docs} {auth}"), [docs, auth])
+        self.assertEqual(auth_url.find_auth_url(f"Docs: {docs} Sign in: {auth}"), auth)
+        self.assertEqual(auth_url.find_auth_url(f"Docs: {docs} and {docs}/more"), docs)           # 단서가 없으면 첫 유효 후보
+        self.assertEqual(auth_url.find_auth_url(f"first http://bad.example.test/x then {docs}"), docs)
+        self.assertEqual(auth_url.find_auth_urls(f"{docs} {auth}"), [docs, auth])
         for hint in ("https://h.example.test/login", "https://h.example.test/x?redirect_uri=y", "https://h.example.test/authorize",
                      "https://h.example.test/x?client_id=1", "https://h.example.test/signin"):
-            self.assertEqual(agy_auth.find_auth_url(f"{docs} {hint}"), hint, hint)
+            self.assertEqual(auth_url.find_auth_url(f"{docs} {hint}"), hint, hint)
 
     def test_the_first_valid_address_in_a_line_is_found_and_the_rest_is_ignored(self):
         esc = chr(27)
         line = f"{esc}[1mOpen{esc}[0m http://bad.example.test/x or ({esc}[4mhttps://accounts.example.test/auth?a=1&b=2{esc}[0m)."
-        self.assertEqual(agy_auth.find_auth_url(line), "https://accounts.example.test/auth?a=1&b=2")
-        self.assertIsNone(agy_auth.find_auth_url("nothing here"))
-        self.assertIsNone(agy_auth.find_auth_url("http://accounts.example.test/x"))
-        self.assertIsNone(agy_auth.find_auth_url(None))
+        self.assertEqual(auth_url.find_auth_url(line), "https://accounts.example.test/auth?a=1&b=2")
+        self.assertIsNone(auth_url.find_auth_url("nothing here"))
+        self.assertIsNone(auth_url.find_auth_url("http://accounts.example.test/x"))
+        self.assertIsNone(auth_url.find_auth_url(None))
 
 
 class LoginTest(unittest.TestCase):

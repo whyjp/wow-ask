@@ -9,7 +9,7 @@
 - **로그인은 웹(브라우저) OAuth 이고 터미널 창을 열지 않는다.** 와스크는 `agy` 의 로그인 명령(`LOGIN_ARGS`, `[미검증]`)을 창 없는 자식 프로세스(`CREATE_NO_WINDOW`,
   `stdin=DEVNULL`)로 실행하고 CLI 가 직접 브라우저 OAuth 를 한다. 이 자식은 job 에 넣지 않는다: 정상 종료 때 job 이 닫히면 CLI 가 연 브라우저(자손)가
   함께 끝나기 때문이다. 자손 트리는 취소·제한 시간·예외·서비스 종료(`atexit`) 때만 `taskkill /T` 로 끝낸다. 토큰은 CLI 가 보관하고 와스크는 읽지도 쓰지도 않는다.
-  CLI 가 출력한 인증 주소는 형식을 검증한 것(`auth_url`: https, 도메인 이름, 사용자 정보 없음, 제어 문자·공백 없음)만 로그인 응답과 `login_state` 의 `url` 로 낸다.
+  CLI 가 출력한 인증 주소는 형식을 검증한 것(`auth_url.py`: https, 도메인 이름, 사용자 정보 없음, 제어 문자·공백 없음)만 로그인 응답과 `login_state` 의 `url` 로 낸다.
   후보가 여럿이면 인증 단서(`oauth`·`auth`·`accounts`·`login` 등이 경로·쿼리에 있음)가 있는 첫 후보를, 없으면 첫 유효 후보를 낸다.
   종료 판정은 프로세스 종료(`proc.wait`)를 기준으로 하고 출력 읽기는 종료 뒤 잠깐만 기다린다(자손이 출력 파이프를 붙들어도 상태가 멈추지 않는다).
   FE 가 "브라우저가 열리지 않으면 이 주소를 여세요" 링크로 보이고, 와스크가 브라우저를 또 열지는 않는다. 응답은 `{"kind": "browser", "login_id", "receive": "loopback",
@@ -27,9 +27,7 @@
 from __future__ import annotations
 
 import atexit
-import ipaddress
 import os
-import re
 import secrets
 import shutil
 import subprocess
@@ -37,10 +35,9 @@ import tempfile
 import threading
 import time
 import weakref
-from urllib.parse import urlsplit
 
 import wask.wask_paths as wask_paths
-from wask.connect import child_env, cli_locate, errors, jobobj, spawn
+from wask.connect import auth_url, child_env, cli_locate, errors, jobobj, spawn
 from wask.connect.cli_locate import CliLocator, CliSpec, Located
 from wask.connect.errors import ConnectError
 from wask.connect.jobobj import CREATE_NO_WINDOW
@@ -53,7 +50,6 @@ LOGIN_ARGS = ("auth", "login")          # 로그인 명령의 인자 [미검증]
 LOGIN_TIMEOUT_S = 300.0                 # 로그인 프로세스를 기다리는 한도(지나면 끝내고 timeout)
 LOGIN_URL_WAIT_S = 5.0                  # login() 이 인증 주소가 나오기를 기다리는 한도(없어도 응답한다. 주소는 login_state 로도 나온다)
 ERR_LOGIN_FAILED = "login_failed"       # 로그인 프로세스가 0 이 아닌 코드로 끝났다
-URL_MAX = 2048
 DRAIN_WAIT_S = 2.0                      # 프로세스가 끝난 뒤 남은 출력을 읽도록 기다리는 한도(자손이 출력 파이프를 붙들면 이 시간만 기다린다)
 WATCH_TICK_S = 0.2
 CHECK_TIMEOUT_S = 45.0                  # 연결 확인 호출의 프로세스 한도(`--print-timeout` 30초보다 길다)
@@ -64,69 +60,6 @@ NOTE_ABOVE_TESTED = "version_above_tested"
 NOTE_CHECK_FAILED = "check_failed"
 NOTE_CHECK_TIMEOUT = "check_timeout"
 NOTE_VERSION_UNREADABLE = "version_unreadable"
-
-
-_ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
-_URL_RE = re.compile(r"https?://[^\s\"'<>`]+", re.I)
-_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
-_TLD_RE = re.compile(r"^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$")        # 마지막 라벨은 글자뿐(숫자·16진·8진 표기의 IP 를 막는다)
-_AUTH_HINTS = ("oauth", "auth", "accounts", "login", "signin", "sign-in", "authorize", "client_id", "redirect_uri", "response_type")
-
-
-def auth_url(text) -> str | None:
-    """CLI 가 출력한 인증 주소 후보를 검증한다. 통과하면 스킴을 소문자로 고친 주소, 아니면 None. 조건: 길이 상한 이내, 보이는 ASCII 만(공백·제어 문자·비ASCII·역슬래시 없음),
-    https, 사용자 정보(`user:pw@`) 없음, 포트는 없거나 `443`(빈 포트 없음), 호스트는 마지막 라벨이 글자뿐인 점 있는 도메인 이름(IP 주소 표기·`localhost`·`*.localhost` 가 아님)."""
-    if not isinstance(text, str) or not (12 <= len(text) <= URL_MAX):
-        return None
-    if any(not (0x21 <= ord(c) <= 0x7e) or c == "\\" for c in text):
-        return None
-    try:
-        u = urlsplit(text)
-        host, port = u.hostname, u.port
-    except ValueError:
-        return None
-    if u.scheme != "https" or not host or "@" in u.netloc or port not in (None, 443):
-        return None
-    _, colon, port_text = u.netloc.rpartition(":")
-    if colon and port_text != "443":
-        return None
-    host = host.lower()
-    if not _HOST_RE.match(host) or not _TLD_RE.match(host.rsplit(".", 1)[1]) or host == "localhost" or host.endswith(".localhost"):
-        return None
-    try:
-        ipaddress.ip_address(host)
-        return None
-    except ValueError:
-        pass
-    return "https" + text[5:]
-
-
-def _hinted(url: str) -> bool:
-    """경로·쿼리에 인증 단서가 있다(문서·도움말 주소와 구별한다)."""
-    u = urlsplit(url)
-    rest = (u.path + "?" + u.query).lower()
-    return any(h in rest for h in _AUTH_HINTS)
-
-
-def find_auth_urls(line) -> list:
-    """출력 한 줄에서 검증을 통과하는 모든 주소(나온 순서, 색 코드·끝 문장부호는 뗀다)."""
-    if not isinstance(line, str):
-        return []
-    found = (auth_url(m.group(0).rstrip(".,;:!?)]}")) for m in _URL_RE.finditer(_ANSI_RE.sub("", line)))
-    return [u for u in found if u is not None]
-
-
-def pick_auth_url(urls) -> str | None:
-    """후보 가운데 인증 단서가 있는 첫 주소, 없으면 첫 주소."""
-    for u in urls:
-        if _hinted(u):
-            return u
-    return urls[0] if urls else None
-
-
-def find_auth_url(line) -> str | None:
-    """출력 한 줄의 최선의 인증 주소(`pick_auth_url`)."""
-    return pick_auth_url(find_auth_urls(line))
 
 
 def known_dirs(environ) -> list:
@@ -413,10 +346,10 @@ class AgyAuth(BaseAuth):
         """로그인 프로세스의 출력을 끝까지 읽고(파이프가 차지 않게) 인증 주소를 잡는다. 종료 판정은 하지 않는다(감시 스레드가 프로세스 종료로 정한다)."""
         try:
             for raw in lg.proc.stdout:
-                best = find_auth_url(raw)
+                best = auth_url.find_auth_url(raw)
                 if best is None:
                     continue
-                hinted = _hinted(best)
+                hinted = auth_url.has_auth_hint(best)
                 with self._lock:
                     if lg.url is None or (hinted and not lg.url_hinted):       # 단서 있는 첫 주소가 이긴다. 나중 주소는 덮지 못한다
                         lg.url, lg.url_hinted = best, hinted

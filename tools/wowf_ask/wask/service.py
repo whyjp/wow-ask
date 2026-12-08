@@ -411,6 +411,7 @@ EPOCH_EXCLUDED = {
     "wask/connect/notices.py": "연결 계층(docs/36e) 고지 문안. 화면에만 쓰인다",
     "wask/connect/runtime.py": "연결 계층(docs/36e) 질의별 경로 스냅샷. 경로·모델은 서명 앞부분으로 들어가고, 하네스 호출(claude_runner.ask)은 그대로다",
     "wask/connect/api.py": "연결 계층(docs/36e) /api/providers* 처리(대시보드). 답 경로가 import 하지 않는다",
+    "wask/connect/auth_url.py": "연결 계층(docs/36e) CLI 가 출력한 인증 주소의 검증·선택(codex·agy 웹 로그인 공용). 로그인 응답의 표시용 주소만 다루고 답의 내용을 만들지 않는다",
     "wask/connect/cli_locate.py": "연결 계층(docs/36e) CLI 찾기·버전. 실행 여부만 정한다",
     "wask/connect/child_env.py": "연결 계층(docs/36e) 자식 프로세스 환경(인증 변수 제거). 답의 내용을 만들지 않는다",
     "wask/connect/jobobj.py": "연결 계층(docs/36e) Job Object(프로세스 정리)",

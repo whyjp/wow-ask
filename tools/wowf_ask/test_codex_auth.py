@@ -20,7 +20,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from wask.connect import child_env, cli_locate, codex_auth, errors, jobobj, spawn  # noqa: E402
+from wask.connect import auth_url, child_env, cli_locate, codex_auth, errors, jobobj, spawn  # noqa: E402
 from wask.connect.errors import ConnectError  # noqa: E402
 from wask.connect.status import AuthContext, RouteStatus, StatusCache  # noqa: E402
 
@@ -274,11 +274,11 @@ class LogoutTest(unittest.TestCase):
 
 class UrlTest(unittest.TestCase):
     def test_valid_and_invalid_addresses(self):
-        F = codex_auth.find_auth_url
+        F = auth_url.find_auth_url
         ok = {
             "Open this URL: https://auth.example.invalid/oauth/authorize?client_id=x&state=a%20b": "https://auth.example.invalid/oauth/authorize?client_id=x&state=a%20b",
             "(https://auth.example.invalid/a?b=1).": "https://auth.example.invalid/a?b=1",
-            "\x1b[4mhttps://auth.example.invalid:8443/p\x1b[0m": "https://auth.example.invalid:8443/p",
+            "\x1b[4mhttps://auth.example.invalid:443/p\x1b[0m": "https://auth.example.invalid:443/p",
         }
         for line, want in ok.items():
             self.assertEqual(F(line), want, line)
@@ -289,13 +289,13 @@ class UrlTest(unittest.TestCase):
             self.assertIsNone(F(line), line)
 
     def test_validator_alone(self):
-        V = codex_auth.valid_auth_url
+        V = auth_url.valid_auth_url
         self.assertTrue(V("https://auth.example.invalid/x"))
         for u in ("http://auth.example.invalid/x", "https://u@auth.example.invalid/x", "https://auth.example.invalid/ x", "https://auth", None):
             self.assertFalse(V(u), u)
 
     def test_host_forms_that_look_like_addresses_or_local_names_are_refused(self):
-        V = codex_auth.valid_auth_url
+        V = auth_url.valid_auth_url
         for u in ("https://0x7f.0.0.1/a", "https://0177.0.0.1/a", "https://127.1/a", "https://2130706433/x", "https://1.2.3.4.5/x", "https://256.1.1.1/x",
                   "https://foo.localhost/a", "https://a.b.localhost/a", "https://FOO.LOCALHOST/a", "https://localhost/a",
                   "https://a.1/x", "https://a.123/x", "https://auth.example.invalid1/x", "https://a.0x7f/x", "https://a.b.0x7f/x",
@@ -308,13 +308,15 @@ class UrlTest(unittest.TestCase):
             self.assertTrue(V(u), u)
 
     def test_port_range(self):
-        V = codex_auth.valid_auth_url
-        for port, want in ((0, False), (1, True), (443, True), (8443, True), (65535, True), (65536, False), (99999, False), (100000, False), ("00000", False),
-                           ("0443", True)):
+        """공통 검증기(auth_url.py): 포트는 없거나 443 만 받는다(인증 주소는 표준 https 포트). 빈 포트·0·`0443` 표기·그 밖의 포트는 거부."""
+        V = auth_url.valid_auth_url
+        for port, want in ((0, False), (1, False), (443, True), (8443, False), (65535, False), (65536, False), (99999, False), (100000, False), ("00000", False),
+                           ("0443", False)):
             self.assertEqual(V(f"https://auth.example.invalid:{port}/x"), want, port)
+        self.assertTrue(V("https://auth.example.invalid/x"))
 
     def test_trailing_punctuation_is_stripped_but_balanced_brackets_stay(self):
-        F = codex_auth.find_auth_url
+        F = auth_url.find_auth_url
         cases = {
             "https://auth.example.invalid/a(b)": "https://auth.example.invalid/a(b)",
             "see https://auth.example.invalid/a(b).": "https://auth.example.invalid/a(b)",
@@ -330,7 +332,7 @@ class UrlTest(unittest.TestCase):
             self.assertEqual(F(line), want, line)
 
     def test_an_address_with_an_auth_hint_beats_an_earlier_one_without(self):
-        F = codex_auth.find_auth_url
+        F = auth_url.find_auth_url
         docs, signin = "https://docs.example.invalid/help", "https://auth.example.invalid/oauth/authorize?client_id=x"
         self.assertEqual(F(f"Docs: {docs} and Sign in: {signin}"), signin)
         self.assertEqual(F(f"Sign in: {signin} Docs: {docs}"), signin)
