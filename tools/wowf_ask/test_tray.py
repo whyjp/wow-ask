@@ -26,9 +26,11 @@ import wask.service_control as service_control  # noqa: E402
 import wask.tray as tray  # noqa: E402
 import wask.tray_app as tray_app  # noqa: E402
 import wask.wask_paths as wp  # noqa: E402
+from wask.host import Host, host_for  # noqa: E402
 
 REPO = HERE.parent.parent
 WIN = sys.platform == "win32"
+WIN_HOST, MAC_HOST = host_for("win32"), host_for("darwin")
 
 
 def tmpdir() -> str:
@@ -83,6 +85,7 @@ def guard_real_world(case: unittest.TestCase) -> None:
               mock.patch.dict(app.open_edge.__kwdefaults__, {"popen": _blocked("msedge 실행")}),
               mock.patch.dict(app.spawn_service.__kwdefaults__, {"popen": _blocked("서비스 분리 실행")}),
               mock.patch.object(os, "startfile", lambda path, *a, **k: TOUCHED.append(("탐색기", str(path))), create=True),
+              mock.patch.object(Host, "open_folder", lambda self, path, run=None: TOUCHED.append(("탐색기", str(path)))),      # macOS 의 Finder(`open`)
               mock.patch.object(webbrowser, "open", lambda url, *a, **k: TOUCHED.append(("브라우저", url)) or True),
               mock.patch.dict(sys.modules, {"pystray": guard})):
         p.start()
@@ -822,7 +825,7 @@ class Rig(TmpCase):
                   make_tray=FakeTray, spawn=self.spawn, read_service=self.read_service,
                   fetch_state=lambda url: self.state, send_control=self.send_control, open_folder=lambda p: self.opened.append(p),
                   close_politely=self.close_politely, kill_tree=self.kill_tree, kill_process=self.kill_process, identity=self.identity,
-                  environ={}, sleep=self.sleep, clock=lambda: self.now[0])
+                  environ={}, sleep=self.sleep, clock=lambda: self.now[0], host=WIN_HOST)
         kw.update(over)
         return tray_app.Deps(**kw)
 
@@ -881,6 +884,19 @@ class MenuTest(Rig):
         self.assertEqual(kw["stdin"], subprocess.DEVNULL)
         self.assertEqual(kw["env"]["PYTHONUTF8"], "1")
         self.assertEqual(Path(kw["cwd"]), self.p.shell_dir)
+
+    def test_darwin_window_process_has_no_creation_flags(self):
+        """macOS 의 Popen 은 creationflags 를 받지 않는다(ValueError 는 OSError 가 아니라 메뉴 동작을 죽인다)."""
+        ctl = tray_app.Controller(self.p, self.deps(host=MAC_HOST), forward=["--data-dir", "D"])
+        ctl.tray = FakeTray(items=ctl.items())
+        ctl.tray.click("열기")
+        cmd, kw = self.spawned[0]
+        self.assertEqual(cmd[5], "--window-only")
+        self.assertNotIn("creationflags", kw)
+        self.assertEqual(kw["stdin"], subprocess.DEVNULL)
+
+    def test_default_deps_follow_this_os(self):
+        self.assertEqual(tray_app.Deps(acquire=None, ensure_service=None, run_window=None, open_log=None, read_app_info=None).host, host_for())
 
     def test_login_opens_the_providers_view(self):
         ctl = self.controller()
@@ -1414,6 +1430,11 @@ class GuardTest(TmpCase):
         self.assertEqual([t[0] for t in TOUCHED], ["메시지 상자", "탐색기", "브라우저", "진짜 트레이 아이콘", "진짜 트레이 메뉴", "진짜 트레이 메뉴 항목"])
         TOUCHED.clear()                                     # 이 시험은 일부러 닿았으므로 기록을 비운다
 
+    def test_the_default_open_folder_goes_through_the_host_and_is_recorded(self):
+        tray_app.open_folder(self.td)
+        self.assertEqual(TOUCHED, [("탐색기", str(self.td))])
+        TOUCHED.clear()                                     # 이 시험은 일부러 닿았으므로 기록을 비운다
+
     def test_the_detached_service_spawn_stays_blocked_unless_a_test_allows_it(self):
         import wask.app as app
         with self.assertRaises(AssertionError):
@@ -1451,13 +1472,26 @@ class TaskkillArgumentsTest(unittest.TestCase):
 
         def run(args, **kw):
             calls.append((args, kw))
-        tray_app.close_politely(7, run=run)
-        tray_app.kill_process(8, run=run)
-        tray_app.kill_tree(9, run=run)
+        tray_app.close_politely(7, run=run, host=WIN_HOST)
+        tray_app.kill_process(8, run=run, host=WIN_HOST)
+        tray_app.kill_tree(9, run=run, host=WIN_HOST)
         self.assertEqual([c[0] for c in calls], [["taskkill", "/PID", "7"], ["taskkill", "/PID", "8", "/F"], ["taskkill", "/PID", "9", "/F", "/T"]])
         for _, kw in calls:
             self.assertEqual(kw["creationflags"], tray_app.CREATE_NO_WINDOW)
             self.assertEqual(kw["stdin"], subprocess.DEVNULL)
+
+    def test_darwin_has_no_taskkill_and_nothing_raises(self):
+        """macOS 에는 taskkill 이 없다(FileNotFoundError). 생성 플래그 없이 부르고(있으면 ValueError), 실패는 삼켜 종료 순서가 이어진다."""
+        calls = []
+
+        def run(args, **kw):
+            calls.append(kw)
+            raise FileNotFoundError(2, "taskkill")
+        tray_app.close_politely(7, run=run, host=MAC_HOST)
+        tray_app.kill_process(8, run=run, host=MAC_HOST)
+        tray_app.kill_tree(9, run=run, host=MAC_HOST)
+        self.assertEqual(len(calls), 3)
+        self.assertFalse([kw for kw in calls if "creationflags" in kw])
 
     def test_only_the_service_kill_uses_the_tree_flag(self):
         src = (HERE / "wask" / "tray_app.py").read_text(encoding="utf-8")
