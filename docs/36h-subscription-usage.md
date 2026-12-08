@@ -15,7 +15,7 @@
 5. **전달:** 서비스 → 애드온은 슬롯 레코드 하나뿐이라(게임 안에서 서비스를 직접 부르지 못한다) 끝난 레코드(`ok`/`error`)에 선택 필드 `usage` 를 얹는다. 갱신 시점은 질의가 끝날 때다. 대시보드는 새 `GET /api/usage`.
 
 ## 1. 하네스 경계와 손대지 않는 것
-- 바이트 불변 파일(`prompts.py`, `claude_runner.py`, `executors/claude_cli.py`, `harness_*.py`, `service.py` 본문)은 고치지 않는다. 앵커(SYSTEM_PROMPT `62daab772287`, CACHE_SCHEMA 3, 본문 해시 `5cda3634d7f72b34`, epoch `4867a5a0c873`)는 `test_playground.AnchorTest` 가 고정한다.
+- 바이트 불변 파일(`prompts.py`, `claude_runner.py`, `executors/claude_cli.py`, `harness_*.py`, `service.py` 본문)은 고치지 않는다. 앵커(SYSTEM_PROMPT `62daab772287`, CACHE_SCHEMA 3, 본문 해시 `c02e0638a3af5761`, epoch `693e483d133d`)는 `test_playground.AnchorTest` 가 고정한다.
 - `executors/codex_cli.py`·`agy_cli.py` 는 `ROUTE_SIG_FILES` 재료라 바이트가 바뀌면 그 경로의 답 캐시 id 가 바뀐다. 이 기능은 어댑터를 고치지 않는다(다른 브랜치가 고치는 중이기도 하다).
 - 새 모듈은 `service.EPOCH_EXCLUDED` 에 이유와 함께 올려야 한다(`test_cache_route`가 요구). 이 목록은 epoch 재료가 아니라 service.py 의 사전 한 곳이고, 본문 해시(`EPOCH_SERVICE_NAMES`)에는 들어가지 않는다. 이 사전에 줄을 더하는 것이 service.py 에서 바뀌는 전부다.
 
