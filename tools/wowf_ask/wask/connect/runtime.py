@@ -48,6 +48,8 @@ class Resolved:
     gate: GateResult | None
     tier: str | None = None             # 고른 모델 단계(default·light·medium·high). 고정 표 Route 와 정적 스냅샷은 None
     resolution: dict | None = None      # 단계를 모델로 푼 결과 {model, label, source, stale}(트레이스·진단용)
+    effort: str | None = None           # 고른 추론 깊이(default·low·medium·high·xhigh). 정적 스냅샷은 None
+    effort_resolution: dict | None = None   # 깊이를 건 결과 {value, source, stale}(source: default·alias·live·cache·fallback)
 
 
 @dataclass(frozen=True)
@@ -217,31 +219,50 @@ class ConnectRuntime:
             return sel["models"][route.id]
         return models.default_model(route.id)
 
-    def _resolution(self, route_id: str, tier) -> model_tiers.Resolution:
-        """단계 → 실행할 모델(기다리지 않는다: 지금 있는 목록으로 풀고, 없으면 모델 인자 없음, 모델이 필수인 Route 는 unresolved). 기본 단계의 서비스 `--model` 은 규칙 표가 정한다.
-        어댑터가 없는 Route 는 목록을 부르지 않고 unresolved 로 둔다(자격 증명이 없다)."""
+    def _effort_for(self, route: Route, doc: dict) -> str:
+        """고른 추론 깊이(기억된 값, 없으면 default). 그 Route 가 지원하지 않는 값이면 default."""
+        e = selection.effort_for(doc, route.id)
+        return e if models.valid_effort(route.id, e) else model_tiers.EFFORT_DEFAULT
+
+    def _resolve_pair(self, route_id: str, tier, effort=model_tiers.EFFORT_DEFAULT) -> tuple:
+        """(모델 해석, 깊이 해석). 기다리지 않는다: 지금 있는 목록으로 풀고, 없으면 모델 인자 없음(깊이는 덮어쓰지 않음), 모델이 필수인 Route 는 unresolved.
+        기본 단계의 서비스 `--model` 은 규칙 표가 정한다. 어댑터가 없는 Route 는 목록을 부르지 않고 unresolved 로 둔다(자격 증명이 없다)."""
         rule = model_tiers.RULES.get(route_id)
         miss = model_tiers.SRC_UNRESOLVED if rule is not None and rule.requires_model else model_tiers.SRC_FALLBACK
+        none_eff = model_tiers.EffortResolution(None, "default" if effort == model_tiers.EFFORT_DEFAULT else model_tiers.SRC_FALLBACK)
         if rule is None:
-            return model_tiers.Resolution(None, None, miss)
+            return model_tiers.Resolution(None, None, miss), none_eff
         if rule.requires_model and routes.adapter_missing(route_id):
-            return model_tiers.Resolution(None, None, miss)
+            return model_tiers.Resolution(None, None, miss), none_eff
         sd = self.defaults.model if rule.service_default else None
         try:
-            return self.model_dir.resolve(route_id, tier, sd)
+            return self.model_dir.resolve_pair(route_id, tier, effort, sd)
         except Exception:            # 해석 실패가 질의를 막지 않는다(모델이 필수인 Route 만 질의를 거부한다)
-            return model_tiers.Resolution(None, None, miss, True)
+            return model_tiers.Resolution(None, None, miss, True), none_eff
+
+    def _resolution(self, route_id: str, tier, effort=model_tiers.EFFORT_DEFAULT) -> model_tiers.Resolution:
+        """단계(와 깊이) → 실행할 모델 해석."""
+        return self._resolve_pair(route_id, tier, effort)[0]
+
+    def _effort_resolution(self, route_id: str, tier, effort) -> model_tiers.EffortResolution:
+        return self._resolve_pair(route_id, tier, effort)[1]
+
+    @staticmethod
+    def _exec_effort(route_id: str, er: model_tiers.EffortResolution):
+        """실행기에 인자로 넘길 깊이: param 형 Route 에서 실제로 걸린 값만(suffix 형은 모델 id 에 들어 있어 따로 넘기지 않는다)."""
+        rule = model_tiers.RULES.get(route_id)
+        return er.value if rule is not None and rule.effort_mode == "param" and er.source not in ("default", model_tiers.SRC_FALLBACK) else None
 
     def _unresolved(self, route_id: str, rs: model_tiers.Resolution) -> bool:
         """모델 인자가 필수인 Route(claude.oauth)인데 단계를 모델로 풀지 못했다."""
         rule = model_tiers.RULES.get(route_id)
         return rule is not None and rule.requires_model and rs.model is None
 
-    def _sig_model(self, route_id: str, model):
-        """답 캐시 서명의 모델 자리. 해석한 모델 id(모델이 갱신되면 바뀐다). 목록형 Route 에서 해석하지 못했거나 기본이면 `~default`(단계 이름이 아니다)."""
-        if model is None and model_tiers.is_listing(route_id):
-            return SIG_NO_MODEL
-        return model
+    def _sig_model(self, route_id: str, model, effort=None):
+        """답 캐시 서명의 모델 자리. 해석한 모델 id(모델이 갱신되면 바뀐다). 목록형 Route 에서 해석하지 못했거나 기본이면 `~default`(단계 이름이 아니다).
+        깊이를 실제로 건 질의(`effort`: default 가 아닌 걸린 값)는 뒤에 `+<깊이>` 를 덧붙인다. 깊이가 default 면 이전 서명 그대로다."""
+        base = SIG_NO_MODEL if model is None and model_tiers.is_listing(route_id) else model
+        return f"{base}+{effort}" if effort and base is not None else base
 
     def _list_models(self, route_id: str, args: tuple):
         """목록형 Route 의 목록을 받아 출력 문자열을 돌려준다(실패는 None). CLI 형은 읽기 전용 목록 명령을 실행하고 API 형(claude.oauth)은 인증 공급자의 `list_models` 를 부른다. 찾기·자식 환경(인증 변수 제거)·Job Object 는 그 Route 의 인증 공급자가
@@ -272,10 +293,10 @@ class ConnectRuntime:
         return out if getattr(res, "returncode", 1) == 0 and isinstance(out, str) else None
 
     # ---------- 질의 경로 ----------
-    def resolve(self, route: str | None = None, model=_UNSET) -> Resolved:
+    def resolve(self, route: str | None = None, model=_UNSET, effort=_UNSET) -> Resolved:
         """route·model 을 지정하지 않으면 활성 선택(없으면 claude.cli). model 은 모델 **단계**다(claude.cli 는 예전 별칭 haiku·sonnet·opus 도 받아 단계로 옮긴다).
-        지정한 Route 가 없으면 ConnectError(404 unknown_route), 지정한 모델이 선택지 밖이면 ConnectError(422 invalid). 단계는 `_resolution` 으로 구체 모델이 되어
-        `Resolved.model`·서명·실행기에 들어간다. 추론 전 Gate 실패는 예외가 아니라 Resolved.gate 와 거부 ask 함수다."""
+        지정한 Route 가 없으면 ConnectError(404 unknown_route), 지정한 모델이나 깊이(`effort`: 없으면 기억된 값)가 선택지 밖이면 ConnectError(422 invalid, `field`). 단계(와 깊이)는
+        `_resolve_pair` 로 구체 모델과 실행 깊이가 되어 `Resolved.model`·서명·실행기에 들어간다. 추론 전 Gate 실패는 예외가 아니라 Resolved.gate 와 거부 ask 함수다."""
         doc = self._doc()
         rid = route if route is not None else (selection.current(doc)["route"] or routes.DEFAULT_ROUTE)
         r = routes.get(rid)
@@ -286,22 +307,30 @@ class ConnectRuntime:
         else:
             tier = models.canonical(r.id, model)
             if not models.valid_model(r.id, tier):
-                raise ConnectError(422, "invalid")
-        rs = self._resolution(r.id, tier)
+                raise ConnectError(422, "invalid", field="model")
+        if effort is _UNSET or effort is None:
+            eff = self._effort_for(r, doc)
+        elif models.valid_effort(r.id, effort):
+            eff = effort
+        else:
+            raise ConnectError(422, "invalid", field="effort")
+        rs, er = self._resolve_pair(r.id, tier, eff)
         m = rs.model
+        ex_eff = self._exec_effort(r.id, er)
         g = self._infer_gate(r, doc, rs)
         if g.passed and route is None and not routes.selectable(r):    # 활성 선택인데 활성 경로로 고를 수 없는 Route(관문 전)
             g = GateResult(False, errors.POLICY_BLOCKED, {"cause": "not_eligible"})
-        sig_m = self._sig_model(r.id, m)
+        sig_m = self._sig_model(r.id, m, er.value if er.source not in ("default", model_tiers.SRC_FALLBACK) else None)
         if self.fake_ask is not None:
             cr, fn = self.cache_route_fn(FAKE_CACHE_ID, sig_m), self.fake_ask
         else:
             cr = self.cache_route_fn(self.cache_id(r), sig_m)
-            fn = self._ask_fn(r, m)
+            fn = self._ask_fn(r, m, ex_eff) if ex_eff is not None else self._ask_fn(r, m)       # 깊이를 건 질의만 인자가 늘어난다(호출 모양 유지)
         if not g.passed:
             fn = _refuse(g.reason)
         return Resolved(route=r, model=m, cache_route=cr, ask_fn=fn, gate=g,
-                        tier=tier if model_tiers.tiered(r.id) else None, resolution=rs.view())
+                        tier=tier if model_tiers.tiered(r.id) else None, resolution=rs.view(),
+                        effort=eff if model_tiers.tiered(r.id) else None, effort_resolution=er.view())
 
     def _infer_gate(self, r: Route, doc: dict, rs: model_tiers.Resolution | None = None) -> GateResult:
         """매 추론 전 Gate(2.4). `resolve` 와 `readiness` 가 같은 계산을 쓴다(selectable 은 보지 않는다, A-17).
@@ -310,7 +339,7 @@ class ConnectRuntime:
         rule = model_tiers.RULES.get(r.id)
         if g.passed and rule is not None and rule.requires_model:
             if rs is None:
-                rs = self._resolution(r.id, self._model_for(r, doc))
+                rs = self._resolution(r.id, self._model_for(r, doc), self._effort_for(r, doc))
             if self._unresolved(r.id, rs):
                 return GateResult(False, errors.MODEL_UNRESOLVED)
         return g
@@ -338,8 +367,8 @@ class ConnectRuntime:
             return Resolved(r, m, self.cache_route_fn(r.cache_id, m), _refuse(errors.POLICY_BLOCKED),
                             GateResult(False, errors.POLICY_BLOCKED, {"cause": "snapshot_error"}))
 
-    def _ask_fn(self, route: Route, model) -> Callable:
-        return self.claude_cli_ask(model) if route.id == CLAUDE_CLI else self._executor_ask(route, model)
+    def _ask_fn(self, route: Route, model, effort=None) -> Callable:
+        return self.claude_cli_ask(model) if route.id == CLAUDE_CLI else self._executor_ask(route, model, effort)
 
     def spawn_kw(self) -> dict:
         """claude_runner.ask 의 popen·runner 주입(B2 가 자식 환경·Job Object 래퍼를 넘긴다). 비어 있으면 현행 그대로."""
@@ -404,19 +433,20 @@ class ConnectRuntime:
             pass
         return res
 
-    def build_executor(self, route: Route, model, proc_holder=None):
-        """Route 의 실행기. 클래스가 `for_runtime(rt, *, route, model, proc_holder)` 를 가져야 한다(B3b·B5·B6 가 채운다).
-        아직 없거나 준비되지 않았으면 None."""
+    def build_executor(self, route: Route, model, proc_holder=None, effort=None):
+        """Route 의 실행기. 클래스가 `for_runtime(rt, *, route, model, proc_holder)` 를 가져야 한다(B3b·B5·B6 가 채운다). 깊이를 실행 인자로 거는 실행기(`effort` 를
+        받는 `for_runtime`)에만 `effort=` 를 넘긴다(깊이가 없으면 호출 모양은 그대로). 아직 없거나 준비되지 않았으면 None."""
         cls = _load(route.executor_impl)
         make = getattr(cls, "for_runtime", None)
         if make is None:
             return None
+        kw = {"effort": effort} if effort is not None and "effort" in inspect.signature(make).parameters else {}
         try:
-            return make(self, route=route, model=model, proc_holder=proc_holder)
+            return make(self, route=route, model=model, proc_holder=proc_holder, **kw)
         except NotImplementedError:
             return None
 
-    def _executor_ask(self, route: Route, model) -> Callable:
+    def _executor_ask(self, route: Route, model, effort=None) -> Callable:
         """claude.cli 가 아닌 경로: 실행기를 주입해 claude_runner.ask 를 늘 스트리밍 경로로 부른다(하네스는 하나, 결정 5)."""
         cr = self._runner()
         runner_kw = set(inspect.signature(cr.ask).parameters)
@@ -426,7 +456,7 @@ class ConnectRuntime:
                    local_mcp=None, wowdb=True, wiki_mcp=None, evidence=None, on_lines=None):
             if "executor" not in runner_kw:
                 return {"ok": False, "error": errors.UNSUPPORTED_CAPABILITY, "error_kind": errors.UNSUPPORTED_CAPABILITY}
-            ex = self.build_executor(route, model, proc_holder)
+            ex = self.build_executor(route, model, proc_holder, effort) if effort is not None else self.build_executor(route, model, proc_holder)
             if ex is None:
                 return {"ok": False, "error": errors.UNSUPPORTED_CAPABILITY, "error_kind": errors.UNSUPPORTED_CAPABILITY}
             extra = {}
@@ -468,7 +498,7 @@ class ConnectRuntime:
             if st == reason:
                 return {"needed": True, "reason": reason}
         rule = model_tiers.RULES.get(active)
-        if rule is not None and rule.requires_model and self._unresolved(active, self._resolution(active, self._model_for(r, doc))):
+        if rule is not None and rule.requires_model and self._unresolved(active, self._resolution(active, self._model_for(r, doc), self._effort_for(r, doc))):
             return {"needed": True, "reason": errors.MODEL_UNRESOLVED}      # 고른 단계를 모델로 풀지 못했다(선택은 되지만 질의는 거부된다)
         return {"needed": False, "reason": None}
 
@@ -483,6 +513,7 @@ class ConnectRuntime:
         for r in routes.ROUTES:
             st = self.route_status(r.id)
             m = self._model_for(r, doc)
+            eff = self._effort_for(r, doc)
             g = gate.check_select(r.id, m, doc, disabled, unavail)
             nk = notices.notice_key(r)
             a = self.auth(r.id)
@@ -494,14 +525,16 @@ class ConnectRuntime:
                 "id": r.id, "provider": r.provider, "label": r.label, "auth": r.auth, "policy": r.policy,
                 "selectable": routes.selectable(r) and r.id not in disabled and r.id not in unavail, "badges": routes.badges(r, r.id == active),
                 "status": st.view(), "gate": g.view() if g.reason != "notice_required" else {"passed": True, "reason": None},
-                "models": models.view(r.id, self._resolution), "model": m,
+                "models": models.view(r.id, lambda rid, tier, _e=eff: self._resolution(rid, tier, _e)), "model": m,
+                "efforts": models.effort_view(r.id, lambda rid, e, _t=m: self._effort_resolution(rid, _t, e)), "effort": eff,
                 "login": {"kind": routes.login_kind(r), "in_progress": busy or st.state == "logging_in"},
                 "notice": None if nk is None else {"group": nk[0], "key": nk[1], "version": notices.current(*nk)["version"],
                                                    "acked": notices.acked(doc, *nk)},
             })
         setup = self._setup(doc, active)
         return {"schema": 1, "rev": doc.get("rev", 0),
-                "selection": {"route": active, "model": self._model_for(routes.get(active), doc) if routes.get(active) else None},
+                "selection": {"route": active, "model": self._model_for(routes.get(active), doc) if routes.get(active) else None,
+                              "effort": self._effort_for(routes.get(active), doc) if routes.get(active) else None},
                 "ready": not setup["needed"], "setup": setup, "routes": out, "notices": notices.view(),
                 "tiers_ignored": bool(doc.get("tiers"))}
 
@@ -550,13 +583,14 @@ class ConnectRuntime:
         except Exception:
             pass
 
-    def select(self, route_id, model, rev) -> dict:
+    def select(self, route_id, model, rev, effort=None) -> dict:
         if self.settings is None:
             raise ConnectError(404, "unavailable")
-        doc, changed = selection.apply(self.settings, route_id, model, rev, self.disabled(), self.unavailable())
+        doc, changed = selection.apply(self.settings, route_id, model, rev, self.disabled(), self.unavailable(), effort)
         self._refresh_models(route_id, only_if_missing=True)
         sel = selection.current(doc)
-        return {"schema": 1, "selection": {"route": sel["route"], "model": sel["models"].get(sel["route"])},
+        return {"schema": 1, "selection": {"route": sel["route"], "model": sel["models"].get(sel["route"]),
+                                           "effort": sel.get("efforts", {}).get(sel["route"], model_tiers.EFFORT_DEFAULT)},
                 "rev": doc["rev"], "_changed": changed}
 
     def login(self, route_id: str) -> dict:

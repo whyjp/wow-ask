@@ -1300,8 +1300,8 @@ def connect_skip_salvage(res):
 
 
 class ModelCatalogTest(unittest.TestCase):
-    """선택지는 단계(기본·라이트·미디엄·하이)이고, 실제 모델은 `agy models` 목록에서 푼다(강도 low·medium·high → 라이트·미디엄·하이, xhigh 는 어느 단계에도 없다).
-    모델 id 는 `--model` 로 그대로 넘어가고 답 캐시 서명에 들어간다."""
+    """선택지는 모델 단계(기본·라이트·미디엄·하이)와 추론 깊이(기본·낮음·중간·높음·최고)이고, 실제 모델은 `agy models` 목록에서 푼다. 계열이 크기이고 접미사가 깊이다
+    (지금은 계열이 하나라 모든 크기가 그 계열). 모델 id 는 `--model` 로 그대로 넘어가고 답 캐시 서명에 들어간다."""
     IDS = ["gemini-4-hydrogen-low", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh"]
     LISTING = "Fetching available models...\n" + "".join(f"{i}\t{i}\n" for i in IDS)
 
@@ -1320,8 +1320,9 @@ class ModelCatalogTest(unittest.TestCase):
 
     def test_stored_legacy_values_move_to_tiers_and_unknown_ones_are_dropped(self):
         lenient = selection.lenient({"route": ROUTE, "models": {ROUTE: "gemini-4-hydrogen-medium", "claude.cli": "sonnet", "codex.cli": None}})
-        self.assertEqual(lenient["models"], {ROUTE: "medium", "claude.cli": "medium", "codex.cli": "default"})
-        for old in (None, "gemini-4-hydrogen-xhigh", "gemini-4-hydrogen", "no-such"):
+        self.assertEqual(lenient["models"], {ROUTE: "default", "claude.cli": "medium", "codex.cli": "default"})       # 예전 모델 id: 크기는 기본, 깊이는 접미사
+        self.assertEqual(lenient["efforts"], {ROUTE: "medium"})
+        for old in (None, "gemini-4-hydrogen", "no-such"):
             self.assertEqual(selection.lenient({"route": ROUTE, "models": {ROUTE: old}})["models"], {}, old)             # 버리면 기본 단계로 돌아간다
         self.assertEqual(selection.model_for({"selection": {"route": ROUTE, "models": {ROUTE: None}}}, ROUTE), "default")
         for bad in (None, "gemini-4-hydrogen-low"):
@@ -1332,13 +1333,14 @@ class ModelCatalogTest(unittest.TestCase):
     def test_a_tier_runs_the_listed_model_and_an_unlisted_directory_runs_without_the_flag(self):
         d = model_directory.ModelDirectory(lambda rid, args: self.LISTING)
         self.assertTrue(d.refresh(ROUTE))
-        for tier, want in (("light", "gemini-4-hydrogen-low"), ("medium", "gemini-4-hydrogen-medium"), ("high", "gemini-4-hydrogen-high")):
-            with self.subTest(tier):
-                rig = Rig(self, "ok")
-                rt = rig.runtime(None, model_dir=d)
-                r = rt.resolve(ROUTE, tier)
-                self.assertEqual((r.tier, r.model, r.resolution["source"]), (tier, want, "live"))
-                self.assertTrue(r.cache_route.endswith("|" + want))
+        for eff, want in (("default", "gemini-4-hydrogen-medium"), ("low", "gemini-4-hydrogen-low"), ("high", "gemini-4-hydrogen-high"), ("xhigh", "gemini-4-hydrogen-xhigh")):
+            for tier in ("light", "medium", "high"):                                  # 계열이 하나라 크기는 가르지 않는다
+                with self.subTest(tier=tier, effort=eff):
+                    rig = Rig(self, "ok")
+                    rt = rig.runtime(None, model_dir=d)
+                    r = rt.resolve(ROUTE, tier, eff)
+                    self.assertEqual((r.tier, r.model, r.resolution["source"], r.effort), (tier, want, "live", eff))
+                    self.assertTrue(r.cache_route.endswith("|" + want + ("" if eff == "default" else "+" + eff)))          # 깊이를 정했으면 서명에 `+깊이`
         rig = Rig(self, "ok")
         r = rig.runtime(None).resolve(ROUTE, "high")                                  # 목록이 없다: 예외 없이 모델 인자 없음
         self.assertEqual((r.model, r.resolution["source"], r.cache_route.rsplit("|", 1)[1]), (None, "fallback", "~default"))

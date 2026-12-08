@@ -99,9 +99,9 @@ class FakeRuntime(ConnectRuntime):
         self.delay = delay
         self.hold = None
 
-    def _ask_fn(self, route, model):
+    def _ask_fn(self, route, model, effort=None):
         cap = Capture(self.delay)
-        cap.route_id, cap.model = route.id, model
+        cap.route_id, cap.model, cap.effort = route.id, model, effort
         if self.hold is not None and not self.made:     # 첫 실행기만 붙잡아 작업 스레드를 세운다
             cap.gate = self.hold
         self.made.append(cap)
@@ -396,6 +396,8 @@ class GuardTest(Base):
         self.assert_rejected(ask_req(options={"route": 5}), "bad_query", "options.route")
         self.assert_rejected(ask_req(options={"route": "claude.cli", "model": 7}), "bad_query", "options.model")
         self.assert_rejected(ask_req(options={"model": "haiku"}), "bad_query", "options.model")
+        self.assert_rejected(ask_req(options={"effort": "high"}), "bad_query", "options.effort")           # 깊이도 경로와 함께만
+        self.assert_rejected(ask_req(options={"route": "claude.cli", "effort": 7}), "bad_query", "options.effort")
         e = self.assert_rejected(ask_req(options={"route": "no.such"}), "invalid", "options.route")
         self.assertEqual(e.status, 400)
         self.assert_rejected(ask_req(options={"cache_read": "yes"}), "bad_query", "options.cache_read")
@@ -762,6 +764,15 @@ class RouteTest(Base):
         r, rec = self.run_one(self.pinned("codex.cli"))
         self.assertEqual(rec["status"], "done")
         self.assertEqual([(c.route_id, c.model) for c in self.rt.made if c.calls], [("codex.cli", None)])
+
+    def test_pinned_depth_is_validated_and_recorded_in_the_trace_summary(self):
+        self.make_routed(status={"codex.cli": "logged_in"})
+        ack_route(self.rt, "codex.cli")
+        e = self.assert_gate_rejected(self.pinned("codex.cli", None, effort="max"), "invalid", 409, field="options.effort")
+        self.assertEqual(e.as_dict()["message"], cerrors.API_MESSAGES["invalid"])
+        r, rec = self.run_one(self.pinned("codex.cli", None, effort="high"))
+        self.assertEqual(rec["status"], "done")
+        self.assertEqual([c.effort for c in self.rt.made if c.calls], [None])                                  # 목록이 없어 깊이를 걸지 못한다: 덮어쓰지 않는다
 
     def test_unverified_route_with_dev_switch_env(self):
         from unittest import mock

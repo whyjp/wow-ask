@@ -1,6 +1,6 @@
 """Codex CLI 실행기(docs/36e 4.3, 36b 6.2): `codex exec --json` 의 JSONL 이벤트를 정규 이벤트로 바꾼다. 경로 서명 재료(ROUTE_SIG_FILES).
 
-하네스 모듈과 연결 계층을 import 하지 않는다(실행기 경계, test_executor_boundary). runtime 은 `CodexCliExecutor.for_runtime(rt, *, route, model, proc_holder)` 로
+하네스 모듈과 연결 계층을 import 하지 않는다(실행기 경계, test_executor_boundary). runtime 은 `CodexCliExecutor.for_runtime(rt, *, route, model, proc_holder, effort=None)` 로
 실행기를 만들고 `claude_runner.ask(executor=…)` 에 넘긴다. `for_runtime` 이 runtime 에서 받는 것(덕 타이핑): `rt.auth(route.id)` 의 `spawner`(프로세스 생성 래퍼:
 자식 환경 정리, Job Object, 실행 파일 찾기)·`locator`·`block(reason)`·`blocked`·`blocked_status()`, `rt.status.set(...)`. 없으면 NotImplementedError(runtime 이 unsupported_capability 로 끝낸다).
 
@@ -144,14 +144,16 @@ def mcp_overrides(req) -> list:
     return out
 
 
-def build_argv(req, *, workdir, instructions_path=None, schema_path=None) -> list:
-    """RunRequest → argv. 프롬프트는 stdin(`-`)이라 인자에 없다."""
+def build_argv(req, *, workdir, instructions_path=None, schema_path=None, effort=None) -> list:
+    """RunRequest → argv. 프롬프트는 stdin(`-`)이라 인자에 없다. effort(추론 깊이)가 있으면 `-c model_reasoning_effort="<값>"` 을 더한다(없으면 모델 기본 그대로)."""
     cmd = ["codex", "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
            "-s", "read-only", "-C", str(workdir)]
     if schema_path is not None:
         cmd += ["--output-schema", str(schema_path)]
     if req.model:
         cmd += ["-m", str(req.model)]
+    if effort:
+        cmd += ["-c", f"model_reasoning_effort={toml_str(effort)}"]
     if instructions_path is not None:
         cmd += ["-c", f"model_instructions_file={toml_str(instructions_path)}"]
     cmd += ["-c", 'web_search="disabled"', "-c", "features.shell_tool=false", "-c", 'approval_policy="never"']
@@ -432,8 +434,9 @@ class CodexCliExecutor:
                         hard_isolation=False, cost="tokens")
 
     def __init__(self, popen=subprocess.Popen, *, clock=None, model: str | None = None, proc_holder: list | None = None,
-                 take_refusal=None, blocked=None, on_violation=None, tmp_root=None, reap_grace: float | None = None):
+                 take_refusal=None, blocked=None, on_violation=None, tmp_root=None, reap_grace: float | None = None, effort: str | None = None):
         self.popen = popen
+        self.effort = effort                  # 추론 깊이(`-c model_reasoning_effort`). None 이면 덮어쓰지 않는다
         self.clock = clock or time.monotonic
         self.model = model
         self.proc_holder = proc_holder
@@ -444,7 +447,7 @@ class CodexCliExecutor:
         self.reap_grace = REAP_GRACE_S if reap_grace is None else reap_grace
 
     @classmethod
-    def for_runtime(cls, rt, *, route, model, proc_holder=None):
+    def for_runtime(cls, rt, *, route, model, proc_holder=None, effort=None):
         try:
             auth = rt.auth(route.id)
         except Exception:
@@ -460,7 +463,7 @@ class CodexCliExecutor:
             except Exception:
                 pass
         return cls(popen=sp.popen, model=model, proc_holder=proc_holder, take_refusal=getattr(sp, "take_refusal", None),
-                   blocked=lambda: auth.blocked, on_violation=on_violation)
+                   blocked=lambda: auth.blocked, on_violation=on_violation, effort=effort)
 
     # ---- 결과 조립
     @staticmethod
@@ -501,7 +504,7 @@ class CodexCliExecutor:
             if workdir is None:
                 workdir = tmp / "work"
                 workdir.mkdir()
-            argv = build_argv(req, workdir=workdir, instructions_path=instr, schema_path=schema)
+            argv = build_argv(req, workdir=workdir, instructions_path=instr, schema_path=schema, effort=self.effort)
         except SchemaUnsupported:
             return self._error("no_result", E_SCHEMA_UNSUPPORTED)
         except (ValueError, OSError):

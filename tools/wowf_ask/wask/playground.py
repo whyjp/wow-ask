@@ -59,7 +59,7 @@ CTX_KEYS = ("race", "faction", "class", "level")
 META_KEYS = ("zone", "subzone", "xp", "spec")
 REQ_KEYS = ("session", "intent", "text", "ctx", "options")
 OPTION_DEFAULTS = {"cache_read": False, "cache_write": False, "persona": True, "followup": True,
-                   "route": None, "model": None, "local_data": True}
+                   "route": None, "model": None, "effort": None, "local_data": True}
 CTX_LABEL_HEAD = "가정 캐릭터(게임 정보 아님)"
 FINAL = ("done", "error")
 
@@ -289,7 +289,7 @@ class Entrance:
         for k, v in raw.items():
             if k not in OPTION_DEFAULTS:
                 raise PlaygroundError("bad_query", f"options.{k}")
-            if k in ("route", "model"):
+            if k in ("route", "model", "effort"):
                 if v is not None and not isinstance(v, str):
                     raise PlaygroundError("bad_query", f"options.{k}")
             elif not isinstance(v, bool):
@@ -299,6 +299,8 @@ class Entrance:
             raise PlaygroundError("invalid", "options.route")           # 매니페스트에 없는 경로 id
         if out["model"] is not None and out["route"] is None:
             raise PlaygroundError("bad_query", "options.model")         # 모델은 경로와 함께만 받는다
+        if out["effort"] is not None and out["route"] is None:
+            raise PlaygroundError("bad_query", "options.effort")        # 추론 깊이도 경로와 함께만 받는다
         return out
 
     @staticmethod
@@ -472,11 +474,12 @@ class Entrance:
         if resolve is None:
             raise PlaygroundError("route_unsupported")
         try:
-            res = resolve(rid) if opts["model"] is None else resolve(rid, opts["model"])
+            kw = {k: opts[k] for k in ("model", "effort") if opts[k] is not None}     # 없으면 그 경로의 기억된 값(깊이를 모르는 라우터에는 넘기지 않는다)
+            res = resolve(rid, **kw) if kw else resolve(rid)
         except ConnectError as e:
             if e.code == "unknown_route":
                 raise PlaygroundError("invalid", "options.route") from None
-            raise PlaygroundError(e.code if e.code in connect_errors.API_CODES else "internal", "options.model",
+            raise PlaygroundError(e.code if e.code in connect_errors.API_CODES else "internal", f"options.{e.extra.get('field', 'model')}",
                                   status=GATE_STATUS, message=e.message, extra={"route": rid}) from None
         except Exception as e:
             raise PlaygroundError("internal") from e
@@ -543,7 +546,8 @@ class Entrance:
             summary = None
         rid = getattr(getattr(route, "route", None), "id", None)
         summary = {**(summary or {}), "route": rid, "model": getattr(route, "model", None), "pinned": target is not None,
-                   "tier": getattr(route, "tier", None), "model_source": (getattr(route, "resolution", None) or {}).get("source")}
+                   "tier": getattr(route, "tier", None), "model_source": (getattr(route, "resolution", None) or {}).get("source"),
+                   "effort": getattr(route, "effort", None), "effort_source": (getattr(route, "effort_resolution", None) or {}).get("source")}
         tr.begin(qid, summary)
         return dataclasses.replace(route, ask_fn=tr.tap(qid, route.ask_fn))
 
