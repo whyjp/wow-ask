@@ -6,7 +6,7 @@
 - 모든 Route 의 ask 함수는 `claude_runner.ask` 와 같은 키워드를 받는다(서비스의 `_accepts` 검사를 그대로 통과).
   `**kwargs` 를 받지 않는다(그러면 `_accepts` 가 모든 이름에 참이 된다).
 - 추론 전 Gate 를 지나지 못하면 그 질의는 실행하지 않고 `ok=False` 와 `error_kind` 로 끝난다. 다른 경로로 자동 폴백하지 않는다(36b 8절).
-  활성 선택(경로를 지정하지 않은 질의)은 활성 경로로 고를 수 있는 Route 인지도 본다(손으로 고친 설정의 관문 전 경로를 막는다).
+  활성 선택(경로를 지정하지 않은 질의)은 활성 경로로 고를 수 있는 Route 인지도 본다(손으로 고친 설정이 매니페스트상 고를 수 없는 경로를 가리키면 막는다).
   playground 의 경로 지정은 이 검사를 하지 않는다(A-17). 이 빌드에 어댑터가 없는 Route(routes.ADAPTERS)는 어느 길로도 막힌다.
 - 이 모듈은 `wask.service` 를 import 하지 않는다. 서명 함수(`cache_route`)와 실행 기본값은 생성자로 받는다.
 """
@@ -22,7 +22,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
-from wask.connect import errors, gate, model_directory, model_tiers, models, notices, routes, selection
+from wask.connect import errors, gate, limit_hold, model_directory, model_tiers, models, notices, routes, selection
 from wask.connect.errors import ConnectError
 from wask.connect.gate import GateResult
 from wask.connect.routes import Route
@@ -60,8 +60,11 @@ class RunDefaults:
     timeout: float | None = 180
 
 
-def _sig8(names, src_dir: Path) -> str:
+def _sig8(names, src_dir: Path, variant: str = "") -> str:
+    """경로 서명 해시 8자: 재료 파일의 이름과 바이트. 실행 방식 이름(`variant`, codex 전송)이 있으면 앞에 섞는다(없으면 이전 값 그대로)."""
     h = hashlib.sha256()
+    if variant:
+        h.update(b"variant\0" + variant.encode("utf-8") + b"\0")
     for name in sorted(names):
         h.update(name.encode("utf-8") + b"\0")
         try:
@@ -99,6 +102,18 @@ def tag_error(res):
         if kind:
             res["error_kind"] = kind
     return res
+
+
+def claude_limit(seen: list):
+    """claude.cli 질의 한 번의 줄 중계기가 모은 한도 신호(`limits.Limit` 목록) → 하나. 결과 문구의 사유를 먼저 쓰고, 리셋 시각은 문구에 없으면 rejected 이벤트의 값."""
+    if not seen:
+        return None
+    res = [x for x in seen if x.source == "claude.result"]
+    ev = [x for x in seen if x.source == "claude.event"]
+    base = res[-1] if res else ev[-1]
+    if base.resets_at is None and ev and ev[-1].resets_at is not None:
+        base = replace(base, resets_at=ev[-1].resets_at, scope=base.scope or ev[-1].scope)
+    return base
 
 
 def infer_code(g: GateResult) -> str | None:
@@ -158,6 +173,8 @@ class ConnectRuntime:
         self._sig: dict = {}
         from wask import usage as _usage       # 구독 사용량(docs/36h): 저장소·수집 조정. 연결 계층이 질의 경로의 popen 과 질의 끝을 알려 준다
         self.usage = _usage.attach(self)
+        self.limit_hold = limit_hold.LimitHold(clock=clock)     # 한도 동안 같은 경로를 부르지 않는 차단(36e 2.3)
+        self._pre_limit: dict = {}                              # 경로 → 한도 상태 전의 상태(한도가 풀리면 되돌린다)
 
     # ---------- 공통 ----------
     def _doc(self) -> dict:
@@ -200,9 +217,11 @@ class ConnectRuntime:
         names = routes.ROUTE_SIG_FILES.get(route.id)
         if not names:
             return route.cache_id
-        if route.id not in self._sig:
-            self._sig[route.id] = _sig8(names, self.src_dir)
-        return f"{route.cache_id}.{self._sig[route.id]}"
+        variant = routes.sig_variant(route.id)
+        key = (route.id, variant)
+        if key not in self._sig:
+            self._sig[key] = _sig8(names, self.src_dir, variant)
+        return f"{route.cache_id}.{self._sig[key]}"
 
     def auth(self, route_id: str) -> BaseAuth:
         """Route 의 인증 공급자(한 번 만들어 둔다). 모듈이 아직 없으면 BaseAuth(상태 unknown, 로그인은 not_implemented)."""
@@ -325,7 +344,7 @@ class ConnectRuntime:
         m = rs.model
         ex_eff = self._exec_effort(r.id, er)
         g = self._infer_gate(r, doc, rs)
-        if g.passed and route is None and not routes.selectable(r):    # 활성 선택인데 활성 경로로 고를 수 없는 Route(관문 전)
+        if g.passed and route is None and not routes.selectable(r):    # 활성 선택인데 매니페스트가 활성 경로 선택을 막은 Route
             g = GateResult(False, errors.POLICY_BLOCKED, {"cause": "not_eligible"})
         sig_m = self._sig_model(r.id, m, er.value if er.source not in ("default", model_tiers.SRC_FALLBACK) else None)
         if self.fake_ask is not None:
@@ -395,10 +414,17 @@ class ConnectRuntime:
 
         def ask_fn(q, on_event=None, state_mcp=None, game_mcp=None, tier="deep", proc_holder=None, timeout=None,
                    local_mcp=None, wowdb=True, wiki_mcp=None, evidence=None, on_lines=None):
+            held = self._limit_refusal(CLAUDE_CLI, model)
+            if held is not None:                 # 한도 차단 중: 부르지 않고 같은 안내로 끝낸다
+                return self._note_result(CLAUDE_CLI, held, model)
             if on_event is None and (proc_holder is not None or tier == "deep"):
                 # 스트리밍 경로여야 Popen 을 넘겨받아 kill 할 수 있고, wowdb 호출 기록(서킷 브레이커 근거)이 남는다
                 on_event = lambda _ev: None  # noqa: E731
             extra = dict(spawn)
+            seen: list = []                      # 이 질의의 한도 신호(rate_limit_event rejected, result 오류 문구). 실행기·러너는 고치지 않고 줄 중계기가 읽는다
+            if "popen" in extra:
+                from wask import usage_sources
+                extra["popen"] = usage_sources.wrap_popen(extra["popen"], None, on_limit=seen.append)
             if on_lines is not None and "on_lines" in runner_kw:   # 답 줄 먼저 쓰기(러너 스트림 스레드에서 1회)
                 extra["on_lines"] = on_lines
             if evidence is not None:  # salvage(계약 25.2): 러너가 받는 이름으로 증거 요약 전달
@@ -413,8 +439,12 @@ class ConnectRuntime:
             refusal = self._take_refusal(res)
             if refusal:          # 프로세스를 만들지 않고 거부한 구체 사유(B2 spawn). 재확인은 하지 않는다
                 res["error_kind"] = refusal
-                return self._note_result(CLAUDE_CLI, res)
-            return self._note_result(CLAUDE_CLI, tag_error(self._recheck_after_failure(CLAUDE_CLI, res)))
+                return self._note_result(CLAUDE_CLI, res, model)
+            lim = claude_limit(seen)
+            if lim is not None and isinstance(res, dict) and not res.get("ok"):     # 실패한 질의에서만(추가 사용량이 켜져 있으면 rejected 뒤에도 성공할 수 있다)
+                res["limit"] = lim.view()
+                return self._note_result(CLAUDE_CLI, res, model)
+            return self._note_result(CLAUDE_CLI, tag_error(self._recheck_after_failure(CLAUDE_CLI, res)), model)
         return ask_fn
 
     def _take_refusal(self, res) -> str | None:
@@ -444,10 +474,21 @@ class ConnectRuntime:
             pass
         return res
 
+    def codex_rate_limit_sink(self) -> Callable:
+        """codex app-server 의 `account/rateLimits/updated` 알림(params)을 사용량 창으로 바꿔 사용량 저장소에 넣는 함수(docs/36h, 실행기에 주입한다)."""
+        def sink(params):
+            if not self.usage.enabled or not isinstance(params, dict):
+                return
+            from wask import usage_sources
+            ws = usage_sources.parse_codex_rate_limits({"rateLimits": params.get("rateLimits")})
+            if ws:
+                self.usage.feed_event("codex.cli", ws)
+        return sink
+
     def build_executor(self, route: Route, model, proc_holder=None, effort=None):
         """Route 의 실행기. 클래스가 `for_runtime(rt, *, route, model, proc_holder)` 를 가져야 한다(B3b·B5·B6 가 채운다). 깊이를 실행 인자로 거는 실행기(`effort` 를
         받는 `for_runtime`)에만 `effort=` 를 넘긴다(깊이가 없으면 호출 모양은 그대로). 아직 없거나 준비되지 않았으면 None."""
-        cls = _load(route.executor_impl)
+        cls = _load(routes.executor_impl(route))      # codex.cli 는 전송(exec | appserver)에 따라 실행기가 다르다
         make = getattr(cls, "for_runtime", None)
         if make is None:
             return None
@@ -465,6 +506,9 @@ class ConnectRuntime:
 
         def ask_fn(q, on_event=None, state_mcp=None, game_mcp=None, tier="deep", proc_holder=None, timeout=None,
                    local_mcp=None, wowdb=True, wiki_mcp=None, evidence=None, on_lines=None):
+            held = self._limit_refusal(route.id, model)
+            if held is not None:                 # 한도 차단 중: 실행기를 만들지 않고 같은 안내로 끝낸다
+                return self._note_result(route.id, held, model)
             if "executor" not in runner_kw:
                 return {"ok": False, "error": errors.UNSUPPORTED_CAPABILITY, "error_kind": errors.UNSUPPORTED_CAPABILITY}
             ex = self.build_executor(route, model, proc_holder, effort) if effort is not None else self.build_executor(route, model, proc_holder)
@@ -479,16 +523,71 @@ class ConnectRuntime:
                          on_event=on_event or (lambda _ev: None), state_mcp=state_mcp, game_mcp=game_mcp,
                          tier=tier, proc_holder=proc_holder, local_mcp=local_mcp, wowdb=wowdb, wiki_mcp=wiki_mcp,
                          executor=ex, **extra)
-            return self._note_result(route.id, tag_error(res))
+            return self._note_result(route.id, tag_error(res), model)
         return ask_fn
 
-    def _note_result(self, route_id: str, res):
-        """질의 결과를 경로 상태에 반영한다: 구독 한도(rate_limited)면 카드가 보이게 상태를 rate_limited 로(질의는 막지 않는다)."""
+    def _family(self, route_id: str, model) -> str | None:
+        from wask import usage as _usage
+        try:
+            return _usage.model_family(model, route_id)
+        except Exception:
+            return None
+
+    def _limit_family(self, route_id: str, lim):
+        """모델 계열을 모를 때(agy 기본 모델): 한도의 리셋 시각과 맞는 사용량 창의 묶음(scope). 모르면 None(경로 전체를 막는다)."""
+        from wask import usage as _usage
+        try:
+            e = self.usage.store.get(route_id) or {}
+        except Exception:
+            return None
+        if not lim.resets_at:
+            return None
+        near = [w for w in e.get("windows") or [] if w.get("scope") and w.get("resets_at") and abs(w["resets_at"] - lim.resets_at) <= _usage.MATCH_RESET_S]
+        scopes = {w["scope"] for w in near}
+        return scopes.pop() if len(scopes) == 1 else None
+
+    def _limit_refusal(self, route_id: str, model):
+        """한도 차단 중이면 부르지 않고 돌려줄 결과(`limit.held` 참), 아니면 None. 차단 뒤에 받은 사용량 조회 값이 한도 아님을 보이면 풀고 None."""
+        fam = self._family(route_id, model)
+        held = self.limit_hold.get(route_id, fam)
+        if held is None:
+            return None
+        try:
+            from wask import usage as _usage
+            v = self.usage.view(route_id)
+            if v.get("state") == "ok" and self.limit_hold.release_if_recovered(route_id, fam, v.get("as_of"), _usage.at_limit(v)):
+                self._clear_limit_status(route_id)
+                return None
+        except Exception:
+            pass
+        return {"ok": False, "error": errors.RATE_LIMITED, "error_kind": errors.RATE_LIMITED, "limit": {**held[0].view(), "held": True}}
+
+    def _clear_limit_status(self, route_id: str) -> None:
+        """한도가 풀렸다(사용량 회복, 질의 성공): 경로 상태가 rate_limited 면 한도 전 상태로 되돌린다(모르면 unknown)."""
+        st = self.status.get(route_id)
+        if st.state == "rate_limited":
+            prev = self._pre_limit.pop(route_id, "unknown")
+            self.status.set(route_id, replace(st, state=prev, reason=None, message=None, resets_at=None, checked_at=self.clock()))
+
+    def _note_result(self, route_id: str, res, model=None):
+        """질의 결과를 경로 상태에 반영한다. 한도 신호(limit_hold.lift)면 결과에 `limit` 을 올리고, 사용 한도(quota_exhausted·rate_limited)는
+        차단을 걸고 경로 상태를 rate_limited(사유·리셋 시각)로 둔다(Gate 는 막지 않는다). 서버 혼잡(overloaded)은 상태·차단을 바꾸지 않는다."""
+        lim = limit_hold.lift(res)
         self.usage.note_result(route_id, res)
-        if isinstance(res, dict) and not res.get("ok") and res.get("error_kind") == errors.RATE_LIMITED:
+        held = isinstance(res, dict) and isinstance(res.get("limit"), dict) and bool(res["limit"].get("held"))
+        if isinstance(res, dict) and res.get("ok"):          # 성공: 한도가 풀렸다(차단과 한도 상태를 지운다)
+            self.limit_hold.clear(route_id)
+            self._clear_limit_status(route_id)
+        if lim is not None and not held and lim.reason != limit_hold.limits.OVERLOADED:
+            self.limit_hold.note(route_id, self._family(route_id, model) or self._limit_family(route_id, lim), lim)
+            now = self.clock()
             prev = self.status.get(route_id)
+            if prev.state != "rate_limited":
+                self._pre_limit[route_id] = prev.state if prev.state in ("logged_in", "expiring") else "unknown"
             self.status.set(route_id, RouteStatus("rate_limited", version=prev.version, expires_at=prev.expires_at,
-                                                  checked_at=self.clock(), env_keys=prev.env_keys, notes=prev.notes))
+                                                  checked_at=now, env_keys=prev.env_keys, notes=prev.notes, reason=lim.reason,
+                                                  message=limit_hold.status_message(lim, now),
+                                                  resets_at=lim.resets_at if lim.resets_at and lim.resets_at > now else None))
         return res
 
     # ---------- 상태 조회 ----------
@@ -498,7 +597,7 @@ class ConnectRuntime:
         r = routes.get(active)
         if routes.adapter_missing(active):
             return {"needed": True, "reason": errors.ADAPTER_MISSING}
-        if not routes.selectable(r):              # 손으로 고친 설정의 관문 전 경로
+        if not routes.selectable(r):              # 손으로 고친 설정이 매니페스트상 고를 수 없는 경로를 가리킨다
             return {"needed": True, "reason": "not_eligible"}
         nk = notices.notice_key(r)
         if nk is not None and not notices.acked(doc, *nk):
@@ -513,6 +612,11 @@ class ConnectRuntime:
         if rule is not None and rule.requires_model and self._unresolved(active, self._resolution(active, self._model_for(r, doc), self._effort_for(r, doc))):
             return {"needed": True, "reason": errors.MODEL_UNRESOLVED}      # 고른 단계를 모델로 풀지 못했다(선택은 되지만 질의는 거부된다)
         return {"needed": False, "reason": None}
+
+    @staticmethod
+    def _selectable(r: Route, st: RouteStatus, disabled: frozenset, unavail: frozenset) -> bool:
+        """카드의 `selectable`(화면 라디오와 같은 규칙, 36e 2.4): 매니페스트 허용, 어댑터 있음, 차단 스위치 밖, 연동 상태(`routes.LINKED_STATES`)."""
+        return routes.selectable(r) and r.id not in unavail and r.id not in disabled and routes.linked(st.state)
 
     def providers_view(self) -> dict:
         """`GET /api/providers` 응답. 캐시만 읽는다(서브프로세스를 띄우지 않는다)."""
@@ -535,7 +639,7 @@ class ConnectRuntime:
                 busy = False
             out.append({
                 "id": r.id, "provider": r.provider, "label": r.label, "auth": r.auth, "policy": r.policy,
-                "selectable": routes.selectable(r) and r.id not in disabled and r.id not in unavail, "badges": routes.badges(r, r.id == active),
+                "selectable": self._selectable(r, st, disabled, unavail), "badges": routes.badges(r, r.id == active),
                 "status": st.view(), "gate": g.view() if g.reason != "notice_required" else {"passed": True, "reason": None},
                 "models": models.view(r.id, lambda rid, tier, _e=eff: self._resolution(rid, tier, _e)), "model": m,
                 "efforts": models.effort_view(r.id, lambda rid, e, _t=m: self._effort_resolution(rid, _t, e)), "effort": eff,
@@ -565,6 +669,7 @@ class ConnectRuntime:
         if routes.get(route_id) is None:
             raise ConnectError(404, "unknown_route")
         self._refuse_unavailable(route_id)
+        self.limit_hold.clear(route_id)          # 사용자가 연결 확인을 눌렀다: 한도 차단을 풀고 다음 질의는 실제로 부른다
         st = self.status.check(route_id, self.auth(route_id), force=True)
         self._refresh_models(route_id)
         return st
@@ -618,7 +723,7 @@ class ConnectRuntime:
             raise ConnectError(409, "login_in_progress")
         out = a.login()
         if out.get("kind") == "terminal" and route_id not in NO_STATUS_COMMAND:
-            # 상태 명령이 있는 Route 만: 상태 명령이 없는 Route(agy)는 `logging_in` 을 둘 수도 풀 수도 없어 카드가 멈춘다. 그 Route 는 사용자의 `연결 확인` 이 상태를 정한다
+            # 상태 명령이 있는 Route 만: 상태 명령이 없는 Route 는 `logging_in` 을 둘 수도 풀 수도 없어 카드가 멈춘다
             self.status.set(route_id, RouteStatus("logging_in", checked_at=self.clock()))
             self.start_poll(route_id, done=lambda st: st.state not in ("logged_out", "unknown", "logging_in"))
         return out

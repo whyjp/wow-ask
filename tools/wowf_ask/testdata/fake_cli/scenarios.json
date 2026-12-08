@@ -9,6 +9,7 @@
   "version_low": {"version": "2.1.100"},
   "version_high": {"version": "2.9.0"},
   "rate_limit": {"query": "fail", "query_stderr": "usage limit reached"},
+  "query_limit": {"query": "limit", "reset_in": 7200},
   "auth_fail": {"auth_method": "none", "expires_days": null, "query": "fail", "query_stderr": "invalid credentials, run login"},
   "status_garbage": {"status_raw": "not json at all someone@example.com C:\\Users\\SECRETNAME"},
   "status_slow": {"status_sleep": 60},

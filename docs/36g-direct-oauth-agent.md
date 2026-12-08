@@ -1,7 +1,7 @@
 # 36g. CLI 설치 없는 OAuth 에이전트 방식: 조사 결과와 설계 방향
 
 ## 문서 정보
-- 작성: 2026-12-08, 갱신 2026-12-09. 상태: **OpenAI SIWC 경로(`openai.siwc`)는 W1~W5 가 구현돼 있고(브랜치 `feat/siwc`) 실제 호출 관문(W7) 전이라 `routes.ADAPTERS["openai.siwc"]=False` 로 꺼 두었다(W7 승인 뒤 True 로 바꾼다). Claude·Google 방향은 사용자 결정 대기.**
+- 작성: 2026-12-08, 갱신 2026-12-09. 상태: **OpenAI SIWC 경로(`openai.siwc`)는 W1~W5 가 구현돼 있고(브랜치 `feat/siwc`) 실호출 확인(W7) 전이라 `routes.ADAPTERS["openai.siwc"]=False` 로 꺼 두었다(W7 승인 뒤 True 로 바꾼다). Claude·Google 방향은 사용자 결정 대기.**
 - 상위 문서: [36-public-beta-plan](36-public-beta-plan.md). 관련 부록: [36a](36a-harness-executor.md)(하네스·실행기 경계), [36b](36b-login.md)(로그인·자격 증명), [36e](36e-default-login-impl.md)(경로·모델 선택·OAuth 계층 3절), [36f](36f-playground.md)(playground), [33](33-distribution-and-fe-shell.md) 7.1(의존성 추가 기준).
 - 사용자 요구(2026-12-08): claude 외 제공자(codex, agy)는 CLI 설치를 전제하지 않고, 서비스 단일 바이너리 안의 에이전트(SDK 방식: 직접 API 호출과 최소 도구 루프)가 OAuth 로그인만으로 동작하길 기대한다. opencode·hermes·Aside·pi 가 하는 패턴과 같은 방식을 기대한다. claude 는 구독 로그인 제한 권고 때문에 CLI 기반이고, claude 도 Claude Code 클라이언트 모방 OAuth 로 기능 자체는 구현되길 기대한다(36e A-06).
 - 확정된 결정(사용자, 2026-12-08): **OpenAI 는 Sign in with ChatGPT(SIWC) OAuth 직접 호출을 기본 경로로 하고, codex CLI 는 옵션 경로로 내린다.** 순서는 CLI 경로의 도구·웹 호출 보완(`wowweb` 웹 도구, codex MCP 자동 승인, agy 내장 도구 처리)을 확인한 뒤 OAuth 구현을 이어 간다.
@@ -14,7 +14,7 @@
 1. **OpenAI 는 CLI 없이 갈 공식 경로가 있다.** SIWC 는 구독 사용량을 제3자 앱이 쓰게 하는 공식 프로그램이고, 로컬 오픈소스·개인 프로젝트는 별도 승인 없이 동적 등록으로 로그인한다. 사용자 토큰으로 `api.openai.com/v1/responses` 를 직접 부른다. opencode 는 SIWC 를 기본으로 하고 Codex 클라이언트 모방에는 legacy 라벨을 붙였다 `[관찰]`.
 2. **Claude 는 구독 OAuth 모방이 동작은 하지만 조건이 계속 바뀐다.** 서버가 Claude Code 버전 하한과 과금 분류기로 제3자 요청을 가려 토큰당 과금(extra usage)으로 돌릴 수 있다 `[관찰: hermes·pi 소스 주석]`. 약관은 공식 인터페이스 전용으로 읽힌다 `[2차]`. 대안으로 `claude-agent-sdk` 휠에 `claude.exe` 가 동봉돼 있고 Aside 가 같은 바이너리를 쓴다 `[관찰]`.
 3. **Google 은 열린 공식 경로가 없다.** Antigravity 약관은 제3자 소프트웨어 안에서 Antigravity 자격 증명을 쓰는 것을 금지하고 Antigravity CLI 의 헤드리스 사용은 허용한다 `[관찰: 약관 원문]`. pi 는 Google 지원을 제거했고 제3자 OAuth 사용 뒤 계정 정지 보고가 많다 `[2차]`. agy CLI 위임을 유지한다.
-4. **SIWC 경로가 코드에 있다.** Responses 전송·실행기(`executors/openai_responses.py`), OAuth 엔진(`connect/oauth/*`), 인증 공급자(`connect/siwc_auth.py`), Route `openai.siwc`, 모델 목록 규칙이 있고 가짜 서버로만 시험했다. 실제 로그인·호출은 W7 관문(사용자 승인) 전이다(4·6절).
+4. **SIWC 경로가 코드에 있다.** Responses 전송·실행기(`executors/openai_responses.py`), OAuth 엔진(`connect/oauth/*`), 인증 공급자(`connect/siwc_auth.py`), Route `openai.siwc`, 모델 목록 규칙이 있고 가짜 서버로만 시험했다. 실제 로그인·호출은 W7 실호출 확인(사용자 승인) 전이다(4·6절).
 5. **약관 사실의 대부분은 2차 출처다.** 결정 전에 공식 원문을 다시 확인한다(4절, 11절).
 
 ## 1. 참고 구현 4종
@@ -140,8 +140,8 @@
 
 ### 5.1 실행기 구성
 - `ClaudeCliExecutor`: 유지. 실행 파일 탐색 위치에 Agent SDK 휠 동봉 `claude` 를 추가하는 방안은 8절 D2·D4.
-- `AgyCliExecutor`: 유지. `agy acp` 상주 방식은 검토 대상(ACP 의 MCP 주입·권한·스키마 지원은 `[미검증]`).
-- `CodexCliExecutor`: 옵션 경로 `[결정]`. SIWC 가 관문을 통과한 뒤에는 기본 목록에서 내리고 폴백으로만 둔다.
+- `AgyCliExecutor`: 유지. `agy acp` 상주 방식은 검토 대상(ACP 의 MCP 주입·권한·스키마 지원은 `[미검증]`). 로그인은 `agy acp --login` 을 창 없는 자식으로 돌리고 사용자가 붙여 넣은 승인 코드를 stdin 으로 한 번 넘기는 방식이다(36e 4.3). 자격 증명은 `agy` 가 저장하고 와스크는 읽지 않으므로 공식 런타임 밖에서 자격 증명을 쓰는 일이 없다 `[설계 판단]`.
+- `CodexCliExecutor`: 옵션 경로 `[결정]`. SIWC 실호출 확인(W7)이 끝나면 기본 목록에서 내리고 폴백으로만 둔다.
 - `LoopExecutor(provider)`: 전송(`AnthropicMessages` | `OpenAIResponses` 신규) + 도구(`tool_host.py`) + 인증(`connect/oauth/*`).
 
 ### 5.2 구현 항목 (`openai.siwc` 는 1~9 가 구현돼 있다)
@@ -193,7 +193,7 @@
 | W4 | `/v1/models` → `model_tiers` | 구현 | 가짜 목록(visibility·supported_in_api·깊이) |
 | W5 | wowweb 프로세스 안 생성 + `WebFetch` 별칭 | 구현 | 차단 대상·호출 상한·원래 이름 거부 |
 | W6 | `cli_locate` 가 동봉 claude 를 찾게 함(D2 결정 뒤) | 대기 | 가짜 설치 폴더 |
-| W7 | 실제 호출 관문 | 대기(사용자 승인) | SIWC 로그인 1회와 질의 3~5개(도구, 구조화 답, 웹, 취소, 한도 표시). 결과를 기록하고 `routes.ADAPTERS["openai.siwc"]` 를 True 로 |
+| W7 | 실호출 확인 절차 | 대기(사용자 승인) | 사용자 승인 뒤 SIWC 로그인 1회와 질의 3~5개(도구, 구조화 답, 취소). 결과는 보고서에 남긴다. 코드에는 관문 장치가 없다: 그 전까지 `routes.ADAPTERS["openai.siwc"]=False` 로 두면 선택·로그인·추론이 `adapter_missing` 으로 막히고, 확인 뒤 그 값을 `True` 로 바꾼다(36e 4.4 선택 가능 규칙) |
 
 시험은 모두 127.0.0.1 가짜 서버로만 돈다. 시험 모듈은 네트워크 가드(`testdata/net_guard.py`)로 루프백 밖 이름 해석·접속을 막는다. 표시 조건(2.1)의 화면 문구("Continue with ChatGPT", "Using ChatGPT plan", "Manage usage")는 FE 묶음이 맡는다(D7).
 
@@ -207,7 +207,7 @@
 | D4 | 동봉 claude 배포 방식 | 필수 의존 / 선택 의존 / 첫 실행 다운로드 | 선택 의존 또는 첫 실행 다운로드(라이선스 확인 뒤) | 대기 |
 | D5 | 웹 도구 | 제공자 내장 / 우리 `web_fetch` | 우리 `web_fetch` | 권고 |
 | D6 | 약관 위험 수용 범위 | 공식 프로그램만 기본 / 모방 포함 | 공식 프로그램(SIWC, Agent SDK)만 기본으로 켠다. 모방은 기본 꺼짐 + 고지 | 대기 |
-| D7 | 표시(A-06·A-07) | — | SIWC 가 관문을 통과하면 OpenAI 카드를 "ChatGPT 로그인" 으로 바꾸고 로그인 버튼 "Continue with ChatGPT", "Using ChatGPT plan"·"Manage usage" 를 보인다 | 권고 |
+| D7 | 표시(A-06·A-07) | — | SIWC 실호출 확인(W7)이 끝나면 OpenAI 카드를 "ChatGPT 로그인" 으로 바꾸고 로그인 버튼 "Continue with ChatGPT", "Using ChatGPT plan"·"Manage usage" 를 보인다 | 권고 |
 | D8 | 도구 배치·강제 선택 | (a) 최상위 `tools` 의 namespace (b) `additional_tools` 입력 항목 / 강제: (가) 답 도구만 + `required` (나) `{"type":"function","name"}` | (a)+(가). 설정 `WASK_SIWC_WIRE=tools=…,force=…` 로 바꿀 수 있다. 실제 서버에서 어느 쪽이 받는지 `[미검증]` | 대기(W7 에서 확인) |
 | D9 | 모델 목록이 비었을 때 | (a) `model_unresolved` 로 거부 (b) 목록 첫 항목 (c) 모델 id 고정 | (a). Responses 는 모델이 필수다. 기본 단계는 미디엄(sol) | 대기 |
 | D10 | 웹 검색 | (a) 없음(WebFetch 만) (b) 호스팅 `web_search` 를 설정으로 켬 | (a). (b)는 정책 조건부·출처 표기 모양 `[미검증]` | 대기 |
@@ -215,7 +215,7 @@
 | D12 | 예산 | 턴 상한만 / 토큰 상한 추가 | 턴 상한만(구독 한도는 ChatGPT 설정이 관리) | 대기 |
 | D13 | id 토큰 서명 | (a) 클레임만 확인(발급자·대상·만료·nonce, TLS 로 발급자 확인) (b) JWKS 받아 RS256 검증(표준 라이브러리 `pow` 로 약 40줄) | (a) 지금, (b)는 W7 전에 넣을지 결정 | 대기 |
 | D14 | 앱 이름(`agent_name_hint`)·재로그인 힌트 | 이름 값, `id_token_hint` 보낼지 | "WoW Forever Ask", 힌트는 보내지 않는다(승인 주소가 화면·로그에 남을 수 있어서) | 대기 |
-| D15 | 경로 표기·기본 목록 | `experimental` 배지로 시작 / 관문 뒤 `default`, codex.cli 를 옵션으로 | 관문 전 `experimental`, 관문 뒤 D1 대로 기본 | 대기 |
+| D15 | 경로 표기·기본 목록 | `experimental` 로 시작 / W7 확인 뒤 `default`, codex.cli 를 옵션으로 | W7 확인 전 `experimental`, 확인 뒤 D1 대로 기본 | 대기 |
 
 ## 8. 미검증 목록
 - Anthropic 현재 정책: 2026-06-15 크레딧 풀이 적용 중인지, Agent SDK 를 쓰는 제3자 앱이 구독 로그인을 받아도 되는 조건. 공식 원문 미확인.

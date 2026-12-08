@@ -5,8 +5,11 @@
 허용 규칙이 없는 MCP 요청은 자동 거부(응답이 비고 `denied_actions` 가 붙는다)한다.
 
 사용: python fake_agy.py --scenario <이름> [--record <파일>] [--pidfile <파일>] <실제 agy 인자…>
-  `--version` | `-p <프롬프트> --output-format json|stream-json …`
-  실제 agy 에는 `auth` 하위 명령이 없고 로그인은 인자 없는 대화형 실행에서만 한다(`agy --help` 1.5.26 `[관찰]`). 대화형 실행은 만들지 않는다.
+  `--version` | `-p <프롬프트> --output-format json|stream-json …` | `usage --json` | `acp --login`
+  `acp --login` 은 실제 agy 1.5.26 의 창 없는 로그인 출력을 따른다 `[관찰]`: 안내 줄, 들여 쓴 Google 인증 주소, 붙여 넣기 안내 뒤 stdin 한 줄을 읽는다.
+  시나리오 값 `login`: ok(맞는 코드 `GOOD_CODE` 또는 그 코드가 든 도착 주소면 0, 틀리면 invalid_grant 문구와 1, EOF 면 cancelled 문구와 1) |
+  token_fail(어떤 코드든 교환 실패 문구와 1) | no_url(주소 없이 stdin 대기) | silent(출력 없이 멈춤) | exit_now(주소 없이 곧바로 0) | grandchild(손자를 띄우고 stdin 대기).
+  `usage`: ok(SUCCESS JSON, 0) | auth(로그인 필요 문구, 1) | garbage(JSON 아님, 0). 대화형 실행은 만들지 않는다.
 시나리오는 같은 폴더의 scenarios_agy.json(`default` 위에 덮어쓴다).
 
 - `--record`: 호출마다 JSON 한 줄을 **덧붙인다**(`kind`: version | p). 시험이 `-p` 호출 횟수를 센다. 받은 환경 변수의 이름만(값 없음), 작업 폴더,
@@ -14,7 +17,7 @@
   플러그인 `mcp_config.json` 의 서버 이름을 적는다.
 - `silent_gap`: 첫 줄들 뒤 `gap` 초(시나리오 값) 동안 줄을 내지 않고 정상 결과를 낸다(멈춤 감시 시험은 시계를 빠르게 돌려 실제로 오래 기다리지 않는다).
 - `stdin`: 표준 입력을 읽어 보고 `eof`(곧바로 빈 값: 널 장치) | `data`(내용이 옴) | `open`(0.5초 안에 끝나지 않음: 파이프나 터미널)을 적는다.
-- 프롬프트·답 내용은 기록하지 않는다(길이만).
+- 프롬프트·답 내용은 기록하지 않는다(길이만). 로그인의 승인 코드도 기록하지 않는다(맞았는지, 길이, 줄 끝 모양만: `kind` login).
 """
 import json
 import os
@@ -163,6 +166,68 @@ def allowed(settings, rule):
     return rule in ((settings or {}).get("permissions", {}).get("allow") or [])
 
 
+GOOD_CODE = "4/0AfakeGOODcode"
+LOGIN_URL = ("https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=000000000000-fake.apps.googleusercontent.com"
+             "&code_challenge=FAKEchallengeFAKEchallengeFAKEchallengeFAKEch&code_challenge_method=S256&prompt=consent"
+             "&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code"
+             "&scope=openid+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcloud-platform+email+profile&state=fakeSTATE123")
+
+
+def login_flow(spec, rec, pidfile):
+    mode = spec.get("login", "ok")
+    if mode == "silent":
+        time.sleep(600)
+        return 0
+    if mode == "exit_now":
+        return 0
+    if mode != "no_url":
+        print("Open this link in a browser to log in with Google:", flush=True)
+        print("  " + LOGIN_URL, flush=True)
+    if mode == "grandchild":
+        gc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+        if pidfile:
+            Path(pidfile).write_text(json.dumps({"child": os.getpid(), "grandchild": gc.pid}), encoding="utf-8")
+    sys.stdout.write("Then paste the authorization code, or the full URL of the page you land on, and press Enter: ")
+    sys.stdout.flush()
+    raw = sys.stdin.buffer.readline()
+    line = raw.decode("utf-8", "replace")
+    code = line.strip()
+    ok = bool(code) and (code == GOOD_CODE or ("code=" + GOOD_CODE.replace("/", "%2F")) in code or ("code=" + GOOD_CODE) in code)
+    if rec:
+        with open(rec, "a", encoding="utf-8") as f:
+            end = "crlf" if raw.endswith(b"\r\n") else ("lf" if raw.endswith(b"\n") else "none")
+            f.write(json.dumps({"kind": "login", "env_names": sorted(os.environ), "got_code": bool(code), "code_ok": ok, "code_len": len(code),
+                                "line_end": end}) + "\n")
+    print("", flush=True)
+    if not code:
+        print("login cancelled: no authorization code was entered", flush=True)
+        return 1
+    if mode == "token_fail":
+        print("couldn't log in: token exchange failed: Post \"https://oauth2.googleapis.com/token\": dial tcp: i/o timeout", flush=True)
+        return 1
+    if not ok:
+        print("couldn't log in: token exchange failed: oauth2: \"invalid_grant\" \"Bad Request\"", flush=True)
+        return 1
+    print("Logged in.", flush=True)
+    return 0
+
+
+def usage_cmd(spec, rec):
+    mode = spec.get("usage", "ok")
+    if rec:
+        with open(rec, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"kind": "usage"}) + "\n")
+    if mode == "auth":
+        sys.stderr.write("Error: authentication required. Run agy to log in.\n")
+        return 1
+    if mode == "garbage":
+        print("not json", flush=True)
+        return 0
+    out({"status": "SUCCESS", "command": {"data": {"groups": [{"name": "Gemini Models", "buckets": [
+        {"id": "gemini-weekly", "window": "weekly", "remainingFraction": 0.8, "resetTime": "2026-12-15T05:17:00Z"}]}]}}})
+    return 0
+
+
 def main(argv):
     for st in (sys.stdout, sys.stderr):
         st.reconfigure(encoding="utf-8")       # 어댑터는 UTF-8 로 읽는다(claude 와 같다)
@@ -174,6 +239,10 @@ def main(argv):
         record(rec, "version", argv)
         print(spec["version"])
         return 0
+    if argv[:2] == ["acp", "--login"]:
+        return login_flow(spec, rec, pidfile)
+    if argv[:1] == ["usage"]:
+        return usage_cmd(spec, rec)
     bad = unknown_flag(argv)
     if bad:
         sys.stderr.write(f"flags provided but not defined: -{bad.lstrip('-')}\nUsage of agy.exe:\n")
@@ -290,6 +359,14 @@ def main(argv):
     if mode == "no_result":
         return 0
     if mode == "failed_result":
+        out(result(status="ERROR", error="internal error while generating the response", response="", structured_output=None))
+        return 3
+    if mode == "quota_result":              # 한도 소진 결과 [관찰 agy 1.5.26, D:/work-github/tmp/routebench/diag/agy_raw.jsonl]: 오류 단계 뒤 ERROR 결과(종료 코드는 기록 없음)
+        out(step(1, "DONE", "error_message"))
+        out(result(status="ERROR", error=spec.get("error") or ("Individual quota reached. Please upgrade your subscription to increase your limits. "
+                                                                "Resets in 160h19m41s."), response="", structured_output=None))
+        return 1
+    if mode == "overloaded_result":
         out(result(status="ERROR", error="model overloaded", response="", structured_output=None))
         return 3
     if mode == "empty_result":

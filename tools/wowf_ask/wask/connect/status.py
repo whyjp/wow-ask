@@ -4,7 +4,7 @@
 B2(claude.cli), B3a(claude.oauth), B5(codex.cli), B6(gemini.agy)가 자기 모듈에서 메서드를 덮어쓴다. 덮어쓰지 않은 메서드는
 "아직 준비되지 않음"(`not_implemented`)으로 거부하고, 상태는 `unknown` 이다(질의를 막지 않는다).
 
-상태 캐시: `cli_owned` 상태는 저장하지 않는다(36b 4절). 메모리에만 두고 TTL 300초, 확인은 Route 당 10초에 1회.
+상태 캐시: CLI 경로의 로그인 상태는 파일에 저장하지 않는다(36b 4절). 메모리에만 두고 TTL 300초, 확인은 Route 당 10초에 1회.
 `GET /api/providers` 는 캐시만 읽고 서브프로세스를 띄우지 않는다.
 """
 from __future__ import annotations
@@ -17,8 +17,9 @@ from wask.connect.errors import ConnectError
 
 STATES = ("not_installed", "version_unsupported", "logged_out", "logging_in", "logged_in", "expiring", "expired",
           "unknown", "policy_blocked", "unavailable", "rate_limited")
-# unavailable: 이 빌드에서 쓸 수 없음(사유는 reason, 예 adapter_missing). rate_limited: 마지막 질의가 구독 한도에 걸렸다
-# (질의 결과로만 생기고 질의를 막지 않는다. TTL 이 지나거나 다음 확인에서 바뀐다)
+# unavailable: 이 빌드에서 쓸 수 없음(사유는 reason, 예 adapter_missing). rate_limited: 마지막 질의가 사용 한도에 걸렸다
+# (질의 결과로만 생기고 Gate 는 막지 않는다. reason 은 한도 사유 코드, message 는 "한도 도달 · <리셋>", resets_at 은 리셋 시각.
+# resets_at 이 있으면 그 시각까지 TTL 로 사라지지 않고, 지나면 unknown 이다. 리셋을 모르면 TTL 이 지나거나 다음 확인에서 바뀐다)
 TTL_S = 300.0
 CHECK_MIN_INTERVAL_S = 10.0
 
@@ -33,11 +34,12 @@ class RouteStatus:
     notes: tuple = ()                   # 경고 코드(예: version_above_tested). 실행은 막지 않는다
     reason: str | None = None           # state 의 사유 코드(예: unavailable 의 adapter_missing)
     message: str | None = None          # 사유의 사용자 문구(한국어 한 줄)
+    resets_at: int | None = None        # rate_limited 의 리셋 시각(epoch 초, 모르면 None)
 
     def view(self) -> dict:
         return {"state": self.state, "reason": self.reason, "message": self.message, "version": self.version,
                 "expires_at": self.expires_at, "checked_at": self.checked_at, "env_keys": list(self.env_keys),
-                "notes": list(self.notes)}
+                "notes": list(self.notes), "resets_at": self.resets_at}
 
 
 @dataclass
@@ -114,7 +116,10 @@ class StatusCache:
             st = self._st.get(route_id)
         if st is None:
             return RouteStatus()
-        if st.checked_at is not None and self.clock() - st.checked_at > self.ttl and st.state != "logging_in":
+        now = self.clock()
+        if st.state == "rate_limited" and st.resets_at is not None:      # 리셋 시각까지 한도 상태를 유지하고, 지나면 다시 확인 전(unknown)
+            return st if now < st.resets_at else replace(st, state="unknown", reason=None, message=None, resets_at=None)
+        if st.checked_at is not None and now - st.checked_at > self.ttl and st.state != "logging_in":
             return replace(st, state="unknown")
         return st
 

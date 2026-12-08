@@ -94,6 +94,7 @@ class Rule:
     effort_mode: str = ""                               # 추론 깊이를 거는 방법: "param" | "suffix"(모델 id 접미사) | ""(깊이 축 없음)
     efforts: tuple = ()                                 # 이 Route 가 낼 수 있는 깊이(default 제외, EFFORTS 의 부분집합)
     default_effort: str | None = None                   # suffix 형에서 크기를 골랐는데 깊이가 default 일 때 쓰는 접미사
+    tier_efforts: dict = field(default_factory=dict)    # suffix 형: 단계 → 깊이가 default 일 때의 접미사(없으면 default_effort)
     sole_group_all_tiers: bool = False                  # 목록에 계열이 하나뿐이면 모든 단계가 그 계열로 풀린다(크기를 가를 수 없다)
 
 
@@ -108,11 +109,16 @@ RULES: dict = {
                       # 깊이: `-c model_reasoning_effort="<값>"`. 허용 값은 고른 모델의 supported_reasoning_levels(codex 가 max·ultra 도 주지만 두 번째 축은 xhigh 까지만 낸다)
                       effort_mode="param", efforts=("low", "medium", "high", "xhigh")),
     # `agy models`(읽기 전용): `<id>\t<표시명>` 줄. id `gemini-<버전>-<계열>-<깊이>`: 계열이 모델 크기이고 접미사(low·medium·high·xhigh)가 추론 깊이다.
-    # 계열→단계 표(group_tiers)는 비어 있다: 지금 계열이 하나뿐이라 모든 단계가 그 계열로 풀리고(sole_group_all_tiers), 계열이 둘 이상이 되면
-    # 이 표에 "계열 이름": 단계 를 더한다(표에 없는 계열은 풀지 않는다 = 제공자 기본). 크기를 고르고 깊이가 default 면 접미사 medium 을 쓴다.
+    # 계열→단계 표: hydrogen 가벼움, neon 높음. 목록에 계열이 셋(neon·carbon·hydrogen)이라 표 없이는 어느 단계도 풀리지 않는다[관찰 agy 1.5.26].
+    # 크기는 같은 질문 묶음에서 잰 시간·생각 토큰으로 정했다(hydrogen-low 10~45초, neon-high 40~146초 [관찰 gemspeed]. 제공자가 크기를 밝히지 않아 [미검증]).
+    # 기본 단계는 가벼움을 따른다(default_tier): 제공자 기본(Gemini 4 Neon High)을 기본으로 두지 않는다(사용자 결정 2026-12-09, claude·codex 기본과 같은 자리).
+    # 깊이가 default 일 때의 접미사: 가벼움 low, 높음 high, 그 밖(보통) medium. 표에 없는 단계(보통: carbon 은 크기 근거가 없어 넣지 않았다)는
+    # 기본 단계의 계열(hydrogen)로 푼다. 목록이 없어 풀지 못하면 모델 인자 없이 가는데, 실행기가 그때 `--effort low` 를 붙인다(agy_cli.FALLBACK_EFFORT).
+    # 목록에 계열이 하나뿐이면 모든 단계가 그 계열이다(sole_group_all_tiers).
     "gemini.agy": Rule(list_args=("models",), parser="agy",
                        id_re=re.compile(rf"^gemini-{_VER}-(?P<group>[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*?)-(?P<effort>[a-z]+)$"),
-                       group_tiers={}, sole_group_all_tiers=True, effort_mode="suffix", efforts=("low", "medium", "high", "xhigh"), default_effort="medium"),
+                       group_tiers={"hydrogen": LIGHT, "neon": HIGH}, sole_group_all_tiers=True, effort_mode="suffix", default_tier=LIGHT,
+                       efforts=("low", "medium", "high", "xhigh"), default_effort="medium", tier_efforts={LIGHT: "low", HIGH: "high"}),
     # Anthropic Models API(`GET /v1/models`): `{"data":[{id, display_name, created_at}]}`. id 는 `claude-<계열>-<버전>[-<날짜>]` 또는 `claude-<버전>-<계열>[-<날짜>]`
     # (날짜는 8자리 숫자, 버전은 `4`·`4-5` 처럼 `-` 로 잇는다). haiku 가벼움, sonnet 보통, opus 높음. 표에 없는 계열(fable 등)은 어느 단계에도 넣지 않는다.
     # Messages API 는 모델이 필수라 기본 단계도 라이트 단계를 따른다(예전 기본이 가장 작은 계열이었다). 해석하지 못하면 실행하지 않는다.
@@ -320,15 +326,18 @@ def _group_for(rule: Rule, groups: dict, tier: str) -> str | None:
 
 
 def pick_suffix(route_id: str, entries, tier: str, effort: str = EFFORT_DEFAULT):
-    """suffix 형 Route(agy): 단계가 가리키는 계열에서 깊이 접미사가 맞는 항목 중 가장 최신. 깊이가 default 면 `default_effort`. 없으면 None."""
+    """suffix 형 Route(agy): 단계가 가리키는 계열에서 깊이 접미사가 맞는 항목 중 가장 최신. 깊이가 default 면 그 단계의 `tier_efforts`(없으면 `default_effort`).
+    표에 없는 단계는 `default_tier` 가 있으면 그 단계의 계열로 푼다(깊이는 요청한 단계 기준). 없으면 None."""
     rule = RULES.get(route_id)
     if rule is None or rule.effort_mode != "suffix":
         return None
     groups = _groups(route_id, entries)
     fam = _group_for(rule, groups, tier)
+    if fam is None and rule.default_tier and tier != rule.default_tier:
+        fam = _group_for(rule, groups, rule.default_tier)
     if fam is None:
         return None
-    want = effort if effort != EFFORT_DEFAULT else rule.default_effort
+    want = effort if effort != EFFORT_DEFAULT else rule.tier_efforts.get(tier, rule.default_effort)
     best = None
     for ver, eff, e in groups[fam]:
         if eff == want and (best is None or _newer(ver, e, best[0], best[1])):
@@ -384,7 +393,7 @@ def resolve_pair(route_id: str, tier: str, effort: str = EFFORT_DEFAULT, entries
     - 기본 단계: `default_tier` 가 있는 Route 는 그 단계를 따른다. 서비스 기본이 있는 Route 는 그 값(별칭), 아니면 모델 없음(제공자 기본).
     - 별칭형: 고정 별칭. 목록형: `pick`. 모르는 단계·Route 는 fallback(`requires_model` Route 는 unresolved).
     - 깊이: `param` 형은 모델과 따로 건다(목록 Route 는 고른 모델이 지원하는 값만, 고정 Route 는 규칙의 값). `suffix` 형은 모델 id 의 접미사로 고른다
-      (그래서 크기와 깊이가 함께 모델을 정한다; 크기가 default 이고 깊이도 default 면 모델 인자를 붙이지 않는다). 깊이 축이 없는 Route 는 요청해도 fallback."""
+      (그래서 크기와 깊이가 함께 모델을 정한다; `default_tier` 가 없는 Route 에서 크기가 default 이고 깊이도 default 면 모델 인자를 붙이지 않는다). 깊이 축이 없는 Route 는 요청해도 fallback."""
     rule = RULES.get(route_id)
     ask = effort if effort in EFFORTS and effort != EFFORT_DEFAULT else None
     if rule is None or tier not in TIERS:
@@ -396,7 +405,8 @@ def resolve_pair(route_id: str, tier: str, effort: str = EFFORT_DEFAULT, entries
     if rule.effort_mode == "suffix":
         if tier == DEFAULT and ask_ok is None and not rule.default_tier:
             return None, None, SRC_DEFAULT, None, bad
-        e = pick_suffix(route_id, entries, tier, ask_ok or EFFORT_DEFAULT) if rule.list_args else None
+        t = rule.default_tier if tier == DEFAULT and rule.default_tier else tier
+        e = pick_suffix(route_id, entries, t, ask_ok or EFFORT_DEFAULT) if rule.list_args else None
         if e is None:
             return None, None, miss, None, bad
         if ask_ok:

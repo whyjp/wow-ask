@@ -20,6 +20,9 @@
   "mcp_tool_error": {"mode": "mcp_tool_error"},
   "soft_deny_empty": {"mode": "empty_result"},
   "failed_result": {"mode": "failed_result"},
+  "quota_result": {"mode": "quota_result"},
+  "quota_group_result": {"mode": "quota_result", "error": "Model group quota exceeded for this model. Resets in 2h5m."},
+  "overloaded_result": {"mode": "overloaded_result"},
   "no_result_exit0": {"mode": "no_result"},
   "garbage_lines": {"mode": "garbage"},
   "slow": {"mode": "slow"},
@@ -33,5 +36,13 @@
   "version_high": {"version": "9.0.0"},
   "version_garbage": {"version": "no number here"},
   "agy_web_ok": {"mode": "web_ok"},
-  "agy_web_fetch_only": {"mode": "web_fetch_only"}
+  "agy_web_fetch_only": {"mode": "web_fetch_only"},
+  "login_ok": {"login": "ok"},
+  "login_token_fail": {"login": "token_fail"},
+  "login_no_url": {"login": "no_url"},
+  "login_silent": {"login": "silent"},
+  "login_exit_now": {"login": "exit_now"},
+  "login_grandchild": {"login": "grandchild"},
+  "login_ok_usage_auth": {"login": "ok", "usage": "auth"},
+  "login_ok_usage_garbage": {"login": "ok", "usage": "garbage"}
 }

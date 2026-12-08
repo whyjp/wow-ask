@@ -302,6 +302,11 @@ PROG_DEM = dict(_PROG_BASE, question="오그리마 경매장 시세 어때?", co
                 final_s=8.0, lines=["도구로 확인한 시세 자료가 없습니다.", "인게임 경매장에서 직접 확인하세요."],
                 report={"title": "경매장 시세", "headline": "확인된 시세 자료 없음", "sections": [], "table": None,
                         "caveats": ["도구 근거가 없어 신뢰도를 낮췄습니다."]})
+# 한도 도달 답(docs/36e 2.3): 사용 한도에 걸려 답 대신 안내 두 줄을 보낸 질의. 기록의 limit 으로 목록·상세에 "한도 도달" 표지가 붙는다
+PROG_LIMIT = dict(_PROG_BASE, question="늑대 어디서 잡아?", conf="low", entities={}, prog=[(0.4, "plan", "질문 분석", [])], final_s=0.8,
+                  limit={"reason": "quota_exhausted", "scope": "personal", "source": "agy.result", "route": "gemini.agy", "in_s": 6 * 86400 + 16 * 3600},
+                  lines=["Gemini · agy 사용 한도에 도달했습니다. 12월 15일 14:17(6일 16시간 뒤)에 다시 사용할 수 있습니다.",
+                         "다른 경로로 질문하려면 와스크 창의 모델 선택에서 다른 경로를 질문에 사용으로 고르세요."], report=None)
 # 근거 검증(관찰 모드) 샘플: 질의 상세 grounding / evidence_index, 요약 gr. 관찰용이라 답변에는 반영하지 않는다.
 def _gr(verdicts, ms, evidence):
     sup = sum(v["verdict"] == "supported" for v in verdicts)
@@ -375,7 +380,7 @@ LONG_OK = dict(_ST_BASE, question="어둠의 해안 퀘스트 전부 정리해 �
                lines=[f"{i + 1}. 어둠의 해안 퀘스트 정리 {i + 1}" for i in range(8)],
                report={"title": "어둠의 해안 퀘스트 정리", "headline": "총 90초, 멈춤 없이 완료", "sections": [], "table": None,
                        "caveats": []})
-SCRIPT = [STALL_SALV, PROG_OK, LONG, STALL_ERR, PROG_TO, REFS, LONG_OK, MULTI_FD, PROG_DEM, HUNT, ASK, LOW, ERR, GROWTH,
+SCRIPT = [PROG_LIMIT, STALL_SALV, PROG_OK, LONG, STALL_ERR, PROG_TO, REFS, LONG_OK, MULTI_FD, PROG_DEM, HUNT, ASK, LOW, ERR, GROWTH,
           CACHED, GIVEUP]
 
 
@@ -443,7 +448,7 @@ class Mock:
     def summary(r):
         keys = ("qid", "n", "intent", "status", "cached", "conf", "t_recv", "t_done", "ms", "cost_usd", "lines",
                 "headline", "zone", "level", "class", "has_text", "err", "tiers_pending", "ttfa_ms",
-                "progress", "ttff_ms", "demoted", "gr", "stall", "salvaged", "heartbeat")
+                "progress", "ttff_ms", "demoted", "gr", "stall", "salvaged", "heartbeat", "limit")
         out = {k: r.get(k) for k in keys}
         # 요약의 answers 에는 줄 본문 대신 줄 수(nlines)만 (상세 2.2 에는 본문 포함)
         out["answers"] = [{k: v for k, v in a.items() if k != "lines"} | {"nlines": len(a.get("lines") or [])}
@@ -696,11 +701,14 @@ class Mock:
         lines = (["시간이 걸려 답을 완성하지 못했습니다. 확인된 사실만 알려 드립니다."] + [f["text"] for f in r["facts"]]
                  if timeout else sample["lines"])
         r.update(status="done", t_done=t_done, ms=int(el * 1000), conf=sample["conf"], lines=lines,
-                 err="deep_timeout" if timeout else "", demoted=bool(sample.get("demoted")),
+                 err="deep_timeout" if timeout else ("rate_limited" if sample.get("limit") else ""), demoted=bool(sample.get("demoted")),
                  entities=sample.get("entities") or {}, report=sample.get("report"),
                  sources=[] if timeout else sample["sources"],
                  headline=(sample.get("report") or {}).get("headline", "") if not timeout else lines[0],
                  cost_usd=round(random.uniform(0.02, 0.05), 4))
+        if sample.get("limit"):
+            lim = dict(sample["limit"])
+            r["limit"] = {**{k: v for k, v in lim.items() if k != "in_s"}, "resets_at": int(time.time()) + lim["in_s"]}
         r["stages"].append({"name": "done", "t": round(el, 2)})
         start = 1 + (self.slots_used % 60)
         self.slots_used += len(lines) + 1
@@ -1102,12 +1110,14 @@ def usage_view():
 # 실제 서비스의 /api/providers* 와 같은 모양을 준다. Route·모델·안내 문안은 wask.connect 의 상수를 그대로 쓴다(화면 문구가 서비스와 같아진다).
 # 시나리오는 GET /api/__mock/providers?s=<이름>&... 로 바꾼다(이 경로는 목업에만 있다). 쓰기는 메모리 상태만 바꾼다. 실제 로그인·호출은 없다.
 #   s=first      선택 없음(처음 실행): claude.cli 로그인됨, oauth 로그아웃, agy 확인 안 됨, codex 설치 안 됨
-#   s=ready      claude.cli 선택됨·준비됨    s=oauth    claude.oauth 선택됨·로그인됨    s=allok  네 경로 모두 로그인됨(codex·agy 는 관문 전)
+#   s=ready      claude.cli 선택됨·준비됨    s=oauth    claude.oauth 선택됨·로그인됨    s=allok  네 경로 모두 로그인됨
 #   s=404        /api/providers 가 404(오래된 서비스. 가드는 건너뛰어야 한다)
 #   set=<route>:<state>[,...]  경로 상태를 덮어쓴다(state 는 status.state 값)   env=<route>:<KEY>[,...]  환경 변수 이름 표시
-#   receive=paste|loopback  oauth 로그인 받기 방식   hold=1  로그인 진행 상태를 끝내지 않는다   termfail=1  터미널 열기 실패(501)
+#   receive=paste|loopback  oauth 로그인 받기 방식(agy 는 늘 paste)   hold=1  로그인 진행 상태를 끝내지 않는다   termfail=1  터미널 열기 실패(501)
 #   adapter=0|1  claude.oauth 어댑터 유무(0 이면 상태 unavailable·사유 adapter_missing, 모든 쓰기가 409). 기본은 first·ready 에서 0, oauth·allok 에서 1
-#   url=1  로그인 응답에 인증 주소(url)를 넣는다(웹 로그인 경로: claude.cli·codex.cli. agy 는 터미널 로그인이라 주소가 없다)
+#   url=1  로그인 응답에 인증 주소(url)를 넣는다(claude.cli·codex.cli). agy 는 늘 넣는다(`agy acp --login` 이 주소를 낸다)
+#   agyurl=0  agy 로그인 응답에 주소가 없다(CLI 가 주소를 내지 않는 경우: 화면은 수동 로그인 안내를 보인다)
+#   agy 승인 코드: `bad` 는 받은 뒤 실패(invalid_code), `tokenfail` 은 실패(token_exchange_failed), 그 밖은 성공
 #   urlkind=http  url 을 http 주소로 준다(화면은 링크로 쓰지 않아야 한다)
 #   install_after=<초>  설치 안 됨 경로가 그 초 뒤부터 `연결 확인` 에서 설치된 것으로 보인다(logged_out 이 된다). 기본은 끝내 설치 안 됨
 #   conflict=1  다음 select 가 rev_conflict   tiers=1  tiers_ignored   days=<n>  만료까지 일수
@@ -1120,8 +1130,10 @@ from wask.connect.runtime import route_web as _route_web  # noqa: E402
 PROV_LOCK = threading.RLock()
 PROV: dict = {}
 PROV_SETUP_STATES = ("not_installed", "version_unsupported", "policy_blocked", "logged_out", "expired")
-# 터미널 명령이 있는 경로: codex 는 로그아웃만(로그인은 웹), agy 는 로그인만(인자 없는 대화형 `agy`, 로그아웃 하위 명령 없음). claude 는 둘 다 터미널이 아니다
-PROV_TERMINAL_CMD = {"codex.cli": (None, "codex logout"), "gemini.agy": ("agy", None)}
+# 터미널 명령이 있는 경로: codex 의 로그아웃뿐이다(로그인은 웹). agy 는 창 없는 로그인(승인 코드 붙여 넣기)이고 로그아웃 하위 명령이 없다
+PROV_TERMINAL_CMD = {"codex.cli": (None, "codex logout")}
+PROV_AGY_URL = ("https://accounts.google.com/o/oauth2/auth?client_id=mock.apps.googleusercontent.com"
+                "&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&state=mock")
 
 
 def prov_enabled() -> bool:
@@ -1131,6 +1143,8 @@ def prov_enabled() -> bool:
 def _pst(state, version=None, days=None, env=(), checked=True):
     out = {"state": state, "version": version, "expires_at": int(time.time() + days * 86400) if days is not None else None,
            "checked_at": time.time() if checked else None, "env_keys": list(env), "reason": None, "message": None, "notes": []}
+    if state == "rate_limited":  # 사용 한도에 걸린 경로: 사유 코드와 리셋 시각(docs/36e 2.2)
+        out.update(reason="quota_exhausted", message="한도 도달", resets_at=int(time.time()) + 6 * 86400 + 16 * 3600)
     if state == "unavailable":   # 이 빌드에 이 경로의 어댑터가 없다(B1 8b1ff4f 의 응답 모양)
         out.update(reason="adapter_missing", message="이 빌드에는 Claude 구독 연결 어댑터가 없습니다", checked_at=None)
     return out
@@ -1171,7 +1185,7 @@ def prov_reset(scenario="first", q=None):
     PROV.update({"scenario": scenario, "rev": 7 if scenario != "first" else 1, "selection": sel, "acks": acks, "status": st,
                  "receive": one("receive", "loopback"), "hold": one("hold") == "1", "termfail": one("termfail") == "1",
                  "conflict": one("conflict") == "1", "tiers": one("tiers") == "1", "logins": {},
-                 "url": one("url") == "1", "urlkind": one("urlkind", "https"),
+                 "url": one("url") == "1", "urlkind": one("urlkind", "https"), "agyurl": one("agyurl", "1") != "0",
                  "install_after": float(one("install_after", "-1")), "t0": time.time()})
 
 
@@ -1234,12 +1248,12 @@ def prov_view():
             effort = PROV["selection"].get("efforts", {}).get(r.id, "default")
             login_in = PROV["status"][r.id]["state"] == "logging_in"
             no_adapter = PROV["status"][r.id]["state"] == "unavailable"
-            gate_ok = _croutes.gate_passed(r.id) and not no_adapter
+            gate_reason = "adapter_missing" if no_adapter else (None if _croutes.selectable(r) else "not_eligible")
             out.append({
                 "id": r.id, "provider": r.provider, "label": r.label, "auth": r.auth, "policy": r.policy,
-                "selectable": _croutes.selectable(r) and not no_adapter, "badges": _croutes.badges(r, r.id == active),
+                "selectable": gate_reason is None and _croutes.linked(PROV["status"][r.id]["state"]), "badges": _croutes.badges(r, r.id == active),
                 "status": dict(PROV["status"][r.id]),
-                "gate": {"passed": gate_ok, "reason": "adapter_missing" if no_adapter else (None if gate_ok else "not_eligible")},
+                "gate": {"passed": gate_reason is None, "reason": gate_reason},
                 "models": _cmodels.view(r.id, _mock_resolve), "model": model,
                 "efforts": _cmodels.effort_view(r.id, lambda rid, e, _m=model: _mock_effort_resolve(rid, _m, e)), "effort": effort,
                 "login": {"kind": _croutes.login_kind(r), "in_progress": login_in},
@@ -1326,17 +1340,16 @@ def prov_post(path, body):
                 extra = {}
                 if PROV["url"] or PROV["urlkind"] != "https":
                     extra["url"] = f"{PROV['urlkind']}://auth.example.invalid/oauth?mock=1"
-                if _croutes.login_kind(r) == "terminal":
-                    cmd = PROV_TERMINAL_CMD[r.id][0]
-                    if PROV["termfail"]:
-                        return _perr("terminal_unavailable", "터미널 창을 열 수 없습니다.", 501, command=cmd)
-                    PROV["logins"]["term:" + r.id] = time.time()      # 상태 명령이 없는 경로(agy)는 logging_in 을 두지 않는다: 사용자의 `연결 확인` 이 상태를 정한다
-                    return 202, {"schema": 1, "kind": "terminal", "command": cmd, **extra}
                 lid = "mockLogin" + str(len(PROV["logins"]) + 1).zfill(3)
-                PROV["logins"][lid] = {"route": r.id, "t0": time.time(), "state": "awaiting_code" if PROV["receive"] == "paste" else "awaiting_browser"}
+                receive = "paste" if r.id == "gemini.agy" else PROV["receive"]
+                if r.id == "gemini.agy":
+                    extra.pop("url", None)
+                    if PROV["agyurl"]:
+                        extra["url"] = PROV_AGY_URL
+                PROV["logins"][lid] = {"route": r.id, "t0": time.time(), "state": "awaiting_code" if receive == "paste" else "awaiting_browser"}
                 if r.auth == "oauth_pkce":      # CLI 가 인증을 하는 경로(cli_web)는 상태를 logging_in 으로 두지 않고 login_state 로 진행을 본다
                     st["state"] = "logging_in"
-                return 202, {"schema": 1, "kind": "browser", "login_id": lid, "receive": PROV["receive"], "expires_at": int(time.time() + 600), **extra}
+                return 202, {"schema": 1, "kind": "browser", "login_id": lid, "receive": receive, "expires_at": int(time.time() + 300 if r.id == "gemini.agy" else time.time() + 600), **extra}
             if act == "logout":
                 if r.id == "gemini.agy":
                     return _perr("not_implemented", "이 경로는 연결 해제를 아직 지원하지 않습니다.", 501)      # 벤더 로그아웃 명령 이름 미확인(36e K-05)
@@ -1362,7 +1375,9 @@ def prov_post(path, body):
                 return 200, {"schema": 1, "state": "cancelled"}
             if lg["state"] != "awaiting_code":
                 return _perr("bad_state", "지금은 코드를 받지 않습니다.", 409)
-            if body.get("code") == "bad":
+            if m[1] == "gemini.agy":       # agy 는 코드를 CLI 에 넘긴 뒤 CLI 의 결과로 판정한다(형식이 맞으면 일단 받는다)
+                lg["fail"] = {"bad": "invalid_code", "tokenfail": "token_exchange_failed"}.get(body.get("code"))
+            elif body.get("code") == "bad":
                 return _perr("bad_code", "코드가 맞지 않습니다.", 422)
             lg["state"], lg["t0"] = "exchanging", time.time()
             return 200, {"schema": 1, "state": "exchanging"}
@@ -1376,13 +1391,18 @@ def prov_login_state(rid, lid):
             return _perr("not_found", "진행 중인 로그인이 없습니다.", 404)
         age = time.time() - lg["t0"]
         if lg["state"] == "exchanging" and age > 1.5:
-            lg["state"] = "succeeded"
+            lg["state"] = "failed" if lg.get("fail") else "succeeded"
         elif lg["state"] == "awaiting_browser" and not PROV["hold"] and age > 3:
             lg["state"] = "succeeded"
         if lg["state"] == "succeeded":
             PROV["status"][rid].update(_pst("logged_in", None, 41))
         out = {"schema": 1, "state": lg["state"]}
-        if PROV["url"] and lg["state"] in ("awaiting_browser", "awaiting_code"):
+        if lg["state"] == "failed":
+            out["error_code"] = lg.get("fail") or "login_failed"
+        if rid == "gemini.agy":
+            if PROV["agyurl"] and lg["state"] in ("awaiting_code",):
+                out["url"] = PROV_AGY_URL
+        elif PROV["url"] and lg["state"] in ("awaiting_browser", "awaiting_code"):
             out["url"] = f"{PROV['urlkind']}://auth.example.invalid/oauth?mock=1"      # 인증 주소는 시작 응답이나 진행 응답에서 나온다
         return 200, out
 
@@ -1486,8 +1506,6 @@ def _pg_gate(route, model):
         return 409, {"error": "invalid", "message": "경로 지정 값이 올바르지 않습니다: options.model", "field": "options.model", "route": route}
     if row["gate"]["reason"] == "adapter_missing":
         return _pg_route_error("adapter_missing", route)
-    if not row["selectable"]:
-        return _pg_route_error("policy_blocked", route)
     if row["notice"] and not row["notice"]["acked"]:
         return _pg_route_error("notice_required", route, row["notice"])
     code = {"logged_out": "auth_required", "expired": "auth_required", "not_installed": "cli_missing", "version_unsupported": "cli_version_unsupported"}.get(row["status"]["state"])

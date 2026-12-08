@@ -16,7 +16,7 @@
 |---|---|---|---|
 | CLI 와 버전 | Claude Code, npm latest 2.1.337, stable 2.1.332 | Codex CLI, npm latest 0.174.0 | 개인 계정은 **Antigravity CLI `agy`** 1.5.25. Gemini CLI 0.72.0 은 배포 중이나 2026-06-18부터 개인 계정 로그인을 받지 않는다 |
 | Windows | 네이티브. PowerShell·CMD 설치 스크립트, winget, npm | 네이티브. PowerShell 스크립트, npm(winget 없음). 네이티브 Windows 샌드박스가 기본 | 네이티브. PowerShell·CMD 스크립트(winget 은 문서에 없음), 설치 위치 `%LOCALAPPDATA%\agy\bin` |
-| 로그인 | `claude auth login`(브라우저, `--claudeai` 가 기본). 코드가 표시되면 터미널에 붙여 넣는 단계가 있을 수 있다. 헤드리스용 `claude setup-token`(1년 토큰 출력) | `codex login`(브라우저). `--device-auth` 는 베타이고 ChatGPT 보안 설정에서 켜야 한다 | 인자 없는 대화형 `agy` 첫 실행 때 브라우저 로그인(`auth` 하위 명령은 없다 `[관찰 agy --help 1.5.26]`). 기기 코드 방식은 문서에 없다. 헤드리스는 캐시된 자격 증명만 쓴다 |
+| 로그인 | `claude auth login`(브라우저, `--claudeai` 가 기본). 코드가 표시되면 터미널에 붙여 넣는 단계가 있을 수 있다. 헤드리스용 `claude setup-token`(1년 토큰 출력) | `codex login`(브라우저). `--device-auth` 는 베타이고 ChatGPT 보안 설정에서 켜야 한다 | 인자 없는 대화형 `agy` 첫 실행 때 브라우저 로그인, 또는 `agy acp --login`(주소를 출력하고 승인 코드 붙여 넣기를 기다린다, 공식 문서 https://antigravity.google/docs/cli/acp/ `[관찰 agy 1.5.26]`). `auth` 하위 명령은 없다. 헤드리스는 캐시된 자격 증명만 쓴다 |
 | 상태 확인 | `claude auth status` JSON. 로그인 0, 아니면 1. 필드 `authMethod`(none/claude.ai/oauth_token/api_key/api_key_helper/third_party), `loginExpiresAt`(v2.1.318+), `configDirectory` | `codex login status`. 출력 형식은 문서에 없다 | **비대화형 상태 명령이 문서에 없다.** 미인증 `-p` 는 `authentication required` 로 끝난다 |
 | 비대화형 출력 | `-p`, `--output-format json\|stream-json`, `--json-schema` | `codex exec`, `--json`(JSONL), `--output-schema`, `--ephemeral` | `agy -p`, `--output-format json\|stream-json`, `--json-schema`, `--print-timeout` |
 | 도구 제한 | `--tools ""`, `--disallowedTools "mcp__*"`, `--permission-mode dontAsk`, `--permission-prompts none` | `exec` 기본이 read-only 샌드박스. `features.shell_tool`, `web_search="live"|"disabled"`(요청에 WebSearch 가 있을 때만 live, 36a 6.1) | `permissions.deny:["command(*)"]`, `--sandbox`, `--mode plan`. v1.5.7부터 `-p` 기본 모드가 `auto`(작업 공간 쓰기 자동 승인). 읽기 전용 프리셋 없음 |
@@ -65,7 +65,7 @@ Route 는 제공자 이름이 아니라 **인증 방식 + 실행기 + 사용 자
 |---|---|---|---|---|---|---|
 | `claude.cli` | Anthropic | `cli_web`(`claude auth login --claudeai`, 브라우저 OAuth) | `ClaudeCliExecutor`(`claude -p` stream-json) | 구독 한도 차감 `[인용 LG A2]` | `default` | 포함, 기본 켜짐 |
 | `codex.cli` | OpenAI | `cli_web`(`codex login`, 브라우저 OAuth) | `CodexCliExecutor`(`codex exec --json`) | 구독 | `default` + 평가 게이트 | 포함 |
-| `gemini.agy` | Google | `cli_owned`(인자 없는 대화형 `agy` 를 터미널 창에서 연다) | `AgyCliExecutor`(`agy -p` stream-json) | 구독(주간·5시간 한도) | `default` + 평가 게이트 | 포함 |
+| `gemini.agy` | Google | `cli_web`(창 없는 `agy acp --login`, 승인 코드 붙여 넣기) | `AgyCliExecutor`(`agy -p` stream-json) | 구독(주간·5시간 한도) | `default` + 평가 게이트 | 포함 |
 | `openai.siwc` | OpenAI | `oauth_pkce`(SIWC 동적 등록) | `LoopExecutor` + Responses | 구독, 앱별 주간 한도 | `experimental` | C16(기본 꺼짐) |
 | `claude.oauth` | Anthropic | `oauth_pkce` | `LoopExecutor` + Messages | 구독 | `experimental`(`selectable=True`, 36e A-02·A-08) | **포함, 고를 수 있는 선택지**(결정 10: C18·C19·C32 i, 2026-12-08 지시). 이 빌드에는 어댑터가 없어 `unavailable`(`adapter_missing`) |
 
@@ -90,7 +90,7 @@ class Bind:                      # oauth 경로만. 토큰이 갈 수 있는 곳
 class Route:
     id: str
     provider: str                # 고지 문안과 "한 질의 한 회사" 판정의 단위
-    auth: str                    # cli_owned(터미널 로그인: 새 터미널 창에서 CLI 를 연다) | cli_web(CLI 가 브라우저 OAuth 를 수행, 창 없는 자식으로 돌린다) | oauth_pkce
+    auth: str                    # cli_web(CLI 가 브라우저 OAuth 를 수행, 창 없는 자식으로 돌린다. 받기 방식 loopback·paste) | oauth_pkce
     executor: str
     billing: str                 # subscription
     policy: str                  # default | experimental (research route 의 읽기 동의는 ack.research.read_creds, 12절)
@@ -105,7 +105,7 @@ class Route:
 
 | 시점 | 검사 | 실패 시 |
 |---|---|---|
-| 선택 | Route 가 매니페스트에 있는가, 이 빌드에 어댑터가 있는가, 차단 스위치, 활성 경로로 고를 수 있는가(`selectable`, 관문), 모델이 카탈로그에 있는가, 고지 확인과 문안 버전(36e 2.4) | `invalid`, `adapter_missing`, `policy_blocked`, `not_eligible`, `notice_required` |
+| 선택 | Route 가 매니페스트에 있는가, 이 빌드에 어댑터가 있는가, 차단 스위치, 매니페스트가 활성 경로 선택을 허용하는가(`selectable`), 모델이 카탈로그에 있는가, 고지 확인과 문안 버전(36e 2.4) | `invalid`, `adapter_missing`, `policy_blocked`, `not_eligible`, `notice_required` |
 | 로그인 전 | Route 가 켜져 있는가(차단 스위치, 정책별 동의 기록과 문안 버전). CLI 경로면 설치와 최소 버전. 환경에 다른 인증 변수가 있는가 | `policy_blocked`, `cli_missing`, `cli_version_unsupported` |
 | 토큰 교환 전(oauth 만) | 콜백의 `state`, 경로, 일회성. 교환 주소가 `Bind.token_url` 인가. redirect URI 가 요청 때와 같은가 | 교환하지 않고 폐기, vault 에 쓰지 않음 |
 | 매 추론 전 | Route 가 여전히 켜져 있는가. 동의 문안 버전. 인증 상태. 등급이 요구하는 능력(36a 6절). oauth 면 추론 주소가 `Bind.inference_origins` 안인가 | 실행하지 않고 오류 분류를 돌려줌(8절) |
@@ -117,8 +117,8 @@ class Route:
 ## 4. 상태기계
 
 ```
-cli_owned·cli_web:
-  not_installed ──설치──▶ logged_out ──CLI 로그인(터미널 또는 웹)──▶ logged_in ──만료 임박──▶ expiring ──▶ expired
+cli_web:
+  not_installed ──설치──▶ logged_out ──CLI 웹 로그인(창 없는 자식)─▶ logged_in ──만료 임박──▶ expiring ──▶ expired
        │                      ▲                           │                                  │
   version_unsupported         └────────── 재로그인 ◀───────┴── 질의 실패 뒤 상태 재확인 ◀─────┘
   unknown (상태 명령 실패, 파싱 실패, 상태 명령이 없는 CLI)        policy_blocked (차단 스위치, 환경 키 충돌)
@@ -130,8 +130,8 @@ oauth_pkce (UD 8절 그대로):
                                    └→ Revoked / PolicyBlocked
 ```
 
-- `cli_owned`·`cli_web` 의 상태는 저장하지 않는다. 벤더 상태 명령의 결과를 메모리 캐시(TTL 300초, docs/22 4.3)로만 둔다. 진실은 CLI 가 가진다.
-- `Authorizing` 에 해당하는 것은 웹 로그인(`claude.cli`·`codex.cli`)에서는 자식 프로세스의 `login_state`, 터미널 로그인(`gemini.agy`)에서는 "터미널에서 로그인 진행 중"이다. 터미널의 입출력은 읽지 않으므로 끝났는지는 연결 확인으로 안다(`agy` 는 상태 명령이 없어 `연결 확인` 1회).
+- `cli_web` 의 상태는 저장하지 않는다. 벤더 상태 명령의 결과를 메모리 캐시(TTL 300초, docs/22 4.3)로만 둔다. 진실은 CLI 가 가진다.
+- `Authorizing` 에 해당하는 것은 웹 로그인(`claude.cli`·`codex.cli`·`gemini.agy`)의 자식 프로세스 `login_state` 다(agy 는 승인 코드를 기다리는 `awaiting_code` 와 넘긴 뒤의 `exchanging` 이 있다).
 - 로그인 성공과 "쓸 수 있음"은 다르다(UD 1절). `logged_in` 이어도 구독에 사용 권한이 없거나 한도가 찼을 수 있고, 이는 질의 결과의 오류 분류(8절)로만 드러난다.
 
 ## 5. 기본 경로 공통 설계
@@ -141,8 +141,8 @@ oauth_pkce (UD 8절 그대로):
 | 설치 감지 | `CliLocator`: 설정의 사용자 지정 경로가 **가장 먼저**(지정했는데 쓸 수 없으면 다른 곳을 뒤지지 않고 설치 안 됨) → `shutil.which` → 알려진 설치 위치. **질의 경로는 `.exe` 만 실행한다**: npm 설치의 `claude.cmd`·`.bat`·확장자 없는 래퍼는 cmd.exe 를 거쳐 프롬프트의 `&` 가 명령이 되고 8191자를 넘으면 실패하므로 `cli_unsupported_install` 로 거부하고, 상태·로그인(상수 인자)은 쓸 수 있다. Claude 네이티브 설치는 `%USERPROFILE%\.local\bin\claude.exe`, `agy` 는 `%LOCALAPPDATA%\agy\bin` | `[관찰 docs/33 1절]`, `[인용 LG C]` |
 | 설치 | **우리가 설치 스크립트를 대신 실행하지 않는다.** 공식 설치 명령을 복사용으로 보여 주고 공식 문서를 가리킨다 | 앱이 공식 설치 스크립트를 대신 실행해도 된다는 문구가 없다(확인 불가) `[인용 LG D3-c]`. CLI 를 동봉하지도 않는다(docs/22 I5) |
 | 버전 검사 | `<cli> --version`. 경로마다 최소 버전과 "시험한 최고 버전"을 둔다. 최소 미만은 차단, 최고 초과는 경고만 하고 실행한다 | CLI 가 스스로 갱신되므로 위쪽을 막으면 사용자가 계속 막힌다 `[설계 판단]` |
-| 터미널 로그인(`gemini.agy`) | 화면의 `터미널에서 로그인` 버튼이 새 터미널 창(`wt`, 없으면 `cmd`)에서 인자 없는 대화형 `agy` 를 실행한다(로그인 하위 명령이 없다). 우리 프로세스는 그 창의 입출력에 연결하지 않는다 | 코드 붙여넣기 단계가 있어도 터미널 안에서 끝난다. 기기 코드와 주소를 우리 프로세스가 보지 않으므로 중계 로직과 I7 의 대상 자체가 없어진다 `[설계 판단]` |
-| 웹 로그인(`claude.cli`·`codex.cli`) | 터미널 창을 열지 않는다. `claude auth login --claudeai`·`codex login`(브라우저 OAuth)을 창 없는 자식 프로세스(`CREATE_NO_WINDOW`, `stdin=DEVNULL`)로 실행하고, CLI 가 출력한 https 인증 주소만 공통 규칙(36e 4.3 `auth_url.py`)으로 검증해 로그인 응답의 `url` 로 FE 에 넘긴다(브라우저는 CLI 가 연다. 와스크는 다시 열지 않는다). 토큰은 CLI 가 보관하고 와스크는 만지지 않는다. 끝남은 자식 종료 코드 0 과 상태 명령(`claude auth status`·`codex login status`) 한 번이 로그인됨인 것으로 판정하고(성공이면 상태 캐시도 그 값으로 쓴다), 취소와 시간 초과는 자식 트리를 끝낸다. 정상 종료 뒤에는 정리하지 않아 CLI 가 연 브라우저를 닫지 않는다 | 사용자 지시(2026-12-08): 로그인은 앱 안의 웹 흐름이 원칙이다. agy 는 로그인 하위 명령이 없어 터미널 방식이다(6.3, 36e 4.3 의 가상 터미널 후보 `[설계 판단]` `[미검증]`). 창 없이 실행했을 때 CLI 가 브라우저를 실제로 여는지와 주소 출력 형식은 `[미검증]` |
+| 붙여 넣기 웹 로그인(`gemini.agy`) | 터미널 창을 열지 않는다. `agy acp --login` 을 창 없는 자식 프로세스(`CREATE_NO_WINDOW`, stdin 파이프, 잡 오브젝트 없이)로 실행하고 CLI 가 출력한 Google 인증 주소만 공통 규칙으로 검증해 `url` 로 넘긴다(CLI 는 브라우저를 열지 않는다). 사용자가 브라우저에서 동의한 뒤 받은 승인 코드(또는 도착 주소)를 화면의 `승인 코드` 칸에 붙여 넣으면 서비스가 공백·제어 문자를 지운 값을 stdin 에 한 번 쓰고 닫는다. 코드는 보관하지 않고 로그·감사·응답에 남기지 않는다. 끝남은 종료 코드 0 과 `agy usage --json`(모델 호출 아님) 한 번이 `SUCCESS` 인 것으로 판정한다 | 콜백이 원격 페이지라 로컬 포트가 필요 없다. 코드를 사람이 옮기는 단계가 있으므로 그 값이 지나는 길(요청 본문 → stdin)을 한 줄로 좁히고 기록하지 않는다(I7) `[설계 판단]`. 성공 종료 코드와 토큰 공유는 `[미검증]` |
+| 웹 로그인(`claude.cli`·`codex.cli`) | 터미널 창을 열지 않는다. `claude auth login --claudeai`·`codex login`(브라우저 OAuth)을 창 없는 자식 프로세스(`CREATE_NO_WINDOW`, `stdin=DEVNULL`)로 실행하고, CLI 가 출력한 https 인증 주소만 공통 규칙(36e 4.3 `auth_url.py`)으로 검증해 로그인 응답의 `url` 로 FE 에 넘긴다(브라우저는 CLI 가 연다. 와스크는 다시 열지 않는다). 토큰은 CLI 가 보관하고 와스크는 만지지 않는다. 끝남은 자식 종료 코드 0 과 상태 명령(`claude auth status`·`codex login status`) 한 번이 로그인됨인 것으로 판정하고(성공이면 상태 캐시도 그 값으로 쓴다), 취소와 시간 초과는 자식 트리를 끝낸다. 정상 종료 뒤에는 정리하지 않아 CLI 가 연 브라우저를 닫지 않는다 | 사용자 지시(2026-12-08): 로그인은 앱 안의 웹 흐름이 원칙이다. 창 없이 실행했을 때 CLI 가 브라우저를 실제로 여는지와 주소 출력 형식은 `[미검증]` |
 | 기기 코드 중계 | 만들지 않는다(docs/22 S5 의 "Codex·Grok 은 기기 코드 중계"를 대체) | Codex `--device-auth` 는 베타이고 계정 설정이 필요하다 `[인용]`. 세 제공자를 같은 방식으로 다루는 편이 단순하다 `[설계 판단]` |
 | 상태 확인 | 화면을 열 때는 캐시만 읽고, `연결 확인` 버튼이 상태 명령을 즉시 실행한다(제공자당 10초에 1회) | docs/22 4.3 유지 |
 | 읽는 필드 | 허용 목록만 파싱하고 나머지 출력은 즉시 버린다(이메일, 조직, 등급 등) | docs/22 I3 유지 |
@@ -207,13 +207,17 @@ oauth_pkce (UD 8절 그대로):
 - 유료 관문(docs/21 8.1 의 2a, 사용자 승인 뒤 1~3회): MCP 호출이 호출마다 `mcp_tool_call` 이벤트로 오는가, 결과 본문이 오는가, `--output-schema` 가 우리 스키마 변환본을 받는가, `model_instructions_file` 이 exec 에서 먹는가, `features.shell_tool=false` 일 때 `command_execution` 이 0인가. 하나라도 실패하면 어댑터를 만들지 않고 결과를 기록한다.
 - 웹 `[관찰 codex 0.172]`: `-c web_search="live"` 가 ChatGPT 로그인에서 동작한다. `web_search` 항목은 `item.started`(질의 비어 있음, `action:{type:"other"}`)와 `item.completed`(`action:{type:"search",queries:[…]}` 또는 `{type:"open_page",url}`, `results[]`: 제목·주소·발췌·도메인)로 온다. 실행기는 끝난 줄에서 `search` → WebSearch, `open_page`·`find_in_page` → WebFetch 이벤트를 낸다. `open_page` 는 본문 대신 줄 수 같은 요약만 주므로 페이지 읽기는 wowweb 로 한다(36a 6.1).
 - 격리: 셸이 꺼지는 것이 확인되기 전에는 `hard_isolation=False` 다. 기본 제공자로 지정할 수 없고, 허용한 항목 형식(`agent_message`·`reasoning`·`mcp_tool_call`·`todo_list`·`error`, 요청에 `WebSearch` 가 있으면 `web_search`) 밖의 이벤트(`command_execution`·`file_change` 포함, 대소문자 무시)나 허용 목록에 없는 MCP 도구 이름이 오면 그 질의 결과를 버리고 Route 를 차단한다(docs/22 4.5).
+- app-server 전송(실험, 개발 환경 변수 `WASK_CODEX_TRANSPORT=appserver`, 설계와 이벤트 대응은 36a 4.5): `codex app-server --listen stdio://` 를 띄워 두고 JSON-RPC 로 질의마다 `ephemeral` thread 를 연다. 로그인·토큰은 CLI 가 관리하는 그대로 쓴다(와스크는 읽지 않는다). 끄기 키(`QUIET_KEYS`)와 `features.shell_tool=false`·`approval_policy="never"` 는 프로세스 인자 `-c` 로, 시스템 프롬프트·`web_note`·`shape_note` 는 `baseInstructions` 로(지침 파일을 만들지 않는다), MCP 서버 표와 `web_search` 는 thread `config` 로, 엄격 스키마는 turn 의 `outputSchema` 로 준다. 동적 도구(`dynamicTools`, 도구 호스트가 실행)는 `WASK_CODEX_DYNAMIC_TOOLS=1` 일 때만 쓰는 실험 옵션이다.
+  - 관찰(codex-cli 0.172.0, 2026-12-09, 위치·퀘스트·프로필 문항 RB-001·CQ-021·CQ-017, 로컬 DB 켬, 같은 기본 모델) `[관찰 n=1~2]`: 답 조각(`item/agentMessage/delta`)이 구조화 답에서도 와서 줄 먼저 쓰기가 생긴다(줄 먼저 쓰기가 최종 결과보다 RB-001 2.4초, CQ-021 4.8초 앞섰다). 전체 시간은 exec 전송과 비슷하거나 짧았다(RB-001 10.5→8.1~9.0초, CQ-021 21.1→15.3초, CQ-017 26.1→25.7초). 줄 수·caveats·sources 는 같은 문항에서 같은 수준이었고 report 의 headline·sections 가 채워졌다. 격리 위반은 없었다. 한도 알림(`account/rateLimits/updated`)이 질의마다 1~3회 왔다. 질의마다 새 thread 의 첫 요청은 캐시 적중이 0이었다(같은 turn 안 뒤 요청은 적중). 다만 잰 두 질의는 문항과 도구 목록이 달라 접두가 같은 질의끼리의 적중은 확인하지 않았다 `[미검증]`.
+  - 사용자 계층: app-server 에는 `--ignore-user-config` 가 없다. 사용자 `config.toml` 의 모델·추론 깊이가 기본값이 되므로 실행기가 모델과 깊이를 늘 준다(36a 4.5). 사용자 `hooks`·메모리는 끄기 키(`features.hooks`·`features.memories`)로 끈다. thread 를 열 때 `instructionSources` 가 비어 있었다(사용자·프로젝트 지침 파일을 읽지 않았다) `[관찰]`.
+  - 동적 도구 `[관찰 n=2]`: 같은 문항에서 답은 같은 모양으로 왔고, 요청마다 입력 토큰이 약 1.1만 늘었다(도구 정의를 매 요청 그대로 보낸다. MCP 주입은 그보다 적다).
 - 약관(필자 해석): 자동화에는 API 키를 권하고 ChatGPT 인증 CI 는 "advanced option" 이라고 적는다. CLI 를 서브프로세스로 부르는 것을 금지하는 문구는 찾지 못했다. ToU 의 "Automatically or programmatically extract data or Output" 금지가 이 사용에 닿는지는 판단하지 않는다.
 
 ### 6.3 Gemini (`gemini.agy`)
 
 - CLI: Antigravity CLI `agy`. Gemini CLI 는 2026-06-18부터 개인 계정(무료, AI Pro, Ultra, Code Assist 개인)의 Google 로그인을 받지 않고 대체가 `agy` 다 `[인용 LG C]`. Google Workspace 요금제에는 Antigravity 가 들어 있지 않다 `[인용]`.
-- 벤더의 로그인: 터미널에서 `agy` 를 한 번 대화형으로 실행하면 브라우저 로그인이 열린다. 헤드리스는 그때 캐시된 자격 증명을 쓴다 `[인용]`.
-- 와스크의 로그인: 터미널 방식이다. 새 터미널 창에서 인자 없는 `agy` 를 열고 사용자가 그 안에서 로그인한다. 와스크는 그 입출력을 읽지 않으며 모델도 호출하지 않는다. 로그인을 마친 뒤 `연결 확인`(모델 호출 1회)이 상태를 정한다(36e 4.3). 앱 안의 웹 로그인(가상 터미널로 `agy` 를 띄워 주소를 읽는 방식)은 구현하지 않았고 후보로만 둔다 `[설계 판단]` `[미검증]`(36e 4.3).
+- 벤더의 로그인: 터미널에서 `agy` 를 한 번 대화형으로 실행하거나 `agy acp --login` 을 실행한다. 헤드리스는 그때 캐시된 자격 증명을 쓴다 `[인용 https://antigravity.google/docs/cli/acp/]`.
+- 와스크의 로그인: 창 없는 `agy acp --login` 에 승인 코드를 붙여 넣는 웹 로그인이다(`Route.auth=cli_web`, `receive=paste`). TTY 없이 실행해도 주소와 붙여 넣기 안내를 평문으로 내고 stdin 을 기다린다 `[관찰 agy 1.5.26]`. 틀린 코드는 `couldn't log in: token exchange failed: oauth2: "invalid_grant" "Bad Request"` 와 종료 코드 1, 코드 없이 stdin 이 닫히면 `login cancelled: no authorization code was entered` 와 종료 코드 1 이다 `[관찰]`. 성공 확인은 `agy usage --json` 한 번이고 모델을 호출하지 않는다. 창 없는 로그인이 안 되면 화면이 터미널에서 `agy`(또는 `agy acp --login`)로 로그인한 뒤 `연결 확인` 을 누르라고 안내한다(36e 4.3). 성공 종료 코드, 토큰 저장 위치와 인자 없는 `agy` 와의 공유, 이미 로그인된 상태에서의 덮어쓰기 동작은 `[미검증]`.
 - 로그아웃: 하위 명령이 없고 대화형 안의 `/logout` 슬래시 명령뿐이라 와스크가 대신 실행하지 않는다 `[관찰 agy --help]`.
 - **상태 확인의 대체 수단**(상태 명령이 문서에 없다):
 
@@ -229,7 +233,7 @@ oauth_pkce (UD 8절 그대로):
 - 출력 모양 `[관찰]`: stream-json 줄은 `{"event": "init"|"step_update"|"result", "<event>": {…}}` 이다. `init` 에는 `model`(지정했을 때), `cwd`, `tools`, `permission_mode` 가 있다. `step_update` 는 `step_index`, `state`(`ACTIVE`·`DONE`·`ERROR`), `step_type`(`user_input`·`agent_response`·`tool`·`error_message`·`finish`), 답 조각 `text_delta` 를 갖고, 도구 단계는 `tool_name` 과 `tool_info{name, parameters, output | error}` 를 더한다. MCP 도구는 `tool_name: call_mcp_tool`, `parameters.ServerName`·`ToolName` 으로 온다. `result` 는 `status`(`SUCCESS`·`ERROR`), `response`, `structured_output`(스키마를 줬을 때), `duration_seconds`, `num_turns`, `usage{input_tokens, output_tokens, thinking_tokens, cache_read_tokens, total_tokens}`, 막혔을 때 `denied_actions` 를 갖는다. `--output-format json` 의 결과는 같은 필드를 평평하게 담는다(`error`, `finished_reason` 포함).
 - 도구(MCP) 연결 `[관찰]`: 실행 폴더에 `.agents/plugins/wask/plugin.json`(`{"name":"wask"}`)과 `mcp_config.json`(`{"mcpServers":{"<서버>":{"command","args","env"}}}`, http 는 `url`)을 쓰면 서버가 `wask_<서버>` 이름으로 붙는다. headless 는 허용 규칙이 없는 도구 요청을 자동 거부하고(응답이 빈 채 종료 코드 0, `denied_actions`) 안내를 stderr 에 낸다. 그래서 `--settings` 의 `permissions.allow` 에 도구마다 `mcp(wask_<서버>/<도구>)` 를 정확히 적는다. 사용자 전역 설정(`~/.gemini/config`)은 바꾸지 않는다. 모델은 MCP 도구를 부르기 전에 agy 가 사용자 홈 아래 `.gemini/antigravity-cli/mcp/wask_<서버>/<도구>.json` 에 쓴 도구 스키마 파일을 읽을 수 있고, 어댑터는 그 경로의 읽기만 허용 밖으로 보지 않는다. 큰 MCP 결과는 단계의 `output` 없이 `.gemini/antigravity-cli/brain/<대화 id>/.system_generated/steps/<단계 번호>/output.txt` 로 넘어가고 모델이 그 파일을 `read_file` 로 읽는다. 어댑터는 그 파일로 도구 본문을 채우고, 이 실행의 대화 id 와 output 없이 끝난 허용 MCP 단계의 그 파일(1 MiB 이하) 읽기만 허용한다(36a 6.1).
 - 웹 `[관찰 agy 1.5.26]`: 내장 `search_web` 은 `-p --sandbox` 에서 허용 규칙 없이 돌고 단계의 `tool_info.parameters.query` 로 질의가 온다(결과 본문은 오지 않는다). 내장 `read_url_content` 는 init 도구 목록에 있으나 `--sandbox` 에서 모델이 쓸 수 없다고 답했다(`read_url(<도메인>)` 허용 규칙을 줘도 같았다, 원인 `[미검증]`). 내장 `search_web` 은 `permissions.deny` 의 `search_web(*)`(규칙은 받아들여지지만 막지 못했다)로도 막히지 않는다 `[관찰]`. 규칙 문법은 `command(…)`, `read_url(<도메인>)`, `execute_url(…)`, `read_file(…)`, `write_file(…)`, `mcp(…)` 뿐이다. 그래서 페이지 읽기는 wowweb 를 같은 플러그인에 붙이고(`wask_wowweb`) `mcp(wask_wowweb/web_fetch)` 한 줄만 허용한다. 실행기는 `search_web` → WebSearch, wowweb 호출 → WebFetch 이벤트로 낸다(36a 6.1). 요청에 해당 웹 도구가 없으면 두 도구 모두 격리 위반이다.
-- 모델 `[관찰]`: `agy models`(읽기 전용)는 `<id>	<표시명>` 줄을 내고(진행 안내 "Fetching available models..." 는 stderr) 지금은 `gemini-<버전>-<계열>-{low,medium,high,xhigh}` 넷이다. `--model <id>` 로 지정하고 모르는 id 는 목록을 보이며 exit 1 이다. **서비스는 이 id 를 코드에 두지 않는다**: id 의 접미사 `low`·`medium`·`high`·`xhigh` 는 **추론 깊이**이고 접미사 앞의 계열이 **모델 크기**다. 계열이 하나뿐이면 모든 단계가 그 계열이고(깊이를 정하지 않으면 `medium`, 크기·깊이 모두 기본이면 `--model` 을 붙이지 않는다), 둘 이상이면 계열→단계 표로 가른다. 같은 계열·깊이에서 버전이 가장 높은 항목을 질의 때 이 목록에서 고르고, 목록을 못 받으면 `--model` 을 붙이지 않는다(36e 2.5). `agy --help` 에 `--effort` 가 없어 깊이는 `--model` 의 id 접미사로만 건다 `[관찰 agy 1.5.26]`.
+- 모델 `[관찰]`: `agy models`(읽기 전용)는 `<id>	<표시명>` 줄을 내고(진행 안내 "Fetching available models..." 는 stderr) 지금은 `gemini-<버전>-<계열>-{low,medium,high,xhigh}` 꼴이 계열 셋(`neon`·`carbon`·`hydrogen`)만큼 있고 버전 없는 `gemini-pro-orchestrator*` 와 Claude 항목도 나온다. `--model <id>` 로 지정하고 모르는 id 는 목록을 보이며 exit 1 이다. **서비스는 이 id 를 코드에 두지 않는다**: id 의 접미사 `low`·`medium`·`high`·`xhigh` 는 **추론 깊이**이고 접미사 앞의 계열이 **모델 크기**다. 계열이 하나뿐이면 모든 단계가 그 계열이고(깊이를 정하지 않으면 `medium`, 크기·깊이 모두 기본이면 `--model` 을 붙이지 않는다), 둘 이상이면 계열→단계 표로 가른다. 같은 계열·깊이에서 버전이 가장 높은 항목을 질의 때 이 목록에서 고르고, 목록을 못 받으면 `--model` 을 붙이지 않는다(36e 2.5). `agy --help` 에 `--effort` 도 있다. 서비스는 깊이를 `--model` 의 id 접미사로 걸고, 모델을 풀지 못했을 때만 `--effort low` 를 붙인다(36e 2.5). `--model` 없이 실행하면 기본 모델은 `Gemini 4 Neon (High)` 다 `[관찰 agy 1.5.26, cli.log]`.
 - 권한: `-p` 의 기본 모드는 `request-review` 이고 headless 라 승인이 필요한 요청은 자동 거부된다 `[관찰]`. 빈 작업 폴더, `permissions.deny:["command(*)"]`, `--sandbox` 를 함께 쓴다. 승인할 수 없는 요청은 거부된 채 종료 코드 0 으로 끝나므로 종료 코드만으로 성공을 판단하지 않는다 `[관찰]`.
 - 확인하지 못한 것 `[미검증]`: `permissions.deny` 규칙과 `--sandbox` 가 셸 실행을 실제로 막는지(셸을 실행하는 시도는 하지 않았다), 로그인이 끊겼을 때의 오류 문구, 사용자 전역 설정(hooks·전역 MCP)이 같은 호출에 적용되는 것을 막는 방법, 환경에서 읽는 API 키 변수 이름.
 - 무출력 구간 `[관찰 2026-12-08]`: 도구 호출 뒤 줄이 하나도 오지 않는 구간이 60~75초 이어지고도 성공하는 실행이 있다(3회 중 2회). 이 구간이 하네스의 모델 무이벤트 한도(`NO_PARTIAL_MODEL_STALL_S` 60초)에 걸려 정상 실행이 `stalled` 로 끊기지 않도록 어댑터가 자식 프로세스가 살아 있는 동안 10초마다 `heartbeat` 정규 이벤트를 낸다(`HEARTBEAT_S`). 프로세스가 끝났거나 취소됐으면 내지 않고 읽기 루프가 끝나면 하트비트 스레드도 끝난다. 하트비트는 모델 무이벤트 시계만 되돌린다. 하드 상한(`Watchdog.hard_cap`), 진행 중 도구의 단계 한도, 취소, agy 자신의 `--print-timeout` 은 그대로 안전망이다. 그래서 살아 있지만 멈춘 agy 는 하드 상한(기본 180초)에서 `timeout` 으로 끝난다.

@@ -268,7 +268,7 @@ class ProviderApiTest(unittest.TestCase):
         self.assertEqual(e.store.snapshot()["default_provider"], "claude")
         for body, want in (({"route": "claude.cli", "model": "gpt", "rev": 2}, (422, "invalid")),
                            ({"route": "nope.x", "model": None, "rev": 2}, (422, "invalid")),
-                           ({"route": "codex.cli", "model": None, "rev": 2}, (409, "not_eligible")),
+                           ({"route": "codex.cli", "model": None, "rev": 2}, (409, "notice_required")),        # 전송 고지 확인 전
                            ({"route": "claude.cli", "rev": 2, "extra": 1}, (422, "invalid")),
                            ({"route": "claude.oauth", "effort": "high", "rev": 2}, (422, "invalid")),         # 깊이 축이 없는 Route
                            ({"route": "claude.cli", "effort": 3, "rev": 2}, (422, "invalid")),
@@ -312,10 +312,65 @@ class ProviderApiTest(unittest.TestCase):
         self.assertEqual(e.post("/api/providers/claude.cli/login", {"x": 1})[0], 422)
         self.assertEqual(e.post(f"/api/providers/claude.oauth/login/{LID}/code", {"code": ""})[1]["error"], "bad_code")
         self.assertEqual(e.post(f"/api/providers/claude.oauth/login/{LID}/code", {"code": "x" * 1025})[1]["error"], "bad_code")
-        code, out = e.post("/api/providers/gemini.agy/login", {})                       # agy 공급자는 있고, 환경이 비어 있어(PATH 없음) 설치를 찾지 못한다
+        code, out = e.post("/api/providers/gemini.agy/login", {})                       # agy 공급자는 있고, 환경이 비어 있어(PATH 없음) 설치를 찾지 못한다(창 없는 로그인을 시작하지 않는다)
         self.assertEqual((code, out["error"]), (409, "not_installed"))
-        code, out = e.post("/api/providers/gemini.agy/logout", {})                      # 벤더 로그아웃 명령 이름을 확인하지 못했다(K-05)
+        code, out = e.post("/api/providers/gemini.agy/logout", {})                      # agy 에는 로그아웃 하위 명령이 없다(대화형 `/logout` 뿐)
         self.assertEqual((code, out["error"]), (501, "not_implemented"))
+
+    def test_agy_paste_login_through_the_api_never_keeps_the_code(self):
+        """gemini.agy: 창 없는 `agy acp --login`(가짜) → 승인 코드 붙여 넣기 → 결과. 코드 값은 응답·감사·로그 어디에도 없다."""
+        import logging
+        import os
+        import time
+        from wask.connect import cli_locate, spawn
+        from wask.connect.agy_auth import AGY, AgyAuth, AgyLocator
+        e = self.e
+        fake = Path(__file__).resolve().parent / "testdata" / "fake_cli" / "fake_agy.py"
+        rec = e.tmp / "agy_rec.jsonl"
+        env = dict(os.environ)
+        loc = AgyLocator(AGY, environ=env, custom=[sys.executable, str(fake), "--scenario", "login_ok", "--record", str(rec)])
+        a = AgyAuth(e.rt.ctx, locator=loc, spawner=spawn.ChildSpawner(loc, environ=env))
+        a.url_wait_s = 10.0
+        e.rt._auth["gemini.agy"] = a
+        leak = "4/0AsentinelAPIleak" + "Z" * 10
+        bodies = []
+
+        def run(code_text):
+            st, out = e.post("/api/providers/gemini.agy/login", {})
+            bodies.append(out)
+            self.assertEqual((st, out["kind"], out["receive"]), (202, "browser", "paste"), out)
+            self.assertTrue(out["url"].startswith("https://accounts.google.com/"))
+            lid = out["login_id"]
+            st, out = e.post(f"/api/providers/gemini.agy/login/{lid}/code", {"code": code_text})
+            bodies.append(out)
+            self.assertEqual((st, out), (200, {"schema": 1, "state": "exchanging"}))
+            end = time.time() + 20
+            while time.time() < end:
+                st, out = e.get(f"/api/providers/gemini.agy/login/{lid}")
+                bodies.append(out)
+                if out.get("state") not in ("awaiting_code", "exchanging"):
+                    return out
+                time.sleep(0.05)
+            self.fail("로그인이 끝나지 않았다")
+        with self.assertLogs(level="DEBUG") as logs:
+            logging.getLogger().debug("시작")
+            out = run(leak)
+            self.assertEqual((out["state"], out["error_code"]), ("failed", "invalid_code"))
+            st, out = e.post(f"/api/providers/gemini.agy/login/{LID}/code", {"code": leak})       # 모르는 흐름
+            bodies.append(out)
+            self.assertEqual((st, out["error"]), (404, "not_found"))
+            out = run("4/0AfakeGOODcode")
+            self.assertEqual(out["state"], "succeeded")
+        self.assertEqual(e.get("/api/providers")[1]["routes"][2]["status"]["state"], "logged_in")
+        dump = json.dumps(bodies) + json.dumps(e.audit_rows()) + " ".join(logs.output) + rec.read_text(encoding="utf-8")
+        for f in e.tmp.glob("*"):
+            if f.is_file():
+                dump += f.read_text(encoding="utf-8", errors="replace")
+        self.assertNotIn(leak, dump)
+        self.assertNotIn("GOODcode", dump.replace(str(fake), ""))
+        kinds = [json.loads(x)["kind"] for x in rec.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(kinds.count("p"), 0)                       # 모델 호출 없음
+        self.assertEqual(kinds.count("usage"), 1)                   # 성공 확인 한 번
 
     def test_unknown_route_is_404_only_after_security(self):
         e = self.e
