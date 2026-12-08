@@ -13,7 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from wask.connect import agy_auth, auth_url as au, codex_auth  # noqa: E402
+from wask.connect import agy_auth, auth_url as au, claude_cli_auth, codex_auth, web_login  # noqa: E402
 
 GOOD = (
     "https://accounts.example.test/o/oauth2/auth?client_id=x&state=y",
@@ -115,8 +115,8 @@ class SharedRulesTest(unittest.TestCase):
 
 class AdaptersShareTheModuleTest(unittest.TestCase):
     def test_adapters_have_no_copy_of_the_rules(self):
-        for mod in (agy_auth, codex_auth):
-            self.assertIs(mod.auth_url, au, mod.__name__)                                    # 모듈을 import 해서 쓴다
+        self.assertIs(web_login.auth_url, au)                                                # 웹 로그인 공용 흐름(claude·codex)이 이 모듈을 import 해서 쓴다
+        for mod in (agy_auth, codex_auth, claude_cli_auth, web_login):
             for name in ("find_auth_url", "find_auth_urls", "valid_auth_url", "pick_auth_url", "_hinted", "has_auth_hint", "URL_MAX"):
                 self.assertFalse(hasattr(mod, name), f"{mod.__name__}.{name}")
 

@@ -316,50 +316,59 @@ class FakeCliStatusTest(unittest.TestCase):
 
 
 class LoginLogoutTest(unittest.TestCase):
-    def test_login_opens_terminal_with_located_argv_and_constant_args(self):
-        calls = []
-        a, ctx = make("logged_out", terminal_fn=lambda argv, display=None: calls.append((tuple(argv), display)))
-        out = a.login()
-        self.assertEqual(out, {"kind": "terminal", "command": "claude auth login"})
-        self.assertEqual(calls, [((sys.executable, str(FAKE), "--scenario", "logged_out", "auth", "login"), "claude auth login")])
+    """로그인은 웹(창 없는 `claude auth login --claudeai`), 로그아웃은 창 없는 `claude auth logout`. 터미널은 어느 쪽에서도 열지 않는다(상세 흐름은 test_claude_login)."""
+
+    def test_login_is_a_windowless_child_with_constant_args_and_never_opens_a_terminal(self):
+        seen = {}
+        real = spawn.ChildSpawner.popen
+
+        def spy(self_, cmd, **kw):
+            seen.update(kw, cmd=list(cmd), popen_cls=self_._popen_cls)
+            return real(self_, cmd, **kw)
+        a, ctx = make("login_ok", terminal_fn=no_terminal)
+        with mock.patch.object(spawn.ChildSpawner, "popen", spy):
+            out = a.login()
+        self.addCleanup(lambda: a._flow.done.wait(10))
+        self.assertEqual((out["kind"], out["receive"]), ("browser", "loopback"))
+        self.assertNotIn("command", out)
+        self.assertEqual(seen["cmd"], ["claude", "auth", "login", "--claudeai"])
+        self.assertIs(seen["stdin"], subprocess.DEVNULL)
+        self.assertIs(seen["popen_cls"], subprocess.Popen)                  # 잡 오브젝트 없음
+        self.assertTrue(seen["creationflags"] & jobobj.CREATE_NO_WINDOW)
         self.assertTrue(a.in_progress())
 
-    def test_logout_is_a_terminal_command(self):
+    def test_logout_runs_the_short_command_directly(self):
         calls = []
-        a, ctx = make("logged_in", terminal_fn=lambda argv, display=None: calls.append(tuple(argv[-2:])))
-        self.assertEqual(a.logout(), {"kind": "terminal", "command": "claude auth logout"})
+        real = spawn.ChildSpawner.probe
+
+        def spy(self_, located, args, timeout=None):
+            calls.append(tuple(args))
+            return real(self_, located, args, timeout)
+        a, ctx = make("logged_in", terminal_fn=no_terminal)
+        with mock.patch.object(spawn.ChildSpawner, "probe", spy):
+            self.assertEqual(a.logout(), {"kind": "cli"})
         self.assertEqual(calls, [("auth", "logout")])
         self.assertFalse(a.in_progress())
 
-    def test_not_installed_is_409(self):
-        a, ctx = make(custom=["C:/nope/claude.exe"])
+    def test_logout_failure_is_a_502_and_not_installed_is_409(self):
+        a, ctx = make("logout_fail", terminal_fn=no_terminal)
+        with self.assertRaises(ConnectError) as cm:
+            a.logout()
+        self.assertEqual((cm.exception.status, cm.exception.code), (502, "logout_failed"))
+        a, ctx = make(custom=["C:/nope/claude.exe"], terminal_fn=no_terminal)
         for fn in (a.login, a.logout):
             with self.assertRaises(ConnectError) as cm:
                 fn()
             self.assertEqual((cm.exception.status, cm.exception.code), (409, "not_installed"))
 
-    def test_terminal_unavailable_propagates_with_command(self):
-        def boom(argv, display=None):
-            raise ConnectError(501, "terminal_unavailable", command=display)
-        a, ctx = make(terminal_fn=boom)
+    def test_logout_during_a_login_is_refused(self):
+        a, ctx = make("login_hang", terminal_fn=no_terminal)
+        a.url_wait_s = 0.5
+        out = a.login()
+        self.addCleanup(lambda: a.login_cancel(out["login_id"]))
         with self.assertRaises(ConnectError) as cm:
-            a.login()
-        self.assertEqual((cm.exception.status, cm.exception.code, cm.exception.extra), (501, "terminal_unavailable", {"command": "claude auth login"}))
-        self.assertFalse(a.in_progress())                  # 열지 못했으면 진행 중이 아니다
-
-    def test_in_progress_is_not_sticky(self):
-        t = [1000.0]
-        a, ctx = make(terminal_fn=lambda argv, display=None: None)
-        ctx.clock = lambda: t[0]
-        a.login()
-        self.assertTrue(a.in_progress())
-        t[0] += claude_cli_auth.LOGIN_WINDOW_S + 1
-        self.assertFalse(a.in_progress())                  # 창을 닫았을 수 있다: 시간이 지나면 다시 시도할 수 있다
-        a.login()
-        self.assertTrue(a.in_progress())
-        ctx.clock = time.time
-        self.assertEqual(a.status().state, "logged_in")     # 로그인됨을 보면 끝
-        self.assertFalse(a.in_progress())
+            a.logout()
+        self.assertEqual((cm.exception.status, cm.exception.code), (409, "login_in_progress"))
 
 
 class FailureRecheckTest(unittest.TestCase):
@@ -729,17 +738,21 @@ class RuntimeWiringTest(unittest.TestCase):
         self.assertEqual(card["status"]["env_keys"], ["ANTHROPIC_API_KEY"])
         self.assertNotIn(SENTINEL, json.dumps(rt.providers_view()))
 
-    def test_login_through_the_runtime_opens_the_terminal_once(self):
-        calls = []
-        a, ctx = make("logged_out", terminal_fn=lambda argv, display=None: calls.append(display))
+    def test_login_through_the_runtime_is_a_web_flow_started_once(self):
+        a, ctx = make("login_hang", terminal_fn=no_terminal)
         rt = ConnectRuntime(None, None, cache_route=sv.cache_route, environ=ctx.environ, auth_context=ctx)
+        card = lambda: [r for r in rt.providers_view()["routes"] if r["id"] == "claude.cli"][0]   # noqa: E731
+        self.assertEqual(card()["login"]["kind"], "browser")
+        auth = rt.auth("claude.cli")
+        auth.url_wait_s = 0.5
         out = rt.login("claude.cli")
-        self.assertEqual(out, {"kind": "terminal", "command": "claude auth login"})
-        self.assertEqual(rt.status.get("claude.cli").state, "logging_in")
+        self.addCleanup(lambda: rt.login_cancel("claude.cli", out["login_id"]))
+        self.assertEqual(out["kind"], "browser")
+        self.assertTrue(card()["login"]["in_progress"])
         with self.assertRaises(ConnectError) as cm:
             rt.login("claude.cli")
         self.assertEqual(cm.exception.code, "login_in_progress")
-        self.assertEqual(calls, ["claude auth login"])
+        self.assertNotEqual(rt.status.get("claude.cli").state, "logging_in")      # 터미널 방식의 임시 상태를 쓰지 않는다
 
     def test_query_through_the_runtime_ask_function_uses_the_wrapper(self):
         rec = Path(self.tmp.name) / "rec.json"
@@ -963,13 +976,6 @@ class FollowUpGapsTest(unittest.TestCase):
                     terminal.open_terminal(argv, "claude auth login", environ={}, which=lambda n: "C:\\wt.exe", popen=popen)
         self.assertEqual(calls, [])
 
-    def test_login_then_logout_clears_the_login_window(self):
-        a, ctx = make("logged_in", terminal_fn=lambda argv, display=None: None)
-        a.login()
-        self.assertTrue(a.in_progress())
-        a.logout()
-        self.assertFalse(a.in_progress())
-
     def test_status_json_with_a_stderr_warning_is_still_read(self):
         a, ctx = make("logged_in_stderr_warning")
         s = a.status()
@@ -1009,7 +1015,7 @@ class AnchorTest(unittest.TestCase):
         self.assertEqual(h.hexdigest()[:16], "5cda3634d7f72b34")
 
     def test_connect_cli_files_are_not_epoch_material(self):
-        for name in ("child_env", "cli_locate", "jobobj", "spawn", "terminal", "claude_cli_auth"):
+        for name in ("child_env", "cli_locate", "jobobj", "spawn", "terminal", "claude_cli_auth", "web_login"):
             self.assertNotIn(f"wask/connect/{name}.py", sv.EPOCH_FILES)
             self.assertIn(f"wask/connect/{name}.py", sv.EPOCH_EXCLUDED)
 

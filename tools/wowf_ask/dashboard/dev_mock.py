@@ -1047,7 +1047,7 @@ def profile_summary(p):
 #   set=<route>:<state>[,...]  경로 상태를 덮어쓴다(state 는 status.state 값)   env=<route>:<KEY>[,...]  환경 변수 이름 표시
 #   receive=paste|loopback  oauth 로그인 받기 방식   hold=1  로그인 진행 상태를 끝내지 않는다   termfail=1  터미널 열기 실패(501)
 #   adapter=0|1  claude.oauth 어댑터 유무(0 이면 상태 unavailable·사유 adapter_missing, 모든 쓰기가 409). 기본은 first·ready 에서 0, oauth·allok 에서 1
-#   url=1  로그인 응답에 인증 주소(url)를 넣는다   web=1  CLI 경로도 터미널 창 없는 웹 로그인(kind=browser, 받는 쪽 loopback)으로 답한다
+#   url=1  로그인 응답에 인증 주소(url)를 넣는다(웹 로그인 경로: claude.cli·codex.cli. agy 는 터미널 로그인이라 주소가 없다)
 #   urlkind=http  url 을 http 주소로 준다(화면은 링크로 쓰지 않아야 한다)
 #   install_after=<초>  설치 안 됨 경로가 그 초 뒤부터 `연결 확인` 에서 설치된 것으로 보인다(logged_out 이 된다). 기본은 끝내 설치 안 됨
 #   conflict=1  다음 select 가 rev_conflict   tiers=1  tiers_ignored   days=<n>  만료까지 일수
@@ -1058,8 +1058,8 @@ import wask.connect.routes as _croutes  # noqa: E402
 PROV_LOCK = threading.RLock()
 PROV: dict = {}
 PROV_SETUP_STATES = ("not_installed", "version_unsupported", "policy_blocked", "logged_out", "expired")
-PROV_TERMINAL_CMD = {"claude.cli": ("claude auth login", "claude auth logout"), "codex.cli": ("codex login", "codex logout"),
-                     "gemini.agy": ("agy", None)}
+# 터미널 명령이 있는 경로: codex 는 로그아웃만(로그인은 웹), agy 는 로그인만(인자 없는 대화형 `agy`, 로그아웃 하위 명령 없음). claude 는 둘 다 터미널이 아니다
+PROV_TERMINAL_CMD = {"codex.cli": (None, "codex logout"), "gemini.agy": ("agy", None)}
 
 
 def prov_enabled() -> bool:
@@ -1108,7 +1108,7 @@ def prov_reset(scenario="first", q=None):
     PROV.update({"scenario": scenario, "rev": 7 if scenario != "first" else 1, "selection": sel, "acks": acks, "status": st,
                  "receive": one("receive", "loopback"), "hold": one("hold") == "1", "termfail": one("termfail") == "1",
                  "conflict": one("conflict") == "1", "tiers": one("tiers") == "1", "logins": {},
-                 "url": one("url") == "1", "web": one("web") == "1", "urlkind": one("urlkind", "https"),
+                 "url": one("url") == "1", "urlkind": one("urlkind", "https"),
                  "install_after": float(one("install_after", "-1")), "t0": time.time()})
 
 
@@ -1228,12 +1228,11 @@ def prov_post(path, body):
                 extra = {}
                 if PROV["url"] or PROV["urlkind"] != "https":
                     extra["url"] = f"{PROV['urlkind']}://auth.example.invalid/oauth?mock=1"
-                if _croutes.login_kind(r) == "terminal" and not PROV["web"]:
+                if _croutes.login_kind(r) == "terminal":
                     cmd = PROV_TERMINAL_CMD[r.id][0]
                     if PROV["termfail"]:
                         return _perr("terminal_unavailable", "터미널 창을 열 수 없습니다.", 501, command=cmd)
-                    st["state"] = "logging_in"
-                    PROV["logins"]["term:" + r.id] = time.time()
+                    PROV["logins"]["term:" + r.id] = time.time()      # 상태 명령이 없는 경로(agy)는 logging_in 을 두지 않는다: 사용자의 `연결 확인` 이 상태를 정한다
                     return 202, {"schema": 1, "kind": "terminal", "command": cmd, **extra}
                 lid = "mockLogin" + str(len(PROV["logins"]) + 1).zfill(3)
                 PROV["logins"][lid] = {"route": r.id, "t0": time.time(), "state": "awaiting_code" if PROV["receive"] == "paste" else "awaiting_browser"}
@@ -1243,6 +1242,9 @@ def prov_post(path, body):
             if act == "logout":
                 if r.id == "gemini.agy":
                     return _perr("not_implemented", "이 경로는 연결 해제를 아직 지원하지 않습니다.", 501)      # 벤더 로그아웃 명령 이름 미확인(36e K-05)
+                if r.id == "claude.cli":      # 서비스가 창 없이 `claude auth logout` 을 실행한다
+                    st.update(_pst("logged_out"))
+                    return 200, {"schema": 1, "kind": "cli"}
                 if r.auth != "oauth_pkce":
                     cmd = PROV_TERMINAL_CMD[r.id][1]
                     if PROV["termfail"]:
