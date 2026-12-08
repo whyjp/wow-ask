@@ -16,8 +16,9 @@
 - **무출력 구간은 정상이다**: agy 는 도구 호출 뒤 줄을 하나도 주지 않는 구간이 60~75초 이어져도 성공한다[관찰]. 자식이 살아 있는 동안 `HEARTBEAT_S` 마다
   `heartbeat` 정규 이벤트를 내 하네스의 모델 무이벤트 멈춤 판정이 이 구간을 멈춤으로 끊지 않게 한다. 안전망은 그대로다: 하드 상한(하네스 `Watchdog.hard_cap`, 하트비트가 리셋하지 않는다),
   진행 중 도구의 단계 한도(하트비트가 리셋하지 않는다), 취소 토큰, agy 자신의 `--print-timeout`. 프로세스가 끝났거나 취소됐으면 내지 않고, 하트비트 스레드는 읽기 루프가 끝나면 반드시 멈춘다.
-- 오류 분류는 `ErrorInfo.message` 에 분류 이름을 그대로 둔다(`auth_required`, `isolation_violation`, 스폰 거부 사유). `claude_runner` 가 그 문자열을
-  결과의 `error` 로 내고 `connect.errors.classify` 가 분류로 바꾼다.
+- 오류 분류는 `ErrorInfo.message` 에 분류 이름을 그대로 둔다(`auth_required`, `isolation_violation`, `rate_limited`, 스폰 거부 사유). `claude_runner` 가 그 문자열을
+  결과의 `error` 로 내고 `connect.errors.classify` 가 분류로 바꾼다. 한도 오류(`result.error` 의 "Individual quota reached. … Resets in 160h19m41s." [관찰])는
+  `limits.from_agy_result` 로 정규화해 `final` 을 내지 않고 `rate_limited` 로 끝내며, 사유·리셋 시각·범위를 `extras["timing"]["limit"]` 에 싣는다.
 
 **[관찰] agy 1.5.26 으로 확인한 것(2026-12-08)**: `--mcp-config` 플래그는 없다(미정의 플래그는 exit 2). 호출마다 도구(MCP)를 붙이는 방법은 실행 폴더의
 `.agents/plugins/wask/{plugin.json,mcp_config.json}`(워크스페이스 플러그인)이고 서버는 `wask_<이름>` 으로 붙는다. headless 는 허용 규칙이 없는 도구 요청을 자동 거부하므로
@@ -51,6 +52,7 @@ from pathlib import Path
 
 from wask.executors.base import (ERR_DETAIL, WEB_FETCH, WEB_MCP_NAME, WEB_MCP_TOOL, WEB_SEARCH, Capabilities, ErrorInfo, McpServer,
                                  RunResult, err_detail, web_mcp_from)
+from wask.executors import limits
 from wask.executors.claude_cli import kill_tree
 
 _CREATE_NO_WINDOW = 0x08000000
@@ -552,8 +554,9 @@ class AgyCliExecutor:
 
     def __init__(self, popen, *, clock=None, on_outcome=None, is_blocked=None, proc_holder: list | None = None,
                  kill_grace: float = KILL_GRACE_S, heartbeat_s: float | None = HEARTBEAT_S, web_mcp: McpServer | None = None,
-                 spill_root=None):
+                 spill_root=None, wall=None):
         self.popen = popen
+        self.wall = wall or time.time            # 벽시계(한도 문구의 "Resets in …" 를 epoch 로 바꾼다). clock 은 경과 시간용 단조 시계다
         self.spill_root = spill_root              # 넘겨진 도구 결과를 찾는 폴더(시험용 주입). None 이면 실행 때 `default_brain_root()`
         self.web_mcp = web_mcp                    # wowweb(웹 문서 읽기) 서버 설정. 없으면 WebFetch 는 제공하지 않는다(검색은 내장 도구)
         self.is_blocked = is_blocked
@@ -697,6 +700,12 @@ class AgyCliExecutor:
         if state == "auth":
             self._outcome("auth_required")
             return RunResult("error", ErrorInfo("no_result", "auth_required"), extras)
+        lim = None
+        if state != "ok":
+            lim = limits.from_agy_result(result, self.wall()) if result is not None else limits.from_text(stderr_tail, "agy.stderr", self.wall())
+        if lim is not None:                      # 한도 신호: final 을 내지 않고 분류 코드로 끝낸다(질의 결과의 limit 은 연결 계층이 올린다)
+            self._outcome(limits.ERROR_CODE)
+            return RunResult("error", ErrorInfo("no_result", limits.ERROR_CODE), limits.attach(extras, lim))
         if result is not None:
             if state == "ok":
                 self._outcome("ok")

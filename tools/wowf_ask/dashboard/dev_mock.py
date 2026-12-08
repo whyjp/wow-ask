@@ -302,6 +302,11 @@ PROG_DEM = dict(_PROG_BASE, question="오그리마 경매장 시세 어때?", co
                 final_s=8.0, lines=["도구로 확인한 시세 자료가 없습니다.", "인게임 경매장에서 직접 확인하세요."],
                 report={"title": "경매장 시세", "headline": "확인된 시세 자료 없음", "sections": [], "table": None,
                         "caveats": ["도구 근거가 없어 신뢰도를 낮췄습니다."]})
+# 한도 도달 답(docs/36e 2.3): 사용 한도에 걸려 답 대신 안내 두 줄을 보낸 질의. 기록의 limit 으로 목록·상세에 "한도 도달" 표지가 붙는다
+PROG_LIMIT = dict(_PROG_BASE, question="늑대 어디서 잡아?", conf="low", entities={}, prog=[(0.4, "plan", "질문 분석", [])], final_s=0.8,
+                  limit={"reason": "quota_exhausted", "scope": "personal", "source": "agy.result", "route": "gemini.agy", "in_s": 6 * 86400 + 16 * 3600},
+                  lines=["Gemini · agy 사용 한도에 도달했습니다. 12월 15일 14:17(6일 16시간 뒤)에 다시 사용할 수 있습니다.",
+                         "다른 경로로 질문하려면 와스크 창의 모델 선택에서 다른 경로를 질문에 사용으로 고르세요."], report=None)
 # 근거 검증(관찰 모드) 샘플: 질의 상세 grounding / evidence_index, 요약 gr. 관찰용이라 답변에는 반영하지 않는다.
 def _gr(verdicts, ms, evidence):
     sup = sum(v["verdict"] == "supported" for v in verdicts)
@@ -375,7 +380,7 @@ LONG_OK = dict(_ST_BASE, question="어둠의 해안 퀘스트 전부 정리해 �
                lines=[f"{i + 1}. 어둠의 해안 퀘스트 정리 {i + 1}" for i in range(8)],
                report={"title": "어둠의 해안 퀘스트 정리", "headline": "총 90초, 멈춤 없이 완료", "sections": [], "table": None,
                        "caveats": []})
-SCRIPT = [STALL_SALV, PROG_OK, LONG, STALL_ERR, PROG_TO, REFS, LONG_OK, MULTI_FD, PROG_DEM, HUNT, ASK, LOW, ERR, GROWTH,
+SCRIPT = [PROG_LIMIT, STALL_SALV, PROG_OK, LONG, STALL_ERR, PROG_TO, REFS, LONG_OK, MULTI_FD, PROG_DEM, HUNT, ASK, LOW, ERR, GROWTH,
           CACHED, GIVEUP]
 
 
@@ -443,7 +448,7 @@ class Mock:
     def summary(r):
         keys = ("qid", "n", "intent", "status", "cached", "conf", "t_recv", "t_done", "ms", "cost_usd", "lines",
                 "headline", "zone", "level", "class", "has_text", "err", "tiers_pending", "ttfa_ms",
-                "progress", "ttff_ms", "demoted", "gr", "stall", "salvaged", "heartbeat")
+                "progress", "ttff_ms", "demoted", "gr", "stall", "salvaged", "heartbeat", "limit")
         out = {k: r.get(k) for k in keys}
         # 요약의 answers 에는 줄 본문 대신 줄 수(nlines)만 (상세 2.2 에는 본문 포함)
         out["answers"] = [{k: v for k, v in a.items() if k != "lines"} | {"nlines": len(a.get("lines") or [])}
@@ -696,11 +701,14 @@ class Mock:
         lines = (["시간이 걸려 답을 완성하지 못했습니다. 확인된 사실만 알려 드립니다."] + [f["text"] for f in r["facts"]]
                  if timeout else sample["lines"])
         r.update(status="done", t_done=t_done, ms=int(el * 1000), conf=sample["conf"], lines=lines,
-                 err="deep_timeout" if timeout else "", demoted=bool(sample.get("demoted")),
+                 err="deep_timeout" if timeout else ("rate_limited" if sample.get("limit") else ""), demoted=bool(sample.get("demoted")),
                  entities=sample.get("entities") or {}, report=sample.get("report"),
                  sources=[] if timeout else sample["sources"],
                  headline=(sample.get("report") or {}).get("headline", "") if not timeout else lines[0],
                  cost_usd=round(random.uniform(0.02, 0.05), 4))
+        if sample.get("limit"):
+            lim = dict(sample["limit"])
+            r["limit"] = {**{k: v for k, v in lim.items() if k != "in_s"}, "resets_at": int(time.time()) + lim["in_s"]}
         r["stages"].append({"name": "done", "t": round(el, 2)})
         start = 1 + (self.slots_used % 60)
         self.slots_used += len(lines) + 1
@@ -1131,6 +1139,8 @@ def prov_enabled() -> bool:
 def _pst(state, version=None, days=None, env=(), checked=True):
     out = {"state": state, "version": version, "expires_at": int(time.time() + days * 86400) if days is not None else None,
            "checked_at": time.time() if checked else None, "env_keys": list(env), "reason": None, "message": None, "notes": []}
+    if state == "rate_limited":  # 사용 한도에 걸린 경로: 사유 코드와 리셋 시각(docs/36e 2.2)
+        out.update(reason="quota_exhausted", message="한도 도달", resets_at=int(time.time()) + 6 * 86400 + 16 * 3600)
     if state == "unavailable":   # 이 빌드에 이 경로의 어댑터가 없다(B1 8b1ff4f 의 응답 모양)
         out.update(reason="adapter_missing", message="이 빌드에는 Claude 구독 연결 어댑터가 없습니다", checked_at=None)
     return out

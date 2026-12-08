@@ -290,6 +290,14 @@ def main(argv):
     if mode == "no_result":
         return 0
     if mode == "failed_result":
+        out(result(status="ERROR", error="internal error while generating the response", response="", structured_output=None))
+        return 3
+    if mode == "quota_result":              # 한도 소진 결과 [관찰 agy 1.5.26, D:/work-github/tmp/routebench/diag/agy_raw.jsonl]: 오류 단계 뒤 ERROR 결과(종료 코드는 기록 없음)
+        out(step(1, "DONE", "error_message"))
+        out(result(status="ERROR", error=spec.get("error") or ("Individual quota reached. Please upgrade your subscription to increase your limits. "
+                                                                "Resets in 160h19m41s."), response="", structured_output=None))
+        return 1
+    if mode == "overloaded_result":
         out(result(status="ERROR", error="model overloaded", response="", structured_output=None))
         return 3
     if mode == "empty_result":

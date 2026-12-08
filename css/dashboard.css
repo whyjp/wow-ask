@@ -373,6 +373,8 @@
 .ans-arrow { align-self: center; color: var(--gold); flex: none; }
 .ans-arrow::before { --ic: url("assets/ic-chev.svg"); width: 24px; height: 24px; -webkit-mask-size: 24px 24px; mask-size: 24px 24px; }
 .chip.deep-miss { background: var(--low-bg); color: var(--low); border-color: transparent; font-weight: 600; }
+.chip.limit-hit { background: var(--err-bg, var(--low-bg)); color: var(--err, var(--low)); border-color: transparent; font-weight: 600; }   /* 한도 도달 답(질의 기록의 limit) */
+.chip.limit-hit.limit-warn { background: var(--warn-bg, var(--mid-bg)); color: var(--warn, var(--mid)); }   /* 서버 혼잡 */
 .st-part { background: var(--mid-bg); color: var(--mid); border-color: transparent; }
 .qtable .c3 .chip + .chip { margin-left: 4px; }
 .tiertable td.num { text-align: right; }

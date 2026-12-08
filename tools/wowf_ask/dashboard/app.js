@@ -118,7 +118,8 @@
   const ERRORS = [
     // 연결 계층 오류 분류(docs/36e 2.3). 'login_timeout' 이 아래 'timeout' 에 먼저 걸리지 않도록 이 묶음을 맨 앞에 둔다
     ['auth_required', '로그인이 필요합니다. 모델 선택 화면에서 다시 로그인하세요.'],
-    ['rate_limited', '구독 한도에 도달했습니다. 한도가 풀린 뒤 다시 질문하세요.'],
+    ['rate_limited', '사용 한도에 도달했습니다. 한도가 풀린 뒤 다시 질문하거나 모델 선택에서 다른 경로를 고르세요.'],
+    ['overloaded', '제공자 서버가 혼잡해 답하지 못했습니다. 잠시 뒤 다시 질문하세요.'],
     ['entitlement_missing', '이 계정으로는 고른 모델을 쓸 수 없습니다. 모델 선택 화면에서 모델이나 경로를 바꾸세요.'],
     ['policy_blocked', '고른 경로를 지금 쓸 수 없습니다. 모델 선택 화면에서 경로를 확인하세요.'],
     ['cli_version_unsupported', '설치된 CLI 버전이 지원 범위 밖입니다. 모델 선택 화면에서 상태를 확인하세요.'],
@@ -911,6 +912,8 @@
     const it = intentName(q.intent) || '질문';
     if (q.status === 'queued' || (!prev && q.status === 'running')) {
       flowLine(q.qid, 'info', `접수: ${it}${q.has_text ? ' (질문 포함)' : ''}`);
+    } else if (q.status === 'done' && q.limit) {
+      flowLine(q.qid, 'warn', q.err === 'overloaded' ? '서버 혼잡(안내로 답함)' : '사용 한도 도달(안내로 답함)');
     } else if (q.status === 'done' && (q.err === 'deep_timeout' || q.err === 'deep_fail')) {
       flowLine(q.qid, 'warn', q.err === 'deep_timeout' ? '자세한 답 시간 초과(빠른 답 유지)' : '자세한 답 실패(빠른 답 유지)');
     } else if (q.status === 'done') {
@@ -1727,8 +1730,18 @@
     return q && q.demoted ? chip('⇩ 신뢰도 강등(도구 근거 없음)', 'demoted') : null;
   }
 
+  // 한도 도달 답(질의 기록의 limit: 사유 코드·리셋 시각). 일반 실패와 구분한다
+  function limitChip(q, short) {
+    const lim = q && q.limit;
+    if (!lim || typeof lim !== 'object') return null;
+    const U = window.WaskUsage;
+    const b = U && U.limitBadge ? U.limitBadge(lim, U.nowSec()) : { short: '한도 도달', long: '사용 한도에 도달해 답 대신 안내를 보냈습니다', level: 'danger' };
+    if (!b) return null;
+    return chip(short ? `⊘ ${b.short}` : `⊘ ${b.long}`, `limit-hit limit-${b.level}`, b.long);
+  }
+
   function deepMissChip(q, short) {
-    if (!q || q.status !== 'done') return null;
+    if (!q || q.status !== 'done' || q.limit) return null;
     const hasFast = answersOf(q.qid).some((a) => a.tier === 'fast');
     if (q.err === 'deep_timeout' && !hasFast) return chip(short ? '⏱ 확인된 사실만' : '⏱ 일부 확인된 사실만 전달됨', 'deep-miss');
     if (q.err === 'deep_timeout') return chip(short ? '⏱ 빠른 답만' : '⏱ 자세한 답 시간 초과 (빠른 답만 전달됨)', 'deep-miss');
@@ -2122,7 +2135,7 @@
         done ? null : statusChip(rec.status, rec.qid),
         confChip(rec.conf),
         rec.cached ? chip('저장된 답', 'cache', '이미 저장된 답을 다시 사용했습니다') : null,
-        demotedChip(rec), deepMissChip(rec, false), stallChips(rec, false), heartbeatChip(rec),
+        demotedChip(rec), limitChip(rec, false), deepMissChip(rec, false), stallChips(rec, false), heartbeatChip(rec),
         planChip(rec),
         rec.local_only ? chip('로컬만으로 답함', 'plain', '사전 조회가 충분해 웹과 wowdb 없이 로컬 자료로만 답했습니다') : null,
         num(rec.cost_usd) !== null ? chip(`${rec.cost_estimated ? '≈' : ''}${fmtUsd(rec.cost_usd)}`, 'plain', rec.cost_estimated ? '비용(토큰 사용량으로 추정)' : '비용') : null,
@@ -2202,7 +2215,7 @@
         h('td', { class: 'c0 num' }, fmtHM(q.t_recv), idChip(q.qid, true)),
         h('td', { class: 'c1' }, intentName(q.intent) || '-', pgBadge(q.qid)),
         h('td', { class: 'c2' }, where),
-        h('td', { class: 'c3' }, statusChip(q.status, q.qid), deepMissChip(q, true), demotedChip(q) ? chip('⇩ 신뢰도 강등', 'demoted') : null,
+        h('td', { class: 'c3' }, statusChip(q.status, q.qid), limitChip(q, true), deepMissChip(q, true), demotedChip(q) ? chip('⇩ 신뢰도 강등', 'demoted') : null,
           stallChips(q, true),
           q.status !== 'done' && q.status !== 'error' && progOf(q.qid).cur
             ? h('div', { class: 'qstep' }, `단계: ${str(progOf(q.qid).cur.label)}`,

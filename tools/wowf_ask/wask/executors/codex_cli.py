@@ -44,6 +44,7 @@ from pathlib import Path
 
 from wask.executors.base import (CANCEL_STALL_REASONS, ERR_DETAIL, WEB_FETCH, WEB_MCP_NAME, WEB_MCP_TOOL, WEB_SEARCH, Capabilities, ErrorInfo,
                                  McpServer, RunResult, err_detail, web_mcp_from)
+from wask.executors import limits
 from wask.executors.claude_cli import kill_tree
 
 # 질의 오류 분류 코드(connect/errors.py 와 같은 문자열. 이 패키지는 연결 계층을 import 하지 않으므로 시험이 같은 값인지 고정한다)
@@ -247,7 +248,7 @@ def classify_message(msg) -> str:
     low = str(msg or "")[:2000].lower()
     if "invalid_json_schema" in low or "invalid schema for response_format" in low:
         return E_ADAPTER_SCHEMA
-    if any(k in low for k in ("usage limit", "rate limit", "rate_limit", "too many requests", "quota", "429")):
+    if limits.classify_text(low) in (limits.QUOTA_EXHAUSTED, limits.RATE_LIMITED):     # 한도 문구 판정은 limits 한 곳(“quota” 한 단어나 숫자 429 만으로는 한도가 아니다)
         return E_RATE_LIMITED
     if any(k in low for k in ("not logged in", "log in", "login", "sign in", "unauthorized", "401", "authentication", "token expired")):
         return E_AUTH_REQUIRED
@@ -389,7 +390,9 @@ class EventParser:
     """원시 줄(dict) 하나를 정규 이벤트 목록으로. 상태: 시작한 도구 id, batch 번호, 마지막 agent_message, 종료 이벤트, 위반 종류.
     위반(`violation` 이 설정됨)이면 그 줄에서 이벤트를 내지 않는다. 금지 항목의 내용 필드(명령, 출력, 변경 경로)는 읽지 않는다."""
 
-    def __init__(self, allowed_tools, model=None, n_tools: int = 0, aliases=None):
+    def __init__(self, allowed_tools, model=None, n_tools: int = 0, aliases=None, wall=None):
+        self.wall = wall or time.time        # 한도 문구의 리셋 시각을 읽는 벽시계
+        self.limit = None                    # turn.failed 가 한도일 때의 limits.Limit
         self.allowed = frozenset(allowed_tools)
         self.aliases = dict(aliases or {})   # 원시 MCP 이름(`mcp__<서버>__<도구>`) → 정규 이름(wowweb 의 web_fetch → WebFetch)
         self.model, self.n_tools = model, n_tools
@@ -422,7 +425,10 @@ class EventParser:
             return []
         if t == "turn.failed":
             err = ev.get("error")
-            self.failed = classify_message(err.get("message") if isinstance(err, dict) else None)
+            msg = err.get("message") if isinstance(err, dict) else None
+            self.failed = classify_message(msg)
+            if self.failed == E_RATE_LIMITED:
+                self.limit = limits.from_codex_message(msg, self.wall())       # 사유·리셋 시각·범위(문구 원문은 남기지 않는다)
             return []
         return [{"type": "heartbeat"}]       # error(재연결 안내 등)와 알 수 없는 줄은 출력이 왔다는 사실만
 
@@ -751,12 +757,15 @@ class CodexCliExecutor:
                         pass
                 return self._error("no_result", E_ISOLATION_VIOLATION, err_detail("item", violated), **common)
             if final is not None:
-                return RunResult("completed", None, self._extras(**common))
+                return RunResult("completed", None, limits.attach(self._extras(**common), parser.limit))
             if cancel.cancelled:
                 return RunResult("cancelled", None, self._extras(**common))
             kind = classify_message(stderr_text)
             if kind in (E_AUTH_REQUIRED, E_RATE_LIMITED, E_TRANSIENT_NETWORK):
-                return self._error("no_result", kind, **common)
+                res = self._error("no_result", kind, **common)
+                if kind == E_RATE_LIMITED:
+                    limits.attach(res.extras, limits.from_codex_message(stderr_text))
+                return res
             return self._error("no_result", f"no result (exit {rc})", **common)
         except BaseException:
             _kill(proc)

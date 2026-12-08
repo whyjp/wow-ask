@@ -29,6 +29,7 @@ wask/connect/codex_auth.py
 wask/connect/errors.py
 wask/connect/gate.py
 wask/connect/jobobj.py
+wask/connect/limit_hold.py
 wask/connect/model_directory.py
 wask/connect/model_tiers.py
 wask/connect/models.py
@@ -56,6 +57,7 @@ wask/executors/anthropic_messages.py
 wask/executors/base.py
 wask/executors/claude_cli.py
 wask/executors/codex_cli.py
+wask/executors/limits.py
 wask/executors/loop.py
 wask/file_log.py
 wask/game_mcp.py
