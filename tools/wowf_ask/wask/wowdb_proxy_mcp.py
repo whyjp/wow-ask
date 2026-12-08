@@ -126,6 +126,7 @@ class ProxyServer:
             return _result("알 수 없는 도구입니다.", True)
         if not isinstance(args, dict):
             return _result("arguments 는 객체여야 합니다.", True)
+        args = {k: v for k, v in args.items() if v is not None}   # 선택 인자의 null 은 미지정으로 보고 원격에 보내지 않는다
         box: dict = {}
 
         def run():

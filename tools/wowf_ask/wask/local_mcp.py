@@ -6674,6 +6674,7 @@ class LocalServer:
                 return _ok(mid, _result("알 수 없는 도구입니다.", True))
             if not isinstance(args, dict):
                 return _ok(mid, _result("arguments 는 객체여야 합니다.", True))
+            args = {k: v for k, v in args.items() if v is not None}   # 선택 인자의 null 은 미지정으로 받는다(엄격 함수 도구는 선택 인자를 null 로 채운다)
             try:
                 self._begin(args)
                 return _ok(mid, _result(self._forever_attach(fn(args)), False))
