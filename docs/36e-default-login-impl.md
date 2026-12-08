@@ -82,7 +82,7 @@
 - 이 빌드에서 Route 별로 구현된 범위는 12절이다. `claude.oauth` 는 `listed=False` 이고 `ADAPTERS` 도 False 라 어떤 경로로도 쓸 수 없다. 화면·API 의 경로 목록은 `routes.listed_routes()` 를 돈다(`ROUTES` 전체가 아니다).
 - **실행기의 `route_id` 는 `claude_cli` 그대로 둔다** `[관찰 executors/claude_cli.py:539]`. 이 값이 답 캐시 서명 `경로|모델|…` 의 앞부분이라 이름을 바꾸면 모든 답 캐시가 무효가 된다. Route id(점 표기)는 매니페스트·설정·API 에서만 쓰고, Route 마다 `cache_id` 필드로 실행기 쪽 id 를 잇는다(A-02).
 - 새 경로의 `cache_id` 에 붙는 8자는 그 경로 어댑터 파일 바이트의 해시다(2.8절, A-03).
-- `ROUTE_SIG_FILES`: `claude.oauth` → `wask/executors/loop.py`, `wask/executors/anthropic_messages.py`, `wask/tool_host.py`, `wask/connect/oauth/adapters.py`. `codex.cli` → `wask/executors/codex_cli.py`. `gemini.agy` → `wask/executors/agy_cli.py`.
+- `ROUTE_SIG_FILES`: `claude.oauth` → `wask/executors/loop.py`, `wask/executors/anthropic_messages.py`, `wask/tool_host.py`, `wask/connect/oauth/adapters.py`. `codex.cli` → `wask/executors/codex_cli.py`, `wask/executors/codex_appserver.py`, `wask/wowweb_mcp.py`. `gemini.agy` → `wask/executors/agy_cli.py`, `wask/wowweb_mcp.py`.
 
 매니페스트 스케치(코드 상수, `wask/connect/routes.py`):
 
@@ -912,7 +912,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | B5 Codex | 구현됨 | 웹 OAuth 로그인(창 없는 자식 프로세스, 인증 주소 `url`, `login_state`·취소), 성공 뒤 상태 캐시 기록, 로그아웃은 터미널 `codex logout`, 실행기(허용 항목 형식 밖 이벤트는 `isolation_violation`), 가짜 codex(`testdata/fake_cli/fake_codex.py`). 연동 뒤 전송 고지를 확인하면 활성 경로로 고를 수 있다 |
 | B6 `agy` | 구현됨 | 실행기는 실제 agy 1.5.26 의 인자·이벤트 모양에 맞고 도구(MCP)는 실행 폴더의 워크스페이스 플러그인으로 붙인다(36b 6.3). 로그인은 창 없는 `agy acp` 에 ACP `authenticate` 를 보내는 자동 로그인(`receive=acp`, agy 가 브라우저를 연다)과 보조 `코드로 로그인`(창 없는 `agy acp --login` 에 승인 코드 붙여 넣기, B5 와 같은 공용 흐름, `receive=paste`)이고 성공 확인은 둘 다 `agy usage --json`, 상태는 `unknown` 으로 시작하고 질의·`연결 확인`(모델 호출 1회)이 정한다, 로그아웃 501 `not_implemented`, salvage 단발 호출 거절, 가짜 agy(`testdata/fake_cli/fake_agy.py`). 연동 뒤 전송 고지를 확인하면 활성 경로로 고를 수 있다 |
 | B7 다른 앱 자격 증명 읽기 | 없음 | |
-| Codex app-server 전송 | 구현됨(실험) | `codex.cli` 의 두 번째 전송(`executors/codex_appserver.py`, 36a 4.5). 개발 환경 변수 `WASK_CODEX_TRANSPORT=appserver` 일 때만 쓰고 기본은 `exec`. 답 조각(`partial`)·줄 먼저 쓰기, MCP 기동 실패 관측(`tool_lost`), 한도 알림의 사용량 반영, `turn/interrupt` 취소, 공유 프로세스 재사용. 동적 도구는 `WASK_CODEX_DYNAMIC_TOOLS=1`. 가짜 app-server(`testdata/fake_cli/fake_codex_appserver.py`)와 실제 codex 0.172.0 호출(위치·퀘스트·프로필 문항)로 확인했다 |
+| Codex app-server 전송 | 구현됨(기본) | `codex.cli` 의 기본 전송(`executors/codex_appserver.py`, 36a 4.5). 환경 변수 `WASK_CODEX_TRANSPORT=exec` 로 exec 전송으로 바꾸고, 시작하지 못하거나 거절되면 그 질의는 exec 로 폴백한다(`timing.fallback`). 답 조각(`partial`)·줄 먼저 쓰기, MCP 기동 실패 관측(`tool_lost`), 한도 알림의 사용량 반영, `turn/interrupt` 취소, 공유 프로세스 재사용. 동적 도구는 `WASK_CODEX_DYNAMIC_TOOLS=1`. 가짜 app-server(`testdata/fake_cli/fake_codex_appserver.py`)와 실제 codex 0.172.0 호출(위치·퀘스트·프로필 문항)로 확인했다 |
 | 모델 단계 해석 | 구현됨 | 단계 4개(`default`·`light`·`medium`·`high`)가 모든 Route 의 선택지이고 구체 모델은 질의 때 해석한다(2.5절). `claude.cli` 는 별칭, `codex.cli`·`gemini.agy` 는 읽기 전용 목록 명령(`codex debug models`, `agy models`), 목록은 6시간 TTL 로 `ask/model_cache.json` 에 두고 질의는 기다리지 않는다. 해석 못 하면 모델 인자 없음. 예전 저장값은 읽을 때 단계로 옮긴다. 실제 읽기 전용 명령으로 파서 모양을 확인했고 모델 호출은 하지 않았다 |
 | 추론 깊이 축 | 구현됨 | 모델 단계와 독립인 두 번째 축(`default`·`low`·`medium`·`high`·`xhigh`, 2.5절 추론 깊이). `codex.cli` 는 `-c model_reasoning_effort` 로 걸고 허용 값은 고른 모델의 `supported_reasoning_levels`, `gemini.agy` 는 계열이 크기·id 접미사가 깊이, `claude.oauth` 는 깊이 축 없음. 설정 `selection.efforts`, API `efforts`·`effort`, 화면의 "추론 깊이" 선택. 답 캐시 서명은 깊이를 건 질의만 `+<깊이>`. 실제 모델 호출 없이 읽기 전용 명령과 가짜 목록으로 확인했다. 깊이 인자가 모델 호출에서 먹는지는 `[미검증]` |
 | B8 문서 개정 | 반영됨 | 1.3절 표의 문서 |

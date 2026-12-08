@@ -78,17 +78,19 @@ ROUTE_SIG_FILES: dict = {
                     "wask/connect/oauth/adapters.py", "wask/wowweb_mcp.py"),
 }
 
-# codex.cli 의 전송(docs/36a 4.3): exec(`codex exec --json`, 기본) | appserver(`codex app-server` JSON-RPC, 개발 환경 변수로만 켠다).
-# 전송은 같은 Route 의 실행 방식이라 새 Route 를 만들지 않는다. 답 캐시 서명의 경로 자리에는 전송 이름이 섞인다(`sig_variant`).
+# codex.cli 의 전송(docs/36a 4.3): appserver(`codex app-server` JSON-RPC, 기본) | exec(`codex exec --json`, 환경 변수 WASK_CODEX_TRANSPORT=exec).
+# 전송은 같은 Route 의 실행 방식이라 새 Route 를 만들지 않는다. 답 캐시 서명의 경로 자리에는 기본이 아닌 전송 이름이 섞인다(`sig_variant`).
+# app-server 를 시작하지 못하거나 거절하면 그 질의는 exec 로 돈다(실행기의 `fallback`, 36a 4.3).
 CODEX_TRANSPORT_ENV = "WASK_CODEX_TRANSPORT"
-CODEX_TRANSPORTS = ("exec", "appserver")
+CODEX_TRANSPORTS = ("appserver", "exec")
+DEFAULT_CODEX_TRANSPORT = "appserver"
 CODEX_APPSERVER_IMPL = "wask.executors.codex_appserver:CodexAppServerExecutor"
 
 
 def codex_transport(environ=None) -> str:
-    """codex.cli 의 전송. 환경 변수 값이 목록에 없으면 기본 exec."""
+    """codex.cli 의 전송. 환경 변수 값이 목록에 없으면 기본 appserver."""
     v = (os.environ if environ is None else environ).get(CODEX_TRANSPORT_ENV, "").strip().lower()
-    return v if v in CODEX_TRANSPORTS else "exec"
+    return v if v in CODEX_TRANSPORTS else DEFAULT_CODEX_TRANSPORT
 
 
 def executor_impl(route: Route, environ=None) -> str:
@@ -100,7 +102,7 @@ def executor_impl(route: Route, environ=None) -> str:
 
 def sig_variant(route_id: str, environ=None) -> str:
     """답 캐시 서명 해시에 섞는 실행 방식 이름(기본 전송이면 빈 문자열: 서명 모양은 그대로)."""
-    if route_id == "codex.cli" and codex_transport(environ) != "exec":
+    if route_id == "codex.cli" and codex_transport(environ) != DEFAULT_CODEX_TRANSPORT:
         return codex_transport(environ)
     return ""
 

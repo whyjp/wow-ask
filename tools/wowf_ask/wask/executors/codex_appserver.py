@@ -1,8 +1,11 @@
-"""Codex app-server 실행기(docs/36a 4.3, 36b 6.2): `codex app-server --listen stdio://` 의 JSON-RPC 를 직접 말하는 `codex.cli` 경로의 두 번째 전송. 경로 서명 재료(ROUTE_SIG_FILES).
+"""Codex app-server 실행기(docs/36a 4.3, 36b 6.2): `codex app-server --listen stdio://` 의 JSON-RPC 를 직접 말하는 `codex.cli` 경로의 기본 전송. 경로 서명 재료(ROUTE_SIG_FILES).
 
 하네스 모듈과 연결 계층을 import 하지 않는다(실행기 경계, test_executor_boundary). 공통 규칙(끄기 키 `QUIET_KEYS`, 형태 꼬리 문장 `shape_note`, 웹 도구 대응 `web_note`,
 엄격 스키마 `to_strict`·`strip_nulls`·`conforms`, 오류 분류 `classify_message`)은 `codex_cli` 에서 가져와 두 전송이 같은 값을 쓴다.
-전송 선택은 runtime 이 한다(`routes.codex_transport()`: 개발 환경 변수 `WASK_CODEX_TRANSPORT=appserver`, 기본 `exec`).
+전송 선택은 runtime 이 한다(`routes.codex_transport()`: 기본 `appserver`, 환경 변수 `WASK_CODEX_TRANSPORT=exec` 로 exec 전송).
+시작하지 못하거나 거절하면(프로세스를 못 띄움, `initialize`·`thread/start`·`turn/start` 거절, turn 이 시작되기 전에 프로세스가 끝남) 그 질의는 `fallback`
+(exec 실행기)으로 돈다. 질의가 이미 시작된 뒤의 실패는 도구를 두 번 돌리지 않도록 폴백하지 않는다. 폴백한 결과의 `timing` 에는 `transport: "exec"` 와
+`fallback: {from, reason}` 이 실려 요청 기록에 남는다.
 
 프로세스(`AppServer`): `codex -c <고정 키>… app-server --listen stdio://` 하나를 spawner(자식 환경·Job Object) 단위로 띄워 질의 사이에 다시 쓴다.
 죽어 있으면 다음 질의가 새로 띄우고, 진행 중인 질의가 없는 채로 `IDLE_S` 가 지나면 끝낸다. 읽기 스레드 하나가 응답(id)·알림·서버 요청(`threadId`)을
@@ -752,8 +755,9 @@ class CodexAppServerExecutor:
 
     def __init__(self, popen=subprocess.Popen, *, clock=None, model: str | None = None, proc_holder: list | None = None, take_refusal=None,
                  blocked=None, on_violation=None, web_mcp: McpServer | None = None, effort: str | None = None, dynamic: bool | None = None,
-                 tool_host_factory=None, on_rate_limits=None, idle_s: float = IDLE_S, interrupt_wait: float = INTERRUPT_WAIT_S):
+                 tool_host_factory=None, on_rate_limits=None, idle_s: float = IDLE_S, interrupt_wait: float = INTERRUPT_WAIT_S, fallback=None):
         self.popen = popen
+        self.fallback = fallback        # 인자 없이 부르면 exec 실행기를 돌려주는 함수(없으면 폴백하지 않는다)
         self.clock = clock or time.monotonic
         self.model = model
         self.proc_holder = proc_holder
@@ -785,9 +789,14 @@ class CodexAppServerExecutor:
             except Exception:
                 pass
         sink = getattr(rt, "codex_rate_limit_sink", None)
+
+        def fallback():
+            from wask.executors.codex_cli import CodexCliExecutor
+            return CodexCliExecutor.for_runtime(rt, route=route, model=model, proc_holder=proc_holder, effort=effort)
         return cls(popen=sp.popen, model=model, proc_holder=proc_holder, take_refusal=getattr(sp, "take_refusal", None),
                    blocked=lambda: auth.blocked, on_violation=on_violation, web_mcp=web_mcp_from(rt), effort=effort,
-                   tool_host_factory=getattr(rt, "tool_host_factory", None), on_rate_limits=sink() if callable(sink) else None)
+                   tool_host_factory=getattr(rt, "tool_host_factory", None), on_rate_limits=sink() if callable(sink) else None,
+                   fallback=fallback)
 
     # ---- 결과 조립
     @staticmethod
@@ -809,6 +818,27 @@ class CodexAppServerExecutor:
         res = RunResult("error", ErrorInfo(kind, message), self._extras(**kw))
         if detail:
             res.extras["timing"][ERR_DETAIL] = detail
+        return res
+
+    def _unavailable(self, message: str, **kw) -> RunResult:
+        """app-server 를 쓸 수 없어 질의가 시작되지 못했다(폴백 대상). 표시는 `timing.unavailable`(폴백하지 않는 실행기는 그대로 오류로 낸다)."""
+        res = self._error("no_result", message, **kw)
+        res.extras["timing"]["unavailable"] = True
+        return res
+
+    def _fall_back(self, req, emit, cancel, failed: RunResult) -> RunResult:
+        """exec 실행기로 같은 질의를 돈다. 실행기를 만들지 못하면 원래 오류를 낸다."""
+        try:
+            ex = self.fallback()
+        except Exception:
+            return failed
+        if ex is None:
+            return failed
+        reason = failed.error.message if failed.error is not None else ""
+        res = ex.run(req, emit, cancel)
+        timing = res.extras.setdefault("timing", {})
+        timing["transport"] = "exec"
+        timing["fallback"] = {"from": "appserver", "reason": reason}
         return res
 
     def _on_global(self, method: str, params: dict) -> None:
@@ -841,13 +871,16 @@ class CodexAppServerExecutor:
             except Exception:
                 return self._error("no_result", E_UNSUPPORTED)
         try:
-            return self._run(req, emit, cancel, cfg, schema, base, host)
+            res = self._run(req, emit, cancel, cfg, schema, base, host)
         finally:
             if host is not None:
                 try:
                     host.close()
                 except Exception:
                     pass
+        if self.fallback is not None and res.end == "error" and res.extras.get("timing", {}).get("unavailable") and not cancel.cancelled:
+            return self._fall_back(req, emit, cancel, res)
+        return res
 
     def _dynamic_servers(self, req) -> tuple:
         wf = web_fetch_server(req, self.web_mcp)
@@ -872,7 +905,7 @@ class CodexAppServerExecutor:
         code = code or getattr(e, "code", None)
         if isinstance(e, FileNotFoundError) or code in SPAWN_REFUSALS:
             return self._error("not_found", code if code in SPAWN_REFUSALS else E_CLI_MISSING)
-        return self._error("no_result", "no result (app-server start failed)")
+        return self._unavailable("no result (app-server start failed)")
 
     def _run(self, req, emit, cancel, cfg, schema, base, host) -> RunResult:
         if req.workdir is None:             # 작업 폴더는 하네스가 준다. 없으면 빈 임시 폴더
@@ -930,9 +963,11 @@ class CodexAppServerExecutor:
                 turn_id = ((tres or {}).get("turn") or {}).get("id") if isinstance(tres, dict) else None
             except RpcError as e:
                 kind = classify_message(e.rpc_message)
-                return self._error("no_result", kind if kind != "turn_failed" else "no result (app-server rejected)", parser=parser)
+                if kind == "turn_failed":           # 분류할 수 없는 거절(실험 API 거절·버전 불일치 등): 질의는 시작되지 않았다
+                    return self._unavailable("no result (app-server rejected)", parser=parser)
+                return self._error("no_result", kind, parser=parser)
             except ServerGone:
-                return self._error("no_result", "no result (app-server exited)", parser=parser)
+                return self._unavailable("no result (app-server exited)", parser=parser)
 
             interrupted_at = None
 

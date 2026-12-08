@@ -24,12 +24,13 @@ from wask.connect import codex_auth, errors, routes  # noqa: E402
 from wask.connect.status import AuthContext  # noqa: E402
 from wask.executors import codex_appserver as ap  # noqa: E402
 from wask.executors import codex_cli as cx  # noqa: E402
-from wask.executors.base import CancelToken, McpServer, RunRequest  # noqa: E402
+from wask.executors.base import CancelToken, McpServer, RunRequest, RunResult  # noqa: E402
 from wask.executors.loop import ToolDef  # noqa: E402
 from test_codex_route import acked, runtime, store  # noqa: E402
 from test_service import BASE_Q  # noqa: E402
 
 FAKE = HERE / "testdata" / "fake_cli" / "fake_codex_appserver.py"
+FAKE_EXEC = HERE / "testdata" / "fake_cli" / "fake_codex.py"
 TMP_ROOT = os.environ.get("WASK_TEST_TMP") or None
 SENTINEL = "sk-test-SENTINEL-not-a-real-key"
 LEAKS = ("someone@", "example.com", "SECRETNAME", "secret.txt", "SECRET-CONTENT")
@@ -68,7 +69,7 @@ class FakeHost:
 
 class Rig:
     def __init__(self, test, scenario, *, env=None, custom=None, tools=TOOLS, servers=SERVERS, schema=SCHEMA, model=None, system=SYSTEM, blocked=None,
-                 dynamic=False, effort=None, workdir=True, web_mcp=None, interrupt_wait=None):
+                 dynamic=False, effort=None, workdir=True, web_mcp=None, interrupt_wait=None, fallback=None):
         self.tmpdir = tempfile.TemporaryDirectory(dir=TMP_ROOT, ignore_cleanup_errors=True)
         test.addCleanup(self.tmpdir.cleanup)
         test.addCleanup(ap.shutdown_all)
@@ -84,6 +85,7 @@ class Rig:
         self.holder, self.violations, self.events, self.rates = [], [], [], []
         self.host = FakeHost()
         kw = {} if interrupt_wait is None else {"interrupt_wait": interrupt_wait}
+        kw["fallback"] = fallback
         self.executor = ap.CodexAppServerExecutor(popen=self.spawner.popen, take_refusal=self.spawner.take_refusal, proc_holder=self.holder,
                                                   blocked=blocked, on_violation=self.violations.append, dynamic=dynamic, effort=effort,
                                                   tool_host_factory=lambda servers: self.host, on_rate_limits=self.rates.append, web_mcp=web_mcp, **kw)
@@ -575,15 +577,17 @@ class DynamicTest(unittest.TestCase):
 class TransportTest(unittest.TestCase):
     def test_transport_switch(self):
         rt_route = routes.get("codex.cli")
-        self.assertEqual(routes.codex_transport({}), "exec")
+        exec_env = {routes.CODEX_TRANSPORT_ENV: "exec"}
+        self.assertEqual(routes.codex_transport({}), "appserver")                                     # 기본은 app-server
         self.assertEqual(routes.codex_transport({routes.CODEX_TRANSPORT_ENV: "AppServer"}), "appserver")
-        self.assertEqual(routes.codex_transport({routes.CODEX_TRANSPORT_ENV: "bogus"}), "exec")
-        self.assertEqual(routes.executor_impl(rt_route, {}), rt_route.executor_impl)
-        self.assertEqual(routes.executor_impl(rt_route, {routes.CODEX_TRANSPORT_ENV: "appserver"}), routes.CODEX_APPSERVER_IMPL)
-        self.assertEqual(routes.executor_impl(routes.get("gemini.agy"), {routes.CODEX_TRANSPORT_ENV: "appserver"}), routes.get("gemini.agy").executor_impl)
+        self.assertEqual(routes.codex_transport({routes.CODEX_TRANSPORT_ENV: " EXEC "}), "exec")
+        self.assertEqual(routes.codex_transport({routes.CODEX_TRANSPORT_ENV: "bogus"}), "appserver")
+        self.assertEqual(routes.executor_impl(rt_route, {}), routes.CODEX_APPSERVER_IMPL)
+        self.assertEqual(routes.executor_impl(rt_route, exec_env), rt_route.executor_impl)
+        self.assertEqual(routes.executor_impl(routes.get("gemini.agy"), {}), routes.get("gemini.agy").executor_impl)
         self.assertEqual(routes.sig_variant("codex.cli", {}), "")
-        self.assertEqual(routes.sig_variant("codex.cli", {routes.CODEX_TRANSPORT_ENV: "appserver"}), "appserver")
-        self.assertEqual(routes.sig_variant("gemini.agy", {routes.CODEX_TRANSPORT_ENV: "appserver"}), "")
+        self.assertEqual(routes.sig_variant("codex.cli", exec_env), "exec")
+        self.assertEqual(routes.sig_variant("gemini.agy", exec_env), "")
 
     def test_cache_id_depends_on_transport(self):
         tmp = tempfile.mkdtemp(dir=TMP_ROOT)
@@ -591,7 +595,7 @@ class TransportTest(unittest.TestCase):
         old = os.environ.pop(routes.CODEX_TRANSPORT_ENV, None)
         try:
             a = rt.cache_id(routes.get("codex.cli"))
-            os.environ[routes.CODEX_TRANSPORT_ENV] = "appserver"
+            os.environ[routes.CODEX_TRANSPORT_ENV] = "exec"
             b = rt.cache_id(routes.get("codex.cli"))
             g = rt.cache_id(routes.get("gemini.agy"))
         finally:
@@ -604,16 +608,16 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(g, rt.cache_id(routes.get("gemini.agy")))
         self.assertIn("wask/executors/codex_appserver.py", routes.ROUTE_SIG_FILES["codex.cli"])
 
-    def test_runtime_builds_the_appserver_executor_only_when_switched(self):
+    def test_runtime_builds_the_appserver_executor_by_default_and_exec_when_switched(self):
         tmp = tempfile.mkdtemp(dir=TMP_ROOT)
         rt = runtime(acked(store(tmp)))
         loc = codex_auth.CodexLocator(environ={"PATH": ""}, custom=fake_argv("ok"))
         rt._auth["codex.cli"] = codex_auth.CodexAuth(rt.ctx, locator=loc, spawner=codex_auth.CodexSpawner(loc, environ={"PATH": ""}))
         old = os.environ.pop(routes.CODEX_TRANSPORT_ENV, None)
         try:
-            self.assertEqual(type(rt.build_executor(routes.get("codex.cli"), None)).__name__, "CodexCliExecutor")
-            os.environ[routes.CODEX_TRANSPORT_ENV] = "appserver"
             ex = rt.build_executor(routes.get("codex.cli"), "gpt-9-luna", effort="high")
+            os.environ[routes.CODEX_TRANSPORT_ENV] = "exec"
+            self.assertEqual(type(rt.build_executor(routes.get("codex.cli"), None)).__name__, "CodexCliExecutor")
         finally:
             os.environ.pop(routes.CODEX_TRANSPORT_ENV, None)
             if old is not None:
@@ -622,6 +626,8 @@ class TransportTest(unittest.TestCase):
         self.assertEqual((ex.model, ex.effort), ("gpt-9-luna", "high"))
         self.assertTrue(callable(ex.on_rate_limits))
         self.assertTrue(callable(ex.tool_host_factory))
+        self.assertTrue(callable(ex.fallback))
+        self.assertEqual(type(ex.fallback()).__name__, "CodexCliExecutor")
 
     def test_rate_limit_sink_feeds_the_usage_store(self):
         tmp = tempfile.mkdtemp(dir=TMP_ROOT)
@@ -650,14 +656,13 @@ class HarnessTest(unittest.TestCase):
         self.assertIsNotNone(res["timing"]["lines_ms"])
         self.assertEqual(res["timing"]["transport"], "appserver")
 
-    def test_whole_route_with_transport_switch(self):
+    def test_whole_route_takes_the_appserver_by_default(self):
         tmp = tempfile.mkdtemp(dir=TMP_ROOT)
         rt = runtime(acked(store(tmp)))
         loc = codex_auth.CodexLocator(environ={"PATH": ""}, custom=fake_argv("answer_only"))
         rt._auth["codex.cli"] = codex_auth.CodexAuth(rt.ctx, locator=loc, spawner=codex_auth.CodexSpawner(loc, environ={"PATH": ""}))
         self.addCleanup(ap.shutdown_all)
         old = os.environ.pop(routes.CODEX_TRANSPORT_ENV, None)
-        os.environ[routes.CODEX_TRANSPORT_ENV] = "appserver"
         try:
             res = rt.resolve("codex.cli").ask_fn(sv.query_input(BASE_Q), on_event=lambda e: None, tier="deep")
         finally:
@@ -666,6 +671,105 @@ class HarnessTest(unittest.TestCase):
                 os.environ[routes.CODEX_TRANSPORT_ENV] = old
         self.assertTrue(res["ok"], res)
         self.assertEqual(res["lines"], ["fake answer"])
+        self.assertEqual(res["timing"]["transport"], "appserver")                  # 환경 변수 없이도 app-server 를 탄다
+        self.assertNotIn("fallback", res["timing"])
+
+
+class StubExec:
+    """폴백 실행기 자리: 불린 횟수와 받은 요청을 기록하고 정해진 결과를 돌려준다."""
+
+    def __init__(self):
+        self.runs = []
+
+    def run(self, req, emit, cancel):
+        self.runs.append(req)
+        emit({"type": "final", "data": {"lines": ["from exec"], "conf": "high"}})
+        return RunResult("completed", None, {"timing": {"transport": "exec_stub"}})
+
+
+class FallbackTest(unittest.TestCase):
+    """app-server 를 시작하지 못하거나 거절하면 그 질의는 exec 실행기로 돈다. 시작된 뒤의 실패·취소·분류된 오류는 폴백하지 않는다."""
+
+    def rig(self, scenario, **kw):
+        self.stub = StubExec()
+        made = []
+        r = Rig(self, scenario, fallback=lambda: made.append(1) or self.stub, **kw)
+        self.made = made
+        return r
+
+    def assert_fell_back(self, r, reason):
+        res = r.result
+        self.assertEqual(res.end, "completed")
+        self.assertEqual(len(self.stub.runs), 1)
+        self.assertIs(self.stub.runs[0], r.req)                                       # 같은 질의 그대로
+        self.assertEqual(res.extras["timing"]["transport"], "exec")                  # 폴백했다는 표시(요청 기록에 남는다)
+        self.assertEqual(res.extras["timing"]["fallback"], {"from": "appserver", "reason": reason})
+        self.assertEqual([e["data"]["lines"] for e in r.finals()], [["from exec"]])
+
+    def test_start_failure_falls_back(self):
+        r = self.rig("init_fail")
+        r.run()
+        self.assert_fell_back(r, "no result (app-server start failed)")
+
+    def test_rejected_thread_start_falls_back(self):
+        r = self.rig("thread_fail")
+        r.run()
+        self.assert_fell_back(r, "no result (app-server rejected)")
+
+    def test_process_exit_before_the_turn_starts_falls_back(self):
+        r = self.rig("ok", custom=[sys.executable, "-c", "pass"])
+        r.run()
+        self.assert_fell_back(r, "no result (app-server start failed)")
+
+    def test_failure_after_the_turn_started_does_not_fall_back(self):
+        r = self.rig("die")
+        res = r.run()
+        self.assertEqual((res.end, self.stub.runs, self.made), ("error", [], []))
+        self.assertTrue(res.error.message.startswith("no result"), res.error)
+
+    def test_cancelled_query_does_not_fall_back(self):
+        r = self.rig("init_fail")
+        c = CancelToken()
+        c.cancel("user")
+        res = r.run(cancel=c)
+        self.assertEqual((res.end, self.stub.runs), ("error", []))
+
+    def test_missing_cli_and_blocked_route_do_not_fall_back(self):
+        r = self.rig("ok", env={"PATH": ""}, custom="")
+        res = r.run()
+        self.assertEqual((res.error.kind, res.error.message, self.stub.runs), ("not_found", errors.CLI_MISSING, []))
+        r = self.rig("ok", blocked=lambda: "isolation_violation")
+        self.assertEqual((r.run().error.message, self.stub.runs), (errors.ISOLATION_VIOLATION, []))
+
+    def test_without_a_fallback_the_error_is_returned(self):
+        r = Rig(self, "init_fail")
+        res = r.run()
+        self.assertEqual((res.end, res.error.message), ("error", "no result (app-server start failed)"))
+
+    def test_fallback_factory_failure_returns_the_original_error(self):
+        def broken():
+            raise NotImplementedError("codex spawner unavailable")
+        r = Rig(self, "init_fail", fallback=broken)
+        res = r.run()
+        self.assertEqual((res.end, res.error.message), ("error", "no result (app-server start failed)"))
+
+    def test_whole_route_falls_back_to_the_exec_cli(self):
+        """기본 전송(app-server)을 말하지 못하는 codex(exec 만 아는 가짜)에서도 같은 질의가 exec 로 끝난다."""
+        tmp = tempfile.mkdtemp(dir=TMP_ROOT)
+        rt = runtime(acked(store(tmp)))
+        loc = codex_auth.CodexLocator(environ={"PATH": ""}, custom=[sys.executable, str(FAKE_EXEC), "--scenario", "answer_no_tools"])
+        rt._auth["codex.cli"] = codex_auth.CodexAuth(rt.ctx, locator=loc, spawner=codex_auth.CodexSpawner(loc, environ={"PATH": ""}))
+        self.addCleanup(ap.shutdown_all)
+        old = os.environ.pop(routes.CODEX_TRANSPORT_ENV, None)
+        try:
+            res = rt.resolve("codex.cli").ask_fn(sv.query_input(BASE_Q), on_event=lambda e: None, tier="deep")
+        finally:
+            if old is not None:
+                os.environ[routes.CODEX_TRANSPORT_ENV] = old
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["lines"], ["fake answer"])
+        self.assertEqual(res["timing"]["transport"], "exec")
+        self.assertEqual(res["timing"]["fallback"]["from"], "appserver")
 
 
 class SourceHygieneTest(unittest.TestCase):

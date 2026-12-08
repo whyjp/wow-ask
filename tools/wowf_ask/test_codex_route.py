@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -35,6 +36,11 @@ TMP_ROOT = os.environ.get("WASK_TEST_TMP") or None
 
 def store(tmp):
     return SettingsStore(Path(tmp) / "settings.json", validators={"selection": selection.normalize})
+
+
+def setUpModule():
+    """이 파일은 exec 전송의 경로 동작을 본다(기본 전송은 app-server, 폴백은 test_codex_appserver 가 본다)."""
+    unittest.enterModuleContext(unittest.mock.patch.dict(os.environ, {routes.CODEX_TRANSPORT_ENV: "exec"}))
 
 
 def acked(st):

@@ -225,11 +225,12 @@ class Executor(Protocol):
 
 | 전송 | 실행기 | 켜는 법 | 상태 |
 |---|---|---|---|
-| `exec`(기본) | `executors/codex_cli.py` `CodexCliExecutor`: 질의마다 `codex exec --json` 프로세스 | 기본값 | 현행 |
-| `appserver` | `executors/codex_appserver.py` `CodexAppServerExecutor`: `codex app-server --listen stdio://` 하나를 띄워 두고 JSON-RPC 로 질의마다 새 thread | 개발 환경 변수 `WASK_CODEX_TRANSPORT=appserver`(설정 화면에 없다) | 실험. 기본 전환은 사용자 결정 |
+| `appserver`(기본) | `executors/codex_appserver.py` `CodexAppServerExecutor`: `codex app-server --listen stdio://` 하나를 띄워 두고 JSON-RPC 로 질의마다 새 thread | 기본값 | 현행 |
+| `exec` | `executors/codex_cli.py` `CodexCliExecutor`: 질의마다 `codex exec --json` 프로세스 | 환경 변수 `WASK_CODEX_TRANSPORT=exec`(설정 화면에 없다). app-server 를 쓸 수 없을 때의 폴백도 이 실행기다 | 현행 |
 
-- 선택: runtime 이 `routes.executor_impl(route)` 로 실행기 클래스를 고른다. 값이 `exec`·`appserver` 밖이면 `exec` 이다.
-- 답 캐시: `ROUTE_SIG_FILES["codex.cli"]` 에 두 실행기 파일이 모두 들어 있고, appserver 전송이면 경로 서명 해시에 전송 이름(`routes.sig_variant`)을 섞는다. 두 전송의 답은 서로 다른 `codex_cli.<해시 8자>` 로 저장돼 섞이지 않는다. exec 전송의 서명은 재료 파일 목록이 늘어 한 번 바뀐다(codex 답만 한 번 비워진다. 전역 epoch 는 그대로다).
+- 선택: runtime 이 `routes.executor_impl(route)` 로 실행기 클래스를 고른다. 값이 `exec`·`appserver` 밖이면 `appserver` 이다.
+- 답 캐시: `ROUTE_SIG_FILES["codex.cli"]` 에 두 실행기 파일이 모두 들어 있고, 기본이 아닌 전송(`exec`)이면 경로 서명 해시에 전송 이름(`routes.sig_variant`)을 섞는다. 두 전송의 답은 서로 다른 `codex_cli.<해시 8자>` 로 저장돼 섞이지 않는다. 서명 재료는 codex 경로 한정이라 바뀌어도 codex 답만 비워지고 전역 epoch 는 그대로다.
+- 폴백: app-server 를 쓸 수 없어 질의가 시작되지 못하면 같은 질의를 exec 실행기로 돈다. 대상은 프로세스를 띄우지 못함(`initialize` 거절·버전 불일치로 실험 API 거절 포함), `thread/start`·`turn/start` 의 분류되지 않는 거절, turn 이 시작되기 전 프로세스 종료다. codex 실행 파일 없음·차단된 경로·취소·분류된 오류(인증·한도)·turn 이 시작된 뒤의 실패는 폴백하지 않는다(도구를 두 번 돌리지 않는다). 폴백한 결과의 `timing` 에 `transport: "exec"` 와 `fallback: {from: "appserver", reason}` 이 실려 요청 기록에 남는다. 폴백은 질의마다 판단한다(경로의 전송 선택은 바뀌지 않는다).
 - 공유 프로세스: spawner(자식 환경 정리·Job Object) 하나에 app-server 하나. 질의 사이에 다시 쓰고, 죽어 있으면 다음 질의가 새로 띄우며, 진행 중인 질의 없이 300초가 지나면 끝낸다. 동시 질의(빠른 답·깊은 답)는 같은 프로세스에서 thread 로 나뉜다. 읽기 스레드 하나가 응답은 id 로, 알림·서버 요청은 `threadId` 로 질의별 수신함에 나눈다.
 - 프로세스 인자: `-c features.shell_tool=false -c approval_policy="never" -c thread_unload_delay_secs=1` 과 끄기 키(`QUIET_KEYS` 8개, 모두 `false`). `thread_unload_delay_secs` 는 구독을 끊은 thread 를 곧 내려 그 thread 의 MCP 자식을 거둔다(기본 60초) `[관찰]`. app-server 에는 `--ignore-user-config`·`--ignore-rules` 가 없어 사용자 `config.toml` 이 읽힌다 `[관찰 0.172]`. 그래서 모델과 추론 깊이를 늘 인자로 준다: 요청에 없으면 `model/list` 의 기본 모델(`isDefault`)과 그 모델의 기본 깊이(exec 전송이 사용자 설정 없이 쓰는 값과 같다).
 - 질의: `thread/start`(`ephemeral`, `sandbox:"read-only"`, `approvalPolicy:"never"`, `cwd`=하네스의 빈 작업 폴더, `baseInstructions`=시스템 프롬프트 + `web_note` + `shape_note`(exec 전송의 지침 파일과 같은 바이트, codex 기본 지침을 통째로 대체), `config`=`web_search` 와 MCP 서버 표 `mcp_servers.<이름>`(허용 도구만 `enabled_tools`, 자동 승인)) → `turn/start`(입력 텍스트=프롬프트, `outputSchema`=엄격 스키마(`to_strict`), `effort`) → 끝나면 `thread/unsubscribe`. 같은 thread 를 질문 사이에 다시 쓰지 않는다(이력이 섞인다).
