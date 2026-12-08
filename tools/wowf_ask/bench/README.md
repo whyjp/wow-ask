@@ -47,6 +47,7 @@ python -X utf8 tools/wowf_ask/bench/bench_service.py --only service_e2e,slots   
 | `eval_report_html.py` | 단일 정적 HTML 보고서 `<평가 루트>/report.html`(커밋하지 않는다) |
 | `eval_state.py` | 합성 상태 → 임시 프로필(`profiles.ProfileStore.apply_part`), `meta`, `state_index`, MCP 구성 |
 | `eval_common.py` | 경로, 세트 어댑터(필드 이름 차이 흡수), dev/holdout 분할, 쓰기 보호 |
+| `eval_matrix.py` | 경로×로컬DB 행렬: 칸(경로:모델:on/off)마다 러너·채점을 돌리고 acc·speed·원인·claude 최대 점수 격차를 모은다(아래 절) |
 
 ## 사용법
 ```
@@ -168,6 +169,17 @@ python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--base
 7. 확인: `ArtifactData` `get` `collection: "data/users/me"`, `doc_id: "check"`과 `doc_id: "runs"`. `check`는 누군가 대시보드를 열어 둔 동안만 생긴다(`passed`/`failed`, 안 열려 있으면 `Artifact` `action: "open"`으로 연다). `runs`는 문제가 있을 때만 있고, 표시 숫자와 데이터가 어긋난 표시(mark)도 여기에만 나온다. **실제 점수가 처음 들어간 갱신 뒤에는 반드시 `runs`를 읽는다**(빈 상태에서는 그리기 코드가 점수 행을 돌려 보지 못했다).
 
 페이지를 고칠 때만 `files/index.html`, `files/app.js` 문서(`{text}`)를 다시 쓴다. 원본은 `bench/eval_artifact_page/`. 아티팩트 편집기에서 사람이 글을 고쳤을 수 있으니 고치기 전에 `ArtifactData get files/<이름>`으로 현재 판을 읽어 원본과 맞춘 뒤 고친다.
+
+## 경로×로컬DB 행렬 (`eval_matrix.py`, `eval_route_matrix.json`)
+같은 문항을 답 경로(`claude.cli`, `codex.cli`, `gemini.agy`)와 로컬 DB 도구(wowlocal) on/off 마다 돌려 acc와 speed를 나란히 본다. 목표는 세 경로가 claude 최대 점수(claude 칸 중 로컬 DB on의 최고 acc)에 수렴하는지, 로컬 DB가 꺼진 경우도 함께 검증하는 것이다. 결과는 `docs/results/eval/route-matrix.md`.
+
+- 러너 인자(`eval_run.py`): `--route claude.cli|codex.cli|gemini.agy`(기본 claude.cli), `--local-db on|off`(기본 on), `--max-calls N`(답 호출 수 상한, 인프라 재시도 포함. codex·agy는 비용을 USD로 내지 않아 `--budget-usd`로 막을 수 없다), `--agy-adapter <agy_cli.py>`(agy 실행기 모듈 하나만 다른 체크아웃 파일로 바꿔 병합 전 수정을 잰다. 결과 메타에 파일 해시가 남는다).
+- 기본 조합(claude.cli, on)은 이전과 같은 호출이다(`claude_runner.ask`, 실행기 주입 없음). 결과 메타에 새 키가 붙지 않는다.
+- 다른 경로: 서비스와 같은 실행기(`ConnectRuntime.build_executor`)를 `claude_runner.ask(executor=…)`에 주입한다. 하네스 프롬프트 조립, 사전 조회, 실행기 능력 반영(`apply_caps`)은 서비스 경로와 같다. `--model`을 주지 않으면 제공자 기본 모델이다. 런타임의 쓰기는 임시 폴더로만 간다. 서비스는 격리 위반 뒤 경로를 막지만 평가에서는 그 문항의 오류로만 남기고 다음 문항을 막지 않는다.
+- off: 서비스가 데이터 팩 없이 뜰 때처럼 wowlocal을 붙이지 않는다(`local_mcp=None`). 허용 도구에서 로컬 도구 29개와 `wowf_io_lookup`, 시스템 프롬프트의 로컬 안내(10,320자 → 6,625자), 사전 조회가 빠진다. 상태 자리표시 채우기와 근거 검증 어휘는 on/off 모두 같은 DB로 한다(짝 비교). on/off가 아닌 칸은 실행 전에 두 요청을 만들어 도구·서버·시스템 프롬프트가 실제로 다른지 확인하고(`meta.local_check`), 같으면 중단한다. off 행에는 로컬 도구·사전 조회 누출 목록(`local_leak`)이 남는다.
+- 행렬: `eval_matrix.py run --name <이름> --wave N --eval-root <임시 폴더> --max-calls-total M [--cells 경로:모델|default:on|off,...]`. 기본 8칸(claude haiku·opus, codex·agy 제공자 기본, 각 on/off). 같은 (경로, 모델)의 on/off는 차례로, 다른 (경로, 모델)은 동시에 돈다. 채점은 `--no-history`(공유 이력을 건드리지 않는다). `eval_matrix.py report --name <이름> --eval-root <폴더> [--waves 1]`이 `<이름>-matrix.md/json`을 만든다.
+- 집계 열: acc(유효 행 평균), acc_nonlocal(로컬 도구를 요구하는 규칙 항목, 즉 `needs_tools`와 설명에 local_*가 있는 tool_call을 뺀 acc. off 칸에서 구조적으로 못 얻는 점수를 덜어 본다), claude 최대 점수와의 격차, speed, 시간 중앙값, 도구 호출 평균, 원격 호출 평균, 비용(USD 또는 토큰 합), 답 호출 수, 원인 분포, 로컬 누출 행 수. 격리 위반·인증·실행 거부·제공자 오류(도구도 답도 없이 오류로 끝난 결과, 예: agy 개인 할당량 소진)는 acc 0으로 섞지 않고 `excluded`로 센다.
+- 문항: `eval_route_matrix.json`은 dev 12문항이다. RB-001(오그리마 경매장 위치)은 새 문항이고 나머지는 `eval_capability.json` 문항을 그대로 옮겼다(`from`). `wave`는 호출 예산이 모자랄 때 먼저 끝낼 하위 집합 순서다(1: RB-001, CQ-021, CQ-017, CQ-039, CQ-013, CQ-005 / 2: CQ-011, CQ-085, CQ-030 / 3: CQ-014, CQ-029, CQ-032).
 
 ## 능력치 질문 회귀 세트 (`eval_int_stat.json`)
 `--set tools/wowf_ask/bench/eval_int_stat.json` 로 돌린다(결과 키 접두 `eval_int_stat`). 문항 4개(지능 1포인트 질문 변형, 1턴 오해석 스레드 주입, 새 스레드 질문, '기능' 오타). 문항에 선택 필드 `thread`(서비스 `memory.assemble()` 결과와 같은 형식: `turns`, `entities`, `digest`, `unresolved`)를 두면 `eval_state.build` 가 질의의 `thread` 로 넣어 스레드 메모리가 새 질문의 해석을 굳히는지 본다. 질문 원문은 사용자 보고를 옮긴 합성 문항이고 캐릭터·계정 정보는 없다. 사실 근거는 `docs/14` 38절, 메모리 정책은 `docs/19` 5.9.
