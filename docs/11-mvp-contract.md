@@ -1865,7 +1865,7 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
   - 빈 값(지정하지 않음, 빈 문자열)은 `-` 하나로 모은다. 값은 자르지 않는다(`--model` 인자를 그대로 넘기므로 `" haiku "` 와 `haiku` 는 다른 서명이다). 빈 모델은 기본 모델 이름으로 바꾸지 않는다(`--model ""` 호출과 `--model haiku` 호출은 다르다). `|` 가 든 경로·모델은 서비스가 받지 않는다(`ValueError`).
   - `cache_sig` 는 개인 상태(레벨, 경험치 구간, 특성, 지역)다.
 - 키에는 경로와 모델이 없다. 한 키에 항목이 하나라서 다른 경로·모델로 새로 만든 답이 같은 키의 항목을 덮는다.
-- 지문 재료: `CACHE_SCHEMA`(2), `service.EPOCH_FILES` 의 파일 이름과 바이트, `service.py` 안의 저장 전 후처리 함수·상수 원문(`service.EPOCH_SERVICE_NAMES`, AST 로 찾은 구간), 로컬 DB 파일의 크기와 수정 시각, 위키 페이지의 최신 수정 시각.
+- 지문 재료: `CACHE_SCHEMA`(3), `service.EPOCH_FILES` 의 파일 이름과 바이트, `service.py` 안의 저장 전 후처리 함수·상수 원문(`service.EPOCH_SERVICE_NAMES`, AST 로 찾은 구간), 로컬 DB 파일의 크기와 수정 시각, 위키 페이지의 최신 수정 시각.
   - 재료 기준은 "같은 키에서 새로 만든 답이 저장되는 모양을 바꿀 수 있는 파일"이다. 프롬프트·범주 하네스(`categories.py`)·페르소나·사전 조회, Claude CLI 실행기, 결과 조립과 답 정리, 확인된 사실의 참조(`progress.py`, 줄 먼저 쓰기의 엔티티로 들어가 최종 답이 될 수 있다), MCP 도구 서버와 그 계산 모듈, 저장 전 결정적 후처리 모듈(이름 해석, 로컬 DB 조회, 자동 링크, 용어 '연퀘', 출처 표시)이 들어간다.
   - `service.py` 는 파일 전체가 아니라 `cache.put` 두 곳(단일 답, 1Q-N답의 deep 답)에 이르는 경로에서 답을 만들거나 바꾸는 함수의 본문만 해시된다(`_finalize`, `_apply_local`, `_keep_quest_ids`, `_attribute`, `_on_lines`, `strip_ko` 등). 꺼낼 때 다시 적용되는 것(`apply_locale`, 슬롯 쓰기 직전 보강 `_addon_fields` 의 `alt`·`st`·`dx`·`lk`·`ds`)은 넣지 않는다. 호출 순서·조립(`_work`, `_tier_thread`, `_on_tier`)이 바뀌면 `CACHE_SCHEMA` 를 올린다.
   - 재료가 아닌 모듈은 `service.EPOCH_EXCLUDED` 에 이유와 함께 둔다. 캐시하지 않는 경로에만 쓰이는 모듈(스레드, 게임 호출, 멈춤 판정), 기록·대시보드·평가 도구가 여기 있다.
@@ -1876,7 +1876,7 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 - 경로 계층(`wask/wask_paths.py`)은 `EPOCH_EXCLUDED` 에 있다(경로 계산뿐, 답 내용을 만들지 않는다).
 - 설치 환경의 로컬 DB 는 `%LOCALAPPDATA%\wask\db\<데이터 버전>\` 에 풀린 것이고 그 크기·수정 시각이 `epoch` 재료라, 같은 데이터를 다시 풀면 답 캐시가 한 번 비워진다.
 - 경로·모델은 연결 계층(`docs/36e` 2.7)이 질의 접수 때 잡은 스냅샷에서 온다. 선택(`settings.json` 의 `selection`)이 없으면 `claude_cli` 와 `--model` 값이라 서명이 이 절의 앞 설명과 같다. `claude.cli` 에 모델을 고르면 그 모델이 `--model` 보다 우선한다. 새 경로(`claude.oauth`, `codex.cli`, `gemini.agy`)의 경로 자리는 `<경로 id>.<어댑터 파일 해시 8자>` 이고, 그 어댑터 파일은 전역 지문 재료가 아니다(바뀌면 그 경로의 답만 적중하지 않는다).
-- 릴리스 메모(36e B1): 실행기 주입(`claude_runner.ask`·`ask_stream` 의 `executor` 인자, `prompts.WEB_OFF_PROMPT`)이 지문 재료 파일을 고치므로 이 판을 처음 실행하면 답 캐시가 한 번 비워진다. DB·위키를 뺀 재료의 지문은 `8260843b4b69` 다. `SYSTEM_PROMPT`(sha12 `62daab772287`), `EPOCH_SERVICE_NAMES` 본문 해시(`5cda3634d7f72b34`), `CACHE_SCHEMA`(2)는 그대로다.
+- 릴리스 메모: 실행기 주입(`claude_runner.ask`·`ask_stream` 의 `executor` 인자, `prompts.WEB_OFF_PROMPT`)과 에포크 묶음(도구 서버 하드닝, claude.cli 추론 깊이, 퀘스트 답 골격·report 채움, 퀘스트 소제목 정규화, 캐시 저장 전 신뢰도 강등과 `CACHE_SCHEMA` 3, 본문 없는 도구 결과를 근거로 세지 않는 강등(G2))이 지문 재료 파일(`claude_runner.py`, `executors/claude_cli.py`, `harness_run.py`, `answer_clean.py`, `categories.py`, 도구 서버 `local_mcp.py`·`wiki_mcp.py`·`state_mcp.py`·`game_mcp.py`·`wowdb_proxy_mcp.py`)을 고치므로 이 판을 처음 실행하면 모든 경로의 답 캐시가 한 번 비워진다. DB·위키를 뺀 재료의 지문은 `e0684fc534b8` 다. `codex.cli`·`gemini.agy` 는 경로 서명 재료 `wowweb_mcp.py` 도 바뀌어 경로 자리 해시가 `codex.cli.9ab480c0`·`gemini.agy.4ae19499` 이다. `SYSTEM_PROMPT`(sha12 `62daab772287`), `EPOCH_SERVICE_NAMES` 본문 해시는 `39dd3875000d451e` 이고(`_on_lines` 가 본문 있는 도구 결과만 근거로 센다), `CACHE_SCHEMA` 는 3이다(`_work` 가 근거 없는 답의 신뢰도 강등을 캐시 저장 전에 해서 저장 전 조립 순서가 바뀌었다).
 
 ## 46. 개정 v13.21: 슬롯 필드 `usage` 구독 사용량 (2026-12-08, 프레임 변경 없음, 슬롯 선택 필드만 추가)
 

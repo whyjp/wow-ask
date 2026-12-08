@@ -1017,12 +1017,16 @@ class EffortAxisTest(unittest.TestCase):
         self.assertTrue(models.valid_effort(OAUTH, "default"))
         self.assertFalse(models.valid_effort(OAUTH, "high"))
         self.assertEqual(mt.resolve_pair(OAUTH, "light", "high", None)[3:], (None, "fallback"))
+        self.assertEqual(mt.resolve_pair(CLAUDE, "high", "high"), ("opus", "opus", "alias", "high", "applied"))           # 별칭형은 목록 없이 건다
+        self.assertEqual(mt.resolve_pair(CLAUDE, "default", "xhigh", None, "haiku"), ("haiku", "haiku", "alias", "xhigh", "applied"))
+        self.assertEqual(mt.resolve_pair(CLAUDE, "high", "max")[3:], (None, "default"))                                    # 두 번째 축에 없는 값은 요청으로 보지 않는다(API 가 먼저 거른다)
         self.assertEqual(mt.resolve_pair("nope.x", "light", "high", None)[3:], (None, "fallback"))
 
     def test_depth_choices_are_exactly_what_each_route_supports(self):
         ids = lambda rid: [e.id for e in models.efforts_for(rid)]               # noqa: E731
         self.assertEqual(ids(CODEX), ["default", "low", "medium", "high", "xhigh"])
         self.assertEqual(ids(AGY), ["default", "low", "medium", "high", "xhigh"])
+        self.assertEqual(ids(CLAUDE), ["default", "low", "medium", "high", "xhigh"])
         self.assertEqual([e.label for e in models.efforts_for(CODEX)], ["기본", "낮음", "중간", "높음", "최고"])
         self.assertEqual([e.default for e in models.efforts_for(CODEX)], [True, False, False, False, False])
         for rid in (CODEX, AGY):
@@ -1043,6 +1047,82 @@ class EffortAxisTest(unittest.TestCase):
         self.assertEqual(codex_cli.build_argv(req, workdir="C:/x", effort=None), plain)
         self.assertEqual(codex_cli.CodexCliExecutor(effort="high").effort, "high")
         self.assertIn("effort", inspect.signature(codex_cli.CodexCliExecutor.for_runtime).parameters)
+
+
+class ClaudeEffortTest(unittest.TestCase):
+    """claude.cli 의 깊이는 CLI `--effort` 다. 깊이가 없으면 argv 는 이전과 같다(골든이 같은 사실을 본다)."""
+
+    def req(self, **kw):
+        from wask.executors.claude_cli import ClaudeCliExecutor  # noqa: F401
+        return RunRequest(system="S", prompt="P", tools=("WebSearch", "mcp__wowdb__search"), mcp_servers=(), schema={"type": "object"}, model="haiku",
+                          tier="deep", max_turns=5, budget_usd=0.5, **kw)
+
+    def test_effort_is_appended_at_the_end_and_absent_means_identical_argv(self):
+        from wask.executors import claude_cli as cc
+        for stream in (False, True):
+            plain = cc.build_argv(self.req(), stream=stream)
+            self.assertEqual(cc.build_argv(self.req(), stream=stream, effort=None), plain)
+            self.assertEqual(cc.build_argv(self.req(), stream=stream, effort=""), plain)
+            deep = cc.build_argv(self.req(), stream=stream, effort="xhigh")
+            self.assertEqual(deep, plain + ["--effort", "xhigh"])
+        self.assertEqual(cc.ClaudeCliExecutor().effort, None)
+        self.assertEqual(cc.ClaudeCliExecutor(effort="high").effort, "high")
+
+    def test_the_runner_hands_the_depth_to_the_cli_executor_only_when_asked(self):
+        import wask.claude_runner as cr
+        sig = inspect.signature(cr.ask).parameters
+        self.assertIn("effort", sig)
+        self.assertIn("effort", inspect.signature(cr.ask_stream).parameters)
+        self.assertIsNone(sig["effort"].default)
+
+    def test_a_depth_forces_the_streaming_path_and_reaches_the_executor_only_when_given(self):
+        import wask.claude_runner as cr
+        seen = []
+        with unittest.mock.patch.object(cr, "ask_stream", lambda q, on_event, **kw: seen.append(("stream", sorted(kw))) or {"ok": True}), \
+                unittest.mock.patch.object(cr, "validate_query", lambda q: q), unittest.mock.patch.object(cr, "cache_key", lambda q: "k"), \
+                unittest.mock.patch.object(cr, "prompt_with_prefetch", lambda *a, **k: ("p", None)), \
+                unittest.mock.patch.object(cr, "build_cmd", lambda *a, **k: seen.append("cmd") or ["claude"]):
+            cr.ask({"text": "q"}, tier="fast", effort="high")                                   # on_event 없이도 스트리밍 경로(실행기에 깊이)
+            self.assertEqual(seen[-1][0], "stream")
+            self.assertIn("effort", seen[-1][1])
+            seen.clear()
+            def no_cli(*a, **k):
+                raise FileNotFoundError()
+            cr.ask({"text": "q"}, tier="fast", runner=no_cli)                                   # 깊이가 없으면 예전 경로(비스트리밍)
+            self.assertEqual(seen, ["cmd"])
+            seen.clear()
+            cr.ask({"text": "q"}, tier="deep", on_event=lambda e: None)
+            self.assertNotIn("effort", seen[-1][1])                                             # 깊이가 없으면 인자가 없다
+
+    def test_runtime_passes_the_depth_to_the_runner_and_signs_it(self):
+        class Runner:
+            MODEL = "haiku"
+            calls = []
+
+            def ask(self, q, *, model, budget=None, timeout=180, on_event=None, state_mcp=None, game_mcp=None, tier="deep", proc_holder=None,
+                    local_mcp=None, wowdb=True, wiki_mcp=None, effort=None, **kw):
+                Runner.calls.append({"model": model, "effort": effort, "stream": on_event is not None, "tier": tier})
+                return {"ok": True, "lines": [], "key": "k"}
+
+        tmp = Path(tempfile.mkdtemp(prefix="wowf_effort_cl_", dir=TMP_ROOT))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+        rt = ConnectRuntime(store(tmp), None, cache_route=sv.cache_route, environ={}, runner=Runner(), model_dir=ModelDirectory(None))
+        rt._auth[CLAUDE] = LoggedIn(rt.ctx)
+        rt.select(CLAUDE, "high", rt._doc()["rev"], "high")
+        r = rt.resolve()
+        self.assertEqual((r.model, r.effort, r.effort_resolution), ("opus", "high", {"value": "high", "source": "alias", "stale": False}))
+        self.assertEqual(r.cache_route, "claude_cli|opus+high")
+        r.ask_fn({"text": "q"}, tier="fast")                                                   # 깊이가 있으면 어느 tier 도 스트리밍 경로로 간다
+        self.assertEqual(Runner.calls[-1]["effort"], "high")
+        plain = rt.resolve(CLAUDE, "high", "default")
+        self.assertEqual(plain.cache_route, "claude_cli|opus")                                  # 깊이 기본이면 이전 서명 그대로
+        plain.ask_fn({"text": "q"}, tier="fast")
+        self.assertEqual(Runner.calls[-1], {"model": "opus", "effort": None, "stream": False, "tier": "fast"})                # 깊이가 없으면 `effort=` 인자 자체가 없다(러너 호출 모양 그대로)
+        self.assertEqual(rt.resolve(CLAUDE).cache_route, "claude_cli|opus+high")                # 선택은 기억된 깊이를 따른다
+        self.assertEqual(rt.resolve(CLAUDE, "default").cache_route, "claude_cli|haiku+high")   # 기본 단계의 서비스 --model 에도 같은 규칙
+        rt2 = ConnectRuntime(store(tmp), None, cache_route=sv.cache_route, environ={}, runner=Runner(), model_dir=ModelDirectory(None))
+        rt2._auth[CLAUDE] = LoggedIn(rt2.ctx)
+        self.assertEqual(rt2.resolve(CLAUDE, "default", "default").cache_route, "claude_cli|haiku")                     # 선택 없음·기본 깊이: 이전 서명
 
 
 class EffortRuntimeTest(unittest.TestCase):
@@ -1078,7 +1158,7 @@ class EffortRuntimeTest(unittest.TestCase):
     def test_invalid_depths_are_rejected_without_changing_the_selection(self):
         rt = self.rt()
         rev = rt._doc()["rev"]
-        for rid, bad in ((CODEX, "max"), (CODEX, "nope"), (OAUTH, "high"), (CLAUDE, "high"), (CODEX, 3)):
+        for rid, bad in ((CODEX, "max"), (CODEX, "nope"), (OAUTH, "high"), (CLAUDE, "max"), (CODEX, 3)):
             with self.assertRaises((ConnectError, selection.GateRejected)) as cm:
                 rt.select(rid, "default", rev, bad)
         self.assertEqual(rt._doc()["rev"], rev)
@@ -1150,6 +1230,52 @@ class EffortRuntimeTest(unittest.TestCase):
         r = rt.resolve(CODEX)
         self.assertEqual((r.model, r.effort_resolution["value"], r.effort_resolution["source"]), (None, None, "fallback"))
         self.assertRegex(r.cache_route, r"\|~default$")
+
+# ---------------------------------------------------------------- claude.cli 깊이 배선(실행기·러너). 깊이 인자가 없는 판에서는 건너뛴다
+def _claude_effort_wired() -> bool:
+    import wask.claude_runner as cr
+    return "effort" in inspect.signature(cr.ask_stream).parameters
+
+
+@unittest.skipUnless(_claude_effort_wired(), "claude 추론 깊이 인자가 없는 판")
+class ClaudeEffortWiringTest(unittest.TestCase):
+    def test_the_cli_executor_builds_its_argv_with_its_own_depth(self):
+        from wask.executors import claude_cli as cc
+        seen = []
+
+        def spy(req, **kw):
+            seen.append(kw)
+            return ["claude"]
+
+        def no_popen(*a, **k):
+            raise FileNotFoundError()
+        req = RunRequest(system="S", prompt="P", tools=(), mcp_servers=(), schema=None, model="haiku", tier="deep")
+        with unittest.mock.patch.object(cc, "build_argv", spy):
+            for eff in (None, "high"):
+                try:
+                    cc.ClaudeCliExecutor(popen=no_popen, effort=eff).run(req, lambda e: None, unittest.mock.Mock(is_set=lambda: False, cancelled=False))
+                except Exception:
+                    pass
+        self.assertEqual([kw.get("effort") for kw in seen], [None, "high"])
+        self.assertTrue(all(kw.get("stream") is True for kw in seen))
+
+    def test_the_runner_creates_the_cli_executor_with_the_depth(self):
+        import wask.claude_runner as cr
+
+        class Stop(Exception):
+            pass
+        made = []
+
+        def fake_executor(*a, **kw):
+            made.append(kw.get("effort", "absent"))
+            raise Stop()
+        with unittest.mock.patch.object(cr._claude_cli, "ClaudeCliExecutor", fake_executor), \
+                unittest.mock.patch.object(cr, "prompt_with_prefetch", lambda *a, **k: ("p", None)), unittest.mock.patch.object(cr, "cache_key", lambda q: "k"):
+            for eff in (None, "xhigh"):
+                with self.assertRaises(Stop):
+                    cr.ask_stream({"text": "q"}, lambda e: None, tier="fast", **({"effort": eff} if eff else {}))
+        self.assertEqual(made, [None, "xhigh"])
+
 
 if __name__ == "__main__":
     unittest.main()

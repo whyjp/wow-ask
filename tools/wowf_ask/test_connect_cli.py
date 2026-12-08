@@ -1008,12 +1008,12 @@ class AnchorTest(unittest.TestCase):
     def test_prompt_and_service_anchors(self):
         import hashlib
         self.assertEqual(hashlib.sha256(cr.SYSTEM_PROMPT.encode("utf-8")).hexdigest()[:12], "62daab772287")
-        self.assertEqual(sv.CACHE_SCHEMA, 2)
+        self.assertEqual(sv.CACHE_SCHEMA, 3)
         parts = sv.service_name_sources((HERE / "wask" / "service.py").read_text(encoding="utf-8"))
         h = hashlib.sha256()
         for n in sorted(parts):
             h.update(n.encode() + b"\0" + (parts[n] or "-").encode() + b"\0")
-        self.assertEqual(h.hexdigest()[:16], "5cda3634d7f72b34")
+        self.assertEqual(h.hexdigest()[:16], "39dd3875000d451e")
 
     def test_connect_cli_files_are_not_epoch_material(self):
         for name in ("child_env", "cli_locate", "jobobj", "spawn", "terminal", "claude_cli_auth", "web_login"):

@@ -306,7 +306,7 @@ def _atomic_json(path: Path, obj) -> None:
 # 답 캐시 형식 번호. 조회·저장 서명의 모양이나, 저장 전 답을 조립하는 호출 순서(_work, _tier_thread, _on_tier 가
 # _attribute·_finalize 를 부르는 순서와 그 사이 조립)가 바뀌면 올린다. 후처리 함수 본문은 EPOCH_SERVICE_NAMES 로 해시된다.
 # 서명은 `경로|모델|` 로 시작하고 epoch 재료는 EPOCH_FILES·EPOCH_SERVICE_NAMES 로 명시한다(docs/36a 8절).
-CACHE_SCHEMA = 2
+CACHE_SCHEMA = 3
 
 # 답 재료 목록(epoch 재료, docs/36a 8절, HN 6.5). 기준: 같은 캐시 키에서 새로 만든 답이 **저장되는 모양**을 바꿀 수 있는 파일.
 # 이 파일들의 이름과 바이트가 epoch 에 들어가므로 하나라도 바뀌면 이전 지문으로 저장된 답 캐시 항목을 쓰지 않는다.
@@ -2782,6 +2782,17 @@ class AskService:
                     self._nocache.add(job.qid)
                 if res.get("salvaged"):
                     self._nocache.add(job.qid)
+                if res.get("ok") and not res.get("fallback") and not res.get("salvaged"):
+                    # 22 안전장치: 도구를 한 번도 쓰지 않은 답이 mid/high 를 주장하면 low 로 강등. 캐시 저장 전에 해서 적중 답도 같은 conf 다
+                    # 근거는 본문 있는 도구 결과 수(G2: 빈 결과·오류는 세지 않는다). 진행 기록이 없으면 도구 호출 수로 센다
+                    if prog is not None:
+                        tools_used = claude_runner.evidence_count(prog.evidence)
+                    else:
+                        tools_used = sum((rec or {}).get("tools", {}).values()) if rec else 0
+                    if claude_runner.lacks_evidence(res.get("conf"), tools_used):
+                        res["conf"] = "low"
+                        if rec is not None:
+                            rec["demoted"] = True
                 if res.get("ok") and job.qid not in self._nocache:
                     self.cache.put(job.key, res, ms, sig=answer_sig(self._job_route(job).cache_route, job.q), epoch=self.cache_epoch)
                 if res.get("salvaged"):  # 구조 답은 conf 최대 mid, 캐시하지 않음
@@ -2793,14 +2804,6 @@ class AskService:
                 if res.get("ok") and not res.get("fallback") and not res.get("salvaged"):
                     self.tier_ms["deep"].append(ms)
                     self.ttfa_ms.append(int((time.time() - job.t_recv) * 1000))
-                    # 22 안전장치: 도구를 한 번도 쓰지 않은 답이 mid/high 를 주장하면 low 로 강등
-                    tools_used = sum((rec or {}).get("tools", {}).values()) if rec else 0
-                    if prog is not None:
-                        tools_used = max(tools_used, getattr(prog.tracker, "n", 0) or 0)
-                    if claude_runner.lacks_evidence(res.get("conf"), tools_used):
-                        res["conf"] = "low"
-                        if rec is not None:
-                            rec["demoted"] = True
                 self._finish(job.qid, job.sid, job.q["intent"], job.key, job.slot, job.t_recv, res, False,
                              gen_ms=ms, cost=(res.get("meta") or {}).get("total_cost_usd"), has_text="text" in job.q,
                              final_err=fallback_err)
@@ -2845,8 +2848,10 @@ class AskService:
             res = self._finalize(res, job.q, rec, remote=False, pid=self.sid_pid.get(job.sid))
             if not res.get("lines"):
                 return
-            tools_used = max(sum((rec or {}).get("tools", {}).values()) if rec else 0,
-                             getattr(getattr(prog, "tracker", None), "n", 0) or 0)
+            if prog is not None:      # 근거는 본문 있는 도구 결과 수(G2)
+                tools_used = claude_runner.evidence_count(getattr(prog, "evidence", None))
+            else:
+                tools_used = sum((rec or {}).get("tools", {}).values()) if rec else 0
             if tools_used == 0 and res.get("conf") in ("mid", "high"):
                 res["conf"] = "low"
             self._ground(job, rec, res, prog)

@@ -285,6 +285,56 @@ class SeriesNoticeTest(unittest.TestCase):
         self.assertLessEqual(len(C.QUEST_HARNESS), 1000)
 
 
+class QuestShapeNoticeTest(unittest.TestCase):
+    """퀘스트 답 골격(QUEST_SHAPE_NOTICE): 퀘스트 범주 자유 질문이면 범주 모듈 뒤에 한 번, 소제목 이름·순서를 고정한다(docs/36a 9.1절).
+    프리셋과 NPC 부재 질문은 자기 답 구조가 있어 붙이지 않는다."""
+
+    def test_text_short_and_lists_labels_in_order(self):
+        n = C.QUEST_SHAPE_NOTICE
+        self.assertLessEqual(len(n), 320)
+        pos = [n.index(f"[{x}]") for x in C.QUEST_SHAPE_LABELS]
+        self.assertEqual(pos, sorted(pos))
+        self.assertEqual(len(set(C.QUEST_SHAPE_LABELS)), len(C.QUEST_SHAPE_LABELS))
+        for w in ("첫 줄", "핵심 답", "이 순서로", "해당 없는 것은 뺀다", "한 번만", "토큰을 넣지 않", "'· '", "sections", "caveats"):
+            self.assertIn(w, n)
+        self.assertNotIn("{", n)
+
+    def test_golden_bytes(self):
+        """측정한 문구 바이트(docs/36a 9.1절 측정값의 전제). 의도한 변경이면 다시 재고 값을 올린다."""
+        import hashlib
+        self.assertEqual(C.QUEST_SHAPE_LABELS, ("진행 중", "받을 수 있음", "선행 필요", "받는 곳", "조건", "목표", "지역 비교", "순서",
+                                                "보상", "완료", "주의"))
+        self.assertEqual(f"{len(C.QUEST_SHAPE_NOTICE)}:{hashlib.sha256(C.QUEST_SHAPE_NOTICE.encode('utf-8')).hexdigest()}",
+                         "293:5ac05a23c59ff8f971604c37fdaabe563aa2b2652404d135a33c60a5494de5c0")
+
+    def test_placed_once_after_category_modules_only_for_quest(self):
+        for t in ("엘윈 숲에 공주 잡아 오라는 퀘 어디서 받아?", "공주 구출 보상 반지 뭐 받는 게 나아?", "여기서 할 만한 퀘 뭐 있어?"):
+            p = C.plan_for(t)
+            self.assertIn("quest", p.categories, t)
+            h = C.harness_for({"text": t})
+            self.assertEqual(h.count("[퀘스트 답 골격]"), 1, t)
+            self.assertTrue(h.startswith(C.harness_prompt(p.categories, p.mode) + C.QUEST_SHAPE_NOTICE), t)
+        for t in ("통곡의 동굴 적정 레벨 몇이야?", "냉기 특성 몇 단계까지 찍어?"):
+            self.assertNotIn("[퀘스트 답 골격]", C.harness_for({"text": t}), t)
+        for cats in (["quest"], list(C.HARNESS)):           # 범주 모듈 조립 자체에는 들어가지 않는다(argv·해시 골든 불변)
+            self.assertNotIn("[퀘스트 답 골격]", C.harness_prompt(cats), cats)
+
+    def test_not_for_preset_or_npc_absent(self):
+        self.assertIn("quest", C.PRESET["growth"])
+        for intent in C.PRESET:
+            self.assertNotIn("[퀘스트 답 골격]", C.harness_for({"text": "", "intent": intent}), intent)
+        t = "마커스 조나단 퀘스트 받으러 왔는데 자리를 비웠어요"
+        self.assertIn("quest", C.plan_for(t).categories)
+        h = C.harness_for({"text": t})
+        self.assertNotIn("[퀘스트 답 골격]", h)
+        self.assertIn("[일반론]", h)
+
+    def test_conditional_notices_follow_shape(self):
+        h = C.harness_for({"text": "장의사의 신부 연퀘 처음부터 알려줘"})
+        self.assertTrue(h.endswith(C.SERIES_NOTICE))
+        self.assertLess(h.index("[퀘스트 답 골격]"), h.index("[연퀘 안내]"))
+
+
 class ScopeNoticeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -326,6 +376,9 @@ class ScopeNoticeTest(unittest.TestCase):
                 self.assertTrue(h.endswith(C.SERIES_NOTICE), cid)
                 self.assertEqual(h.count(C.SERIES_NOTICE), 1, cid)
                 h = h[: -len(C.SERIES_NOTICE)]
+            if "quest" in p.categories:     # 퀘스트 답 골격: 범주 모듈 뒤 한 번(이 문항들은 프리셋·NPC 부재가 아니다). 빼면 변경 전과 같아야 한다
+                self.assertTrue(h.endswith(C.QUEST_SHAPE_NOTICE), cid)
+                h = h[: -len(C.QUEST_SHAPE_NOTICE)]
             self.assertEqual(h, C.harness_prompt(p.categories, p.mode), cid)
             if "quest" in p.categories:     # 4-3: 변경 전 해시 + QUEST_HARNESS 8번 문장만 추가. 그 문장을 빼면 변경 전과 같아야 한다
                 self.assertEqual(h.count(_QUEST_8), 1, cid)

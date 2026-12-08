@@ -2035,14 +2035,14 @@ class BoundaryAndAnchorTest(unittest.TestCase):
 
     def test_anchors_unchanged(self):
         self.assertEqual(hashlib.sha256(cr.SYSTEM_PROMPT.encode("utf-8")).hexdigest()[:12], "62daab772287")
-        self.assertEqual(sv.CACHE_SCHEMA, 2)
+        self.assertEqual(sv.CACHE_SCHEMA, 3)
         parts = sv.service_name_sources((HERE / "wask" / "service.py").read_text(encoding="utf-8"))
         h = hashlib.sha256()
         for n in sorted(parts):
             h.update(n.encode() + b"\0" + (parts[n] or "-").encode() + b"\0")
-        self.assertEqual(h.hexdigest()[:16], "5cda3634d7f72b34")
+        self.assertEqual(h.hexdigest()[:16], "39dd3875000d451e")
         self.assertEqual(sv.compute_cache_epoch(HERE.parent.parent, db_path=None, src_dir=HERE,
-                                                wiki_dir=Path(tempfile.mkdtemp(dir=TMP_ROOT))), "8260843b4b69")
+                                                wiki_dir=Path(tempfile.mkdtemp(dir=TMP_ROOT))), "e0684fc534b8")
 
     def test_files_are_route_signature_material_not_epoch(self):
         self.assertIn("wask/executors/agy_cli.py", routes.ROUTE_SIG_FILES[ROUTE])

@@ -314,6 +314,7 @@ def _attempt(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | None, m
                conf_demoted=bool(r.get("conf_demoted")), src=r.get("src"),
                sources=[{"title": s.get("title"), "url": s.get("url")} for s in r.get("sources") or [] if isinstance(s, dict)],
                caveats=list(rep_.get("caveats") or []) if isinstance(rep_, dict) else [],
+               report=rep_ if isinstance(rep_, dict) else {},
                calls=calls, tool_counts=r.get("tool_counts") or {}, tool_uses=uses, marks=marks,
                timing=r.get("timing"), ms=ms, cost_usd=meta.get("total_cost_usd"), turns=meta.get("num_turns"),
                cost_unknown=bool(meta.get("cost_unknown")), cost_estimated=bool(meta.get("cost_estimated")),

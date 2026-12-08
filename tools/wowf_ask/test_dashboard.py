@@ -584,13 +584,16 @@ class ProvidersViewTest(unittest.TestCase):
         by = {r["id"]: r for r in m.prov_view()["routes"]}
         self.assertEqual([e["id"] for e in by["codex.cli"]["efforts"]], ["default", "low", "medium", "high", "xhigh"])
         self.assertEqual(set(by["codex.cli"]["efforts"][0]), {"id", "label", "default", "resolved"})
-        self.assertEqual((by["claude.cli"]["efforts"], by["claude.oauth"]["efforts"]), ([], []))          # 깊이 축이 없는 경로
+        self.assertEqual([e["id"] for e in by["claude.cli"]["efforts"]], ["default", "low", "medium", "high", "xhigh"])
+        self.assertEqual(by["claude.oauth"]["efforts"], [])                                                # 깊이 축이 없는 경로
         self.assertEqual(by["codex.cli"]["effort"], "default")
         rev = m.prov_view()["rev"]
-        code, res = m.prov_post("/api/providers/select", {"route": "claude.cli", "model": "default", "effort": "high", "rev": rev})
+        code, res = m.prov_post("/api/providers/select", {"route": "claude.cli", "model": "default", "effort": "max", "rev": rev})
         self.assertEqual((code, res["error"]), (422, "invalid"))
         code, res = m.prov_post("/api/providers/select", {"route": "claude.cli", "model": "default", "rev": rev})                   # 깊이를 주지 않으면 기억된 값
         self.assertEqual((code, res["selection"]), (200, {"route": "claude.cli", "model": "default", "effort": "default"}))
+        code, res = m.prov_post("/api/providers/select", {"route": "claude.cli", "model": "high", "effort": "xhigh", "rev": rev + 1})
+        self.assertEqual((code, res["selection"]), (200, {"route": "claude.cli", "model": "high", "effort": "xhigh"}))
 
     def test_mock_selectable_follows_link_state(self):
         """목업의 selectable 도 서비스 규칙(어댑터 있음, 매니페스트 허용, 연동 상태)과 같다."""

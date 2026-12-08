@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import threading
 
-from wask.answer_clean import FAST_MAX_LINES, PartialFields, accept_rejected, clamp_lines, flat_text, sanitize, strip_en_gloss
+from wask.answer_clean import (FAST_MAX_LINES, PartialFields, accept_rejected, clamp_lines, flat_text, normalize_shape_lines, sanitize,
+                               strip_en_gloss)
 from wask.entities import harvest_result
 from wask.harness_events import short, to_dashboard
 from wask.prompts import MCP_NAME
@@ -20,8 +21,9 @@ class RunCollector:
     """정규 이벤트 하나마다 handle(cev)를 부른다. 실행기와 같은 스레드에서 차례로 불린다."""
 
     def __init__(self, *, tier: str, wdog, cancel, stop_watch, on_event, clock, t_run0: float, on_lines=None,
-                 accept_rejected_on: bool = True, entities: dict | None = None, tool_events: list | None = None):
+                 accept_rejected_on: bool = True, entities: dict | None = None, tool_events: list | None = None, shape=None):
         self.tier, self.wdog, self.cancel, self.stop_watch = tier, wdog, cancel, stop_watch
+        self.shape = shape             # 답 골격(categories.answer_shape): 줄 먼저 쓰기도 최종 답과 같은 소제목으로
         self.on_event, self.on_lines, self.clock, self.t_run0 = on_event, on_lines, clock, t_run0
         self.accept_on = accept_rejected_on
         self.entities = entities if entities is not None else {}
@@ -68,6 +70,8 @@ class RunCollector:
             self.lines_fired.append(int((self.clock() - self.t_run0) * 1000))
             if self.tier == "fast":
                 ls = ls[:FAST_MAX_LINES]
+            elif self.shape and self.tier == "deep":
+                ls = normalize_shape_lines(ls, self.shape)
             try:
                 if ls:
                     self.on_lines(ls, conf, sanitize(flat_text(self.partial.value("src")))[:60])

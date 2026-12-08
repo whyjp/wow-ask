@@ -1296,8 +1296,8 @@ class AnchorTest(unittest.TestCase):
     """docs/36f 5.3·6.5: 입구는 답 캐시 앵커에 닿지 않는다.
     기준 값은 G1 착수 때(main b7b7e7a + P5a)의 값이다. 36e B1 처럼 EPOCH_FILES 바이트를 의도해 바꾸는 묶음이 병합되면
     EPOCH_BASELINE 을 그 묶음의 값으로 한 곳에서 고친다(docs/36f 8절, 추가 조정 P-24)."""
-    EPOCH_BASELINE = "8260843b4b69"
-    BODY_BASELINE = "5cda3634d7f72b34"
+    EPOCH_BASELINE = "e0684fc534b8"
+    BODY_BASELINE = "39dd3875000d451e"
 
     def test_module_is_excluded_not_material(self):
         self.assertIn("wask/playground.py", sv.EPOCH_EXCLUDED)
@@ -1305,7 +1305,7 @@ class AnchorTest(unittest.TestCase):
         self.assertNotIn("playground", " ".join(sv.EPOCH_SERVICE_NAMES))
 
     def test_schema_and_prompt(self):
-        self.assertEqual(sv.CACHE_SCHEMA, 2)
+        self.assertEqual(sv.CACHE_SCHEMA, 3)
         self.assertEqual(hashlib.sha256(cr.SYSTEM_PROMPT.encode("utf-8")).hexdigest()[:12], "62daab772287")
 
     def test_service_names_body_hash(self):

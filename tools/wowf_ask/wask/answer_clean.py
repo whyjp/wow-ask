@@ -149,6 +149,144 @@ def clean_report(rep) -> dict:
     return out
 
 
+_LABEL = re.compile(r"^\[([^\[\]{}]{1,40})\]\s*")
+_ITEM_MARK = re.compile(r"^>*(?:·|\d{1,2}\))\s*")
+
+
+def _cut(s: str, n: int) -> str:
+    return _cut_safe(s, s[:n])
+
+
+def fill_report(rep: dict, lines: list) -> dict:
+    """정리된 report 의 빈 headline·sections 를 정리된 lines 에서 결정적으로 채운다(모델이 report 를 비워도 같은 모양이 되게).
+    headline: 첫 줄(앞의 '[소제목]'·항목 표지를 뗀 문장). sections: '[소제목] 요점' 줄마다 한 섹션(heading=소제목,
+    items=요점과 다음 소제목 전까지의 줄, 항목 표지는 뗀다). 첫 줄과 첫 소제목 앞의 줄은 섹션에 넣지 않는다.
+    모델이 채운 값은 그대로 두고 caveats·table·title 은 만들지 않는다. 한도는 clean_report 와 같다."""
+    out = dict(rep or {})
+    ls = [x for x in lines if isinstance(x, str) and x.strip()]
+    if not ls:
+        return out
+    if not out.get("headline"):
+        head = _ITEM_MARK.sub("", _LABEL.sub("", ls[0].strip()))
+        if head:
+            out["headline"] = _cut(head, 140)
+    if not out.get("sections"):
+        secs: list = []
+        for x in ls[1:]:
+            m = _LABEL.match(x)
+            if m:
+                if len(secs) >= 6:
+                    break
+                secs.append({"heading": _cut(m.group(1).strip(), 40), "items": []})
+                x = x[m.end():]
+            elif not secs:
+                continue
+            body = _ITEM_MARK.sub("", x.strip())
+            if body and len(secs[-1]["items"]) < 8:
+                secs[-1]["items"].append(_cut(body, 220))
+        secs = [s for s in secs if s["heading"] and s["items"]]
+        if secs:
+            out["sections"] = secs
+    return out
+
+
+_SHAPE_LABEL = re.compile(r"^\[([^\[\]]{1,80})\]\s*")
+_REF_TOKEN = re.compile(r"\{[a-z]:[^{}\r\n]{1,60}\}")
+
+
+def _label_key(s: str) -> str:
+    return re.sub(r"\s+", " ", s).strip().rstrip(":：").strip()
+
+
+def _canon(text: str, shape) -> str:
+    labels, aliases = shape
+    return text if text in labels else aliases.get(text, text)
+
+
+def normalize_shape_lines(lines: list, shape) -> list:
+    """골격 소제목 정규화(퀘스트 답 골격이 붙은 질문의 깊은 답, shape=(정식 소제목 목록, 별칭 사전)).
+    '[별칭] 본문' 은 '[정식] 본문' 으로(사전에 정확히 있을 때만, 없는 소제목은 그대로), 소제목 안 참조 토큰은 본문 앞으로 내린다
+    ('[{i:1}] 본문' → 앞 소제목의 항목 '· {i:1}: 본문', '[보상 {i:1}] 본문' → '[보상] {i:1}: 본문'). 같은 소제목이 다시 나오면
+    그 소제목 줄의 본문과 뒤따르는 줄을 처음 나온 소제목 묶음 끝으로 옮긴다(소제목 접두만 뗀다). 줄은 늘지 않고 두 번 돌려도 같다."""
+    blocks: list = []      # [소제목 또는 None, [줄]]
+    by_name: dict = {}
+    cur = None
+    for x in lines:
+        m = _SHAPE_LABEL.match(x) if isinstance(x, str) else None
+        if not m:
+            if cur is None:
+                cur = [None, []]
+                blocks.append(cur)
+            cur[1].append(x)
+            continue
+        inner, body = m.group(1), x[m.end():]
+        toks = _REF_TOKEN.findall(inner)
+        text = _label_key(_REF_TOKEN.sub(" ", inner)) if toks else _label_key(inner)
+        if toks:
+            body = " ".join(toks) + (": " + body if body else "")
+        if not text:                               # 토큰만 든 소제목: 앞 묶음의 항목으로
+            line = _cut("· " + body if cur is not None else body, MAX_LINE_CHARS)
+            if cur is None:
+                cur = [None, []]
+                blocks.append(cur)
+            cur[1].append(line)
+            continue
+        name = _canon(text, shape)
+        if name in by_name:                        # 중복 소제목: 처음 묶음에 본문을 잇는다
+            cur = by_name[name]
+            if body:
+                cur[1].append(body)
+            continue
+        line = x if (name == inner and not toks) else _cut(f"[{name}] {body}".rstrip(), MAX_LINE_CHARS)
+        cur = [name, [line]]
+        by_name[name] = cur
+        blocks.append(cur)
+    return [x for _, ls in blocks for x in ls]
+
+
+def normalize_shape_report(rep: dict, shape) -> dict:
+    """report sections 의 소제목을 lines 와 같은 사전으로 바꾼다(감싼 '[ ]' 와 토큰을 떼고 정확히 일치할 때만). 같은 이름의 섹션은
+    항목을 이어 합친다(8개 한도). 항목은 버리지 않고 lines 에서 다시 만들지도 않는다."""
+    secs = (rep or {}).get("sections")
+    if not secs:
+        return rep
+    out, merged = dict(rep), {}
+    new: list = []
+    for s in secs:
+        raw = s.get("heading") or ""
+        text = _label_key(_REF_TOKEN.sub(" ", raw.strip().removeprefix("[").removesuffix("]")))
+        name = _canon(text, shape) if text else raw
+        if name in merged:
+            merged[name]["items"] = (merged[name]["items"] + list(s.get("items") or []))[:8]
+            continue
+        merged[name] = {**s, "heading": name, "items": list(s.get("items") or [])}
+        new.append(merged[name])
+    out["sections"] = new
+    return out
+
+
+def _line_labels(lines: list) -> list:
+    """fill_report 가 섹션으로 만드는 소제목 순서(첫 줄 제외, 처음 6개)."""
+    out = []
+    for x in lines[1:]:
+        m = _LABEL.match(x) if isinstance(x, str) else None
+        if m and len(out) < 6:
+            out.append(_cut(m.group(1).strip(), 40))
+    return out
+
+
+def align_shape_sections(rep: dict, lines: list) -> dict:
+    """골격 답에서 report sections 의 이름·순서가 lines 소제목과 다르면 sections 를 비운다(이어서 fill_report 가 lines 에서
+    다시 채운다). lines 에 소제목이 없거나 이미 같으면 그대로 둔다. 모델 sections 에만 있던 항목은 이때 빠진다."""
+    secs = (rep or {}).get("sections")
+    want = _line_labels(lines)
+    if not secs or not want or [s.get("heading") for s in secs] == want:
+        return rep
+    out = dict(rep)
+    out.pop("sections")
+    return out
+
+
 def _table(tb) -> dict:
     """report.table 정리. 객체가 아니면 레코드 배열([{열: 값}])만 표로 바꾸고 나머지 모양은 버린다."""
     if isinstance(tb, list) and tb and all(isinstance(r, dict) for r in tb):
@@ -187,8 +325,9 @@ def clean_sources(items) -> list[dict]:
     return out
 
 
-def parse_final(final: dict, tier: str = "deep") -> dict:
-    """정규 `final` 이벤트(is_error, subtype, data, text, cost_usd, ms, turns)를 결과 dict 로. meta 는 서비스가 읽는 키 이름으로 만든다."""
+def parse_final(final: dict, tier: str = "deep", shape=None) -> dict:
+    """정규 `final` 이벤트(is_error, subtype, data, text, cost_usd, ms, turns)를 결과 dict 로. meta 는 서비스가 읽는 키 이름으로 만든다.
+    shape: 답 골격(categories.answer_shape). 있으면 깊은 답의 소제목을 정규화한 뒤 report 를 채운다."""
     meta = {"total_cost_usd": final.get("cost_usd"), "duration_ms": final.get("ms"), "num_turns": final.get("turns"),
             "is_error": final.get("is_error"), "subtype": final.get("subtype")}
     if final.get("is_error"):
@@ -210,8 +349,14 @@ def parse_final(final: dict, tier: str = "deep") -> dict:
         return {"ok": False, "error": "empty answer", "meta": meta}
     conf = data.get("conf") if data.get("conf") in ("high", "mid", "low") else "low"
     rq = sanitize(clean_text(data.get("rq") or "", 120)) if isinstance(data.get("rq"), str) else ""
+    report = clean_report(data.get("report"))
+    if tier == "deep":       # 깊은 답만 report 가 있다(빠른 답·salvage 스키마에는 없다)
+        if shape:
+            lines = normalize_shape_lines(lines, shape)
+            report = align_shape_sections(normalize_shape_report(report, shape), lines)
+        report = fill_report(report, lines)
     out = {"ok": True, "lines": lines, "src": sanitize(flat_text(data.get("src")))[:60], "conf": conf, "rq": rq,
-           "report": clean_report(data.get("report")), "sources": clean_sources(data.get("sources")), "meta": meta}
+           "report": report, "sources": clean_sources(data.get("sources")), "meta": meta}
     if cut_n:
         out["lines_truncated"] = cut_n   # ask_stream 이 timing 으로 옮긴다
     return out
@@ -319,16 +464,43 @@ class PartialFields:
 DEMOTABLE_CONF = ("mid", "high")
 
 
+_EMPTY_BODIES = ("", "[]", "{}", "null", '""')
+
+
+def has_body(ev) -> bool:
+    """근거로 세는 도구 결과(G2): 성공(ok)이고 본문이 비어 있지 않다. 빈 결과('[]', '{}', 'null')·오류·빈 본문은 근거가 아니다.
+    agy 가 파일로 넘긴 결과(spill)는 어댑터가 본문을 채우므로 본문 있음이다."""
+    if not isinstance(ev, dict) or not ev.get("ok"):
+        return False
+    body = ev.get("body")
+    if body is not None and not isinstance(body, str):
+        try:
+            body = json.dumps(body, ensure_ascii=False)
+        except (TypeError, ValueError):
+            return False
+    return (body or "").strip() not in _EMPTY_BODIES
+
+
+def evidence_count(tool_results) -> int:
+    """본문 있는 도구 결과 수(사전 조회 포함)."""
+    return sum(1 for e in (tool_results or []) if has_body(e))
+
+
 def lacks_evidence(conf, tool_calls: int, prefetch_ok: int = 0) -> bool:
-    """계약 22 안전장치의 규칙 하나: 도구 호출도 사전 조회 성공도 없는데 conf 가 mid/high 면 근거 없는 단정이다.
-    입력을 어떻게 세는지는 호출하는 쪽의 몫이다(러너는 tool_counts 와 prefetch.n_ok, 서비스는 진행 이벤트 수)."""
+    """계약 22 안전장치의 규칙 하나: 근거(본문 있는 도구 결과)가 하나도 없는데 conf 가 mid/high 면 근거 없는 단정이다.
+    입력을 어떻게 세는지는 호출하는 쪽의 몫이다(러너는 tool_events 의 evidence_count, 서비스는 진행 기록의 evidence_count)."""
     return conf in DEMOTABLE_CONF and not tool_calls and not prefetch_ok
 
 
 def demote_conf(res: dict) -> dict:
-    """도구 증거가 없는 답(모델 도구 호출 0번, 사전 조회 성공 0건)의 conf 를 low 로 강등하고 conf_demoted=True 를 단다.
-    tool_counts 가 없으면(비스트리밍 경로) 판단하지 않는다."""
-    pre = (res.get("prefetch") or {}).get("n_ok") or 0
-    if res.get("ok") and isinstance(res.get("tool_counts"), dict) and lacks_evidence(res.get("conf"), sum(res["tool_counts"].values()), pre):
+    """근거 없는 답의 conf 를 low 로 강등하고 conf_demoted=True 를 단다. 근거는 본문 있는 도구 결과 수다(tool_events, 사전 조회 포함).
+    tool_events 가 없으면 모델 도구 호출 수와 사전 조회 성공 수로 센다. tool_counts 가 없으면(비스트리밍 경로) 판단하지 않는다."""
+    if not (res.get("ok") and isinstance(res.get("tool_counts"), dict)):
+        return res
+    if isinstance(res.get("tool_events"), list):
+        lacks = lacks_evidence(res.get("conf"), evidence_count(res["tool_events"]))
+    else:
+        lacks = lacks_evidence(res.get("conf"), sum(res["tool_counts"].values()), (res.get("prefetch") or {}).get("n_ok") or 0)
+    if lacks:
         res["conf_from"], res["conf"], res["conf_demoted"] = res["conf"], "low", True
     return res
