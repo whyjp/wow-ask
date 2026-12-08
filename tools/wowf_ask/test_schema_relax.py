@@ -107,7 +107,8 @@ class SchemaRelax(unittest.TestCase):
         self.assertEqual(cr.clamp_lines("문자열"), [])
         r = cr.parse_output(json.dumps({"structured_output": {"lines": ["a"], "conf": "low", "src": {"x": "y"},
                                                               "report": "r", "sources": {"u": 1}}}))
-        self.assertEqual((r["src"], r["report"], r["sources"]), ("y", {}, []))
+        # 객체가 아닌 report 는 버리고, 깊은 답이라 headline 만 첫 줄에서 채운다(answer_clean.fill_report, 소제목 줄이 없어 sections 는 없다)
+        self.assertEqual((r["src"], r["report"], r["sources"]), ("y", {"headline": "a"}, []))
 
     def test_token_rules_and_refs_after_cleanup(self):
         data = dict(BAD_SHAPES, lines=["{q:100}{q:100} 먼저 하세요", "{s:999} 없음"] + LINES17)

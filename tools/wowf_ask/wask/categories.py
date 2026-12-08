@@ -263,6 +263,15 @@ SITUATION_HARNESS = (
     "exhausted 면 band=fits 후보 1~3곳(now 수)과 return_at_level 을 숫자로 쓴다. excluded_zones 는 권하지 않는다. "
     "travel=unknown 이면 이동 수단은 모른다고 쓴다. 후보 지역의 xp 는 null 이라 쓰지 않고, 지금 지역의 퀘스트 경험치는 local_zone_xp 값만 쓰며 "
     "몹 사냥 경험치는 포함하지 않았다고 밝힌다. ")
+# 퀘스트 답 골격(harness_for 가 퀘스트 범주 자유 질문에만 범주 모듈 뒤에 한 번 붙인다). 소제목 이름을 정해진 목록·순서로 고정해 경로와 반복에 관계없이 같은 모양으로 수렴시킨다.
+# 프리셋(성장 묶음에 퀘스트가 들어 있다)과 NPC 부재 질문('확인된 것', '[일반론]', '모르는 것'으로 나눈다)은 자기 답 구조가 있어 붙이지 않는다.
+# 퀘스트 하네스는 1000자 예산이 거의 차서(994자) 따로 둔다. 소제목 목록은 퀘스트 질문 유형(위치·연퀘·보상·진행·추천·지역 비교)을 덮는다(docs/36a 9.1절).
+QUEST_SHAPE_LABELS = ("진행 중", "받을 수 있음", "선행 필요", "받는 곳", "조건", "목표", "지역 비교", "순서", "보상", "완료", "주의")
+QUEST_SHAPE_NOTICE = (
+    " [퀘스트 답 골격] 첫 줄은 질문의 핵심 답 한 문장이다. 소제목은 다음 이름만 이 순서로 쓰고 해당 없는 것은 뺀다: "
+    + " ".join(f"[{x}]" for x in QUEST_SHAPE_LABELS) + ". "
+    "같은 소제목은 한 번만 쓰고 소제목에 토큰을 넣지 않으며, 항목이 여럿이면 '· ' 줄로 잇는다. "
+    "report 의 sections 는 lines 의 소제목과 같은 이름과 순서로 쓰고, 확인하지 못한 것은 caveats 에 쓰고 lines 에서는 [주의] 한 단락으로 줄인다. ")
 HARNESS = {"quest": QUEST_HARNESS, "growth": GROWTH_HARNESS, "gear": GEAR_HARNESS, "location": LOCATION_HARNESS,
            "profession": PROFESSION_HARNESS, "reputation": REPUTATION_HARNESS, "situation": SITUATION_HARNESS}
 
@@ -482,9 +491,13 @@ def in_log_quest_signal(q: dict) -> bool:
 def harness_for(q: dict) -> str:
     """질문 dict 에서 하네스 문자열을 만든다(자유 질문과 프리셋 모두). 범위 밖 신호가 있으면 범주와 무관하게 SCOPE_NOTICE 를 끝에 한 번 덧붙인다."""
     text = (q or {}).get("text", "")
-    p = plan_for(text, (q or {}).get("intent"))
+    intent = (q or {}).get("intent")
+    p = plan_for(text, intent)
     out = harness_prompt(p.categories, p.mode)
-    if npc_absent_signal(text):
+    absent = npc_absent_signal(text)
+    if "quest" in p.categories and intent not in PRESET and not absent:
+        out += QUEST_SHAPE_NOTICE
+    if absent:
         out += ABSENT_NOTICE
     if "quest" in p.categories and series_signal(text):          # 특성·전문기술의 '몇 단계', '시작하는 방법'은 연퀘가 아니다
         out += SERIES_NOTICE

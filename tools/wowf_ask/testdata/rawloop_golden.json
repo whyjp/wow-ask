@@ -2957,7 +2957,9 @@
     "reason": "분류할 키워드가 없거나 한 덩어리 질문"
    },
    "prefetch": null,
-   "report": {},
+   "report": {
+    "headline": "문자열 결과"
+   },
    "rq": "",
    "sources": [],
    "src": "",
