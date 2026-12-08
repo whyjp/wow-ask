@@ -1,7 +1,7 @@
 """모델 카탈로그(docs/36e 2.5). 정적 표이고 CLI 에서 목록을 질의하지 않는다.
 
-등급 `class`(fast 빠름, standard 표준, deep 깊음, cli_default CLI 기본)는 화면 라벨이다. 하네스의 tier(deep, fast, salvage)와 다른 축이고,
-고른 모델 하나를 서비스가 부르는 모든 tier 에 쓴다(A-10). 모델 id `None` 은 실행기에 모델을 지정하지 않는다는 뜻이다.
+등급 `class`(fast 빠름, standard 표준, deep 깊음)는 화면 라벨이다. 하네스의 tier(deep, fast, salvage)와 다른 축이고,
+고른 모델 하나를 서비스가 부르는 모든 tier 에 쓴다(A-10). 모델 id `None` 은 실행기에 모델을 지정하지 않는다는 뜻이고, 지금 카탈로그의 모든 경로는 기본 모델 id 를 가진다.
 모델 id 는 답 캐시 서명에 들어간다(같은 경로라도 모델이 다르면 답을 다시 만든다).
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 class ModelEntry:
     id: str | None
     label: str
-    cls: str                # fast | standard | deep | cli_default
+    cls: str                # fast | standard | deep
     default: bool = False
 
 
@@ -35,7 +35,9 @@ CATALOG: dict = {
         ModelEntry("gemini-4-hydrogen-xhigh", "최고 깊이", "deep"),   # 등급 라벨은 깊음과 같고(deep) 화면 라벨만 다르다
     ),
     "codex.cli": (
-        ModelEntry(None, "CLI 기본", "cli_default", True),             # 관문에서 목록을 정한다 [미검증]
+        ModelEntry("gpt-6-luna", "빠름", "fast", True),                 # `codex debug models` 의 노출 목록 [관찰]: 쉬운 작업용 빠르고 저렴한 모델. 모델 지정은 `-m <id>`
+        ModelEntry("gpt-6.2-sol", "표준", "standard"),                  # 코딩과 일상 작업의 기본 모델
+        ModelEntry("gpt-6.2-astra", "깊음", "deep"),                    # 복잡한 코딩용 가장 능력 있는 모델
     ),
 }
 

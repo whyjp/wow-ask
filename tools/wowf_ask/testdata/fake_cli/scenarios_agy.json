@@ -23,6 +23,8 @@
   "no_result_exit0": {"mode": "no_result"},
   "garbage_lines": {"mode": "garbage"},
   "slow": {"mode": "slow"},
+  "silent_gap": {"mode": "silent_gap", "gap": 1.5},
+  "silent_gap_long": {"mode": "silent_gap", "gap": 30},
   "grandchild": {"mode": "grandchild"},
   "stderr_flood": {"stderr_kb": 300},
   "pause_ok": {"pause": 1.5},

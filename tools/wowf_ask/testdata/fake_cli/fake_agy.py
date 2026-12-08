@@ -12,6 +12,7 @@
 - `--record`: 호출마다 JSON 한 줄을 **덧붙인다**(`kind`: version | p). 시험이 `-p` 호출 횟수를 센다. 받은 환경 변수의 이름만(값 없음), 작업 폴더,
   작업 폴더 안 파일 이름(`cwd_files`)과 플러그인 폴더 안 파일 이름(`plugin_files`), 앞쪽 플래그 이름, `--settings` 의 내용(거부·허용 규칙),
   플러그인 `mcp_config.json` 의 서버 이름을 적는다.
+- `silent_gap`: 첫 줄들 뒤 `gap` 초(시나리오 값) 동안 줄을 내지 않고 정상 결과를 낸다(멈춤 감시 시험은 시계를 빠르게 돌려 실제로 오래 기다리지 않는다).
 - `stdin`: 표준 입력을 읽어 보고 `eof`(곧바로 빈 값: 널 장치) | `data`(내용이 옴) | `open`(0.5초 안에 끝나지 않음: 파이프나 터미널)을 적는다.
 - 프롬프트·답 내용은 기록하지 않는다(길이만).
 """
@@ -267,6 +268,9 @@ def main(argv):
         out(tool(2, "ACTIVE", "call_mcp_tool", {}))
     if mode == "resources":
         out(tool(2, "ACTIVE", "list_resources", {}))
+    if mode == "silent_gap":                # 줄이 하나도 없는 구간(실제 agy 는 도구 호출 뒤 60~75초 동안 줄이 없다가 성공한다 [관찰]) 뒤에 정상 결과
+        out(step(1, "ACTIVE", "agent_response", text_delta="생각"))
+        time.sleep(float(spec.get("gap") or 1.5))
     if mode == "no_result":
         return 0
     if mode == "failed_result":

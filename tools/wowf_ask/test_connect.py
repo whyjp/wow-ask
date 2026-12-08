@@ -173,8 +173,8 @@ class GateTableTest(unittest.TestCase):
         old = dict(routes.GATE)
         try:
             routes.GATE["codex.cli"] = {"versions": "x", "date": "2026-12-09"}
-            self.assertEqual(gate.check_select("codex.cli", None, {}).reason, "notice_required")
-            self.assertTrue(gate.check_select("codex.cli", None, acked_doc(("transfer", "openai"))).passed)
+            self.assertEqual(gate.check_select("codex.cli", "gpt-6-luna", {}).reason, "notice_required")
+            self.assertTrue(gate.check_select("codex.cli", "gpt-6-luna", acked_doc(("transfer", "openai"))).passed)
         finally:
             routes.GATE.clear()
             routes.GATE.update(old)
@@ -208,12 +208,12 @@ class GateTableTest(unittest.TestCase):
             self.assertFalse(routes.selectable(agy))                       # 목록에 없는 관문 전 경로는 그대로 닫힌다
             self.assertTrue(routes.selectable(cli))
             self.assertIn(routes.BADGE_UNVERIFIED, routes.badges(codex, False))   # 기록은 그대로라 배지는 확인 전
-            self.assertTrue(gate.check_select("codex.cli", None, acked_doc(("transfer", "openai"))).passed)
+            self.assertTrue(gate.check_select("codex.cli", "gpt-6-luna", acked_doc(("transfer", "openai"))).passed)
             self.assertEqual(gate.check_select("gemini.agy", None, {}).reason, "not_eligible")
         for raw in (None, "", " , "):
             with self._env(raw):
                 self.assertFalse(routes.selectable(codex), raw)                  # 기본은 꺼져 있다
-                self.assertEqual(gate.check_select("codex.cli", None, acked_doc(("transfer", "openai"))).reason, "not_eligible")
+                self.assertEqual(gate.check_select("codex.cli", "gpt-6-luna", acked_doc(("transfer", "openai"))).reason, "not_eligible")
 
     def test_login(self):
         self.assertEqual(gate.check_login("claude.oauth", {}).reason, "notice_required")
@@ -259,10 +259,11 @@ class SelectionAndStoreTest(unittest.TestCase):
 
     def test_normalize(self):
         self.assertEqual(selection.normalize({"route": None, "models": {}}), {"route": None, "models": {}})
-        self.assertEqual(selection.normalize({"route": "claude.cli", "models": {"claude.cli": "opus", "codex.cli": None}}),
-                         {"route": "claude.cli", "models": {"claude.cli": "opus", "codex.cli": None}})
+        self.assertEqual(selection.normalize({"route": "claude.cli", "models": {"claude.cli": "opus", "codex.cli": "gpt-6.2-sol"}}),
+                         {"route": "claude.cli", "models": {"claude.cli": "opus", "codex.cli": "gpt-6.2-sol"}})
         for bad in ([], {"route": "x.y"}, {"route": "claude.cli", "models": {"claude.cli": "gpt"}}, {"route": None, "extra": 1},
-                    {"route": None, "models": {"claude.cli": None}}, {"route": None, "models": []}):
+                    {"route": None, "models": {"claude.cli": None}}, {"route": None, "models": {"codex.cli": None}},
+                    {"route": None, "models": []}):
             with self.subTest(bad=bad), self.assertRaises(selection.SelectionInvalid):
                 selection.normalize(bad)
         self.assertEqual(selection.lenient({"route": "gone.route", "models": {"claude.cli": "opus", "gone.route": "x"}}),
@@ -351,7 +352,7 @@ class RuntimeTest(unittest.TestCase):
 
     def test_new_routes_cache_id_has_adapter_hash(self):
         rt = runtime(store(self.tmp))
-        self.assertRegex(rt.resolve("codex.cli").cache_route, r"^codex_cli\.[0-9a-f]{8}\|-$")
+        self.assertRegex(rt.resolve("codex.cli").cache_route, r"^codex_cli\.[0-9a-f]{8}\|gpt-6-luna$")
         with adapter_present():
             self.assertRegex(rt.resolve("claude.oauth", "claude-opus-5-5").cache_route, r"^claude_oauth\.[0-9a-f]{8}\|claude-opus-5-5$")
 
@@ -603,8 +604,8 @@ class ExecutorInjectionTest(unittest.TestCase):
         rt.build_executor = lambda route, model, proc_holder=None: seen.append((route.id, model)) or ex
         res = rt.resolve("codex.cli").ask_fn(sv.query_input(BASE_Q), tier="deep")
         self.assertTrue(res["ok"], res)
-        self.assertEqual(seen, [("codex.cli", None)])
-        self.assertIsNone(ex.reqs[0].model)                                       # CLI 기본 모델: 모델을 지정하지 않는다
+        self.assertEqual(seen, [("codex.cli", "gpt-6-luna")])
+        self.assertEqual(ex.reqs[0].model, "gpt-6-luna")                          # 선택에 모델이 없으면 카탈로그 기본(빠름)이 요청에 실린다
 
     def test_default_path_is_the_claude_cli_executor(self):
         """executor 를 주지 않으면 지금처럼 Claude CLI 실행기를 만든다(argv·원시 루프 골든이 같은 경로를 본다)."""

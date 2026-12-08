@@ -138,6 +138,62 @@ class GateRefusalTest(unittest.TestCase):
         self.assertEqual(rt.resolve("codex.cli").gate.reason, "policy_blocked")
 
 
+class ModelCatalogTest(unittest.TestCase):
+    """`codex debug models` 의 노출 목록 중 세 모델이 카탈로그이고 기본은 빠름이다. 모델 id 는 `-m` 으로 그대로 넘어가고 답 캐시 서명에 들어간다."""
+    IDS = ["gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra"]
+    ROUTE = "codex.cli"
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="wowf_codex_models_", dir=TMP_ROOT)
+
+    def test_catalog_lists_three_models_with_the_tier_labels(self):
+        from wask.connect import models
+        v = models.view(self.ROUTE)
+        self.assertEqual([m["id"] for m in v], self.IDS)
+        self.assertEqual([m["label"] for m in v], ["빠름", "표준", "깊음"])
+        self.assertEqual([m["class"] for m in v], ["fast", "standard", "deep"])
+        self.assertEqual([m["default"] for m in v], [True, False, False])
+        self.assertEqual(models.default_model(self.ROUTE), "gpt-6-luna")
+        for i in self.IDS:
+            self.assertTrue(models.valid_model(self.ROUTE, i))
+        for bad in (None, "", "gpt-6", "gpt-6.2", "haiku", "no-such-model"):
+            self.assertFalse(models.valid_model(self.ROUTE, bad), bad)
+
+    def test_a_stored_cli_default_selection_falls_back_to_the_default_model(self):
+        lenient = selection.lenient({"route": self.ROUTE, "models": {self.ROUTE: None, "claude.cli": "sonnet"}})
+        self.assertEqual(lenient["models"], {"claude.cli": "sonnet"})                  # 모델이 없는 옛 선택은 버린다
+        self.assertEqual(selection.model_for({"selection": {"route": self.ROUTE, "models": {self.ROUTE: None}}}, self.ROUTE), "gpt-6-luna")
+        with self.assertRaises(selection.SelectionInvalid):
+            selection.normalize({"route": self.ROUTE, "models": {self.ROUTE: None}})
+        self.assertEqual(selection.normalize({"route": self.ROUTE, "models": {self.ROUTE: self.IDS[2]}})["models"], {self.ROUTE: self.IDS[2]})
+
+    def test_the_cache_signature_differs_per_model(self):
+        self.assertEqual(len({sv.cache_route("codex_cli", m) for m in self.IDS}), 3)
+
+    def test_the_default_and_the_chosen_model_reach_the_codex_argv(self):
+        for chosen, want in ((None, "gpt-6-luna"), ("gpt-6.2-astra", "gpt-6.2-astra")):
+            with self.subTest(chosen=chosen):
+                rec = Path(self.tmp) / f"rec-{want}.json"
+                rt = runtime(acked(store(tempfile.mkdtemp(dir=self.tmp))))
+                wire_fake(rt, "answer_no_tools", "--record", str(rec))
+                r = rt.resolve("codex.cli") if chosen is None else rt.resolve("codex.cli", chosen)
+                self.assertEqual(r.model, want)
+                self.assertTrue(r.cache_route.endswith("|" + want), r.cache_route)
+                res = r.ask_fn(sv.query_input(BASE_Q), tier="deep")
+                self.assertTrue(res["ok"], res)
+                argv = json.loads(rec.read_text(encoding="utf-8"))["argv"]
+                self.assertEqual(argv[argv.index("-m") + 1], want)
+                self.assertEqual(argv.count("-m"), 1)
+
+    def test_select_without_a_model_stores_the_default(self):
+        st = acked(store(self.tmp))
+        rt = runtime(st)
+        with gate_passed():
+            out = rt.select("codex.cli", None, st.snapshot()["rev"])
+        self.assertEqual(out["selection"], {"route": "codex.cli", "model": "gpt-6-luna"})
+        self.assertEqual(st.snapshot()["selection"]["models"], {"codex.cli": "gpt-6-luna"})
+
+
 class RegistrationTest(unittest.TestCase):
     NEW = ("wask/connect/codex_auth.py", "wask/executors/codex_cli.py")
 

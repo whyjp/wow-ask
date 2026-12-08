@@ -13,6 +13,9 @@
 - **격리는 허용 목록으로 본다.** 도구 이벤트의 이름(MCP 호출은 `mcp__<서버>__<도구>` 로 바꾼 이름)이 `req.tools` 에 없으면 허용 밖이다. 허용 밖이면 프로세스를 끊고
   결과를 버리고(`final` 을 내지 않는다) `isolation_violation` 으로 끝낸다. `-p` 는 승인할 수 없는 셸 요청을 soft-deny 한 뒤 종료 코드 0 으로 끝내므로
   **종료 코드로 성공을 판단하지 않는다**: `result` 이벤트의 `status` 와 내용으로 판단한다.
+- **무출력 구간은 정상이다**: agy 는 도구 호출 뒤 줄을 하나도 주지 않는 구간이 60~75초 이어져도 성공한다[관찰]. 자식이 살아 있는 동안 `HEARTBEAT_S` 마다
+  `heartbeat` 정규 이벤트를 내 하네스의 모델 무이벤트 멈춤 판정이 이 구간을 멈춤으로 끊지 않게 한다. 안전망은 그대로다: 하드 상한(하네스 `Watchdog.hard_cap`, 하트비트가 리셋하지 않는다),
+  진행 중 도구의 단계 한도(하트비트가 리셋하지 않는다), 취소 토큰, agy 자신의 `--print-timeout`. 프로세스가 끝났거나 취소됐으면 내지 않고, 하트비트 스레드는 읽기 루프가 끝나면 반드시 멈춘다.
 - 오류 분류는 `ErrorInfo.message` 에 분류 이름을 그대로 둔다(`auth_required`, `isolation_violation`, 스폰 거부 사유). `claude_runner` 가 그 문자열을
   결과의 `error` 로 내고 `connect.errors.classify` 가 분류로 바꾼다.
 
@@ -45,6 +48,7 @@ CHECK_PRINT_TIMEOUT_S = 60                   # 연결 확인 호출의 한도 [�
 CHECK_PROMPT = "OK 라고만 답해."              # 가장 짧은 모델 호출(연결 확인 한 번, C13) [설계 판단]
 SINGLE_SHOT_TIERS = ("salvage", "verify", "judge")   # 도구 없는 단발 호출 등급: 이 경로에서는 만들지 않는다
 KILL_GRACE_S = 3.0
+HEARTBEAT_S = 10.0                           # 자식이 살아 있는 동안 이 간격으로 heartbeat 를 낸다. 하네스의 모델 무이벤트 한도(NO_PARTIAL_MODEL_STALL_S 60초)보다 충분히 짧다
 STDERR_KEEP = 4096                           # 오류 문구 판정용으로 stderr 끝부분만 메모리에 둔다(어디에도 남기지 않는다)
 
 # ---- 플래그·설정 [관찰 agy 1.5.26] ----
@@ -366,13 +370,14 @@ class AgyCliExecutor:
     caps = CAPS
 
     def __init__(self, popen, *, clock=None, on_outcome=None, is_blocked=None, proc_holder: list | None = None,
-                 kill_grace: float = KILL_GRACE_S):
+                 kill_grace: float = KILL_GRACE_S, heartbeat_s: float | None = HEARTBEAT_S):
         self.popen = popen
         self.is_blocked = is_blocked
         self.clock = clock or time.monotonic
         self.on_outcome = on_outcome
         self.proc_holder = proc_holder
         self.kill_grace = kill_grace
+        self.heartbeat_s = heartbeat_s            # 실제 초. None 이나 0 이하이면 하트비트를 내지 않는다(시험용)
 
     @classmethod
     def for_runtime(cls, rt, *, route, model, proc_holder=None):
@@ -429,6 +434,15 @@ class AgyCliExecutor:
                 pass
 
     def _drive(self, proc, req, emit, cancel, clock, t0) -> RunResult:
+        beat = _Heartbeat(proc, emit, cancel, self.heartbeat_s)       # 읽기 스레드와 하트비트 스레드의 emit 은 한 자물쇠로 차례대로 간다
+        emit = beat.emit
+        beat.start()
+        try:
+            return self._read(proc, req, emit, cancel, clock, t0, beat)
+        finally:
+            beat.stop()                          # 정상·예외 어느 쪽이든 하트비트 스레드를 남기지 않는다
+
+    def _read(self, proc, req, emit, cancel, clock, t0, beat) -> RunResult:
         tail: list = []
         err_th = threading.Thread(target=_drain_stderr, args=(proc, tail), daemon=True, name="wask-agy-stderr")
         err_th.start()
@@ -454,6 +468,7 @@ class AgyCliExecutor:
             kind = event_kind(ev)
             if kind == "result":
                 result, result_ms = event_payload(ev), ms
+                beat.stop()                      # 결과가 온 뒤에는 하트비트를 내지 않는다
                 if result_state(result) == "ok":
                     emit(final_fields(result))
                 break
@@ -466,6 +481,7 @@ class AgyCliExecutor:
                 emit(cev)
             if cancel.cancelled:
                 break
+        beat.stop()                              # 프로세스를 끊거나 기다리기 전에 멈춘다(끝난 프로세스 뒤에 이벤트가 나가지 않는다)
         if parser.violation is not None or cancel.cancelled:
             _kill(proc)
         _finish(proc, self.kill_grace)
@@ -494,6 +510,44 @@ class AgyCliExecutor:
                 emit(final_fields(result))       # 오류 결과도 하네스가 오류로 해석한다(부분 성공이 아니다)
             return RunResult("completed", None, extras)
         return RunResult("error", ErrorInfo("no_result", f"no result (exit {code})"), extras)
+
+
+class _Heartbeat:
+    """자식 프로세스가 살아 있는 동안 `every` 초마다 heartbeat 를 낸다. `emit` 은 하트비트 스레드와 읽기 스레드가 함께 쓰므로 자물쇠로 묶어 돌려준다
+    (하네스의 수집기는 이벤트를 차례로 받는다고 가정한다). 프로세스가 끝났거나 취소됐거나 stop() 뒤이면 내지 않는다."""
+
+    def __init__(self, proc, emit, cancel, every):
+        self.proc, self._emit, self.cancel = proc, emit, cancel
+        self.every = float(every) if every and every > 0 else None
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._th = None
+
+    def emit(self, ev) -> None:
+        with self._lock:
+            self._emit(ev)
+
+    def start(self) -> None:
+        if self.every is None:
+            return
+        self._th = threading.Thread(target=self._run, daemon=True, name="wask-agy-heartbeat")
+        self._th.start()
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.every):
+            with self._lock:
+                if self._stop.is_set() or self.cancel.cancelled or self.proc.poll() is not None:
+                    return
+                try:
+                    self._emit({"type": "heartbeat"})
+                except Exception:
+                    return                       # 소비자 오류가 실행을 흔들지 않게 한다(읽기 스레드의 emit 이 같은 오류를 만나면 거기서 처리된다)
+
+    def stop(self) -> None:
+        self._stop.set()
+        th, self._th = self._th, None
+        if th is not None and th is not threading.current_thread():
+            th.join(2.0)
 
 
 def _drain_stderr(proc, tail: list) -> None:

@@ -181,12 +181,15 @@ class Route:
 | `claude.oauth` | `fast` | 빠름 | `claude-haiku-5-5` | 예(A-11) |
 | `claude.oauth` | `standard` | 표준 | `claude-sonnet-5-5` | |
 | `claude.oauth` | `deep` | 깊음 | `claude-opus-5-5` | |
-| `codex.cli` | `cli_default` | CLI 기본 모델 | `None`(`--model` 을 주지 않는다) | 예. 관문에서 목록을 정한다 `[미검증]` |
+| `codex.cli` | `fast` | 빠름 | `gpt-6-luna` | 예 |
+| `codex.cli` | `standard` | 표준 | `gpt-6.2-sol` | |
+| `codex.cli` | `deep` | 깊음 | `gpt-6.2-astra` | |
 | `gemini.agy` | `fast` | 빠름 | `gemini-4-hydrogen-low` | 예 |
 | `gemini.agy` | `standard` | 표준 | `gemini-4-hydrogen-medium` | |
 | `gemini.agy` | `deep` | 깊음 | `gemini-4-hydrogen-high` | |
 | `gemini.agy` | `deep` | 최고 깊이 | `gemini-4-hydrogen-xhigh` | 깊음과 같은 등급, 화면 라벨만 다르다 |
 
+- `codex.cli` 의 세 모델은 `codex debug models` 가 노출하는 목록에서 골랐다 `[관찰 2026-12-08]`(`gpt-6-luna` 쉬운 작업용 빠르고 저렴한 모델, `gpt-6.2-sol` 코딩과 일상 작업의 기본 모델, `gpt-6.2-astra` 복잡한 코딩용 가장 능력 있는 모델). 실행기가 `-m <id>` 를 붙인다. 모델 id 가 없는(`None`) 선택은 어느 경로에서도 고를 수 없고, 저장된 `None` 선택은 읽을 때 버려 기본 모델로 돌아간다.
 - 등급(`빠름/표준/깊음`)은 모델을 고르는 화면 라벨이다. 하네스의 tier(`deep`, `fast`, `salvage`, `verify`)와 다른 축이다. 지금처럼 **고른 모델 하나를 서비스가 부르는 모든 tier(deep, fast, salvage)에 쓴다**(현행 동작과 같다, A-10. verify 는 서비스가 부르지 않는다, A-35). P5a 설정의 `tiers`(tier 별 제공자·모델)는 이 문서의 화면이 쓰지 않는다. `tiers` 가 비어 있지 않으면 runtime 은 무시하고 활성 행에 "고급 설정의 tier 별 지정은 아직 반영하지 않습니다"를 보인다(A-10).
 - `claude-*-5-5` 세 id 가 구독 OAuth 토큰으로 Messages 에서 쓸 수 있는지는 `[미검증]`(아침 시험 항목). 단가는 `executors/claude_cli.PRICE_PER_MTOK` 에 이미 있다 `[관찰 claude_cli.py:430]`.
 
