@@ -64,9 +64,18 @@ class DevLayoutTest(unittest.TestCase):
 
     def test_sandbox_keeps_legacy_location(self):
         env = {"LOCALAPPDATA": r"C:\Users\x\AppData\Local"}
-        self.assertEqual(wp.legacy_sandbox_dir(env), Path(r"C:\Users\x\AppData\Local") / "wowf_ask" / "sandbox")
-        self.assertEqual(wp.legacy_sandbox_dir({"TEMP": "T"}), Path("T") / "wowf_ask" / "sandbox")
-        self.assertEqual(wp.legacy_sandbox_dir({}), Path(".") / "wowf_ask" / "sandbox")
+        self.assertEqual(wp.legacy_sandbox_dir(env, "win32"), Path(r"C:\Users\x\AppData\Local") / "wowf_ask" / "sandbox")
+        self.assertEqual(wp.legacy_sandbox_dir({"TEMP": "T"}, "win32"), Path("T") / "wowf_ask" / "sandbox")
+        self.assertEqual(wp.legacy_sandbox_dir({}, "win32"), Path(".") / "wowf_ask" / "sandbox")
+
+    def test_darwin_sandbox_is_under_the_user_temp_folder(self):
+        env = {"TMPDIR": "/var/folders/ab/T/", "LOCALAPPDATA": r"C:\L", "TEMP": "T"}
+        self.assertEqual(wp.legacy_sandbox_dir(env, "darwin"), Path("/var/folders/ab/T") / "wowf_ask" / "sandbox")
+        self.assertEqual(wp.legacy_sandbox_dir({}, "darwin"), Path("/tmp") / "wowf_ask" / "sandbox")
+        dev = wp.checkout_sandbox_dir("/Users/u/src/wow-f", "dev", env, "darwin")
+        self.assertEqual(dev.parent, Path("/var/folders/ab/T") / "wask-dev")
+        self.assertEqual(dev, wp.checkout_sandbox_dir("/Users/u/src/wow-f", "dev", {"TMPDIR": "/var/folders/ab/T/"}, "darwin"))
+        self.assertNotEqual(dev, wp.checkout_sandbox_dir("/Users/u/src/other", "dev", env, "darwin"))
 
     def test_custom_repo_moves_data_but_not_code_resources(self):
         """--repo 는 데이터·위키·슬롯의 기준이고, css·애드온은 코드와 같이 오므로 이 파일 기준이다(지금 동작)."""
@@ -251,9 +260,14 @@ class PlatformBoundaryTest(unittest.TestCase):
     def test_windows_without_localappdata_falls_back_to_home(self):
         self.assertEqual(wp.user_data_root("win32", {}), Path.home() / "AppData" / "Local" / "wask")
 
-    def test_darwin_is_interface_only(self):
+    def test_darwin_is_application_support(self):
+        self.assertEqual(wp.user_data_root("darwin", {"HOME": "/Users/u"}), Path("/Users/u") / "Library" / "Application Support" / "wask")
+        self.assertEqual(wp.user_data_root("darwin", {"HOME": "/Users/u"}, "dev"),
+                         Path("/Users/u") / "Library" / "Application Support" / "wask-dev")
+
+    def test_other_os_has_no_user_data_root(self):
         with self.assertRaises(NotImplementedError):
-            wp.user_data_root("darwin", {})
+            wp.user_data_root("linux", {"HOME": "/home/u"})
 
 
 class McpCommandTest(unittest.TestCase):

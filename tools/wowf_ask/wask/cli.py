@@ -12,8 +12,9 @@
 
 배치: wheel 로 설치한 환경은 읽기 자원(`wask/resources`)이 있어 설치 환경 배치이고, 개발 체크아웃(`tools/wowf_ask` 를 모듈 경로에 두고
 `python -X utf8 -m wask …`)은 개발 배치다(wask_paths). `serve` 는 설치 환경에서 데이터를 먼저 풀고 `--resource-dir` 를 붙여 서비스를 부른다.
-`install` 은 설치 환경의 정식 변형에서 게임 AddOns 에 연결(Windows junction) 257개(`WowAsk` 1개, 슬롯 256개)를 만들고 `uninstall` 이 그 연결만 지운다(`wask.addon_link`).
-창 시작 파일(`waskw.exe`)이 있으면 바탕화면과 시작 메뉴에 바로가기 `와스크`도 만들고(물어본다. `--no-shortcuts` 로 건너뜀) `uninstall` 이 기록에 있는 것만 지운다(`wask.shortcuts`, 36c 8절).
+`install` 은 설치 환경의 정식 변형에서 게임 AddOns 에 연결(Windows junction, 그 밖은 심볼릭 링크) 257개(`WowAsk` 1개, 슬롯 256개)를 만들고 `uninstall` 이 그 연결만 지운다(`wask.addon_link`).
+창 시작 파일(`waskw.exe`, macOS `waskw`)이 있으면 바탕화면과 시작 메뉴(macOS 는 바탕화면의 `와스크.command`)에 바로가기 `와스크`도 만들고(물어본다. `--no-shortcuts` 로 건너뜀)
+`uninstall` 이 기록에 있는 것만 지운다(`wask.shortcuts`, 36c 8절).
 """
 from __future__ import annotations
 
@@ -55,7 +56,8 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--json", action="store_true", help="결과를 JSON 으로")
     install_help = ("데이터를 사용자 데이터 폴더에 풀고 슬롯 256개를 만든 뒤 게임 AddOns 에 연결 257개를 만든다(다른 것이 있으면 덮어쓰지 않고 멈춘다. "
                     "링크가 아닌 WowAsk 폴더에 WowAsk.toc 가 있으면 CurseForge 로 설치된 것으로 보고 그대로 두고 슬롯만 연결한다). "
-                    "창 시작 파일(waskw.exe)이 있으면 바탕화면과 시작 메뉴에 바로가기 `와스크` 도 만들고 아이콘을 사용자 데이터 폴더에 복사한다(묻는다. 같은 이름의 남의 바로가기는 덮어쓰지 않는다)")
+                    "창 시작 파일(waskw.exe, macOS 는 waskw)이 있으면 바탕화면과 시작 메뉴(macOS 는 바탕화면의 와스크.command)에 바로가기 `와스크` 도 만들고 "
+                    "아이콘을 사용자 데이터 폴더에 복사한다(묻는다. 같은 이름의 남의 바로가기는 덮어쓰지 않는다)")
     i = sub.add_parser("install", help=install_help, description=install_help)
     _layout_options(i)
     _game_options(i)
@@ -341,24 +343,25 @@ _SC_STATE = {"new": "새로 만듦", "same": "이미 같은 대상", "stale": "�
 
 
 def _shortcut_plan(a, paths, marker):
-    """바로가기 계획을 세우고 문구를 보인다(읽기만 한다. 위치를 얻으려고 PowerShell 을 읽기로 부른다). (계획 항목, `waskw.exe` 경로), 만들지 않으면 (None, None)."""
+    """바로가기 계획을 세우고 문구를 보인다(읽기만 한다. Windows 는 위치를 얻으려고 PowerShell 을 읽기로 부른다). (계획 항목, 창 시작 파일 경로), 만들지 않으면 (None, None)."""
     if getattr(a, "no_shortcuts", False):
         print("[wask] 바로가기: --no-shortcuts 라 만들지 않습니다")
         return None, None
-    if os.name != "nt":
-        print("[wask] 바로가기: Windows 에서만 만듭니다")
+    from wask.host import host_for
+    if not host_for().gui_supported():
+        print("[wask] 바로가기: Windows 와 macOS 에서만 만듭니다")
         return None, None
     import wask.addon_link as addon_link
     import wask.shortcuts as shortcuts
     exe = shortcuts.window_exe()
     if exe is None:
-        print("[wask] 바로가기: 창 시작 파일(waskw.exe)이 없어 바로가기를 만들지 않습니다(이 판에는 앱 창이 없습니다)")
+        print(f"[wask] 바로가기: 창 시작 파일({shortcuts.launcher().exe_name})이 없어 바로가기를 만들지 않습니다(이 판에는 앱 창이 없습니다)")
         return None, None
     if not shortcuts.icon_source(paths).is_file():
         print(f"[wask] 바로가기: 패키지에 아이콘({shortcuts.icon_source(paths)})이 없어 만들지 않습니다")
         return None, None
     try:
-        items = shortcuts.plan_install(shortcuts.known_folders(), exe, addon_link.marker_shortcuts(marker))
+        items = shortcuts.plan_install(shortcuts.folders(), exe, addon_link.marker_shortcuts(marker))
     except shortcuts.ShortcutError as ex:
         print(f"[wask] 바로가기: 바탕화면·시작 메뉴를 확인하지 못해 만들지 않습니다({ex})")
         return None, None
@@ -462,7 +465,8 @@ def _cmd_install(a) -> int:
     sc_todo = sum(1 for it in (sc_items or []) if it.state in ("new", "stale"))
     do_sc = bool(sc_items) and any(it.state == "same" for it in sc_items)       # 이미 같은 것은 묻지 않고 기록에만 넣는다
     if sc_todo:
-        do_sc = _confirm_yes(f"바탕화면과 시작 메뉴에 바로가기 {sc_todo}개를 만들고 아이콘을 사용자 데이터 폴더에 복사합니다. 만들까요?", yes)
+        where = "바탕화면과 시작 메뉴" if any(it.kind == "programs" for it in sc_items) else "바탕화면"
+        do_sc = _confirm_yes(f"{where}에 바로가기 {sc_todo}개를 만들고 아이콘을 사용자 데이터 폴더에 복사합니다. 만들까요?", yes)
         if not do_sc:
             print("[wask] 바로가기는 만들지 않습니다")
     try:

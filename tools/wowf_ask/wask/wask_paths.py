@@ -1,11 +1,11 @@
 """경로 계층(docs/36c 5절, 공개 베타 P2). 런타임이 쓰는 경로는 전부 이 모듈에서 계산한다.
 
-표준 라이브러리만. 다른 우리 모듈을 import 하지 않는다(어느 모듈에서든 가장 먼저 불러도 순환이 없다).
+표준 라이브러리와 `wask.host`(역시 표준 라이브러리만)만 쓴다. 그 밖의 우리 모듈을 import 하지 않는다(어느 모듈에서든 가장 먼저 불러도 순환이 없다).
 
 두 가지 배치(layout)를 같은 필드 이름으로 낸다.
 - `Paths.dev(repo)`: 개발 체크아웃(`<repo>/data/ask/…`). 변형 기본은 dev(슬롯 `<repo>/dev/WowAskDevSlots`)이고 정식 변형의 슬롯은 `<repo>/dev/WowAskSlots` 다.
 - `Paths.installed(resource_dir)`: 설치 환경. 읽기는 패키지 폴더(`resource_dir`), 쓰기는 사용자 데이터 폴더
-  (Windows `%LOCALAPPDATA%\\wask\\`). 쓰기 폴더는 `data_dir` 로 바꿀 수 있다(시험, 이동식 설치).
+  (Windows `%LOCALAPPDATA%\\wask\\`, macOS `~/Library/Application Support/wask/`). 쓰기 폴더는 `data_dir` 로 바꿀 수 있다(시험, 이동식 설치).
   패키지 안의 위치와 DB 를 풀어 놓는 일은 P3(36c 4절)이고, 여기서는 위치 규칙만 정한다 `[설계 판단]`.
 
 변형(variant, docs/36c 14.6): 정식(`prod`, 서비스 `WowAskService`)과 dev(`dev`, `WowAskService-dev`)는 같은 PC 에서 동시에 떠도 서로 겹치지 않는다.
@@ -15,8 +15,8 @@
 읽기 필드는 코드와 같이 오는 것(css, 대시보드, 위키, 애드온, 게임 API 사전, 로컬 DB)이고 서비스는 쓰지 않는다.
 쓰기 필드는 캐시, 비용, 프로필, 로그, 슬롯, 샌드박스처럼 실행 중에 바뀌는 것이다.
 
-OS 에 묶인 계산(사용자 데이터 폴더)은 `user_data_root()` 한 함수 뒤에 둔다. Windows 만 구현하고 macOS 는
-인터페이스만 둔다(`NotImplementedError`, 후보 위치는 `[미검증]`). 개발 배치는 이 함수를 부르지 않는다.
+OS 에 묶인 뿌리(사용자 데이터 폴더, 빈 작업 폴더)는 `wask.host` 가 정하고 이 모듈은 그 아래 이름만 붙인다.
+사용자 데이터 폴더는 Windows 와 macOS 만 있다(그 밖의 OS 는 `NotImplementedError`). 개발 배치는 `user_data_root()` 를 부르지 않는다.
 """
 from __future__ import annotations
 
@@ -29,6 +29,8 @@ import sys
 import sysconfig
 from dataclasses import dataclass
 from pathlib import Path
+
+from wask.host import host_for
 
 HERE = Path(__file__).resolve().parent            # 이 패키지 폴더(wask/)
 CODE_DIR = HERE.parent                             # 코드 폴더(wask 의 부모). 개발 체크아웃은 tools/wowf_ask(dashboard/ 정적 파일, 시험, 개발·평가 도구), wheel 설치 환경은 site-packages
@@ -151,15 +153,10 @@ def marker(variant: str = PROD) -> str:
 
 # ---------------------------------------------------------------- OS 경계
 def user_data_root(platform: str | None = None, environ=None, variant: str = PROD) -> Path:
-    """사용자 데이터 폴더(설치 환경의 쓰기 루트). OS 에 묶인 계산은 여기 한 곳.
-    Windows: `%LOCALAPPDATA%\\wask`(dev 변형은 `wask-dev`. 없으면 `~/AppData/Local/<폴더>`). macOS 는 구현하지 않는다:
-    `~/Library/Application Support/wask` 가 후보이나 `[미검증]`(36c 6.1)."""
-    plat = sys.platform if platform is None else platform
-    env = os.environ if environ is None else environ
-    if plat == "win32":
-        base = env.get("LOCALAPPDATA")
-        return (Path(base) if base else Path.home() / "AppData" / "Local") / VARIANTS[check_variant(variant)]["app_dir"]
-    raise NotImplementedError(f"사용자 데이터 폴더가 이 OS({plat})에는 아직 없습니다(Windows 만 구현, macOS 후보는 [미검증])")
+    """사용자 데이터 폴더(설치 환경의 쓰기 루트): `wask.host` 가 정한 뿌리 아래 변형의 앱 폴더(`wask`, dev 변형은 `wask-dev`).
+    Windows `%LOCALAPPDATA%\\wask`(없으면 `~/AppData/Local/<폴더>`), macOS `$HOME/Library/Application Support/wask`.
+    그 밖의 OS 는 NotImplementedError. `platform` 은 sys.platform 값(None 이면 이 프로세스의 OS)."""
+    return host_for(platform).user_data_base(environ) / VARIANTS[check_variant(variant)]["app_dir"]
 
 
 def local_appdata_dir(platform: str | None = None, environ=None) -> Path | None:
@@ -173,24 +170,21 @@ def local_appdata_dir(platform: str | None = None, environ=None) -> Path | None:
     return Path(base) if base else None
 
 
-def checkout_sandbox_dir(write_root: str | os.PathLike, variant: str = DEV, environ=None) -> Path:
-    """개발 체크아웃이 쓰는 빈 작업 폴더: dev 변형은 `%LOCALAPPDATA%\\wask-dev\\sandbox-<쓰기 루트 해시 8자>`, 정식 변형은
-    `%LOCALAPPDATA%\\wowf_ask\\sandbox-<해시>`(없으면 TEMP, 그것도 없으면 '.').
+def checkout_sandbox_dir(write_root: str | os.PathLike, variant: str = DEV, environ=None, platform: str | None = None) -> Path:
+    """개발 체크아웃이 쓰는 빈 작업 폴더: dev 변형은 `<뿌리>\\wask-dev\\sandbox-<쓰기 루트 해시 8자>`, 정식 변형은
+    `<뿌리>\\wowf_ask\\sandbox-<해시>`. 뿌리는 `Host.sandbox_base`(Windows `%LOCALAPPDATA%`, 없으면 TEMP, 그것도 없으면 '.'. macOS `$TMPDIR`, 없으면 `/tmp`).
     저장소 안에 두지 않는다: claude CLI 는 작업 폴더의 상위 폴더에서도 CLAUDE.md 와 .claude 를 읽으므로 저장소 아래 폴더는 비어 있지 않다.
     쓰기 루트(저장소 또는 --data-dir)마다 폴더가 달라 체크아웃(워크트리) 둘이 같은 폴더를 쓰지 않는다. 계산만 하고 만들지 않는다."""
     import hashlib
-    env = os.environ if environ is None else environ
-    base = env.get("LOCALAPPDATA") or env.get("TEMP") or "."
     tag = hashlib.sha1(os.path.normcase(os.path.abspath(str(write_root))).encode("utf-8", "replace")).hexdigest()[:8]
     top = LEGACY_SANDBOX_DIR if check_variant(variant) == PROD else VARIANTS[variant]["app_dir"]
-    return Path(base) / top / f"sandbox-{tag}"
+    return host_for(platform).sandbox_base(environ) / top / f"sandbox-{tag}"
 
 
-def legacy_sandbox_dir(environ=None) -> Path:
-    """서비스를 시작하지 않은 프로세스(평가·하네스)의 빈 작업 폴더(`active()` 의 기본): `%LOCALAPPDATA%\\wowf_ask\\sandbox`(없으면 TEMP, 그것도 없으면 '.'). 계산만 하고 만들지 않는다."""
-    env = os.environ if environ is None else environ
-    base = env.get("LOCALAPPDATA") or env.get("TEMP") or "."
-    return Path(base) / LEGACY_SANDBOX_DIR / "sandbox"
+def legacy_sandbox_dir(environ=None, platform: str | None = None) -> Path:
+    """서비스를 시작하지 않은 프로세스(평가·하네스)의 빈 작업 폴더(`active()` 의 기본): `<뿌리>\\wowf_ask\\sandbox`.
+    뿌리는 `checkout_sandbox_dir` 와 같다(`Host.sandbox_base`). 계산만 하고 만들지 않는다."""
+    return host_for(platform).sandbox_base(environ) / LEGACY_SANDBOX_DIR / "sandbox"
 
 
 def mcp_python() -> str:

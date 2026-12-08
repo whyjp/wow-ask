@@ -1,10 +1,11 @@
-"""앱 셸: 서비스를 확인·시작하고 대시보드를 창으로 연다(`waskw`, `wask app`, docs/36c 10절). Windows 전용.
+"""앱 셸: 서비스를 확인·시작하고 대시보드를 창으로 연다(`waskw`, `wask app`, docs/36c 10절). Windows 와 macOS(`wask.host` 가 정한다).
 
 순서(`run`):
- 1. 창 단일 인스턴스: 이름 있는 뮤텍스(`app_lock`). 이미 있으면 기존 창을 앞으로 가져오고 끝낸다(서비스는 건드리지 않는다).
+ 1. 창 단일 인스턴스: 이름 있는 뮤텍스(`app_lock`, macOS 는 잠금 파일). 이미 있으면 기존 창을 앞으로 가져오고 끝낸다(서비스는 건드리지 않는다).
  2. 서비스 확인: `service.json`(`service_info.read`)으로 떠 있는 서비스를 찾는다. 없으면 `wask serve` 를 **창 없는 분리 프로세스**로 띄우고
     `service.json` 이 나타날 때까지 제한 시간 안에서 기다린다. 서비스의 단일 락이 둘째 서비스를 막는다. 이 모듈은 서비스 코드를 바꾸지 않는다.
- 3. 창: pywebview → `msedge --app` → 기본 브라우저 탭 순으로 첫 번째로 되는 것(`--backend` 로 하나만 고를 수 있다).
+ 3. 창: pywebview → 창 모드 브라우저(`--app`, Windows 는 msedge, macOS 는 Chrome 계열) → 기본 브라우저 탭 순으로 첫 번째로 되는 것
+    (`--backend` 로 하나만 고를 수 있다. 창 모드 브라우저의 이름은 `edge` 그대로다).
  4. 창이 닫히면 프로세스가 끝난다. **서비스는 창이 닫혀도 계속 산다**(36c 11.1 나: 서비스의 수명은 창과 다르다).
 
 이 모듈과 `app_window`, `app_lock` 은 `ctypes`·`subprocess` 를 쓰므로 `wask serve` 경로가 import 하지 않는다(`cli` 가 `app` 명령 안에서만 불러온다).
@@ -15,7 +16,6 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-import sys
 import time
 import webbrowser
 from dataclasses import dataclass, field
@@ -28,6 +28,7 @@ import wask.service_info as service_info
 import wask.single_instance as single_instance
 import wask.wask_paths as wask_paths
 import wask.webview2 as webview2
+from wask.host import host_for
 
 TITLES = {wask_paths.PROD: "와스크", wask_paths.DEV: "와스크 (dev)"}
 SERVICE_WAIT_S = 60.0            # 서비스가 준비될 때까지 기다리는 시간(첫 실행의 데이터 해제를 고려한다)
@@ -80,13 +81,14 @@ def service_command(forward=(), serve_args=()) -> list:
     return [wask_paths.mcp_python(), "-X", "utf8", "-m", "wask", "serve", *forward, *serve_args]
 
 
-def spawn_service(paths, forward=(), serve_args=(), *, popen=subprocess.Popen, environ=None, starter: str = STARTER_APP):
-    """`wask serve` 를 창 없는 분리 프로세스로 띄운다(Popen 을 돌려준다).
+def spawn_service(paths, forward=(), serve_args=(), *, popen=subprocess.Popen, environ=None, starter: str = STARTER_APP, host=None):
+    """`wask serve` 를 창 없는 분리 프로세스로 띄운다(Popen 을 돌려준다). 아래 생성 플래그는 Windows 의 것이고, 다른 OS 에서는
+    `Host.popen_kwargs` 가 옮긴다(macOS: 플래그 없이 새 세션. 다시 시도할 플래그도 없다).
     - `CREATE_NO_WINDOW`: 숨은 콘솔을 쥐므로 서비스가 띄우는 콘솔 자식(벤더 CLI, MCP)이 새 콘솔 창을 만들지 않고 숨은 콘솔을 물려받는다.
       `DETACHED_PROCESS` 는 콘솔이 없어서 그 자식마다 콘솔 창이 새로 뜨므로 쓰지 않는다 `[설계 판단]`.
     - `CREATE_NEW_PROCESS_GROUP`: 이 프로세스의 Ctrl+C 가 서비스에 가지 않는다. `CREATE_BREAKAWAY_FROM_JOB`: 부모가 job 에 묶여 있어도
       부모가 끝날 때 같이 죽지 않게 한다(job 이 허용하지 않아 접근 거부(오류 5)가 나면 플래그 없이 다시 시도한다. 그 밖의 오류와 재시도의 실패는 `ServiceError`).
-    - `starter`: service.log 의 시작 표시줄에 적는 시작한 명령(기본 `wask app`, 설치가 띄우면 `wask install`).
+    - `starter`: service.log 의 시작 표시줄에 적는 시작한 명령(기본 `wask app`, 설치가 띄우면 `wask install`). `host` 는 시험이 OS 를 고르는 자리다.
     - 표준 입출력은 명시한다: `stdin` 은 비움, `stdout`·`stderr` 는 `<로그 폴더>/service.log`(추가 전용으로 연 핸들, 여러 실행이 동시에 열어도 줄이 덮이지 않는다). 작업 폴더는 앱 폴더(사용자 데이터 폴더)다."""
     log = paths.service_log
     cwd = paths.shell_dir
@@ -100,15 +102,17 @@ def spawn_service(paths, forward=(), serve_args=(), *, popen=subprocess.Popen, e
         env["PYTHONUTF8"] = "1"
         env["PYTHONUNBUFFERED"] = "1"                 # 로그 파일에 줄이 바로 쓰이게 한다
         cmd = service_command(forward, serve_args)
+        h = host or host_for()
         base = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+        first, retry = h.popen_kwargs(base | CREATE_BREAKAWAY_FROM_JOB), h.popen_kwargs(base)
         kw = dict(stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, cwd=str(cwd), env=env, close_fds=True)
         try:
             try:
-                return popen(cmd, creationflags=base | CREATE_BREAKAWAY_FROM_JOB, **kw)
+                return popen(cmd, **first, **kw)
             except OSError as ex:
-                if ERROR_ACCESS_DENIED not in (getattr(ex, "winerror", None), ex.errno):
+                if first == retry or ERROR_ACCESS_DENIED not in (getattr(ex, "winerror", None), ex.errno):
                     raise                                 # 파일 없음 같은 오류는 플래그와 무관하다: 다시 시도하지 않는다
-                return popen(cmd, creationflags=base, **kw)     # job 이 breakaway 를 막았다
+                return popen(cmd, **retry, **kw)          # job 이 breakaway 를 막았다
         except OSError as ex:
             raise ServiceError(f"서비스를 시작하지 못했습니다({type(ex).__name__}: {ex}). 로그: {log}") from ex
     finally:
@@ -166,18 +170,19 @@ def ensure_service(paths, forward=(), serve_args=(), *, wait_s: float = SERVICE_
 
 
 # ---------------------------------------------------------------- 창(폴백 순서: webview → edge → browser)
-def open_edge(url: str, paths, *, reg=webview2.read_registry, popen=subprocess.Popen, find=webview2.find_msedge):
-    """`msedge --app=<주소> --user-data-dir=<전용 폴더> --no-first-run`. 전용 프로필이라 사용자의 Edge 와 섞이지 않는다.
-    msedge 가 없으면 `Unavailable`. 창을 연 Edge 프로세스(Popen)를 돌려준다."""
-    exe = find(reg)
+def open_edge(url: str, paths, *, reg=webview2.read_registry, popen=subprocess.Popen, find=None, host=None):
+    """창 모드 브라우저: `<실행 파일> --app=<주소> --user-data-dir=<전용 폴더> --no-first-run`(Windows msedge 는 `--no-default-browser-check` 도).
+    전용 프로필이라 사용자의 브라우저와 섞이지 않는다. 실행 파일은 호스트가 찾는다(Windows 는 레지스트리의 msedge, macOS 는 Chrome·Edge·Chromium 앱 묶음).
+    `find(reg)` 를 주면(시험) 그 값을 쓴다. 찾지 못하거나 실행하지 못하면 `Unavailable`. 창을 연 브라우저 프로세스(Popen)를 돌려준다."""
+    h = host or host_for()
+    exe = find(reg) if find is not None else h.find_app_browser(lambda: webview2.find_msedge(reg))
     if not exe:
-        raise app_window.Unavailable("msedge 를 찾지 못했습니다")
+        raise app_window.Unavailable("창 모드 브라우저를 찾지 못했습니다(Windows 는 msedge, macOS 는 Chrome·Edge·Chromium)")
     paths.edge_profile_dir.mkdir(parents=True, exist_ok=True)
     try:
-        return popen([exe, f"--app={url}", f"--user-data-dir={paths.edge_profile_dir}", "--no-first-run", "--no-default-browser-check"],
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return popen(h.app_browser_argv(exe, url, paths.edge_profile_dir), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError as ex:
-        raise app_window.Unavailable(f"msedge 를 실행하지 못했습니다({ex})") from ex
+        raise app_window.Unavailable(f"창 모드 브라우저({exe})를 실행하지 못했습니다({ex})") from ex
 
 
 def open_browser(url: str, *, opener=webbrowser.open) -> None:
@@ -217,7 +222,7 @@ def _show(url: str, paths, backend: str, title: str, deps: Deps) -> bool:
                     rc = proc.wait()                          # 창이 열려 있는 동안 기다린다(뮤텍스를 쥔 채)
                 else:
                     if rc != 0:
-                        raise app_window.Unavailable(f"msedge 가 종료 코드 {rc} 로 바로 끝났습니다")
+                        raise app_window.Unavailable(f"창 모드 브라우저가 종료 코드 {rc} 로 바로 끝났습니다")
             else:
                 deps.open_browser(url)
                 app_lock.write_info(info, deps.pid, "browser", url)
@@ -232,13 +237,14 @@ def _show(url: str, paths, backend: str, title: str, deps: Deps) -> bool:
 
 
 def run(paths, *, backend: str = "auto", wait_s: float = SERVICE_WAIT_S, forward=(), serve_args=(), no_window: bool = False,
-        notify: "Callable | None" = None, deps: "Deps | None" = None, open_path: str = "") -> int:
-    """앱 셸 본체. 종료 코드: 0 정상(창을 닫음, 이미 열린 창을 앞으로 가져옴, `--no-window` 로 서비스만 확인), 1 서비스를 못 띄움 또는 창을 못 엶, 2 이 OS 에서 쓸 수 없음.
-    `notify(제목, 내용)` 은 사용자에게 보여야 하는 실패를 알리는 곳이다(콘솔 실행은 출력, 창 없는 실행은 메시지 상자)."""
+        notify: "Callable | None" = None, deps: "Deps | None" = None, open_path: str = "", host=None) -> int:
+    """앱 셸 본체. 종료 코드: 0 정상(창을 닫음, 이미 열린 창을 앞으로 가져옴, `--no-window` 로 서비스만 확인), 1 서비스를 못 띄움 또는 창을 못 엶,
+    2 이 OS 에서 쓸 수 없음(Windows·macOS 가 아님. 시험이 `deps` 를 주면 묻지 않는다).
+    `notify(제목, 내용)` 은 사용자에게 보여야 하는 실패를 알리는 곳이다(콘솔 실행은 출력, 창 없는 실행은 메시지 상자). `host` 는 시험이 OS 를 고르는 자리다."""
     d = deps or Deps()
     notify = notify or (lambda title, text: d.say(f"{title}: {text}"))
-    if sys.platform != "win32" and deps is None:
-        notify("와스크", "앱 창은 Windows 에서만 지원합니다")
+    if deps is None and not (host or host_for()).gui_supported():
+        notify("와스크", "앱 창은 Windows 와 macOS 에서만 지원합니다")
         return EXIT_USAGE
     if backend not in CHAINS:
         notify("와스크", f"알 수 없는 --backend 값: {backend}")
@@ -282,12 +288,11 @@ NO_DIALOG_ENV = "WASK_NO_DIALOG"     # 비어 있지 않으면 메시지 상자�
 
 
 def _message_box(title: str, text: str) -> None:
-    import ctypes
-    ctypes.windll.user32.MessageBoxW(None, text, title, 0x10)       # MB_ICONERROR
+    host_for().error_box(title, text)
 
 
 def show_error(title: str, text: str) -> None:
-    """창 없는 실행(`waskw`)의 실패를 사용자에게 보인다(메시지 상자). 로그에도 남긴다. 상자를 못 띄워도 조용히 넘어간다.
+    """창 없는 실행(`waskw`)의 실패를 사용자에게 보인다(Windows 메시지 상자. macOS 는 상자 없이 로그에만). 로그에도 남긴다. 상자를 못 띄워도 조용히 넘어간다.
     `WASK_NO_DIALOG` 가 있으면 상자 없이 로그에만 남긴다."""
     file_log.say(f"{title}: {text}")
     if os.environ.get(NO_DIALOG_ENV):

@@ -25,6 +25,7 @@ import wask.shortcuts as shortcuts  # noqa: E402
 import wask.slots as slots  # noqa: E402
 import wask.wask_paths as wp  # noqa: E402
 from test_datapack import make_resource  # noqa: E402
+from wask.host import host_for  # noqa: E402
 
 N = slots.N_SLOTS + 1         # 연결 257개
 BS2 = chr(92) * 2
@@ -56,6 +57,11 @@ class Base(unittest.TestCase):
         self.ps_guard = mock.patch.object(shortcuts, "_ps", side_effect=AssertionError("시험이 진짜 PowerShell 을 부르려 했습니다(바로가기 위치와 읽기·쓰기를 주입하세요)"))
         self.ps_guard.start()
         self.addCleanup(self.ps_guard.stop)
+        # 바로가기 모양은 Windows `.lnk` 로 고정한다: macOS 에서도 위의 막이를 지나야 하고, 진짜 `~/Desktop` 에 `.command` 를 쓰지 못한다
+        # (macOS 모양은 test_shortcuts.py 의 MacInstallTest 가 임시 바탕화면을 주입해 본다)
+        launcher = mock.patch.object(shortcuts, "launcher", lambda host=None: shortcuts.LNK)
+        launcher.start()
+        self.addCleanup(launcher.stop)
         # 설치 끝의 서비스 자동 시작(`cli.start_service_after_install`)은 진짜 서비스를 분리 실행한다. 이 파일의 시험은 연결만 보므로 막아 두고
         # 불린 횟수만 센다(자동 시작 자체는 test_service_start.py 가 본다)
         self.start_mock = mock.patch.object(cli, "start_service_after_install", return_value="started")
@@ -375,10 +381,13 @@ class InstallTest(Base):
 
 
 class GameRunningTest(unittest.TestCase):
-    def run_with(self, stdout: bytes) -> bool:
-        return al.game_running(lambda cmd, **kw: SimpleNamespace(stdout=stdout, returncode=0))
+    """`addon_link.game_running` 은 `wask install`·`uninstall` 이 묻는 공개 함수다. 호스트를 정해 어느 OS 에서든 같은 결과를 본다
+    (진짜 `tasklist`·`ps` 는 부르지 않는다)."""
+    WIN, MAC = host_for("win32"), host_for("darwin")
 
-    @unittest.skipUnless(os.name == "nt", "tasklist 는 Windows 만")
+    def run_with(self, stdout: bytes, host=WIN) -> bool:
+        return al.game_running(lambda cmd, **kw: SimpleNamespace(stdout=stdout, returncode=0), host=host)
+
     def test_parse(self):
         self.assertTrue(self.run_with(b"Wow.exe                      1234 Console                    1    300,000 K\r\n"))
         self.assertTrue(self.run_with(b"\r\nwow.exe 99 Console 1 1 K\r\n"))
@@ -388,35 +397,54 @@ class GameRunningTest(unittest.TestCase):
         self.assertFalse(self.run_with(b"x Wow.exe\r\n"))
         self.assertTrue(self.run_with("메모장.exe 1 Console 1 1 K\r\nWow.exe 5 Console 1 1 K\r\n".encode("cp949")))
 
-    @unittest.skipUnless(os.name == "nt", "tasklist 는 Windows 만")
     def test_unconfirmed_is_an_error_not_false(self):
         """확인하지 못한 것(종료 코드, 시간 초과, 빈 출력)은 실행 안 함으로 보지 않고 OSError 로 올린다."""
         import subprocess
-        for res in (SimpleNamespace(stdout=b"", returncode=1), SimpleNamespace(stdout=b"Wow.exe 1 Console 1 1 K", returncode=1),
-                    SimpleNamespace(stdout=b"", returncode=0), SimpleNamespace(stdout=None, returncode=0)):
-            with self.assertRaises(OSError, msg=res):
-                al.game_running(lambda cmd, **kw: res)
+        for host in (self.WIN, self.MAC):
+            for res in (SimpleNamespace(stdout=b"", returncode=1), SimpleNamespace(stdout=b"Wow.exe 1 Console 1 1 K", returncode=1),
+                        SimpleNamespace(stdout=b"", returncode=0), SimpleNamespace(stdout=None, returncode=0)):
+                with self.assertRaises(OSError, msg=(host.id, res)):
+                    al.game_running(lambda cmd, **kw: res, host=host)
 
-        def slow(cmd, **kw):
-            raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
-        with self.assertRaises(OSError):
-            al.game_running(slow)
-        seen = {}
-        al.game_running(lambda cmd, **kw: seen.update(kw) or SimpleNamespace(stdout=b"x", returncode=0))
-        self.assertEqual(seen.get("timeout"), al.TASKLIST_TIMEOUT)
-        self.assertLessEqual(al.TASKLIST_TIMEOUT, 30)
+            def slow(cmd, **kw):
+                raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+            with self.assertRaises(OSError):
+                al.game_running(slow, host=host)
+            seen = {}
+            al.game_running(lambda cmd, **kw: seen.update(kw) or SimpleNamespace(stdout=b"x", returncode=0), host=host)
+            self.assertLessEqual(seen.get("timeout"), 30)
 
-    @unittest.skipUnless(os.name == "nt", "tasklist 는 Windows 만")
     def test_uses_bytes_not_text(self):
-        seen = {}
+        for host in (self.WIN, self.MAC):
+            seen = {}
+
+            def run(cmd, **kw):
+                seen.update(kw)
+                return SimpleNamespace(stdout=b"x", returncode=0)
+            al.game_running(run, host=host)
+            self.assertNotIn("text", seen)
+            self.assertNotIn("encoding", seen)
+            self.assertTrue(seen.get("capture_output"))
+
+    def test_darwin_reads_the_process_list(self):
+        seen = []
+
+        def ps(cmd, **kw):
+            seen.append(cmd)
+            return SimpleNamespace(stdout=b"/sbin/launchd\n/Applications/World of Warcraft/_classic_/Wow.app/Contents/MacOS/Wow\n", returncode=0)
+        self.assertTrue(al.game_running(ps, host=self.MAC))
+        self.assertEqual(seen, [["ps", "-ax", "-o", "comm="]])
+        self.assertFalse(self.run_with(b"/sbin/launchd\n/usr/bin/WowHelper\n", host=self.MAC))
+
+    def test_default_host_is_this_os(self):
+        """호스트를 주지 않으면 이 프로세스의 OS 로 묻는다(Windows `tasklist`, macOS `ps`, 그 밖은 확인 명령 없이 False)."""
+        seen = []
 
         def run(cmd, **kw):
-            seen.update(kw)
-            return SimpleNamespace(stdout=b"x", returncode=0)
-        al.game_running(run)
-        self.assertNotIn("text", seen)
-        self.assertNotIn("encoding", seen)
-        self.assertTrue(seen.get("capture_output"))
+            seen.append(cmd[0])
+            return SimpleNamespace(stdout=b"x\n", returncode=0)
+        self.assertFalse(al.game_running(run))
+        self.assertEqual(seen, {"windows": ["tasklist"], "darwin": ["ps"]}.get(host_for().id, []))
 
 
 class GameRootTest(Base):
@@ -435,11 +463,12 @@ class GameRootTest(Base):
 
     def test_accepts_the_addons_folder_itself_and_checks_the_name(self):
         self.assertEqual(al.find_addons(str(self.addons), None, {}), self.addons)
-        self.assertTrue(al.is_addons_path(r"X:\Game\Interface\AddOns"))
-        self.assertTrue(al.is_addons_path(r"X:\Game\interface\addons"))
-        self.assertFalse(al.is_addons_path(r"X:\Game\Interface\Other"))
-        self.assertFalse(al.is_addons_path(r"X:\Game\AddOns"))
-        self.assertFalse(al.is_addons_path(r"AddOns"))
+        game = self.root / "Game"                                                              # 이 OS 의 경로 구분자로 쓴 문자열
+        self.assertTrue(al.is_addons_path(str(game / "Interface" / "AddOns")))
+        self.assertTrue(al.is_addons_path(str(game / "interface" / "addons")))
+        self.assertFalse(al.is_addons_path(str(game / "Interface" / "Other")))
+        self.assertFalse(al.is_addons_path(str(game / "AddOns")))
+        self.assertFalse(al.is_addons_path("AddOns"))
         (self.root / "g2" / "Interface").mkdir(parents=True)
         with self.assertRaises(al.LinkError):
             al.find_addons(str(self.root / "g2"), None, {})                                   # Interface 는 있으나 AddOns 가 없다

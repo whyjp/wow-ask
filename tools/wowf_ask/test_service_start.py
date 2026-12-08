@@ -945,7 +945,7 @@ class InstallStartTest(tal.Base):
         for flag, val in want.items():
             got = forward[forward.index(flag) + 1]
             self.assertTrue(os.path.isabs(got), (flag, got))
-            self.assertEqual(os.path.normcase(got), os.path.normcase(val), flag)
+            self.assertEqual(os.path.normcase(os.path.realpath(got)), os.path.normcase(os.path.realpath(val)), flag)
             self.assertNotIn("..", got)
 
     def test_the_wait_is_bounded(self):

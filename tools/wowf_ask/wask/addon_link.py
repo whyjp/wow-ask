@@ -19,10 +19,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import wask.slots as slots
+from wask.host import host_for
 
 MARKER_FILE = "addon-links.json"           # 연결 기록의 파일 이름(쓰기 루트 바로 아래)
 MARKER_SCHEMA = 1
-TASKLIST_TIMEOUT = 15                      # 초
 ADDON_NAME = "WowAsk"                      # 정식 애드온 폴더 이름(docs/36c 14.2)
 _SLOT_RE = re.compile(r"WowAskSlot([0-9]{3})")      # 아스키 숫자만(\d 는 전각·아랍인도 숫자도 받는다)
 _REPARSE = 0x400                           # FILE_ATTRIBUTE_REPARSE_POINT(Windows junction·심볼릭 링크)
@@ -74,26 +74,12 @@ def remove_link(p) -> None:
 
 
 # ---------------------------------------------------------------- 게임 실행 확인, AddOns 폴더
-def game_running(run=None) -> bool:
-    """Wow.exe 가 실행 중이면 True(Windows). tasklist 는 콘솔 코드 페이지(한국어 Windows 는 cp949)로 출력하므로 바이트로 받아 줄 머리의
-    이미지 이름(ASCII)만 찾는다. 해석하지 못하는 글자는 보지 않는다. 확인하지 못하면 OSError 를 올린다: tasklist 없음, 종료 코드가 0 이 아님, 시간 초과(15초),
-    출력이 비어 있음(결과가 없어도 tasklist 는 안내 줄을 내므로 빈 출력은 정상이 아니다). 호출하는 쪽은 이를 "확인하지 못함"으로 멈춘다.
-    `run` 은 시험이 프로세스 확인을 대신 주입하는 자리다(`subprocess.run` 과 같은 모양)."""
-    if os.name != "nt":
-        return False
-    if run is None:
-        import subprocess
-        run = subprocess.run
-    import subprocess
-    try:
-        r = run(["tasklist", "/FI", "IMAGENAME eq Wow.exe", "/NH"], capture_output=True, timeout=TASKLIST_TIMEOUT)
-    except subprocess.TimeoutExpired as ex:
-        raise OSError(f"tasklist 가 {TASKLIST_TIMEOUT}초 안에 끝나지 않았습니다") from ex
-    if getattr(r, "returncode", 0) != 0:
-        raise OSError(f"tasklist 종료 코드 {r.returncode}")
-    if not (r.stdout or b"").strip():
-        raise OSError("tasklist 출력이 비어 있습니다")
-    return re.search(rb"(?im)^wow\.exe\s", r.stdout or b"") is not None
+def game_running(run=None, host=None) -> bool:
+    """게임 클라이언트가 실행 중이면 True. 확인 명령과 판정은 이 OS 의 호스트가 정한다(`wask.host.Host.game_running`:
+    Windows 는 `tasklist` 의 `Wow.exe`, macOS 는 `ps` 의 실행 파일 이름, 그 밖의 OS 는 확인하지 않고 False).
+    확인하지 못하면 OSError 를 올린다(명령 없음, 종료 코드가 0 이 아님, 시간 초과, 빈 출력). 호출하는 쪽은 이를 "확인하지 못함"으로 멈춘다.
+    `run`(`subprocess.run` 과 같은 모양)과 `host` 는 시험이 주입하는 자리다."""
+    return (host or host_for()).game_running(run)
 
 
 def is_addons_path(p) -> bool:

@@ -406,7 +406,7 @@ class ModuleRunTest(LayoutRunBase):
                                env={**base, "PYTHONPATH": str(site)}, capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(probe.returncode, 0, probe.stderr[-1500:])
         got = json.loads(probe.stdout)
-        self.assertEqual(Path(got["code_dir"]), site)                                   # 이 프로세스의 wask 는 site 의 것이다
+        self.assertEqual(Path(got["code_dir"]).resolve(), Path(site).resolve())        # macOS 는 /var 와 /private/var 가 같은 곳이다
         self.assertTrue(all(got["available"].values()), got["available"])
         # 선택 도구 확인이 `CODE_DIR/local_mcp.py` 없이도 개발 배치와 같은 값을 낸다(없으면 선택 도구가 프롬프트에서 조용히 빠진다)
         import wask.prompts as pr

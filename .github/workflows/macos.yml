@@ -1,0 +1,73 @@
+# macOS 호스트 검사(docs/36c 6.1.1): wheel 을 만들어 macOS 가상환경에 설치하고, 사용자 데이터 경로, 창·트레이 라이브러리 import, 단위 시험을 본다.
+# 실제 Mac 의 메뉴 막대·창·WoW 클라이언트는 보지 않는다(그것은 [미검증]으로 남는다). 비밀과 쓰기 권한은 쓰지 않는다.
+name: macos
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0 (tag v5)
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: wheel 빌드
+        run: uv build --wheel -o dist
+      - name: 가상환경에 wheel 설치(의존 pywebview·pystray 포함)
+        run: |
+          set -eu
+          uv venv --python "$(command -v python)" "$RUNNER_TEMP/venv"
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" dist/*.whl
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: 설치한 패키지의 경로와 시작 파일
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -eu
+          python -X utf8 -c "
+          import wask, wask.wask_paths as wp
+          assert 'site-packages' in wask.__file__, wask.__file__
+          p = str(wp.user_data_root())
+          assert 'Application Support' in p and p.endswith('/wask'), p
+          assert str(wp.user_data_root(variant=wp.DEV)).endswith('/wask-dev')
+          print('user_data_root', p)
+          "
+          test -x "$RUNNER_TEMP/venv/bin/waskw"
+          wask --version
+      - name: 창·트레이 라이브러리 import(건너뛰지 않음)
+        working-directory: ${{ runner.temp }}
+        run: python -X utf8 -c "import webview, pystray; print('webview', webview.__file__); print('pystray', pystray.Icon.__module__)"
+      - name: 단위 시험(이번에 바꾼 모듈)
+        run: >-
+          python -X utf8 -m unittest -v
+          tools/wowf_ask/test_host.py tools/wowf_ask/test_wask_paths.py tools/wowf_ask/test_addon_link.py
+          tools/wowf_ask/test_app_shell.py tools/wowf_ask/test_tray.py tools/wowf_ask/test_shortcuts.py
+          tools/wowf_ask/test_service_variant.py tools/wowf_ask/test_path_sources.py tools/wowf_ask/test_cache_route.py
+          tools/wowf_ask/test_wheel.py
+
+  suite:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0 (tag v5)
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: 단위 시험(tools/wowf_ask 전체)
+        run: python -X utf8 -m unittest discover tools/wowf_ask -p "test_*.py"

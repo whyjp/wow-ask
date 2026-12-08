@@ -1,4 +1,5 @@
-"""트레이 프로세스의 동작(`waskw`·`wask app` 의 기본 동작, docs/36c 11절). Windows 전용.
+"""트레이 프로세스의 동작(`waskw`·`wask app` 의 기본 동작, docs/36c 11절). Windows 와 macOS(메뉴 막대 아이콘, `wask.host` 가 자식 프로세스 인자와
+폴더 열기를 정한다).
 
 프로세스 셋: (1) **트레이 프로세스**(이 모듈): 메인 스레드에서 트레이 아이콘의 메시지 루프를 돌리고, 서비스가 없으면 시작하고(P4b 의 분리 서비스 시작을
 그대로 쓴다), 메뉴 동작과 상태 줄을 맡는다. (2) **서비스 프로세스**: `wask serve`(창 없는 분리 프로세스, 서비스 코드는 트레이를 모른다). (3) **창 프로세스**: 필요할 때
@@ -18,7 +19,7 @@ import subprocess
 import threading
 import time
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
@@ -27,6 +28,7 @@ import wask.proc_identity as proc_identity
 import wask.service_info as service_info
 import wask.tray as tray
 import wask.wask_paths as wask_paths
+from wask.host import Host, host_for
 
 TITLES = {wask_paths.PROD: "와스크", wask_paths.DEV: "와스크 (dev)"}
 STATUS_EVERY_S = 3.0             # 상태 줄을 새로 읽는 간격
@@ -75,37 +77,40 @@ def fetch_state(url: str, *, timeout: float = STATE_TIMEOUT_S) -> "dict | None":
     return d if isinstance(d, dict) else None
 
 
-def _hidden_run(args: list, *, run=subprocess.run):
-    return run(args, capture_output=True, creationflags=CREATE_NO_WINDOW, stdin=subprocess.DEVNULL)
+def _hidden_run(args: list, *, run=subprocess.run, host=None):
+    return run(args, capture_output=True, stdin=subprocess.DEVNULL, **(host or host_for()).popen_kwargs(CREATE_NO_WINDOW))
 
 
-def close_politely(pid: int, *, run=subprocess.run) -> None:
+# 아래 셋은 Windows 의 `taskkill` 이다. 다른 OS 에서는 명령이 없어(OSError) 아무것도 보내지 않는다: 우리가 띄운 창 프로세스는
+# `close_windows` 가 기다린 뒤 `terminate` 로 닫고, 정체를 확인하지 못한 프로세스(`proc_identity` 는 Windows 만 읽는다)는 건드리지 않는다.
+def close_politely(pid: int, *, run=subprocess.run, host=None) -> None:
     """프로세스의 창에 닫기 요청을 보낸다(`taskkill /PID`, 강제 아님). 창이 닫히면서 창 크기·위치가 저장된다."""
     try:
-        _hidden_run(["taskkill", "/PID", str(pid)], run=run)
+        _hidden_run(["taskkill", "/PID", str(pid)], run=run, host=host)
     except OSError:
         pass
 
 
-def kill_tree(pid: int, *, run=subprocess.run) -> None:
+def kill_tree(pid: int, *, run=subprocess.run, host=None) -> None:
     """프로세스와 그 자식을 강제로 끝낸다(`taskkill /F /T`). 정체를 확인한 와스크 서비스가 종료 요청에 응하지 않을 때만 쓴다
     (서비스의 자식인 `claude`·MCP 프로세스도 함께 끝내야 한다)."""
     try:
-        _hidden_run(["taskkill", "/PID", str(pid), "/F", "/T"], run=run)
+        _hidden_run(["taskkill", "/PID", str(pid), "/F", "/T"], run=run, host=host)
     except OSError:
         pass
 
 
-def kill_process(pid: int, *, run=subprocess.run) -> None:
+def kill_process(pid: int, *, run=subprocess.run, host=None) -> None:
     """프로세스 하나만 강제로 끝낸다(`taskkill /F`, 자식 트리는 건드리지 않는다). 정체를 확인한 창 프로세스가 닫기 요청에 응하지 않을 때만 쓴다."""
     try:
-        _hidden_run(["taskkill", "/PID", str(pid), "/F"], run=run)
+        _hidden_run(["taskkill", "/PID", str(pid), "/F"], run=run, host=host)
     except OSError:
         pass
 
 
 def open_folder(path: Path) -> None:
-    os.startfile(str(path))      # noqa: S606  (Windows 탐색기)
+    """OS 의 파일 관리자로 연다(Windows 탐색기, macOS Finder). 열지 못하면 OSError."""
+    host_for().open_folder(path)
 
 
 @dataclass
@@ -131,6 +136,7 @@ class Deps:
     environ: "dict | None" = None
     sleep: Callable = time.sleep
     clock: Callable = time.monotonic
+    host: Host = field(default_factory=host_for)    # 창 프로세스의 생성 인자(`Host.popen_kwargs`)를 정하는 OS
 
 
 # ---------------------------------------------------------------- 상태 줄
@@ -217,7 +223,7 @@ class Controller:
             return None
         try:
             proc = self.d.spawn(self.window_command(view), stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT,
-                                cwd=str(self.paths.shell_dir), env=env, close_fds=True, creationflags=CREATE_NO_WINDOW)
+                                cwd=str(self.paths.shell_dir), env=env, close_fds=True, **self.d.host.popen_kwargs(CREATE_NO_WINDOW))
         except OSError as ex:
             self.d.say(f"창을 열지 못했습니다: {type(ex).__name__}: {ex}")
             self.d.notify_error(self.title, "창을 열지 못했습니다. 자세한 내용은 로그 폴더의 tray.log 에 있습니다.")
