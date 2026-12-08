@@ -295,6 +295,31 @@ docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남
 
 `[미검증]` 칸은 각 어댑터의 유료 관문(docs/21 8.1 의 2a 방식)에서 채운다. 관문은 사용자 승인 뒤에만 돈다(36의 C27: 그때마다 예상 횟수를 제시하고 사전 승인).
 
+### 6.3 도구 서버 공통 규칙(annotations, null 인자, 스키마, 결과 표지)
+
+우리 도구 서버(`wowlocal` 29, `wowwiki` 3, `wowfstate` 6, `wowgame` 4, `wowweb` 1, 모두 43개)와 `wowdb` 프록시(3개)의 공통 규칙이다.
+
+- **annotations**: `tools/list` 응답에만 붙인다. 모델에 가는 도구 정의(`TOOLS`)에는 넣지 않으므로 프롬프트 해시(`test_prompt_hashes`, `test_sells_list`)는 그대로다. 모듈마다 `ANN_READ` 를 기본으로 두고 다른 도구만 `ANNOTATIONS` 에 적는다. `wowdb` 프록시는 원격 `tools/list` 의 값을 그대로 넘기고, 없을 때만 자기 값(읽기 전용, 열린 세계)을 붙인다.
+- **null 인자**: 각 서버의 `tools/call` 입구가 최상위 null 인자를 지운 뒤 도구를 부른다(엄격 함수 도구는 선택 인자를 null 로 채운다). 배열 안의 null(`wow_call` 의 위치 인자)은 그대로다. 필수 인자가 null 이면 생략과 같은 오류다.
+- **스키마**: 모든 array 노드에 `items` 가 있다(`test_tool_schemas`). `wowgame` 의 위치 인자는 `ARG_ITEM`(문자열·숫자·불리언·null·숫자 배열의 `anyOf`)이다.
+판정표(코드를 읽고 도구별로 정했다. 값은 readOnly / destructive / idempotent / openWorld):
+
+| 서버 | 도구 | 값 | 근거 |
+|---|---|---|---|
+| `wowlocal` | `local_*` 28개 | 참 / 거짓 / 참 / 거짓 | 로컬 DB(SQLite) 읽기만 한다 |
+| `wowlocal` | `wowf_io_lookup` | 참 / 거짓 / 참 / **참** | wowf.io 에 GET 하고 조회 캐시만 쓴다(`wowf_io.py`) |
+| `wowwiki` | `wiki_search`, `wiki_read`, `wiki_list` | 참 / 거짓 / 참 / 거짓 | 위키 파일 읽기만 |
+| `wowfstate` | `player_state_index`, `player_state`, `player_notes` | 참 / 거짓 / 참 / 거짓 | 프로필 읽기만 |
+| `wowfstate` | `remember` | **거짓** / 거짓 / 참 / 거짓 | 메모를 더한다. 같은 메모는 무시한다(`add_note_status` 의 `dup`) |
+| `wowfstate` | `forget_note` | **거짓** / **참** / **거짓** / 거짓 | 번호로 메모를 지운다. 지우면 뒤 번호가 당겨져 같은 호출이 다른 메모를 지운다 |
+| `wowfstate` | `request_state` | **거짓** / 거짓 / 참 / 거짓 | 갱신 요청 대기열에 합집합으로 더한다(`add_wants`, `add_wants_file`) |
+| `wowgame` | `wow_api_search`, `wow_api_info` | 참 / 거짓 / 참 / 거짓 | 카탈로그 파일 읽기만 |
+| `wowgame` | `wow_call`, `wow_batch` | **거짓** / 거짓 / **거짓** / **참** | 요청 파일을 쓰고 게임 클라이언트에서 실행한다. 허용 API 는 읽기 전용이지만 라운드·호출 한도를 쓴다 |
+| `wowweb` | `web_fetch` | 참 / 거짓 / 참 / **참** | 공개 웹 페이지 GET |
+| `wowdb` | `search`, `get_entity`, `list_entities` | 참 / 거짓 / 참 / 거짓 | 원격이 준 값 그대로(`wowdb_tools.json`) |
+
+클라이언트가 이 값을 어떻게 쓰는지는 `[미검증]` 이다: Claude Code 가 읽기 전용 도구를 병렬로 부르는지(같은 stdio 서버는 한 번에 한 호출을 처리한다), Codex 가 `approval_policy="never"` 에서 `destructiveHint` 도구를 다르게 다루는지(`forget_note` 는 `enabled_tools` 로 자동 승인된다), agy 가 값을 읽는지.
+
 ## 7. 이미 두 벌인 하네스 로직의 단일화
 
 | 중복 | 위치 | 지금의 차이 `[관찰]` | 단일화 |

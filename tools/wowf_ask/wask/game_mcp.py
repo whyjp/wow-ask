@@ -36,6 +36,12 @@ LATENCY_NOTE = ("게임 호출은 애드온이 다음 폴링 때 실행하므로
 ARG_ITEM = {"anyOf": [{"type": "string"}, {"type": "number"}, {"type": "boolean"}, {"type": "null"},
                       {"type": "array", "items": {"type": "number"}}]}
 
+# 도구 주석(MCP tools/list 의 annotations). 모델에 가는 도구 정의(TOOLS)와 따로 두고 tools/list 응답에만 붙인다(프롬프트 해시 불변).
+# 판정과 근거는 docs/36a 6.3 표. 표에 없는 도구는 ANN_READ(읽기 전용, 파괴 없음, 같은 인자면 같은 결과, 이 PC 밖과 통신 없음)
+ANN_READ = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+_ANN_GAME = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True}   # 게임 클라이언트에서 실행, 라운드·호출 한도를 쓴다
+ANNOTATIONS = {"wow_call": _ANN_GAME, "wow_batch": _ANN_GAME}
+
 TOOLS = [
     {"name": "wow_api_search",
      "description": "WoW 클라이언트 공식 API 카탈로그에서 호출이 허용된 읽기 전용 함수를 이름·설명 키워드로 찾는다. "
@@ -299,7 +305,7 @@ class GameServer:
         if method == "ping":
             return self._ok(mid, {})
         if method == "tools/list":
-            return self._ok(mid, {"tools": TOOLS})
+            return self._ok(mid, {"tools": [{**t, "annotations": ANNOTATIONS.get(t["name"], ANN_READ)} for t in TOOLS]})
         if method == "tools/call":
             params = msg.get("params") or {}
             name, args = params.get("name"), params.get("arguments") or {}

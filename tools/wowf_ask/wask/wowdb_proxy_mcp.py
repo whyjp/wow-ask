@@ -29,6 +29,8 @@ TOOLS_FILE = Path(__file__).resolve().with_name("wowdb_tools.json")
 CALL_TIMEOUT_S = 12.0
 MAX_LINE_BYTES = 1024 * 1024
 MAX_BODY_BYTES = 4 * 1024 * 1024
+# 도구 주석: 원격 tools/list(wowdb_tools.json)에 있으면 그대로 넘기고, 없을 때만 이 값을 붙인다(tools/list 응답에만. docs/36a 6.3)
+ANNOTATIONS = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True}
 
 
 def load_tools(path: Path = TOOLS_FILE) -> list:
@@ -165,7 +167,8 @@ class ProxyServer:
         if method == "ping":
             return _ok(mid, {})
         if method == "tools/list":
-            return _ok(mid, {"tools": self.tools})
+            return _ok(mid, {"tools": [t if isinstance(t.get("annotations"), dict) else {**t, "annotations": ANNOTATIONS}
+                                       for t in self.tools]})
         if method == "tools/call":
             return ("call", mid, params.get("name"), params.get("arguments") or {})
         return _err(mid, -32601, "Method not found")
