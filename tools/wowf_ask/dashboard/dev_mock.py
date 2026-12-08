@@ -1113,10 +1113,13 @@ def usage_view():
 #   s=ready      claude.cli 선택됨·준비됨    s=oauth    claude.oauth 선택됨·로그인됨    s=allok  네 경로 모두 로그인됨
 #   s=404        /api/providers 가 404(오래된 서비스. 가드는 건너뛰어야 한다)
 #   set=<route>:<state>[,...]  경로 상태를 덮어쓴다(state 는 status.state 값)   env=<route>:<KEY>[,...]  환경 변수 이름 표시
-#   receive=paste|loopback  oauth 로그인 받기 방식(agy 는 늘 paste)   hold=1  로그인 진행 상태를 끝내지 않는다   termfail=1  터미널 열기 실패(501)
+#   receive=paste|loopback  oauth 로그인 받기 방식   hold=1  로그인 진행 상태를 끝내지 않는다   termfail=1  터미널 열기 실패(501)
+#   agy 로그인: 본문 `{}` 는 자동 로그인(receive=acp, 주소 없음), `{"mode": "code"}` 는 승인 코드 붙여 넣기(receive=paste)
+#   agy=ok|unsupported|fail|denied|timeout|hold  자동 로그인이 3초 뒤 끝나는 모양: ok 성공, unsupported acp_unsupported, fail auth_failed,
+#            denied 브라우저에서 취소(cancelled), timeout 시간 초과, hold 끝나지 않음. 기본 ok
 #   adapter=0|1  claude.oauth 어댑터 유무(0 이면 상태 unavailable·사유 adapter_missing, 모든 쓰기가 409). 기본은 first·ready 에서 0, oauth·allok 에서 1
-#   url=1  로그인 응답에 인증 주소(url)를 넣는다(claude.cli·codex.cli). agy 는 늘 넣는다(`agy acp --login` 이 주소를 낸다)
-#   agyurl=0  agy 로그인 응답에 주소가 없다(CLI 가 주소를 내지 않는 경우: 화면은 수동 로그인 안내를 보인다)
+#   url=1  로그인 응답에 인증 주소(url)를 넣는다(claude.cli·codex.cli). agy 코드 로그인은 늘 넣는다(`agy acp --login` 이 주소를 낸다)
+#   agyurl=0  agy 코드 로그인 응답에 주소가 없다(CLI 가 주소를 내지 않는 경우: 화면은 수동 로그인 안내를 보인다)
 #   agy 승인 코드: `bad` 는 받은 뒤 실패(invalid_code), `tokenfail` 은 실패(token_exchange_failed), 그 밖은 성공
 #   urlkind=http  url 을 http 주소로 준다(화면은 링크로 쓰지 않아야 한다)
 #   install_after=<초>  설치 안 됨 경로가 그 초 뒤부터 `연결 확인` 에서 설치된 것으로 보인다(logged_out 이 된다). 기본은 끝내 설치 안 됨
@@ -1188,7 +1191,7 @@ def prov_reset(scenario="first", q=None):
     PROV.update({"scenario": scenario, "rev": 7 if scenario != "first" else 1, "selection": sel, "acks": acks, "status": st,
                  "receive": one("receive", "loopback"), "hold": one("hold") == "1", "termfail": one("termfail") == "1",
                  "conflict": one("conflict") == "1", "tiers": one("tiers") == "1", "logins": {},
-                 "url": one("url") == "1", "urlkind": one("urlkind", "https"), "agyurl": one("agyurl", "1") != "0",
+                 "url": one("url") == "1", "urlkind": one("urlkind", "https"), "agyurl": one("agyurl", "1") != "0", "agy": one("agy", "ok"),
                  "install_after": float(one("install_after", "-1")), "t0": time.time(),
                  "fetch_mode": one("fetch", "ok"), "fetch_job": None})
 
@@ -1409,12 +1412,18 @@ def prov_post(path, body):
                 if PROV["url"] or PROV["urlkind"] != "https":
                     extra["url"] = f"{PROV['urlkind']}://auth.example.invalid/oauth?mock=1"
                 lid = "mockLogin" + str(len(PROV["logins"]) + 1).zfill(3)
-                receive = "paste" if r.id == "gemini.agy" else PROV["receive"]
-                if r.id == "gemini.agy":
+                mode = body.get("mode") if isinstance(body, dict) else None
+                if mode is not None and (r.id != "gemini.agy" or mode != "code" or set(body) != {"mode"}):
+                    return _perr("invalid", "로그인 방식이 맞지 않습니다.", 422)
+                receive = PROV["receive"]
+                if r.id == "gemini.agy":                 # 기본은 ACP 자동 로그인(주소 없음), `코드로 로그인` 은 승인 코드 붙여 넣기
                     extra.pop("url", None)
-                    if PROV["agyurl"]:
+                    receive = "paste" if mode == "code" else "acp"
+                    if receive == "paste" and PROV["agyurl"]:
                         extra["url"] = PROV_AGY_URL
-                PROV["logins"][lid] = {"route": r.id, "t0": time.time(), "state": "awaiting_code" if receive == "paste" else "awaiting_browser"}
+                    if receive == "acp":
+                        extra["url"] = None
+                PROV["logins"][lid] = {"route": r.id, "t0": time.time(), "receive": receive, "state": "awaiting_code" if receive == "paste" else "awaiting_browser"}
                 if r.auth == "oauth_pkce":      # CLI 가 인증을 하는 경로(cli_web)는 상태를 logging_in 으로 두지 않고 login_state 로 진행을 본다
                     st["state"] = "logging_in"
                 return 202, {"schema": 1, "kind": "browser", "login_id": lid, "receive": receive, "expires_at": int(time.time() + 300 if r.id == "gemini.agy" else time.time() + 600), **extra}
@@ -1460,6 +1469,15 @@ def prov_login_state(rid, lid):
         age = time.time() - lg["t0"]
         if lg["state"] == "exchanging" and age > 1.5:
             lg["state"] = "failed" if lg.get("fail") else "succeeded"
+        elif lg["state"] == "awaiting_browser" and lg.get("receive") == "acp":
+            if PROV["agy"] == "hold" or PROV["hold"] or age <= 3:
+                pass
+            else:
+                end = {"unsupported": ("failed", "acp_unsupported"), "fail": ("failed", "auth_failed"), "denied": ("failed", "cancelled"),
+                       "timeout": ("timeout", None)}.get(PROV["agy"], ("succeeded", None))
+                lg["state"] = end[0]
+                if end[1]:
+                    lg["fail"] = end[1]
         elif lg["state"] == "awaiting_browser" and not PROV["hold"] and age > 3:
             lg["state"] = "succeeded"
         if lg["state"] == "succeeded":
@@ -1468,7 +1486,7 @@ def prov_login_state(rid, lid):
         if lg["state"] == "failed":
             out["error_code"] = lg.get("fail") or "login_failed"
         if rid == "gemini.agy":
-            if PROV["agyurl"] and lg["state"] in ("awaiting_code",):
+            if PROV["agyurl"] and lg.get("receive") == "paste" and lg["state"] in ("awaiting_code",):
                 out["url"] = PROV_AGY_URL
         elif PROV["url"] and lg["state"] in ("awaiting_browser", "awaiting_code"):
             out["url"] = f"{PROV['urlkind']}://auth.example.invalid/oauth?mock=1"      # 인증 주소는 시작 응답이나 진행 응답에서 나온다

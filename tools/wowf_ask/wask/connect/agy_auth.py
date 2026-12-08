@@ -1,5 +1,5 @@
 """`gemini.agy` 인증 공급자(docs/36e 4.3, 36b 6.3). `agy` 에는 상태 명령과 로그아웃 하위 명령이 없다(`agy --help` 의 하위 명령은 acp, agent(s), changelog,
-conversations, help, install, mcp, mic-serve, models, plugin(s), remote-control, update, usage 뿐이다 `[관찰 agy 1.5.26]`). 로그인은 `agy acp --login` 으로 한다.
+conversations, help, install, mcp, mic-serve, models, plugin(s), remote-control, update, usage 뿐이다 `[관찰 agy 1.5.26]`). 로그인은 `agy acp`(ACP)로 하고 보조는 `agy acp --login` 이다.
 
 - **상태는 `unknown` 으로 시작하고 질의 결과로 바뀐다**(가): 질의가 성공하면 `logged_in`, `authentication required` 로 끝나면 `logged_out`.
   실행기가 실행 끝에 `outcome_sink(상태 캐시)` 가 돌려준 함수를 불러 알린다(`AgyCliExecutor.for_runtime`). 추가 호출은 없다.
@@ -7,17 +7,22 @@ conversations, help, install, mcp, mic-serve, models, plugin(s), remote-control,
   로, 서비스 시작 때의 확인은 agy 제외로 건너뛴다). 그래서 `status()` 는 `--version`(모델 호출 아님)을 확인한 뒤 **가장 짧은 `agy -p` 를 한 번** 돌린다.
   동시에 여러 번 불려도 호출은 한 번이고 결과를 같이 쓴다. 보기(`GET /api/providers`)·로그인·로그아웃·폴링은 이 호출을 만들지 않는다.
   호출은 모델 호출 1회가 한도에서 차감되고 Google 로 요청이 간다(버튼에 그 사실을 적는다. C13).
-- **로그인은 창 없는 웹 로그인에 승인 코드를 붙여 넣는 방식이다**(`Route.auth` 는 `cli_web`, 공용 흐름 `web_login.WebLoginAuth`, `receive` 는 `paste`).
-  와스크는 `agy acp --login` 을 창 없는 자식(`CREATE_NO_WINDOW`, stdin 파이프, 잡 오브젝트 없이)으로 실행한다. CLI 는 TTY 없이도 stdout 에
-  `Open this link in a browser to log in with Google:` 다음 줄에 Google 인증 주소(`redirect_uri` 는 원격 페이지 antigravity.google/oauth-callback)를 내고
-  `Then paste the authorization code, or the full URL of the page you land on, and press Enter:` 로 stdin 을 기다린다 `[관찰 agy 1.5.26]`.
-  로컬 포트를 열지 않고 브라우저도 열지 않는다: 화면이 주소를 링크로 보이고, 사용자가 Google 동의 뒤 받은 코드(또는 도착 주소)를 "승인 코드" 칸에 붙여 넣으면
-  `login_code()` 가 stdin 에 한 번 쓰고 닫는다. 코드 값은 어디에도 남기지 않는다. 토큰은 CLI 가 저장한다(와스크는 읽지 않는다).
+- **로그인은 ACP 자동 로그인이다**(`Route.auth` 는 `cli_web`, `login()` 의 받기 방식 `acp`). 와스크는 `agy acp` 를 창 없는 자식(`CREATE_NO_WINDOW`,
+  stdin·stdout 바이너리 파이프, stderr 는 버림, 잡 오브젝트 없이, 저장소 인자 없이)으로 띄우고 `acp_login.authenticate` 가 `initialize` → `authenticate(oauth-personal)`
+  를 한 번 보낸다. agy 가 기본 브라우저를 직접 열고 로컬 콜백으로 끝을 받는다 `[관찰 agy 1.5.26, 격리 홈]`. 화면에는 주소·코드 칸이 없다(와스크는 주소·코드·토큰을 받지 않는다).
+  흐름: awaiting_browser → succeeded | failed(`auth_failed`·`cancelled`(브라우저에서 취소로 보이는 오류)·`acp_unsupported`·`login_failed`) | cancelled | timeout(5분).
+  성공 응답(또는 응답 없이 종료 코드 0) 뒤에는 stdin 을 닫아 agy 가 스스로 끝나게 하고(`ACP_EXIT_WAIT_S` 안에 안 끝나면 agy 프로세스 하나만 끝낸다. 트리는 건드리지 않는다:
+  agy 가 연 브라우저가 자손일 수 있다) `_confirm_status` 로 확인한다. 와스크의 취소·시간 초과만 자식 트리를 끝낸다.
+- **보조 로그인 `login("code")`**(화면의 `코드로 로그인`): 창 없는 `agy acp --login` 에 승인 코드를 붙여 넣는다(공용 흐름 `web_login.WebLoginAuth`, `receive` 는 `paste`).
+  stdin 파이프로 실행하면 CLI 는 stdout 에 `Open this link in a browser to log in with Google:` 다음 줄에 Google 인증 주소(`redirect_uri` 는 원격 페이지
+  antigravity.google/oauth-callback)를 내고 `Then paste the authorization code, or the full URL of the page you land on, and press Enter:` 로 stdin 을 기다린다 `[관찰 agy 1.5.26]`.
+  화면이 주소를 링크로 보이고, 사용자가 받은 코드(또는 도착 주소)를 "승인 코드" 칸에 붙여 넣으면 `login_code()` 가 stdin 에 한 번 쓰고 닫는다. 코드 값은 어디에도 남기지 않는다.
   실패 사유(`_classify_line`): `invalid_grant` → `invalid_code`, 그 밖의 `token exchange failed` → `token_exchange_failed`,
-  `login cancelled`(코드 없이 stdin 이 닫힘) → `cancelled`, 그 밖의 0 이 아닌 종료 → `login_failed` `[관찰 문구]`. 와스크 쪽 취소·5분 시간 초과는 흐름 상태 cancelled·timeout 이다.
-  성공 판정(`_confirm_status`): 종료 코드 0 뒤 **`agy usage --json` 한 번**(모델 호출 아님, 로그인이 필요한 무료 읽기)이 종료 코드 0 이고 `status` 가 `SUCCESS` 면
+  `login cancelled`(코드 없이 stdin 이 닫힘) → `cancelled`, 그 밖의 0 이 아닌 종료 → `login_failed` `[관찰 문구]`.
+- 성공 판정(`_confirm_status`, 두 방식 공통): **`agy usage --json` 한 번**(모델 호출 아님, 로그인이 필요한 무료 읽기)이 종료 코드 0 이고 `status` 가 `SUCCESS` 면
   `logged_in` 이고 상태 캐시에 쓴다. 그 밖은 `failed`(`login_failed`)다. 연결 확인(`agy -p`)은 부르지 않는다. 격리 위반 차단 중에는 로그인이 차단을 풀지 않는다.
-  성공 때의 종료 코드 0, 저장 위치(Windows 자격 증명 관리자 `gemini:antigravity`), 이미 로그인된 상태에서의 덮어쓰기 동작은 실제 로그인으로 확인하지 않았다 `[미검증]`.
+  토큰은 CLI 가 저장한다(Windows 자격 증명 관리자 `gemini:antigravity`, 와스크는 읽지 않는다). `authenticate` 성공 응답의 모양·소요 시간, 이미 로그인된 상태와
+  브라우저 취소 때의 동작, 인자 없는 `agy` 와의 로그인 공유는 실제 로그인으로 확인하지 않았다 `[미검증]`. ACP `logout` 은 부르지 않는다.
 - **로그아웃은 지원하지 않는다**(501 `not_implemented`): 로그아웃 하위 명령이 없고 대화형 `/logout` 뿐이다. 화면은 "agy 를 실행해 /logout 을 입력하세요" 로 안내한다.
 - **격리 위반 뒤에는 서비스가 살아 있는 동안 차단한다**(`policy_blocked`, 사유 `isolation_violation`). 상태 캐시의 값은 TTL(300초)이 지나거나 `연결 확인`이
   덮으면 사라지므로, 이 객체의 `blocked` 가 따로 기억하고 실행기가 실행 전에 본다(`AgyCliExecutor` 의 `is_blocked`). 다른 결과로 풀리지 않는다.
@@ -38,7 +43,7 @@ import json
 import re
 
 import wask.wask_paths as wask_paths
-from wask.connect import child_env, cli_locate, errors, spawn, web_login
+from wask.connect import acp_login, child_env, cli_locate, errors, spawn, web_login
 from wask.connect.cli_locate import CliLocator, CliSpec, Located
 from wask.connect.errors import ConnectError
 from wask.connect.jobobj import CREATE_NO_WINDOW
@@ -46,7 +51,14 @@ from wask.connect.status import RouteStatus
 from wask.executors import agy_cli
 
 AGY = CliSpec("agy", ("agy",), (1, 0, 0), (1, 5, 26))
-LOGIN_ARGS = ("acp", "--login")         # 창 없는 로그인(주소 출력 뒤 stdin 으로 승인 코드를 받는다)
+ACP_ARGS = ("acp",)                     # 자동 로그인: ACP 서버(JSON-RPC stdio)에 authenticate(oauth-personal) 한 번
+LOGIN_ARGS = ("acp", "--login")         # 보조 로그인(`코드로 로그인`): 주소 출력 뒤 stdin 으로 승인 코드를 받는다
+LOGIN_MODE_CODE = "code"                # 로그인 요청 본문 `{"mode": "code"}` → 보조 로그인
+LOGIN_MODES = (LOGIN_MODE_CODE,)
+RECEIVE_ACP = "acp"                     # 로그인 응답의 받기 방식(agy 가 브라우저를 열고 끝을 받는다. 화면에 주소·코드 칸이 없다)
+ACP_EXIT_WAIT_S = 5.0                   # stdin 을 닫은 뒤 agy 가 스스로 끝나기를 기다리는 한도(관찰: 0.02초에 0 으로 끝난다)
+# ACP 결과 → 흐름의 실패 사유 코드(취소·시간 초과는 흐름 상태 cancelled·timeout)
+ACP_FAIL = {acp_login.AUTH_FAILED: "auth_failed", acp_login.DENIED: "cancelled", acp_login.ACP_UNSUPPORTED: "acp_unsupported"}
 USAGE_ARGS = ("usage", "--json")        # 로그인 확인용 무료 읽기(모델 호출 아님)
 USAGE_TIMEOUT_S = 20.0
 # 출력 줄 → 실패 사유 코드(먼저 맞는 것). 줄 원문은 두지 않는다
@@ -123,15 +135,30 @@ def usage_ok(returncode, text) -> bool:
     return isinstance(doc, dict) and doc.get("status") == "SUCCESS"
 
 
+def _let_exit(proc, wait_s: float = None):
+    """stdin 을 닫은 자식이 스스로 끝나기를 기다린다. 한도 안에 끝나지 않으면 그 프로세스 하나만 끝낸다(트리는 끝내지 않는다). 종료 코드(모르면 None)."""
+    try:
+        return proc.wait(timeout=ACP_EXIT_WAIT_S if wait_s is None else wait_s)
+    except Exception:
+        pass
+    try:
+        proc.kill()
+        return proc.wait(timeout=5)
+    except Exception:
+        return None
+
+
 class AgyAuth(web_login.WebLoginAuth):
     route_id = "gemini.agy"
     cli_name = AGY.name
     login_args = LOGIN_ARGS
+    login_modes = LOGIN_MODES
     thread_tag = "agy"
-    receive = web_login.RECEIVE_PASTE
+    receive = web_login.RECEIVE_PASTE          # 보조 로그인(`mode="code"`)의 받기 방식. 기본 로그인은 RECEIVE_ACP
 
     def __init__(self, ctx, *, locator: CliLocator | None = None, spawner: "spawn.ChildSpawner | None" = None, cache=None):
         super().__init__(ctx)
+        self.acp_init_timeout_s = acp_login.INIT_TIMEOUT_S
         self._cache = cache
         self._blocked: str | None = None
         self._flight: _Flight | None = None
@@ -261,7 +288,61 @@ class AgyAuth(web_login.WebLoginAuth):
             return RouteStatus("logged_out", ins.version, checked_at=now, env_keys=env_keys, notes=notes)
         return RouteStatus("unknown", ins.version, checked_at=now, env_keys=env_keys, notes=(*notes, NOTE_CHECK_FAILED))
 
-    # ---------- 로그인(창 없는 `agy acp --login` + 승인 코드 붙여 넣기: web_login.WebLoginAuth) ----------
+    # ---------- 로그인: 기본은 ACP 자동 로그인, 보조는 승인 코드 붙여 넣기(web_login.WebLoginAuth) ----------
+    def login(self, mode: str | None = None) -> dict:
+        """`mode` 없음: ACP `authenticate`(agy 가 브라우저를 열고 로컬 콜백으로 끝낸다). `mode="code"`: 창 없는 `agy acp --login` + 승인 코드 붙여 넣기."""
+        if mode == LOGIN_MODE_CODE:
+            return super().login()
+        if mode is not None:
+            raise ConnectError(422, "invalid")
+        flow = self._spawn_flow(ACP_ARGS, "awaiting_browser", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            threading.Thread(target=self._acp_run, args=(flow,), daemon=True, name="wask-agy-login-acp").start()
+        except BaseException as e:
+            web_login.end(flow.proc)
+            flow.close_stdin()
+            flow.finish(("failed", "login_failed"))
+            if isinstance(e, Exception):
+                raise ConnectError(500, "login_failed")
+            raise
+        return {"kind": "browser", "login_id": flow.id, "receive": RECEIVE_ACP, "expires_at": flow.expires_at, "url": None}
+
+    def _acp_run(self, flow) -> None:
+        """ACP 흐름 하나를 끝까지 본다. 취소·시간 초과는 자식 트리를 끝낸다. 그 밖(성공·실패·자식 종료)은 stdin 을 닫아 agy 가 스스로 끝나게 하고,
+        `ACP_EXIT_WAIT_S` 안에 끝나지 않으면 agy 프로세스 하나만 끝낸다(트리는 건드리지 않는다: agy 가 연 브라우저를 닫지 않는다)."""
+        proc = flow.proc
+        ch = acp_login.Channel(proc.stdin, proc.stdout)
+        try:
+            ch.start("wask-agy-login-acp-read")
+            got = acp_login.authenticate(ch, deadline=flow.deadline, stop=flow.cancelled, init_timeout=self.acp_init_timeout_s)
+            if got in (acp_login.STOPPED, acp_login.TIMEOUT) or flow.cancelled.is_set():
+                web_login.end(proc)
+                ch.close()
+                flow.finish(("cancelled", None) if flow.cancelled.is_set() or got == acp_login.STOPPED else ("timeout", None))
+                return
+            ch.close()
+            rc = _let_exit(proc)
+            if got == acp_login.OK or (got == acp_login.EXITED and rc == 0):
+                outcome = self._after_exit(0)                    # `agy usage --json` 한 번으로 확인하고 상태 캐시에 쓴다
+            elif got == acp_login.EXITED:
+                outcome = ("failed", ACP_FAIL[acp_login.AUTH_FAILED])
+            else:
+                outcome = ("failed", ACP_FAIL.get(got, "login_failed"))
+            flow.finish(("cancelled", None) if flow.cancelled.is_set() else outcome)
+        except BaseException:
+            web_login.end(proc)
+            flow.finish(("failed", "login_failed"))
+        finally:
+            ch.close()
+            reader = ch.reader
+            if reader is not None:
+                reader.join(2.0)
+            if reader is None or not reader.is_alive():      # 읽는 중에 닫으면 막힐 수 있어 읽기가 끝난 뒤에만 닫는다
+                try:
+                    proc.stdout.close()
+                except Exception:
+                    pass
+
     def _login_parts(self) -> tuple:
         loc, sp = self._loc, self._sp
         if loc is None or sp is None:

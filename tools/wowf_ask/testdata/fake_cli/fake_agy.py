@@ -5,7 +5,7 @@
 허용 규칙이 없는 MCP 요청은 자동 거부(응답이 비고 `denied_actions` 가 붙는다)한다.
 
 사용: python fake_agy.py --scenario <이름> [--record <파일>] [--pidfile <파일>] <실제 agy 인자…>
-  `--version` | `-p <프롬프트> --output-format json|stream-json …` | `usage --json` | `acp --login`
+  `--version` | `-p <프롬프트> --output-format json|stream-json …` | `usage --json` | `acp --login` | `acp`(ACP 로그인, `acp_server`)
   `acp --login` 은 실제 agy 1.5.26 의 창 없는 로그인 출력을 따른다 `[관찰]`: 안내 줄, 들여 쓴 Google 인증 주소, 붙여 넣기 안내 뒤 stdin 한 줄을 읽는다.
   시나리오 값 `login`: ok(맞는 코드 `GOOD_CODE` 또는 그 코드가 든 도착 주소면 0, 틀리면 invalid_grant 문구와 1, EOF 면 cancelled 문구와 1) |
   token_fail(어떤 코드든 교환 실패 문구와 1) | no_url(주소 없이 stdin 대기) | silent(출력 없이 멈춤) | exit_now(주소 없이 곧바로 0) | grandchild(손자를 띄우고 stdin 대기).
@@ -212,6 +212,97 @@ def login_flow(spec, rec, pidfile):
     return 0
 
 
+AUTH_METHODS = [{"id": "oauth-personal", "name": "Log in with Google", "description": "Log in with your Google account"},
+                {"id": "oauth-business", "name": "Log in with Gemini Enterprise", "description": "Log in with your Gemini Enterprise account"},
+                {"id": "gemini-api-key", "name": "Gemini API key", "description": "Use an API key with Gemini Developer API"},
+                {"id": "agent-platform", "name": "Gemini Enterprise Agent Platform", "description": "Application Default Credentials"}]
+
+
+def acp_server(spec, rec, pidfile):
+    """`agy acp`(ACP JSON-RPC stdio) 의 로그인 부분만 흉내 낸다. initialize 응답은 실제 agy 1.5.26 의 모양을 줄인 것이다 `[관찰]`.
+    stdin EOF 에는 실제처럼 곧바로 0 으로 끝난다 `[관찰]`. 시나리오 값 `acp`:
+      ok(지연 `acp_delay` 초 뒤 빈 객체 결과) | error(오류 응답) | denied(사용자 취소로 보이는 오류 응답) | silent(authenticate 에 답하지 않음) |
+      exit0·exit1(authenticate 를 받고 응답 없이 그 코드로 종료) | no_oauth(authMethods 에 oauth-personal 없음) | init_error(initialize 오류) |
+      noinit(initialize 에 답하지 않음) | grandchild(손자를 띄우고 답하지 않음) | ask(답하기 전에 클라이언트에 요청을 보내 답을 기다린 뒤 성공) |
+      noisy(JSON 아닌 줄·잘린 줄·긴 줄·알림·다른 id 의 응답을 섞은 뒤 성공) | stray_error(다른 id 의 성공 응답을 먼저 보내고 오류 응답).
+    기록(`kind` acp): 받은 메서드 이름, authenticate 의 methodId, 클라이언트가 요청에 답한 오류 코드, 받은 환경 변수 이름만(값 없음)."""
+    mode = spec.get("acp", "ok")
+    delay = float(spec.get("acp_delay", 0.3))
+
+    def note(**kw):
+        if rec:
+            with open(rec, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"kind": "acp", "env_names": sorted(os.environ), **kw}) + "\n")
+
+    def send(doc):
+        sys.stdout.buffer.write((json.dumps(doc) + "\n").encode("utf-8"))
+        sys.stdout.buffer.flush()
+
+    def raw(b):
+        sys.stdout.buffer.write(b)
+        sys.stdout.buffer.flush()
+
+    def read():
+        line = sys.stdin.buffer.readline()
+        if not line:
+            return None
+        try:
+            return json.loads(line.decode("utf-8"))
+        except ValueError:
+            return {}
+
+    while True:
+        msg = read()
+        if msg is None:                       # EOF: 실제 agy 처럼 곧바로 0
+            note(event="eof")
+            return 0
+        method, rid = msg.get("method"), msg.get("id")
+        if method == "initialize":
+            note(method=method, params=msg.get("params"))
+            if mode == "noinit":
+                continue
+            if mode == "init_error":
+                send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32603, "message": "internal error"}})
+                continue
+            methods = [m for m in AUTH_METHODS if mode != "no_oauth" or m["id"] != "oauth-personal"]
+            if mode == "noisy":
+                raw(b"not json at all\n")
+                raw(b'{"jsonrpc":"2.0","id":' + str(rid).encode() + b',"result":{"authMe\n')          # 잘린 줄(같은 id 지만 JSON 이 아니다)
+                raw(b"x" * (300 * 1024) + b"\n")                                                    # 상한을 넘는 긴 줄
+                send({"jsonrpc": "2.0", "method": "session/update", "params": {"note": "알림"}})
+                send({"jsonrpc": "2.0", "id": 999, "result": {"authMethods": []}})                  # 보내지 않은 id 의 응답
+            send({"jsonrpc": "2.0", "id": rid, "result": {"protocolVersion": 1, "agentCapabilities": {"auth": {"logout": {}}},
+                                                          "agentInfo": {"name": "Antigravity ACP Server", "version": spec["version"]},
+                                                          "authMethods": methods}})
+        elif method == "authenticate":
+            note(method=method, method_id=(msg.get("params") or {}).get("methodId"))
+            if mode in ("silent", "grandchild"):
+                if mode == "grandchild":
+                    gc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+                    if pidfile:
+                        Path(pidfile).write_text(json.dumps({"child": os.getpid(), "grandchild": gc.pid}), encoding="utf-8")
+                continue
+            if mode in ("exit0", "exit1"):
+                return 0 if mode == "exit0" else 1
+            time.sleep(delay)
+            if mode == "ask":
+                send({"jsonrpc": "2.0", "id": "agent-1", "method": "session/request_permission", "params": {"x": 1}})
+                reply = read()
+                note(event="client_reply", error_code=((reply or {}).get("error") or {}).get("code"), reply_id=(reply or {}).get("id"))
+                if not reply or (reply.get("error") or {}).get("code") != -32601:
+                    continue                  # 답이 맞지 않으면 끝내 응답하지 않는다
+            if mode == "stray_error":
+                send({"jsonrpc": "2.0", "id": rid + 100, "result": {}})
+            if mode in ("error", "stray_error"):
+                send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32000, "message": "Authentication failed: token exchange failed"}})
+            elif mode == "denied":
+                send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32000, "message": "Authentication cancelled: access_denied"}})
+            else:
+                send({"jsonrpc": "2.0", "id": rid, "result": {}})
+        elif rid is not None and method:
+            send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": "method not found"}})
+
+
 def usage_cmd(spec, rec):
     mode = spec.get("usage", "ok")
     if rec:
@@ -241,6 +332,8 @@ def main(argv):
         return 0
     if argv[:2] == ["acp", "--login"]:
         return login_flow(spec, rec, pidfile)
+    if argv == ["acp"]:
+        return acp_server(spec, rec, pidfile)
     if argv[:1] == ["usage"]:
         return usage_cmd(spec, rec)
     bad = unknown_flag(argv)

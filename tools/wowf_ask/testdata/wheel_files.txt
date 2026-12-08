@@ -18,6 +18,7 @@ wask/claude_runner.py
 wask/cli.py
 wask/collect.py
 wask/connect/__init__.py
+wask/connect/acp_login.py
 wask/connect/agy_auth.py
 wask/connect/api.py
 wask/connect/auth_url.py
