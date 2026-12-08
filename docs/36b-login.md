@@ -179,7 +179,27 @@ oauth_pkce (UD 8절 그대로):
 
 - 상태: `codex login status`. 출력 형식이 문서에 없고 이 PC 에서 본 것은 한 줄("Logged in using ChatGPT")이다 `[관찰 docs/22 2.3]`. 종료 코드와 "ChatGPT" 방식 여부만 읽고, 파싱에 실패하면 `unknown` 으로 둔다.
 - 방식 강제: 설정 키 `forced_login_method`(chatgpt/api)가 있다 `[인용 LG B]`. 실행 때 `-c` 로 줄 수 있는지는 관문에서 확인한다 `[미검증]`.
-- 실행(docs/21 5.1 처방 + 새 사실): `codex exec --json --output-schema <파일> --ephemeral -s read-only -C <빈 폴더> --skip-git-repo-check`, MCP 는 호출마다 `-c mcp_servers.<이름>={…}` 와 `tool_timeout_sec=18`, `default_tools_approval_mode="approve"`(비대화 `approval_policy="never"` 에서는 승인이 필요한 MCP 호출이 거부된다 `[관찰 codex 0.172]`), 시스템 프롬프트는 `-c model_instructions_file=<임시 파일>`(웹 도구가 붙으면 뒤에 이름 대응 안내를 덧붙인다), 웹 검색은 `web_search="live"`(요청에 WebSearch 가 있을 때) 또는 `"disabled"`, 웹 문서 읽기는 `wowweb` 서버(`web_fetch` 만 허용), 셸은 `features.shell_tool=false`.
+- 실행(docs/21 5.1 처방 + 새 사실): `codex exec --json --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules -s read-only -C <빈 폴더> --output-schema <파일>`, MCP 는 호출마다 `-c mcp_servers.<이름>={…}` 와 `tool_timeout_sec=18`, `default_tools_approval_mode="approve"`(비대화 `approval_policy="never"` 에서는 승인이 필요한 MCP 호출이 거부된다 `[관찰 codex 0.172]`), 시스템 프롬프트는 `-c model_instructions_file=<임시 파일>`(웹 도구가 붙으면 뒤에 이름 대응 안내를, 깊은 답이면 맨 끝에 형태 꼬리 문장을 덧붙인다), 웹 검색은 `web_search="live"`(요청에 WebSearch 가 있을 때) 또는 `"disabled"`, 웹 문서 읽기는 `wowweb` 서버(`web_fetch` 만 허용), 셸은 `features.shell_tool=false`.
+- 부가 블록·사용자 계층 끄기(`codex_cli.QUIET_KEYS`, 모두 `-c <키>=false`, `approval_policy` 바로 뒤·MCP 서버 앞): Codex 는 우리 지침(`model_instructions_file`) **뒤에** skills 목록, codex_apps 지연 도구 목록, 추천 plugin, collaboration_mode, multi_agent_role·multi_agent_mode 같은 developer 메시지를 붙이고, `--ignore-user-config` 로는 이것들이 빠지지 않는다. 키와 근거(codex 0.172, `codex debug prompt-input` 렌더 비교와 `codex features list` `[관찰]`):
+
+  | 키 | 빠지는 것 | 근거 |
+  |---|---|---|
+  | `features.apps` | codex_apps 지연 도구 목록 | 렌더 차이 |
+  | `features.plugins` | 추천 plugin 목록 | 렌더 차이 |
+  | `skills.include_instructions` | skills 목록 | 렌더 차이 |
+  | `include_collaboration_mode_instructions` | collaboration_mode | 렌더 차이 |
+  | `agents.enabled` | multi_agent_role·multi_agent_mode, 하위 에이전트 도구 | 렌더 차이(`features.multi_agent=false` 만으로는 이 두 블록이 남는다) |
+  | `features.multi_agent` | 구형 하위 에이전트 기능 | features 목록의 키. 렌더 차이 없음 |
+  | `features.hooks` | 사용자 `hooks.json` 실행 | features 목록의 키. 실행 동작이라 렌더로 확인할 수 없다 |
+  | `features.memories` | 사용자 메모리 | features 목록의 키. 실행 동작이라 렌더로 확인할 수 없다 |
+
+  부가 블록의 렌더 크기는 약 13.7k자에서 약 0.8k자(짧은 권한 안내와 환경 문맥)로 준다. 렌더는 사용자 설정을 읽은 상태라 근사치다(`debug prompt-input` 은 `--ignore-user-config` 를 받지 않는다). 실제 호출의 입력 토큰은 도구 호출이 없는 위치 질문에서 21.3k 에서 15.1k 로 줄었다 `[관찰 n=2]`. 보이지 않는 앱·하위 에이전트 도구를 모델이 불러 격리 위반으로 끝나는 경로도 함께 닫힌다. codex 0.172 는 **모르는 키를 조용히 무시**하고(종료 코드 0, 렌더 변화 없음) **값 타입이 틀리면 실행 전체를 거부**한다(`invalid type … expected a boolean`) `[관찰]`. 그래서 시험(`test_codex_executor.QuietAndShapeTest`)이 키 이름 표와 argv 골든, 모든 값이 TOML 불리언 `false` 임을 고정한다. codex 를 올리면 `codex debug prompt-input` 으로 키가 아직 효과가 있는지 다시 확인한다.
+- 형태 꼬리 문장(`codex_cli.shape_note`, 깊은 답만): 스키마에 `lines` 와 `report` 가 있는 요청이면 지침 파일 맨 끝(`web_note` 뒤)에 아래 문장을 붙인다. 정책 프롬프트의 lines·report 규칙을 다시 짚을 뿐 새 규칙이 아니고 질문 범주와 무관하다. 빠른 답·검증·salvage·스키마 없는 요청에는 붙이지 않으므로 그 지침 파일은 시스템 프롬프트(와 `web_note`)와 바이트까지 같다. 시스템 프롬프트 본문 바이트는 어느 경우에도 바뀌지 않는다.
+
+  > [답 형태] 위 지침의 lines 와 report 규칙을 끝까지 지킨다. lines 는 첫 줄에 질문의 핵심 답을 쓰고, 이어서 조회 결과로 확인된 항목을 빠뜨리지 말고 한 줄에 하나씩 적는다. report 는 비워 두지 말고 headline 과 sections 를 채우며, 불확실하거나 확인하지 못한 부분이 있으면 caveats 에 적는다.
+
+  근거: codex 는 긴 지침 중간의 형태 규칙을 따르지 않아 report 를 비우고 항목을 줄였다. 꼬리 문장과 부가 블록 끄기를 함께 둔 대조(로컬 DB 켬, 사전 조회 포함, 각 n=1~2)에서 위치·퀘스트·기술 랭크 세 범주 모두 report 의 headline·sections 가 채워졌고, 둘 다 없는 대조군은 세 범주 모두 report 가 비었다 `[관찰]`.
+- 세션 파일(`--ephemeral`): 유지한다. Codex 의 `prompt_cache_key` 는 세션 id 에서 나오고(`client.rs` `session_derived_cache_key`) `exec` 은 호출마다 새 세션이라, 이 플래그를 빼도 호출 사이에 캐시 키가 이어지지 않는다. 빼면 대화 전문(지침, 질문, 캐릭터 정보, 도구 결과)이 `CODEX_HOME` 의 세션 파일로 쌓인다. 한 호출 안의 여러 모델 요청 사이에는 캐시가 된다(도구를 부른 호출에서 `cached_input_tokens` 32k~50k) `[관찰]`.
 - 구조화 출력: `--output-schema` 는 OpenAI 엄격 구조화 출력이다. 하네스 스키마를 그대로 주면 `turn.failed`(`invalid_json_schema`, "'schema.additionalProperties' is required to be supplied and to be false when strict is true")로 끝난다 `[관찰 codex 0.172, 2026-12-08]`. 실행기(`codex_cli.to_strict`)가 스키마를 복사해 변환한다: 모든 object 에 `additionalProperties:false`, 모든 속성을 `required` 에 넣고 원래 선택이던 속성은 널 허용 유니온(`["<type>","null"]`, enum 은 값에 null 추가)으로 두며, 타입 없는 속성(`report.title`·`headline`·`sections`·`table`·`caveats`, `sources`)은 `STRICT_FILL` 표의 모양(소비 쪽 `clean_report`·`clean_sources` 가 읽는 모양: sections=[{heading, items[]}], table={title, columns[], rows[][]}, sources=[{title, url}], 나머지는 문자열 또는 문자열 배열)으로 채운다. 표에 없는 타입 없는 속성이나 지원하지 않는 키워드가 있으면 시작을 거부한다(질의 오류 `schema_unsupported`, 프로세스를 만들지 않는다). `maxLength`·`maxItems` 는 엄격 모드가 받는다 `[관찰 2026-12-08]`. 받는지 확인하지 못한 검증 키워드(`minLength`, `minItems`, `pattern`, `format` 등)는 지우고 설명문에만 남긴다. 4개 스키마(`FAST_SCHEMA`, `SCHEMA`, `SALVAGE_SCHEMA`, `VERIFY_SCHEMA`) 모두 실제 호출에서 `turn.completed` 와 스키마에 맞는 JSON 이 왔고, 어댑터 전체 경로(`CodexCliExecutor.run`)로 `SCHEMA` 의 report·sources 가 `clean_report`·`clean_sources` 를 통과했다 `[관찰 2026-12-08]`.
 - 응답 후처리: 변환이 만든 null(원래 선택이던 속성)은 원래 스키마 기준으로 재귀해 지워 하네스가 키 없음 모양을 받게 한다(`strip_nulls`). 원래 스키마의 type·enum·required·items 로 검증하고(`conforms`) 어긋나면 `bad_output` 이다.
 - 스키마 거부 분류: `turn.failed` 문구에 `invalid_json_schema` 가 있으면 `invalid_json_schema`(어댑터 결함)로 분류한다. 인증·한도·네트워크 분류보다 먼저 보고 `turn_failed` 하나로 뭉치지 않는다. 문구 원문은 남기지 않는다. 대시보드 오류 표(`app.js` `ERRORS`)에는 이 분류와 `schema_unsupported` 의 한국어 문구가 없어 코드 이름이 그대로 보인다.

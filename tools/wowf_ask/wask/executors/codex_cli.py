@@ -5,12 +5,14 @@
 자식 환경 정리, Job Object, 실행 파일 찾기)·`locator`·`block(reason)`·`blocked`·`blocked_status()`, `rt.status.set(...)`. 없으면 NotImplementedError(runtime 이 unsupported_capability 로 끝낸다).
 
 실행(36b 6.2): `codex exec --json --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules -s read-only -C <빈 작업 폴더> [--output-schema <파일>] [-m <모델>]`
-`-c model_instructions_file=<임시 파일> -c web_search="live"|"disabled" -c features.shell_tool=false -c approval_policy="never"` 와 MCP 서버마다
+`-c model_instructions_file=<임시 파일> -c web_search="live"|"disabled" -c features.shell_tool=false -c approval_policy="never"`,
+부가 블록·사용자 계층 끄기(`QUIET_KEYS` 마다 `-c <키>=false`), MCP 서버마다
 `-c mcp_servers.<이름>={command=…, args=[…], env={…}, enabled_tools=[…], default_tools_approval_mode="approve", startup_timeout_sec=…, tool_timeout_sec=…}`.
+깊은 답(스키마에 lines·report)이면 지침 맨 끝에 형태 꼬리 문장(`shape_note`)을 붙인다.
 웹(`caps.web="client"`, docs/36a 6절): 요청에 `WebSearch` 가 있으면 `web_search="live"`(제공자 내장 검색), 없으면 `"disabled"`. 요청에 `WebFetch` 가 있고 서버 설정이 있으면
 `wowweb` 서버(`web_fetch` 만 허용, wask.wowweb_mcp)를 붙인다. 시스템 프롬프트 뒤에 도구 이름 대응(`web_note`)을 덧붙인다(앞 바이트는 그대로).
 비대화 `approval_policy="never"` 에서는 MCP 도구 호출이 승인 필요로 거부되므로(\"MCP tool call requires approval\" [관찰 0.172]) `enabled_tools` 로 연 도구만 자동 승인한다. 프롬프트는 stdin 으로 준다(`-`, Windows 명령줄 한도를 피한다).
-시스템 프롬프트(`RunRequest.system`)는 바이트 그대로 임시 파일에 쓴다. 스키마(`RunRequest.schema`)는 OpenAI 엄격 구조화 출력 규칙에 맞게 변환해 쓴다(`to_strict`: 모든 object 에
+시스템 프롬프트(`RunRequest.system`)는 바이트 그대로 임시 파일 앞에 쓰고 그 뒤에 `web_note`, `shape_note` 순으로 잇는다. 스키마(`RunRequest.schema`)는 OpenAI 엄격 구조화 출력 규칙에 맞게 변환해 쓴다(`to_strict`: 모든 object 에
 `additionalProperties:false`, 모든 속성을 `required` 로(원래 선택이던 속성은 널 허용 유니온), 타입 없는 속성은 `STRICT_FILL` 표의 모양으로 채운다. 표에 없는 타입 없는 속성이면
 `schema_unsupported` 로 시작을 거부한다). 응답은 원래 스키마 기준으로 널을 지우고 검증한다(`strip_nulls`, `conforms`). 원래 스키마 객체는 바꾸지 않는다.
 임시 파일은 작업 폴더 밖 임시 폴더에 있고 프로세스가 끝난 뒤 지운다. 인자 값은 TOML 로 인코딩한다(`toml_str`, 시험이 tomllib 로 되읽는다).
@@ -64,6 +66,22 @@ KILL_WAIT_S = 5.0
 STDERR_KEEP = 8192
 WEB_BODY_MAX = 8192                 # web_search 결과 본문(제목·주소·발췌) 상한
 _CREATE_NO_WINDOW = 0x08000000
+
+# Codex 가 우리 지침 **뒤에** 붙이는 부가 developer 블록과 사용자 계층 동작을 끄는 설정 키(값은 모두 false, docs/36e 4.3).
+# codex 0.172 는 모르는 키를 조용히 무시하고 값 타입이 틀리면 실행 전체를 거부한다. 키 이름은 시험이 고정한다(codex 를 올리면 `codex debug prompt-input` 으로 다시 확인).
+QUIET_KEYS = (
+    "features.apps",                                # codex_apps 지연 도구 목록 ([관찰] 렌더에서 빠짐)
+    "features.plugins",                             # 추천 plugin 목록 ([관찰] 렌더에서 빠짐)
+    "skills.include_instructions",                  # skills 목록 ([관찰] 렌더에서 빠짐)
+    "include_collaboration_mode_instructions",      # collaboration_mode ([관찰] 렌더에서 빠짐)
+    "agents.enabled",                               # multi_agent_role·multi_agent_mode 와 하위 에이전트 도구 ([관찰] 렌더에서 빠짐)
+    "features.multi_agent",                         # 구형 하위 에이전트(collab) 기능. 렌더 차이는 없다(features 목록에 있는 키)
+    "features.hooks",                               # 사용자 hooks.json 실행. 렌더와 무관한 실행 동작(features 목록에 있는 키)
+    "features.memories",                            # 사용자 메모리. 렌더와 무관한 실행 동작(features 목록에 있는 키)
+)
+# 형태 꼬리 문장(shape_note). 긴 지침 중간의 형태 규칙을 놓치는 모델을 위해 지침 끝에서 같은 규칙을 다시 짚는다(새 규칙이 아니다).
+SHAPE_NOTE = ("\n\n[답 형태] 위 지침의 lines 와 report 규칙을 끝까지 지킨다. lines 는 첫 줄에 질문의 핵심 답을 쓰고, 이어서 조회 결과로 확인된 항목을 "
+              "빠뜨리지 말고 한 줄에 하나씩 적는다. report 는 비워 두지 말고 headline 과 sections 를 채우며, 불확실하거나 확인하지 못한 부분이 있으면 caveats 에 적는다.")
 
 # 허용 항목 형식(36b 6.2 와 event-mapping 3.2). 여기 없는 형식은 모두 격리 위반이다(command_execution·file_change·web_search·collab_tool_call 과 앞으로 생길 도구 형식 포함)
 ALLOWED_ITEMS = frozenset({"agent_message", "reasoning", "mcp_tool_call", "todo_list", "error"})
@@ -180,9 +198,20 @@ def build_argv(req, *, workdir, instructions_path=None, schema_path=None, web_mc
         cmd += ["-c", f"model_instructions_file={toml_str(instructions_path)}"]
     cmd += ["-c", 'web_search="live"' if WEB_SEARCH in req.tools else 'web_search="disabled"', "-c", "features.shell_tool=false",
             "-c", 'approval_policy="never"']
+    for key in QUIET_KEYS:
+        cmd += ["-c", f"{key}=false"]
     cmd += mcp_overrides(req, web_mcp)
     cmd.append("-")
     return cmd
+
+
+def shape_note(req) -> str:
+    """깊은 답(스키마에 lines 와 report 가 있는 요청)에서 지침 **맨 끝**에 붙이는 형태 꼬리 문장. 정책 프롬프트의 lines·report 규칙을 다시 짚을 뿐
+    새 규칙을 만들지 않고 질문 범주와 무관하다. 빠른 답·검증·스키마 없는 요청에는 붙이지 않는다(빈 문자열)."""
+    props = req.schema.get("properties") if isinstance(req.schema, dict) else None
+    if not isinstance(props, dict) or "lines" not in props or "report" not in props:
+        return ""
+    return SHAPE_NOTE
 
 
 def web_note(req, web_mcp) -> str:
@@ -590,7 +619,7 @@ class CodexCliExecutor:
         try:
             if req.system:
                 instr = tmp / "instructions.md"
-                instr.write_bytes((req.system + web_note(req, self.web_mcp)).encode("utf-8"))
+                instr.write_bytes((req.system + web_note(req, self.web_mcp) + shape_note(req)).encode("utf-8"))
             if req.schema is not None:
                 schema = tmp / "schema.json"
                 schema.write_text(json.dumps(to_strict(req.schema), ensure_ascii=False), encoding="utf-8")

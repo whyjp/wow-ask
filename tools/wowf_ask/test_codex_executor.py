@@ -251,6 +251,94 @@ class ArgvTest(unittest.TestCase):
         self.assertLess(len(subprocess.list2cmdline(argv2)), 8000)
 
 
+class QuietAndShapeTest(unittest.TestCase):
+    """부가 developer 블록·사용자 계층 끄기(QUIET_KEYS)와 깊은 답의 형태 꼬리 문장(shape_note). docs/36e 4.3."""
+    # codex 0.172 에서 확인한 키(렌더 차이: apps·plugins·skills·collaboration_mode·agents, `codex features list`: multi_agent·hooks·memories).
+    # codex 는 모르는 키를 조용히 무시하므로 철자가 바뀌면 효과만 사라진다: 이 표가 유일한 잠금이다.
+    QUIET = ("features.apps", "features.plugins", "skills.include_instructions", "include_collaboration_mode_instructions",
+             "agents.enabled", "features.multi_agent", "features.hooks", "features.memories")
+    ARGV_GOLDEN = ["codex", "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
+                   "-s", "read-only", "-C", "C:/w", "--output-schema", "C:/t/s.json", "-c", 'model_instructions_file="C:/t/i.md"',
+                   "-c", 'web_search="disabled"', "-c", "features.shell_tool=false", "-c", 'approval_policy="never"',
+                   "-c", "features.apps=false", "-c", "features.plugins=false", "-c", "skills.include_instructions=false",
+                   "-c", "include_collaboration_mode_instructions=false", "-c", "agents.enabled=false", "-c", "features.multi_agent=false",
+                   "-c", "features.hooks=false", "-c", "features.memories=false",
+                   "-c", 'mcp_servers.wowwiki={command="python", args=["-m", "wask.wiki_mcp"], enabled_tools=["wiki_get"], startup_timeout_sec=20, '
+                         'tool_timeout_sec=18, default_tools_approval_mode="approve"}', "-"]
+    SHAPE = ("\n\n[답 형태] 위 지침의 lines 와 report 규칙을 끝까지 지킨다. lines 는 첫 줄에 질문의 핵심 답을 쓰고, 이어서 조회 결과로 확인된 항목을 "
+             "빠뜨리지 말고 한 줄에 하나씩 적는다. report 는 비워 두지 말고 headline 과 sections 를 채우며, 불확실하거나 확인하지 못한 부분이 있으면 caveats 에 적는다.")
+
+    def req(self, schema=None, tools=("mcp__wowwiki__wiki_get",)):
+        return RunRequest(system="s", prompt="p", tools=tools, mcp_servers=SERVERS, schema=schema, tier="deep")
+
+    def test_argv_golden_order_and_values(self):
+        argv = cx.build_argv(self.req(SCHEMA), workdir="C:/w", instructions_path="C:/t/i.md", schema_path="C:/t/s.json")
+        self.assertEqual(argv, self.ARGV_GOLDEN)
+
+    def test_quiet_keys_are_the_checked_names_and_every_value_is_toml_false(self):
+        self.assertEqual(cx.QUIET_KEYS, self.QUIET)
+        argv = cx.build_argv(self.req(), workdir="C:/w")
+        o = {}
+        for i, a in enumerate(argv[:-1]):
+            if a == "-c":
+                _merge(o, tomllib.loads(argv[i + 1]))
+        for key in self.QUIET:          # 값 타입이 틀리면 codex 가 실행 전체를 거부한다(관찰): 진짜 불리언 false 여야 한다
+            node = o
+            for part in key.split("."):
+                node = node[part]
+            self.assertIs(node, False, key)
+        self.assertIs(o["features"]["shell_tool"], False)
+
+    def test_quiet_keys_come_after_the_policy_and_before_mcp_servers_on_every_request(self):
+        for tools in ((), ("WebSearch",), TOOLS):
+            argv = cx.build_argv(self.req(SCHEMA, tools), workdir="C:/w")
+            cs = [argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "-c"]
+            pol = cs.index('approval_policy="never"')
+            self.assertEqual(cs[pol + 1:pol + 1 + len(self.QUIET)], [f"{k}=false" for k in self.QUIET], tools)
+            self.assertFalse(any(c.startswith("mcp_servers.") for c in cs[:pol]), tools)
+
+    def test_shape_note_text_is_category_neutral(self):
+        self.assertEqual(cx.SHAPE_NOTE, self.SHAPE)
+        for word in ("NPC", "좌표", "진영", "퀘스트", "아이템", "기술", "경매", "{g:", "{m:"):     # 범주 채점 항목을 말하지 않는다
+            self.assertNotIn(word, cx.SHAPE_NOTE, word)
+
+    def test_shape_note_only_for_schemas_with_lines_and_report(self):
+        self.assertEqual(cx.shape_note(self.req(prompts.SCHEMA)), self.SHAPE)
+        for name in ("FAST_SCHEMA", "SALVAGE_SCHEMA", "VERIFY_SCHEMA"):
+            self.assertEqual(cx.shape_note(self.req(getattr(prompts, name))), "", name)
+        for schema in (None, SCHEMA, {"type": "object", "properties": {"report": {}}}, {"type": "object"}, "x"):
+            self.assertEqual(cx.shape_note(self.req(schema)), "", repr(schema))
+
+    def test_real_harness_requests_deep_gets_the_note_fast_does_not(self):
+        deep, _ = cr.apply_caps(cr.build_request("hi", tier="deep", wowdb=False), CodexCliExecutor.caps, None)
+        fast, _ = cr.apply_caps(cr.build_request("hi", tier="fast"), CodexCliExecutor.caps, None)
+        self.assertEqual(cx.shape_note(deep), self.SHAPE)
+        self.assertEqual(cx.shape_note(fast), "")
+
+    def test_instructions_file_keeps_the_system_bytes_and_ends_with_the_note(self):
+        rig = Rig(self, "exec_ok", schema=prompts.SCHEMA)
+        rig.run()
+        self.assertEqual(rig.recorded()["instructions"], SYSTEM + self.SHAPE)       # 본문 바이트 그대로, 꼬리 문장은 맨 끝
+
+    def test_note_follows_the_web_note_so_it_is_last(self):
+        web = McpServer("wowweb", "python", ("-m", "wask.wowweb_mcp"))
+        rig = Rig(self, "exec_ok", schema=prompts.SCHEMA, tools=TOOLS + ("WebSearch", "WebFetch"))
+        rig.executor.web_mcp = web
+        rig.run()
+        got = rig.recorded()["instructions"]
+        note = cx.web_note(rig.req, web)
+        self.assertTrue(note)
+        self.assertEqual(got, SYSTEM + note + self.SHAPE)
+
+    def test_real_deep_harness_instructions_are_system_then_note(self):
+        req = cr.build_request("hi", tier="deep", wowdb=False)
+        rig = Rig(self, "exec_ok", tools=(), servers=(), system=req.system, schema=req.schema)
+        rig.run()
+        got = rig.recorded()["instructions"]
+        self.assertTrue(got.startswith(req.system))
+        self.assertEqual(got, req.system + self.SHAPE)
+
+
 def _merge(dst, src):
     for k, v in src.items():
         if isinstance(v, dict) and isinstance(dst.get(k), dict):
