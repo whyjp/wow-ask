@@ -56,6 +56,7 @@ from wask.answer_clean import (  # noqa: F401
     accept_rejected,
     PartialFields,
     demote_conf,
+    evidence_count,
     lacks_evidence)
 from wask.harness_events import short as _short  # noqa: F401
 

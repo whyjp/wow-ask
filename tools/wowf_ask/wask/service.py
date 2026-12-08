@@ -2779,9 +2779,11 @@ class AskService:
                     self._nocache.add(job.qid)
                 if res.get("ok") and not res.get("fallback") and not res.get("salvaged"):
                     # 22 안전장치: 도구를 한 번도 쓰지 않은 답이 mid/high 를 주장하면 low 로 강등. 캐시 저장 전에 해서 적중 답도 같은 conf 다
-                    tools_used = sum((rec or {}).get("tools", {}).values()) if rec else 0
+                    # 근거는 본문 있는 도구 결과 수(G2: 빈 결과·오류는 세지 않는다). 진행 기록이 없으면 도구 호출 수로 센다
                     if prog is not None:
-                        tools_used = max(tools_used, getattr(prog.tracker, "n", 0) or 0)
+                        tools_used = claude_runner.evidence_count(prog.evidence)
+                    else:
+                        tools_used = sum((rec or {}).get("tools", {}).values()) if rec else 0
                     if claude_runner.lacks_evidence(res.get("conf"), tools_used):
                         res["conf"] = "low"
                         if rec is not None:
@@ -2841,8 +2843,7 @@ class AskService:
             res = self._finalize(res, job.q, rec, remote=False, pid=self.sid_pid.get(job.sid))
             if not res.get("lines"):
                 return
-            tools_used = max(sum((rec or {}).get("tools", {}).values()) if rec else 0,
-                             getattr(getattr(prog, "tracker", None), "n", 0) or 0)
+            tools_used = claude_runner.evidence_count(getattr(prog, "evidence", None)) if prog is not None else                 sum((rec or {}).get("tools", {}).values()) if rec else 0
             if tools_used == 0 and res.get("conf") in ("mid", "high"):
                 res["conf"] = "low"
             self._ground(job, rec, res, prog)

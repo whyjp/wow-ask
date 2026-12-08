@@ -464,16 +464,43 @@ class PartialFields:
 DEMOTABLE_CONF = ("mid", "high")
 
 
+_EMPTY_BODIES = ("", "[]", "{}", "null", '""')
+
+
+def has_body(ev) -> bool:
+    """근거로 세는 도구 결과(G2): 성공(ok)이고 본문이 비어 있지 않다. 빈 결과('[]', '{}', 'null')·오류·빈 본문은 근거가 아니다.
+    agy 가 파일로 넘긴 결과(spill)는 어댑터가 본문을 채우므로 본문 있음이다."""
+    if not isinstance(ev, dict) or not ev.get("ok"):
+        return False
+    body = ev.get("body")
+    if body is not None and not isinstance(body, str):
+        try:
+            body = json.dumps(body, ensure_ascii=False)
+        except (TypeError, ValueError):
+            return False
+    return (body or "").strip() not in _EMPTY_BODIES
+
+
+def evidence_count(tool_results) -> int:
+    """본문 있는 도구 결과 수(사전 조회 포함)."""
+    return sum(1 for e in (tool_results or []) if has_body(e))
+
+
 def lacks_evidence(conf, tool_calls: int, prefetch_ok: int = 0) -> bool:
-    """계약 22 안전장치의 규칙 하나: 도구 호출도 사전 조회 성공도 없는데 conf 가 mid/high 면 근거 없는 단정이다.
-    입력을 어떻게 세는지는 호출하는 쪽의 몫이다(러너는 tool_counts 와 prefetch.n_ok, 서비스는 진행 이벤트 수)."""
+    """계약 22 안전장치의 규칙 하나: 근거(본문 있는 도구 결과)가 하나도 없는데 conf 가 mid/high 면 근거 없는 단정이다.
+    입력을 어떻게 세는지는 호출하는 쪽의 몫이다(러너는 tool_events 의 evidence_count, 서비스는 진행 기록의 evidence_count)."""
     return conf in DEMOTABLE_CONF and not tool_calls and not prefetch_ok
 
 
 def demote_conf(res: dict) -> dict:
-    """도구 증거가 없는 답(모델 도구 호출 0번, 사전 조회 성공 0건)의 conf 를 low 로 강등하고 conf_demoted=True 를 단다.
-    tool_counts 가 없으면(비스트리밍 경로) 판단하지 않는다."""
-    pre = (res.get("prefetch") or {}).get("n_ok") or 0
-    if res.get("ok") and isinstance(res.get("tool_counts"), dict) and lacks_evidence(res.get("conf"), sum(res["tool_counts"].values()), pre):
+    """근거 없는 답의 conf 를 low 로 강등하고 conf_demoted=True 를 단다. 근거는 본문 있는 도구 결과 수다(tool_events, 사전 조회 포함).
+    tool_events 가 없으면 모델 도구 호출 수와 사전 조회 성공 수로 센다. tool_counts 가 없으면(비스트리밍 경로) 판단하지 않는다."""
+    if not (res.get("ok") and isinstance(res.get("tool_counts"), dict)):
+        return res
+    if isinstance(res.get("tool_events"), list):
+        lacks = lacks_evidence(res.get("conf"), evidence_count(res["tool_events"]))
+    else:
+        lacks = lacks_evidence(res.get("conf"), sum(res["tool_counts"].values()), (res.get("prefetch") or {}).get("n_ok") or 0)
+    if lacks:
         res["conf_from"], res["conf"], res["conf_demoted"] = res["conf"], "low", True
     return res

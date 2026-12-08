@@ -42,6 +42,26 @@ class RunnerDemoteTest(unittest.TestCase):
     def test_prefetch_failures_only_still_demotes(self):
         self.assertEqual(cr.demote_conf(self.res(tool_counts={}, n_ok=0))["conf"], "low")
 
+    def test_bodyless_tool_results_are_not_evidence(self):
+        """G2: 본문 없는 도구 결과(빈 결과, 오류, 빈 본문)만 있으면 호출이 있어도 근거가 없다."""
+        for evs in ([{"name": "mcp__wowlocal__local_npc", "ok": True, "body": "[]"}],
+                    [{"name": "mcp__wowlocal__local_npc", "ok": True, "body": "  "}],
+                    [{"name": "mcp__wowlocal__local_npc", "ok": True, "body": "{}"}],
+                    [{"name": "mcp__wowdb__search", "ok": False, "body": "upstream error"}],
+                    [{"name": "prefetch.local_npc", "ok": True, "body": "null"}]):
+            r = cr.demote_conf(self.res(tool_counts={"mcp__wowlocal__local_npc": 1}, n_ok=1, tool_events=evs))
+            self.assertEqual((r["conf"], r.get("conf_demoted")), ("low", True), evs)
+
+    def test_tool_results_with_body_keep_conf(self):
+        for name in ("mcp__wowlocal__local_npc", "prefetch.local_npc", "mcp__wowweb__web_fetch"):   # agy 넘김(spill)은 본문을 채운 결과다
+            evs = [{"name": "mcp__wowdb__search", "ok": False, "body": "x"}, {"name": name, "ok": True, "body": '{"name": "가"}'}]
+            r = cr.demote_conf(self.res(tool_counts={name: 1}, tool_events=evs))
+            self.assertEqual((r["conf"], r.get("conf_demoted")), ("high", None), name)
+
+    def test_evidence_count(self):
+        self.assertEqual(cr.evidence_count([{"ok": True, "body": "a"}, {"ok": True, "body": ""}, {"ok": False, "body": "a"},
+                                            {"ok": True, "body": "[]"}, {"ok": True}, "x", {"ok": True, "body": {"a": 1}}]), 2)
+
     def test_predicate(self):
         for conf, calls, ok, want in (("high", 0, 0, True), ("mid", 0, 0, True), ("low", 0, 0, False), ("high", 1, 0, False),
                                       ("high", 0, 1, False), (None, 0, 0, False), ("weird", 0, 0, False)):
@@ -75,10 +95,21 @@ class ServiceDemoteTest(unittest.TestCase):
 
     def test_prefetch_style_events_count_as_evidence(self):
         ev = [{"type": "tool_use", "id": "p0", "name": "prefetch.local_npc", "input": "x"},
-              {"type": "tool_result", "id": "p0", "ok": True, "bytes": 3, "body": "{}"}]
+              {"type": "tool_result", "id": "p0", "ok": True, "bytes": 3, "body": '{"name": "가"}'}]
         txt, demoted = self.run_ask(ev, {"ok": True, "lines": ["답"], "conf": "high", "tool_counts": {}})
         self.assertIn('conf = "high"', txt)           # 러너 규칙이라면 prefetch.n_ok=0 이어서 강등할 입력이다(러너가 먼저 강등하지 않았을 때)
         self.assertFalse(demoted)
+
+    def test_bodyless_results_demote(self):
+        """G2: 도구를 불렀어도 결과에 본문이 없으면(빈 결과·오류) 근거로 세지 않고 강등한다. 진행 단계 수(tracker)는 근거가 아니다."""
+        for body, ok in (("{}", True), ("[]", True), ("", True), ("오류", False)):
+            with self.subTest(body=body, ok=ok):
+                ev = [{"type": "tool_use", "id": "t0", "name": "mcp__wowlocal__local_npc", "input": "x"},
+                      {"type": "tool_result", "id": "t0", "ok": ok, "bytes": len(body), "body": body}]
+                self.e.svc.cache.data.clear()
+                txt, demoted = self.run_ask(ev, {"ok": True, "lines": ["답"], "conf": "high", "tool_counts": {}})
+                self.assertIn('conf = "low"', txt)
+                self.assertTrue(demoted)
 
     def test_no_events_demotes_even_without_tool_counts(self):
         txt, demoted = self.run_ask([], {"ok": True, "lines": ["답"], "conf": "high"})
@@ -94,7 +125,7 @@ class ServiceDemoteTest(unittest.TestCase):
 
     def test_cached_conf_kept_with_evidence(self):
         ev = [{"type": "tool_use", "id": "p0", "name": "prefetch.local_npc", "input": "x"},
-              {"type": "tool_result", "id": "p0", "ok": True, "bytes": 3, "body": "{}"}]
+              {"type": "tool_result", "id": "p0", "ok": True, "bytes": 3, "body": '{"name": "가"}'}]
         self.run_ask(ev, {"ok": True, "lines": ["답"], "conf": "high", "tool_counts": {}})
         self.assertEqual([e["conf"] for e in self.e.svc.cache.data.values()], ["high"])
 
