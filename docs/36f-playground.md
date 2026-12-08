@@ -1,7 +1,7 @@
 # 36f. 서비스 FE 의 독립 debug playground 채팅과 단독 하네스 시험
 
 ## 문서 정보
-- 작성: 2026-12-08. 상태: **G1(서비스 입구 `wask/playground.py`)과 G2(HTTP·SSE·트레이스, `wask/playground_api.py`)는 통합 브랜치 `integ/p5-login` 에 구현돼 있고, G3(FE 보기)~G6 은 설계다.** 이 브랜치의 `API_EXTENSIONS` 는 `[connect_api, playground_api]` 이고 `?view=playground` 보기는 없다 `[관찰]`.
+- 작성: 2026-12-08. 상태: **G1(서비스 입구 `wask/playground.py`)과 G2(HTTP·SSE·트레이스, `wask/playground_api.py`)는 통합 브랜치 `integ/p5-login` 에 구현돼 있고, G6(질의별 경로 지정, 입구와 `capabilities`)은 `feat/g6` 에 구현돼 있으며, G3(FE 보기)·G4·G5 는 설계다.** 이 브랜치의 `API_EXTENSIONS` 는 `[connect_api, playground_api]` 이고 `?view=playground` 보기는 없다 `[관찰]`.
 - 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 6절 P5. 관련 부록: [36a](36a-harness-executor.md)(하네스·실행기 경계, 답 캐시 서명과 epoch 8절), [36e](36e-default-login-impl.md)(제공자 선택·모델 선택·로그인·첫 실행), [docs/12](12-dashboard-contract.md)(대시보드 계약), [docs/11](11-mvp-contract.md)(애드온↔서비스 프레임), [docs/22](22-subscription-login-and-rust.md) 5.2(쓰기 보안 W1~W7).
 - 소유 범위: 이 문서는 **playground 채팅 뷰와 단독 하네스 시험**을 소유한다. 제공자·모델 선택, 로그인, 첫 실행 가드, 트레이 메뉴, 로그인 API 는 36e 가 소유한다. 접점은 8절.
 - 사용자 요구(2026-12-08): 서비스 FE 는 독립 debug playground 채팅 UI 를 갖는다. 애드온 연결 없이, 게임 API 정보와 유저 플레이 데이터가 없어도 하네스 시험과 기능 대부분이 에이전트 백엔드에서 돈다. 로그인 라이브 시험은 사용자가 하고, 구현과 시험은 가짜 실행기(`--fake`)로 한다. 사용자 결정이 필요한 곳은 기본값을 택해 9절 표에 적는다.
@@ -141,11 +141,11 @@
 
 - `session` 이 없거나 `null` 이면 새 세션을 만든다. `intent` 는 `ask`·`hunt`·`growth`. `text` 는 `ask` 에서만 필수이고 200자까지(하네스 상한과 같다).
 - `ctx` 의 값은 하네스 검증 규칙을 그대로 따른다(토큰 `^[A-Za-z_]{2,20}$`, 레벨 1~100). 메타는 `zone`, `subzone`, `xp`, `spec` 만 받는다(좌표·퀘스트·장비는 첫 구현에서 받지 않는다) `[설계 판단]` P-02.
-- `options.route`·`options.model` 은 36e B1 병합 전에는 `null` 만 받는다(3.4).
+- `options.route`(문자열, `routes` 매니페스트의 id)와 `options.model`(문자열, 그 경로 카탈로그의 모델 id)은 `null` 이거나 없으면 설정의 활성 선택으로 간다. `model` 만 있고 `route` 가 없으면 400 `bad_query`(`field=options.model`)다. 경로를 지정한 질의의 처리는 3.4.
 
 응답 202: `{"qid": "PL0K7Q-001", "session": "PL0K7Q", "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": "가정 캐릭터: 인간 전사 60레벨(얼라이언스)", "tools": [...2.8 의 표...]}`. 결과는 SSE 와 `GET /api/query/<qid>` 로 받는다. `status` 는 접수 직후 질의 기록의 상태다(`queued`, 답 캐시 적중이면 `done`) P-29.
 
-오류: 400 `bad_query`(`field`), 409 `paused`, 409 `busy`, 409 `queue_full`(전체 대기 상한), 429 `rate_limited`(`Retry-After`), 413·415·403·421 은 W1~W7 의 공통 거부다. 본문은 `{"error": "<코드>", "message": "<한국어 한 줄>"}` 이고 질문 원문을 되풀이하지 않는다.
+오류: 400 `bad_query`(`field`), 400 `invalid`(`field=options.route`, 매니페스트에 없는 경로 id), 409 `paused`, 409 `busy`, 409 `queue_full`(전체 대기 상한), 409 `setup_required`(`reason`: 36e 준비 상태의 사유, 지정 질의에도 같다), 409 `route_unsupported`(연결 계층이 없는 서비스에서 경로 지정), 409 경로 Gate 거부(아래), 429 `rate_limited`(`Retry-After`), 413·415·403·421 은 W1~W7 의 공통 거부다. 본문은 `{"error": "<코드>", "message": "<한국어 한 줄>"}` 이고 질문 원문을 되풀이하지 않는다.
 
 `POST /api/playground/cancel` `{"qid": "PL0K7Q-001"}` → 200 `{"qid", "result": "skipped" | "suppressed" | "finished" | "unknown"}`(3.5).
 
@@ -214,7 +214,7 @@
 | B8 wowlocal DB 없음 | 개발 명령 안내 | "로컬 DB 를 쓸 수 없습니다. 웹 DB(wowdb)를 쓰세요." 개발 안내는 서비스 로그로 | G4b | `local_mcp.py` 는 epoch 재료 → epoch 1회 변경 |
 | B9 로그 파일 없음 | 조용함 | 시작 로그 한 줄과 `state()` 에 `game.log_present`(bool) | G4a | 없음(`state` 는 재료 아님) |
 | B4 슬롯 폴더 없음 | 쓰기마다 오류 로그 반복 | 같은 원인의 오류를 질의당 한 줄로 합친다 | G4a | 없음(`_note_slot_errors`·`_finish` 는 재료 아님) |
-| 실행기 없음 | `claude CLI not found` | capabilities 에 실행기 상태를 넣고 36e 의 안내 화면으로 연결 | G6 | 없음 |
+| 실행기 없음 | `claude CLI not found` | capabilities 의 `connect` 에 준비 상태를 넣고(`ready=false` 면 질의 대신 409 `setup_required` 와 `reason`) 36e 의 안내 화면으로 연결 | G6 | 없음 |
 | 도구 없는 답 | low 강등만 | playground 화면에 "도구를 쓰지 않은 답(신뢰 낮음으로 표시)" 표기 | G3 | 없음 |
 
 ### 2.10 동시성, 대기열, 예산
@@ -262,7 +262,22 @@
 ### 3.4 같은 질문을 다른 제공자로 다시 묻기 (선택)
 
 - 기록 상세에 "다른 제공자로 다시 묻기" 버튼. 같은 텍스트·컨텍스트로 새 질의를 만들고 `options.route`(경로 id)와 `options.model` 을 지정한다. 결과 두 개를 나란히 보인다(줄, 신뢰도, 시간, 비용, 도구 수).
-- 서비스에는 지금 질의 단위 실행기 선택이 없다(`ask_fn` 하나) `[관찰]`. 36e 가 `wask/connect/runtime.py` 의 `ConnectRuntime.resolve(route=None, model=None) -> Resolved(route, model, cache_route, ask_fn, gate)` 를 둔다 `[인용]` 36e. 입구는 `options.route`·`options.model` 이 있으면 접수 때 `resolve(route, model)` 스냅샷을 잡아(Gate 를 똑같이 지난다. 지나지 못하면 409 `gate` 와 `gate.reason`) 그 질의의 등록 정보에 둔다. tap 래퍼는 그 질의에서만 원래 `ask_fn` 대신 `Resolved.ask_fn(q, **kw)` 를 부른다. `selectable=false`(관문 전) 경로도 이 지정으로는 쓸 수 있다 `[인용]` 36e.
+- 서비스의 `ask_fn` 은 하나이고 경로별 실행 함수는 연결 계층이 만든다 `[관찰]`. `wask/connect/runtime.py` 의 `ConnectRuntime.resolve(route=None, model=None) -> Resolved(route, model, cache_route, ask_fn, gate)` 를 입구가 부른다. 입구는 `options.route`(와 `options.model`)가 있으면 접수 때 `resolve(route, model)` 스냅샷을 한 번 잡아 `Job.route` 에 넣는다(`model` 이 없으면 그 경로의 선택·기본 모델). tap 래퍼는 그 스냅샷의 `Resolved.ask_fn(q, **kw)` 에 붙는다. 접수 뒤 선택·상태가 바뀌어도 그 질의는 그 경로·모델로 실행된다(P-24).
+- 거부는 세션·질의 ID·기록을 만들기 전에 끝난다. 순서: 요청 형식(400) → 멈춤·같은 세션 진행 중·대기 상한 → 첫 실행 가드(`ready=false` 면 409 `setup_required`, 지정 질의에도 같다) → 경로 해석과 매 추론 전 Gate. 코드 표:
+
+| 상태 | `error` | 뜻 |
+|---|---|---|
+| 400 | `bad_query`(`field=options.route`·`options.model`) | 값이 문자열이 아니거나, `model` 만 있고 `route` 가 없다 |
+| 400 | `invalid`(`field=options.route`) | `routes` 매니페스트에 없는 경로 id |
+| 409 | `setup_required`(`reason`) | 활성 선택의 준비 상태가 거짓(36e `setup.reason`: `no_selection`, `logged_out`, `not_installed` 등) |
+| 409 | `route_unsupported` | 연결 계층이 없는 서비스(가짜 실행기·헤드리스)에서 경로를 지정했다 |
+| 409 | `invalid`(`field=options.model`, `route`) | 그 경로 카탈로그에 없는 모델 |
+| 409 | `adapter_missing`, `policy_blocked`, `cli_missing`, `cli_version_unsupported`, `auth_required`(`route`) | 매 추론 전 Gate 거부. 36e 2.3 의 분류 코드를 그대로 쓴다 |
+| 409 | `notice_required`(`route`, `notice{group, key, version}`) | 고지 확인이 없거나 문안 버전이 낡았다(Gate 는 `policy_blocked` 와 고지 정보를 함께 주고 입구가 이렇게 말한다) |
+
+- `selectable=false`(관문 전) 경로도 이 지정으로는 쓸 수 있다(Gate 의 추론 전 검사는 `selectable` 을 보지 않는다, 36e A-17). 어댑터가 없는 경로는 어느 길로도 막힌다. 다른 경로로 폴백하지 않는다.
+- 경로 id 가 매니페스트에 있는 ask 는 감사 로그의 `provider` 자리에 그 id 가 남는다(모델·질문·질의 ID 는 받는 자리가 없다). 트레이스 항목의 `prompt` 에 `route`·`model`·`pinned`, 서비스 로그의 접수 줄에 `경로 <id>|<모델>` 이 남는다.
+- `GET /api/playground/capabilities` 의 `connect` 는 연결 계층이 없으면 `null`, 있으면 `{ready, setup{needed, reason}, routes[{id, label, ready, reason}]}` 이다. `ready`·`setup` 은 `GET /api/providers` 의 같은 이름과 같은 계산(`ConnectRuntime.readiness()`)이고, `routes[].ready` 는 그 경로를 지정한 질의가 지금 매 추론 전 Gate 를 지나는지, `reason` 은 실패 코드(위 표의 Gate 거부 코드)다.
 - 경로를 지정한 질의는 옵션과 무관하게 답 캐시를 읽지도 쓰지도 않는다(서비스의 `cache_route` 는 하나이고, 36e 도 playground 답을 캐시에 쓰지 않기를 권한다) `[설계 판단]` P-17.
 - 36e B1 병합 전에는 버튼을 숨긴다.
 
@@ -436,7 +451,7 @@
 | G4a | 데이터 부재 내성(앵커 밖): 로그 파일 있음 표시, 슬롯 오류 로그 합치기, playground 오류 문구 | G1 | `service.py`(`state`, `_note_slot_errors`, 시작 로그), `app.js`·`playground.js` 문구 | 2.9 의 G4a 행, 6.2, 앵커 불변 | S | 4 | 낮음 |
 | G4b | 앵커에 닿는 개선: 진짜 컨텍스트 없음(`validate_query`·`build_prompt`·캐시 키), wowlocal DB 없음 문구 | 사용자 확인 | `claude_runner.py`, `local_mcp.py`, 골든·해시 시험 | epoch 변경을 의도한 변경으로 기록, `SYSTEM_PROMPT` sha12 불변, 프롬프트 골든 갱신 근거 | M | 별도 게이트 | 높음(36e·P5b 가 `claude_runner` 를 고칠 수 있다) |
 | G5 | 실행 중 취소: `_work` 단일 경로의 `proc_holder`, 취소 때 트리 종료 | 사용자 확인, 앵커 영향 평가 | `service.py`(`_work` 한 구역), 시험 | 취소 뒤 자식 프로세스 0(가짜 `Popen`), 게임 `GIVEUP` 시험 갱신, 원시 루프·argv 골든 불변 | S~M | 별도 게이트 | 중간(P5b 의 Job Object 와 같은 곳) |
-| G6 | 36e 연동: `GET /api/providers` 상태 표시와 `ready=false` 안내, 경로 지정 다시 묻기(`ConnectRuntime.resolve(...).ask_fn`), 실행기 없음 안내 연결 | 36e B1(연결 계층·상태 API) | `playground.py`(입구의 resolve 스냅샷, tap 의 분기), `playground.js` | 상태 표시가 `/api/providers` 값과 같다, Gate 를 지나지 못한 경로는 409, 경로 지정 질의는 캐시 0회 | S~M | 36e 7.2 순서(G4a 뒤) | 낮음 |
+| G6 | 36e 연동: `GET /api/providers` 상태 표시와 `ready=false` 안내, 경로 지정 다시 묻기(`ConnectRuntime.resolve(...).ask_fn`), 실행기 없음 안내 연결(서버 쪽은 `feat/g6` 에 구현: 입구의 resolve 스냅샷, 409 사유 코드, 캐시 0회, `capabilities.connect`) | 36e B1(연결 계층·상태 API) | `playground.py`(입구의 resolve 스냅샷, tap 의 분기), `playground.js` | 상태 표시가 `/api/providers` 값과 같다, Gate 를 지나지 못한 경로는 409, 경로 지정 질의는 캐시 0회 | S~M | 36e 7.2 순서(G4a 뒤) | 낮음 |
 
 병합 순서는 36e 7.2 와 맞춘 한 줄이다 `[인용]` 36e: G0(=P5a) → B1 → G1 → B2 → B4 → G2 → G3 → B3a → B3b → G4a → G6 → B5·B6 → B8 → B7. G4b·G5 는 별도 게이트다. 통합 브랜치 운용은 36e 7.3 을 따른다. 위 표의 "병합 순서" 열 숫자는 36f 묶음끼리의 상대 순서다.
 
@@ -450,7 +465,7 @@
 | FE 보기 | `?view=playground`, `playground.js`, `css/dashboard-playground.css`, `index.html` 한 줄, `VIEWS`·`PANEL_TITLE` 한 줄씩 | `?view=providers`, `providers.js`, `css/dashboard-providers.css`, 같은 모양의 한 줄씩 | 등록부 `window.WaskDash = Object.freeze({registerView, writeFetch, onSse})` 하나를 함께 쓴다. B4 와 G3 중 먼저 통합되는 쪽이 4.2 명세대로 넣는다 |
 | 상태 표시 | `GET /api/providers` 의 `selection{route, model}`, `ready`, `setup`, `routes[].status.state`·`gate`·`models` | 경로와 필드 | `ready=false` 면 "모델 선택으로" 버튼. 없으면 `capabilities.executor` |
 | 설정 키 | 없음(토글은 요청 본문과 `localStorage` `wowf-pg-*`) | `selection`(경로·모델) 등 | 36f 는 `settings.json` 을 쓰지 않는다 |
-| 질의 단위 경로 지정 | 입구가 `ConnectRuntime.resolve(route, model)` 스냅샷, tap 이 `Resolved.ask_fn` 실행 | `wask/connect/runtime.py` | Gate 를 똑같이 지난다. 캐시 0회 |
+| 질의 단위 경로 지정 | 입구가 접수 때 `ConnectRuntime.resolve(route, model)` 스냅샷을 `Job.route` 에 넣고, tap 이 `Resolved.ask_fn` 실행. 준비 상태는 `ConnectRuntime.readiness()`(`ready`·`setup` 은 `/api/providers` 와 같은 계산, 경로별 Gate 결과) | `wask/connect/runtime.py` | Gate 를 똑같이 지난다. 캐시 0회 |
 | 앵커 | 새 파일은 `EPOCH_EXCLUDED`·wheel 목록에 넣는다 | B1 이 `EPOCH_FILES` 바이트를 한 번 바꿔 epoch 1회 이동 | 36f 의 앵커 불변 시험 기준은 착수 때(B1 뒤) 값 |
 | 첫 실행 가드 | 우회하지 않는다. `ready=false` 면 보내기를 막고, 입구도 36e 의 준비 상태가 거짓이면 409 | 가드 상태와 문구(가드는 `?view=playground` 도 막는다) | |
 | 트레이 메뉴 | 없음(트레이에 playground 항목을 더하지 않는다) | 트레이 메뉴 | `[설계 판단]` P-23 |
@@ -477,14 +492,14 @@
 | P-14 | CSS 위치 | 새 파일 `css/dashboard-playground.css` | `dashboard.css` 에 넣으면 CSS 원천 충돌 위험, 새 파일이면 원천 목록·라이선스 표기 확인 | G3 착수 전 |
 | P-15 | playground 의 도구 | wowgame 항상 끔, wowfstate 끔, 나머지는 서비스 상태대로 | wowgame 을 켜면 게임 없이 호출당 15초 대기 | G1 착수 전 |
 | P-16 | 일일 예산 | playground 도 같은 일일 예산에 센다 | 따로 세면 비용 상한 우회 | G1 병합 전 |
-| P-17 | 경로 지정 다시 묻기 | 36e B1 전에는 버튼을 숨김, 경로 지정 질의는 캐시 0회 | G6 범위 | B1 병합 뒤 |
+| P-17 | 경로 지정 다시 묻기 | 경로 지정 질의는 옵션과 무관하게 답 캐시를 읽지도 쓰지도 않는다(적중률 분모에도 넣지 않는다). 연결 계층이 없으면 버튼을 숨긴다(`capabilities.connect` 가 null) | G6 범위 | B1 병합 뒤 |
 | P-18 | 헤드리스 입구 | `python -m wask.playground ask` 포함, `--json` 필드를 `eval_run` 결과 행과 맞춤 | 빼면 화면 없는 시험 수단이 줄어듦 | G1 착수 전 |
 | P-19 | 원시 이벤트 보기 | 기본 접힘, 서버에서 마스킹(`mask_secrets` + 경로 + 사용자 이름) | 마스킹 규칙 추가 시 6.4 시험 갱신 | G2 착수 전 |
 | P-20 | 질문 이력의 구분 표시 | `PL0` 접두로 `playground` 배지, 기록 필드는 늘리지 않음 | 필드를 늘리면 `SUMMARY_KEYS`·`PERSIST_KEYS` 변경 | G3 착수 전 |
 | P-21 | 기록 남김 | playground 질의도 질의 기록·비용 기록에 남김(질문 원문 포함, 로컬) | 남기지 않으면 리포트 기능이 playground 에서 안 됨 | G1 병합 전 |
 | P-22 | 배포 범위 | 정식 배포에도 포함(로컬 전용, 기능 완결성 요구). 개발 전용 스위치 없음 | 개발 전용이면 NPC 수집처럼 로컬 스위치와 문서 비공개 | G3 병합 전 |
 | P-23 | 트레이 메뉴 | playground 항목을 더하지 않음 | 더하면 36e·P4c 트레이 메뉴 7항목 변경 | G3 병합 전 |
-| P-24 | `internal` 500 과 `Job.route` None 대체 | 입구가 접수 도중 예외를 `internal`(500)로 끝내 기록·세션·대기 수를 풀고(G1 구현), `Job.route` 가 None 인 Job 은 `service._job_route` 가 부를 때마다 새 스냅샷을 잡아 접수 시점 고정이 없다. 질의별 경로 지정은 입구가 아직 받지 않는다 | 경로 지정을 켜는 G6 이 입구의 resolve 스냅샷을 `Job.route` 에 넣어야 접수 시점 고정이 걸린다(36e A-43) | G6 착수 전 |
+| P-24 | `internal` 500 과 `Job.route` None 대체 | 입구가 접수 도중 예외를 `internal`(500)로 끝내 기록·세션·대기 수를 풀고, 입구가 낸 모든 Job(경로 지정 여부와 무관)은 접수 때 잡은 스냅샷을 `Job.route` 에 넣어 접수 시점 고정이 걸린다. `Job.route` 가 None 인 Job(입구 밖에서 직접 만든 Job)만 `service._job_route` 가 부를 때마다 새 스냅샷을 잡는다 | 경로 지정 거부(Gate 실패, 모르는 경로, 카탈로그 밖 모델)는 세션·질의 ID·기록을 만들기 전에 끝난다(36e A-43) | G6 착수 전 |
 | P-25 | tap 을 붙이는 자리 | 접수 시점의 경로 스냅샷(`Job.route`)의 `ask_fn` 을 감싼 사본. `svc.ask_fn` 을 감싸지 않는다. 답 캐시 조회 서명도 같은 스냅샷의 `cache_route` | `svc.ask_fn` 을 감싸면 연결 계층이 있는 서비스에서 트레이스가 비고, `svc.cache_route` 를 쓰면 라우터가 고른 경로와 다른 서명으로 조회한다 | G2 병합 전 |
 | P-26 | 트레이스 모듈 위치 | `wask/playground_trace.py` 분리(저장소·tap·마스킹·프롬프트 요약), HTTP 처리는 `wask/playground_api.py`. 둘 다 `EPOCH_EXCLUDED` 와 wheel 목록에 등록 | `playground.py` 에 합치면 입구 모듈이 커지고 시험 단위가 섞인다 | G2 병합 전 |
 | P-27 | 비밀 값 가리기 규칙 위치 | `wask/secret_mask.py` 하나. `file_log` 는 같은 이름(`mask_secrets`, `MASK`, `MASK_INPUT_MAX`)으로 다시 내보내 동작을 그대로 둔다 | 서비스 쪽(`playground_trace`)이 셸 쪽 모듈 `file_log` 를 import 하면 서비스 실행 경로가 셸 모듈에 기대게 된다 | G2 병합 전 |

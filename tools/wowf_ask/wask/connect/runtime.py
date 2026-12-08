@@ -91,6 +91,16 @@ def tag_error(res):
     return res
 
 
+def infer_code(g: GateResult) -> str | None:
+    """추론 전 Gate 실패의 사유 코드. 고지가 없거나 낡아서 막힌 경우(Gate 는 `policy_blocked` 와 고지 정보를 함께 준다)는 `notice_required`.
+    통과면 None. playground 의 거부 코드와 `readiness()` 가 같은 값을 쓴다."""
+    if g.passed:
+        return None
+    if g.reason == errors.POLICY_BLOCKED and isinstance(g.detail, dict) and "group" in g.detail and "version" in g.detail:
+        return "notice_required"
+    return g.reason
+
+
 def _refuse(kind: str) -> Callable:
     """실행하지 않고 실패를 돌려주는 ask 함수(키워드는 claude_runner.ask 와 같다)."""
     def ask_fn(q, on_event=None, state_mcp=None, game_mcp=None, tier="deep", proc_holder=None, timeout=None,
@@ -214,7 +224,7 @@ class ConnectRuntime:
             if not models.valid_model(r.id, model):
                 raise ConnectError(422, "invalid")
             m = model
-        g = gate.check_infer(r.id, doc, self.disabled(doc), self.status.get(r.id), self.unavailable())
+        g = self._infer_gate(r, doc)
         if g.passed and route is None and not routes.selectable(r):    # 활성 선택인데 활성 경로로 고를 수 없는 Route(관문 전)
             g = GateResult(False, errors.POLICY_BLOCKED, {"cause": "not_eligible"})
         if self.fake_ask is not None:
@@ -225,6 +235,22 @@ class ConnectRuntime:
         if not g.passed:
             fn = _refuse(g.reason)
         return Resolved(route=r, model=m, cache_route=cr, ask_fn=fn, gate=g)
+
+    def _infer_gate(self, r: Route, doc: dict) -> GateResult:
+        """매 추론 전 Gate(2.4). `resolve` 와 `readiness` 가 같은 계산을 쓴다(selectable 은 보지 않는다, A-17)."""
+        return gate.check_infer(r.id, doc, self.disabled(doc), self.status.get(r.id), self.unavailable())
+
+    def readiness(self) -> dict:
+        """playground 입구가 읽는 준비 상태(36f 2.9). 캐시만 읽는다(서브프로세스 없음).
+        `ready`·`setup` 은 `GET /api/providers` 의 같은 이름과 같은 계산(`_setup`)이고, `routes[]` 는 경로를 지정한 질의가 지금 지날 매 추론 전 Gate 의 결과다
+        (`ready` 는 통과 여부, `reason` 은 실패 코드). 활성 선택의 추가 검사(`selectable`)는 지정 질의에 적용되지 않으므로 넣지 않는다."""
+        doc = self._doc()
+        setup = self._setup(doc, selection.current(doc)["route"])
+        rows = []
+        for r in routes.ROUTES:
+            g = self._infer_gate(r, doc)
+            rows.append({"id": r.id, "label": r.label, "ready": g.passed, "reason": infer_code(g)})
+        return {"ready": not setup["needed"], "setup": setup, "routes": rows}
 
     def snapshot(self) -> Resolved:
         """질의 접수 때의 활성 선택(선택이 없으면 claude.cli 와 --model). 스냅샷을 만들다 예외가 나면 그 질의를 실행하지 않는다

@@ -34,7 +34,9 @@ import wask.service as sv  # noqa: E402
 import wask.write_guard as wg  # noqa: E402
 from wask.audit_log import FIELDS, AuditLog  # noqa: E402
 from wask.connect.runtime import Resolved  # noqa: E402
-from test_playground import Capture, CountingCache, CountingStore, tmpdir  # noqa: E402
+from test_playground import Capture, CountingCache, CountingStore, ack_route, make_runtime, tmpdir  # noqa: E402
+from wask.connect.api import ConnectApi  # noqa: E402
+from wask.connect.status import RouteStatus  # noqa: E402
 from test_write_security import CASES, StubSvc, no_cors, request  # noqa: E402
 
 WAIT = 10.0
@@ -439,15 +441,19 @@ class PlaygroundApiTest(unittest.TestCase):
         e = self.e
         cases = [({"intent": "ask", "text": SENTINEL, "session": "XXXXXX"}, 400, "bad_query"),
                  ({"intent": "ask", "text": SENTINEL, "ctx": {"level": 500}}, 400, "bad_query"),
-                 ({"intent": "ask", "text": SENTINEL, "options": {"route": "claude.cli"}}, 400, "bad_query"),
+                 ({"intent": "ask", "text": SENTINEL, "options": {"route": 5}}, 400, "bad_query"),
+                 ({"intent": "ask", "text": SENTINEL, "options": {"route": "no.such"}}, 400, "invalid"),
+                 ({"intent": "ask", "text": SENTINEL, "options": {"route": "claude.cli"}}, 409, "route_unsupported"),
                  ({"intent": "ask", "text": SENTINEL, "extra": 1}, 400, "bad_query"),
                  ({"intent": "ask", "text": SENTINEL * 40}, 400, "bad_query")]
         for body, status, err in cases:
             with self.subTest(body=list(body)):
+                e.fresh_limiter()
                 code, out = e.post("/api/playground/ask", body)
                 self.assertEqual((code, out["error"]), (status, err))
                 self.assertEqual(set(out) - {"field"}, {"error", "message"})
                 self.assertNotIn(SENTINEL, json.dumps(out, ensure_ascii=False))
+        e.fresh_limiter()
         code, out = e.post("/api/playground/ask", [1])
         self.assertEqual((code, out["error"], out["field"]), (400, "bad_query", "body"))
         e.fresh_limiter()
@@ -686,6 +692,120 @@ class PlaygroundApiTest(unittest.TestCase):
         self.assertEqual(list(e.entrance.tracer._entries), [r["qid"]])
         self.assertEqual(e.get("/api/playground/trace/K7QWXY-001")[0], 404)
         self.assertEqual(len(e.ask.calls), 2)
+
+
+class PinnedRouteApiTest(unittest.TestCase):
+    """질의 단위 경로 지정(묶음 G6)의 HTTP 계약: 요청 `options.route`·`options.model`, 오류 코드, 감사, capabilities 와 `/api/providers` 의 일치."""
+
+    def setUp(self):
+        self.tmp = tmpdir()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.rt = make_runtime(self.tmp, status={"claude.cli": "logged_in", "codex.cli": "logged_in"})
+        self.e = Env(router=self.rt)
+        self.e.srv.connect = ConnectApi(self.rt)
+        self.addCleanup(self.e.close)
+
+    def pin(self, route, model=None, text="오그리마 경매장 어디야?", **kw):
+        return self.e.ask_post(text, options={"route": route, "model": model}, **kw)
+
+    def test_accepts_route_and_model_and_runs_on_them(self):
+        e = self.e
+        code, r = self.pin("claude.cli", "sonnet")
+        self.assertEqual(code, 202, r)
+        self.assertEqual(set(r), {"qid", "session", "status", "queue", "ctx_label", "tools"})
+        rec = e.wait_done(r["qid"])
+        self.assertEqual(rec["status"], "done")
+        self.assertEqual([(c.route_id, c.model) for c in self.rt.made if c.calls], [("claude.cli", "sonnet")])
+        code, t = e.get(f"/api/playground/trace/{r['qid']}")
+        self.assertEqual((t["prompt"]["route"], t["prompt"]["model"]), ("claude.cli", "sonnet"))
+
+    def test_rejections_over_http(self):
+        e = self.e
+        cases = [(("claude.oauth", None), 409, "adapter_missing"),
+                 (("codex.cli", None), 409, "notice_required"),
+                 (("claude.cli", "nope"), 409, "invalid"),
+                 (("no.such", None), 400, "invalid")]
+        for (route, model), status, err in cases:
+            with self.subTest(route=route, model=model):
+                e.fresh_limiter()
+                code, out = self.pin(route, model, text=SENTINEL)
+                self.assertEqual((code, out["error"]), (status, err), out)
+                self.assertEqual(set(out) - {"field", "route", "notice"}, {"error", "message"})
+                self.assertNotIn(SENTINEL, json.dumps(out, ensure_ascii=False))
+        ack_route(self.rt, "codex.cli")
+        for state, err in (("logged_out", "auth_required"), ("not_installed", "cli_missing")):
+            self.rt.status.set("codex.cli", RouteStatus(state))
+            e.fresh_limiter()
+            code, out = self.pin("codex.cli")
+            self.assertEqual((code, out["error"], out["route"]), (409, err, "codex.cli"))
+        e.fresh_limiter()
+        e.svc.paused = False
+        code, out = self.e.ask_post(options={"route": "claude.cli", "model": None, "cache_read": 1})
+        self.assertEqual((code, out["error"], out["field"]), (400, "bad_query", "options.cache_read"))
+        self.assertEqual(e.entrance.sessions(), [], "거부된 질의가 세션을 만들었다")
+        self.assertEqual(e.ask.calls, [])
+        self.assertFalse([c for c in self.rt.made if c.calls], "거부된 질의가 실행기를 불렀다")
+
+    def test_audit_records_route_id_and_codes_only(self):
+        e = self.e
+        e.fresh_limiter()
+        code, ok = self.pin("claude.cli", "sonnet", text=SENTINEL)
+        e.wait_done(ok["qid"])
+        e.fresh_limiter()
+        self.pin("claude.oauth", None, text=SENTINEL)
+        e.fresh_limiter()
+        self.pin("claude.cli", "nope", text=SENTINEL)
+        e.fresh_limiter()
+        self.pin("no.such", None, text=SENTINEL)
+        e.fresh_limiter()
+        e.ask_post(SENTINEL, options={"route": {"x": SENTINEL}})
+        text = e.srv.audit.path.read_text(encoding="utf-8")
+        for secret in (SENTINEL, ok["qid"], ok["session"], "sonnet"):
+            self.assertNotIn(secret, text)
+        rows = e.audit_rows()
+        self.assertTrue(all(set(x) <= set(FIELDS) for x in rows))
+        got = [(x.get("provider"), x["result"]) for x in rows]
+        self.assertEqual(got, [("claude.cli", "ok"), ("claude.oauth", "adapter_missing"), ("claude.cli", "invalid"),
+                               (None, "invalid"), (None, "bad_query")])
+
+    def test_unpinned_requests_keep_working_and_leave_provider_out_of_audit(self):
+        e = self.e
+        code, r = e.ask_post()
+        self.assertEqual(code, 202)
+        e.wait_done(r["qid"])
+        self.assertEqual([(c.route_id, c.model) for c in self.rt.made if c.calls], [("claude.cli", "haiku")])
+        self.assertNotIn("provider", e.audit_rows()[-1])
+
+    def test_setup_required_over_http(self):
+        e = self.e
+        self.rt.select("claude.cli", None, self.rt.settings.snapshot()["rev"])
+        self.rt.status.set("claude.cli", RouteStatus("logged_out"))
+        for opts in ({}, {"route": "claude.cli", "model": None}):
+            e.fresh_limiter()
+            code, out = e.ask_post(options=opts)
+            self.assertEqual((code, out["error"], out["reason"]), (409, "setup_required", "logged_out"), out)
+
+    def test_capabilities_connect_equals_providers(self):
+        e = self.e
+        code, cap = e.get("/api/playground/capabilities")
+        code2, prov = e.get("/api/providers")
+        self.assertEqual((code, code2), (200, 200))
+        c = cap["connect"]
+        self.assertEqual((c["ready"], c["setup"]), (prov["ready"], prov["setup"]))
+        ok_states = {"unknown", "logged_in", "expiring", "logging_in", "rate_limited"}
+        by_id = {x["id"]: x for x in c["routes"]}
+        self.assertEqual(list(by_id), [x["id"] for x in prov["routes"]])
+        for card in prov["routes"]:
+            want = card["status"]["state"] in ok_states and (card["notice"] is None or card["notice"]["acked"])
+            self.assertEqual(by_id[card["id"]]["ready"], want, card["id"])
+        self.assertEqual({k: by_id["claude.oauth"][k] for k in ("ready", "reason")}, {"ready": False, "reason": "adapter_missing"})
+        # 상태가 바뀌면 두 응답이 같이 바뀐다
+        self.rt.status.set("claude.cli", RouteStatus("logged_out"))
+        _, cap = e.get("/api/playground/capabilities")
+        _, prov = e.get("/api/providers")
+        self.assertEqual((cap["connect"]["ready"], cap["connect"]["setup"]), (False, prov["setup"]))
+        self.assertEqual(prov["setup"]["reason"], "logged_out")
+        self.assertEqual({x["id"]: x["ready"] for x in cap["connect"]["routes"]}["claude.cli"], False)
 
 
 class TraceStoreTest(unittest.TestCase):

@@ -20,6 +20,10 @@ import wask.playground as pg  # noqa: E402
 import wask.qhistory as qhistory  # noqa: E402
 import wask.service as sv  # noqa: E402
 import wask.slots as sl  # noqa: E402
+from wask.connect import errors as cerrors, notices, routes, selection  # noqa: E402
+from wask.connect.runtime import ConnectRuntime  # noqa: E402
+from wask.connect.status import RouteStatus  # noqa: E402
+from wask.settings_store import SettingsStore  # noqa: E402
 
 FAKE_DELAY = 0.05
 WAIT = 10.0
@@ -41,10 +45,15 @@ class CountingCache(sv.Cache):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.puts = 0
+        self.gets = 0
 
     def put(self, *a, **kw):
         self.puts += 1
         return super().put(*a, **kw)
+
+    def get(self, *a, **kw):
+        self.gets += 1
+        return super().get(*a, **kw)
 
 
 class Capture:
@@ -70,6 +79,53 @@ def tmpdir():
 
 def ask_req(text="오그리마 경매장 어디야?", **kw):
     return {"intent": "ask", "text": text, **kw}
+
+
+class GuardRunner:
+    """claude_runner 대역: 실제 실행까지 가면 바로 실패한다(시험이 벤더 CLI 를 띄우지 않게)."""
+    MODEL = cr.MODEL
+
+    def ask(self, *a, **kw):
+        raise AssertionError("시험이 claude_runner.ask 까지 갔다(실제 실행 금지)")
+
+
+class FakeRuntime(ConnectRuntime):
+    """실제 `ConnectRuntime` 의 경로 해석·Gate·준비 상태 계산을 그대로 쓰고, 실행 함수만 경로마다 가짜(Capture)로 바꾼다.
+    `made` 에 resolve 마다 만든 가짜가 `(경로 id, 모델)` 과 함께 쌓인다."""
+
+    def __init__(self, *a, delay=0.0, **kw):
+        super().__init__(*a, **kw)
+        self.made: list = []
+        self.delay = delay
+        self.hold = None
+
+    def _ask_fn(self, route, model):
+        cap = Capture(self.delay)
+        cap.route_id, cap.model = route.id, model
+        if self.hold is not None and not self.made:     # 첫 실행기만 붙잡아 작업 스레드를 세운다
+            cap.gate = self.hold
+        self.made.append(cap)
+        return cap
+
+
+def make_runtime(tmp, *, environ=None, delay=0.0, select="claude.cli", status=None, disable=None) -> FakeRuntime:
+    """설정 저장소·상태 캐시가 있는 가짜 연결 계층. `select` 는 활성 선택(None 이면 선택 없음), status 는 {경로: 상태 이름}."""
+    st = SettingsStore(Path(tmp) / "settings.json", validators={"selection": selection.normalize})
+    rt = FakeRuntime(st, None, cache_route=sv.cache_route, environ=environ if environ is not None else {},
+                     runner=GuardRunner(), delay=delay)
+    if select is not None:
+        rt.select(select, None, st.snapshot()["rev"])
+    for rid, state in (status or {}).items():
+        rt.status.set(rid, RouteStatus(state))
+    if disable:                      # 차단 스위치는 선택을 마친 뒤에 켠다(차단된 경로는 고를 수 없다)
+        rt.environ = {**rt.environ, "WASK_DISABLE_ROUTES": disable}
+    return rt
+
+
+def ack_route(rt, route_id):
+    """그 경로의 고지(위험·전송)를 지금 문안 버전으로 확인한 기록을 남긴다."""
+    group, key = notices.notice_key(routes.get(route_id))
+    rt.settings.set_ack(group, key, notices.current(group, key)["version"])
 
 
 class Base(unittest.TestCase):
@@ -337,7 +393,11 @@ class GuardTest(Base):
         self.assert_rejected(ask_req(ctx={"class": "WAR RIOR"}), "bad_query", "class")
         self.assert_rejected(ask_req(ctx={"level": 101}), "bad_query", "level")
         self.assert_rejected(ask_req(ctx={"x": 1}), "bad_query", "ctx.x")
-        self.assert_rejected(ask_req(options={"route": "claude.cli"}), "bad_query", "options.route")
+        self.assert_rejected(ask_req(options={"route": 5}), "bad_query", "options.route")
+        self.assert_rejected(ask_req(options={"route": "claude.cli", "model": 7}), "bad_query", "options.model")
+        self.assert_rejected(ask_req(options={"model": "haiku"}), "bad_query", "options.model")
+        e = self.assert_rejected(ask_req(options={"route": "no.such"}), "invalid", "options.route")
+        self.assertEqual(e.status, 400)
         self.assert_rejected(ask_req(options={"cache_read": "yes"}), "bad_query", "options.cache_read")
         self.assert_rejected(ask_req(options={"zzz": True}), "bad_query", "options.zzz")
         long_key = "k" * 300
@@ -647,6 +707,216 @@ class NoGameDataTest(Base):
         svc = sv.AskService(tmp / "g", sl.SlotStore(tmp / "s"), sv.Cache(None), sv.CostLog(None),
                             ask_fn=sv.make_fake_ask(0), log=lambda m: None, route_id="claude.cli", model="haiku")
         self.assertEqual(pg.capabilities(svc)["executor"], {"route_id": "claude.cli", "model": "haiku", "fake": False})
+
+
+class RouteTest(Base):
+    """docs/36f 3.4·P-17·P-24, 36e A-17: 질의 단위 경로 지정(묶음 G6). 실제 `ConnectRuntime` 의 resolve·Gate·준비 상태에 가짜 실행기만 붙인다."""
+
+    def make_routed(self, **rt_kw):
+        self.rt = make_runtime(self.tmp, **rt_kw)
+        svc = self.make(router=self.rt)
+        self.svc = svc
+        return svc
+
+    def pinned(self, route, model=None, **kw):
+        return ask_req(options={"route": route, "model": model, **kw})
+
+    def assert_gate_rejected(self, req, code, status=409, field=None, **extra):
+        before = (len(self.svc._recs), self.svc.jobs.qsize(), len(self.entrance.sessions()), self.cache.puts, self.cache.gets)
+        with self.assertRaises(pg.PlaygroundError) as cm:
+            self.entrance.submit(req)
+        e = cm.exception
+        self.assertEqual((e.code, e.status, e.field), (code, status, field))
+        body = e.as_dict()
+        for k, v in extra.items():
+            self.assertEqual(body.get(k), v, body)
+        self.assertTrue(body["message"])
+        after = (len(self.svc._recs), self.svc.jobs.qsize(), len(self.entrance.sessions()), self.cache.puts, self.cache.gets)
+        self.assertEqual(before, after, "거부된 질의가 기록·큐·세션·캐시에 흔적을 남겼다")
+        self.assertEqual(self.rt.made, [], "거부된 질의가 실행기를 만들었다") if code == "setup_required" else None
+        return e
+
+    # ---------- 성공 ----------
+    def test_pinned_claude_cli_runs_on_that_route_and_model(self):
+        self.make_routed()
+        r, rec = self.run_one(self.pinned("claude.cli", "sonnet"))
+        self.assertEqual(rec["status"], "done")
+        ran = [c for c in self.rt.made if c.calls]
+        self.assertEqual([(c.route_id, c.model, len(c.calls)) for c in ran], [("claude.cli", "sonnet", 1)])
+        self.assertEqual(self.ask.calls, [], "svc.ask_fn 은 불리지 않는다(경로 스냅샷의 실행 함수가 불린다)")
+
+    def test_pinned_model_defaults_to_the_route_default(self):
+        self.make_routed()
+        self.run_one(self.pinned("claude.cli"))
+        self.assertEqual([(c.route_id, c.model) for c in self.rt.made if c.calls], [("claude.cli", "haiku")])
+
+    def test_unverified_route_is_reachable_by_pinning_without_dev_switch(self):
+        """관문 전(selectable=False) 경로는 지정 질의로 쓸 수 있고(A-17), 활성 경로로는 고를 수 없다."""
+        self.make_routed(status={"codex.cli": "logged_in"})
+        ack_route(self.rt, "codex.cli")
+        self.assertFalse(routes.selectable(routes.get("codex.cli")))
+        self.assertEqual(self.rt.resolve("codex.cli").gate.passed, True)
+        with self.assertRaises(selection.GateRejected) as cm:
+            self.rt.select("codex.cli", None, self.rt.settings.snapshot()["rev"])
+        self.assertEqual(cm.exception.result.reason, "not_eligible")
+        r, rec = self.run_one(self.pinned("codex.cli"))
+        self.assertEqual(rec["status"], "done")
+        self.assertEqual([(c.route_id, c.model) for c in self.rt.made if c.calls], [("codex.cli", None)])
+
+    def test_unverified_route_with_dev_switch_env(self):
+        from unittest import mock
+        with mock.patch.dict(os.environ, {routes.DEV_UNGATED_ENV: "codex.cli"}):
+            self.make_routed(status={"codex.cli": "logged_in"})
+            ack_route(self.rt, "codex.cli")
+            self.assertTrue(routes.selectable(routes.get("codex.cli")))
+            r, rec = self.run_one(self.pinned("codex.cli"))
+        self.assertEqual(rec["status"], "done")
+        self.assertEqual([c.route_id for c in self.rt.made if c.calls], ["codex.cli"])
+
+    def test_no_route_option_follows_active_selection_as_before(self):
+        self.make_routed()
+        r, rec = self.run_one()
+        self.assertEqual(rec["status"], "done")
+        self.assertEqual([(c.route_id, c.model) for c in self.rt.made if c.calls], [("claude.cli", "haiku")])
+        self.assertEqual(len(self.rt.made), 1)
+
+    # ---------- 거부 ----------
+    def test_gate_rejections_use_connect_codes(self):
+        self.make_routed(status={"codex.cli": "logged_in"})
+        # 어댑터 없음(이 빌드의 claude.oauth)
+        self.assertTrue(routes.adapter_missing("claude.oauth"))
+        e = self.assert_gate_rejected(self.pinned("claude.oauth"), cerrors.ADAPTER_MISSING, route="claude.oauth")
+        self.assertIn("어댑터", e.message)
+        # 고지 미확인(codex 는 전송 고지가 필요하다)
+        e = self.assert_gate_rejected(self.pinned("codex.cli"), "notice_required", route="codex.cli")
+        self.assertEqual(e.extra["notice"]["group"], "transfer")
+        self.assertEqual(e.extra["notice"]["version"], notices.current("transfer", "openai")["version"])
+        ack_route(self.rt, "codex.cli")
+        # 로그아웃·만료·미설치·버전
+        for state, code in (("logged_out", cerrors.AUTH_REQUIRED), ("expired", cerrors.AUTH_REQUIRED),
+                            ("not_installed", cerrors.CLI_MISSING), ("version_unsupported", cerrors.CLI_VERSION_UNSUPPORTED)):
+            self.rt.status.set("codex.cli", RouteStatus(state))
+            self.assert_gate_rejected(self.pinned("codex.cli"), code, route="codex.cli")
+        self.rt.status.set("codex.cli", RouteStatus("logged_in"))
+        self.run_one(self.pinned("codex.cli"))                      # 상태가 돌아오면 같은 경로가 통과한다
+
+    def test_disabled_route_is_policy_blocked(self):
+        self.make_routed(status={"codex.cli": "logged_in"}, disable="codex.cli")
+        ack_route(self.rt, "codex.cli")
+        self.assert_gate_rejected(self.pinned("codex.cli"), cerrors.POLICY_BLOCKED, route="codex.cli")
+
+    def test_model_outside_catalog_is_invalid_409(self):
+        self.make_routed()
+        e = self.assert_gate_rejected(self.pinned("claude.cli", "gpt-9"), "invalid", field="options.model", route="claude.cli")
+        self.assertNotIn("gpt-9", json.dumps(e.as_dict()))
+
+    def test_unknown_route_is_400_invalid_and_model_needs_route(self):
+        self.make_routed()
+        self.assert_gate_rejected(self.pinned("no.such"), "invalid", status=400, field="options.route")
+        self.assert_gate_rejected(ask_req(options={"model": "haiku"}), "bad_query", status=400, field="options.model")
+
+    def test_pinning_without_a_connect_layer_is_refused(self):
+        self.rt = FakeRuntime(None, None, cache_route=sv.cache_route, environ={}, runner=GuardRunner())
+        svc = self.make()               # router 없음(가짜 실행기·헤드리스와 같다)
+        self.svc = svc
+        self.assert_gate_rejected(self.pinned("claude.cli"), "route_unsupported")
+        _, rec = self.run_one()         # 지정하지 않은 질의는 그대로 된다
+        self.assertEqual(rec["status"], "done")
+
+    def test_setup_required_applies_to_pinned_and_unpinned_queries(self):
+        self.make_routed(select=None)
+        for req in (ask_req(), self.pinned("claude.cli")):
+            e = self.assert_gate_rejected(req, "setup_required", reason="no_selection")
+            self.assertEqual(e.status, 409)
+        self.assertEqual(self.rt.made, [])
+        # 선택이 있어도 그 경로가 준비 안 됨이면(로그아웃) 같은 코드
+        self.rt.select("claude.cli", None, self.rt.settings.snapshot()["rev"])
+        self.rt.status.set("claude.cli", RouteStatus("logged_out"))
+        self.assert_gate_rejected(self.pinned("claude.cli"), "setup_required", reason="logged_out")
+        self.rt.status.set("claude.cli", RouteStatus("logged_in"))
+        self.run_one(self.pinned("claude.cli"))
+
+    def test_rejection_error_bodies_carry_no_question_or_secrets(self):
+        self.make_routed()
+        for req, code in ((self.pinned("claude.oauth"), "adapter_missing"), (self.pinned("claude.cli", "x"), "invalid")):
+            req["text"] = "비밀문장SENTINEL"
+            e = self.assert_gate_rejected(req, code, field="options.model" if code == "invalid" else None)
+            self.assertNotIn("SENTINEL", json.dumps(e.as_dict(), ensure_ascii=False))
+            self.assertNotIn("SENTINEL", "\n".join(self.logs))
+
+    # ---------- 캐시 0회 ----------
+    def test_pinned_query_never_reads_or_writes_the_answer_cache(self):
+        self.make_routed()
+        _, seeded = self.run_one(ask_req(options={"cache_write": True}))        # 같은 서명(claude_cli|haiku)으로 먼저 저장한다
+        self.assertEqual((seeded["status"], self.cache.puts), ("done", 1))
+        gets0 = self.cache.gets
+        _, rec = self.run_one(self.pinned("claude.cli", cache_read=True, cache_write=True))
+        self.assertEqual(rec["status"], "done")
+        self.assertFalse(rec.get("cached"), "지정 질의가 캐시 적중으로 끝났다")
+        self.assertEqual(self.cache.puts, 1, "지정 질의가 답 캐시에 썼다")
+        self.assertEqual(self.cache.gets, gets0, "지정 질의가 답 캐시를 읽었다")
+        self.assertEqual(self.svc.stats["cache_hit"], 0)
+        self.assertEqual(self.svc.cache_misses, 0, "읽지 않은 질의를 적중률 분모에 넣었다")
+        self.assertEqual(len([c for c in self.rt.made if c.calls]), 2)
+
+    # ---------- 접수 시점 고정 ----------
+    def test_snapshot_is_taken_at_submit_not_at_run(self):
+        self.make_routed()
+        self.rt.hold = threading.Event()
+        self.addCleanup(self.rt.hold.set)
+        self.entrance.submit(ask_req("먼저"))           # 활성 선택(claude.cli|haiku)으로 접수, 곧 실행기에서 멈춘다
+        held = self.rt.made[-1]
+        self.assertTrue(held.started.wait(WAIT))
+        r = self.entrance.submit(self.pinned("claude.cli"))     # 대기열에 들어간 지정 질의(모델 미지정 = 그때의 기본 haiku)
+        pinned_cap = self.rt.made[-1]
+        self.assertEqual((pinned_cap.route_id, pinned_cap.model), ("claude.cli", "haiku"))
+        # 접수 뒤 설정이 바뀐다: 활성 모델 sonnet, 경로 상태 로그아웃
+        self.rt.select("claude.cli", "sonnet", self.rt.settings.snapshot()["rev"])
+        self.rt.status.set("claude.cli", RouteStatus("logged_out"))
+        self.rt.hold.set()
+        rec = self.entrance.wait(r["qid"], WAIT)
+        self.assertEqual(rec["status"], "done", rec.get("err"))
+        self.assertEqual(len(pinned_cap.calls), 1, "접수 때 고정한 실행기가 불리지 않았다")
+        self.assertEqual([c.model for c in self.rt.made], ["haiku", "haiku"], "실행 때 다시 해석하면 sonnet 이 섞인다")
+        self.assertEqual(self.svc._job_route(sv.Job("x", "s", {}, "k", 0, 0.0, route=None)).model, "sonnet")   # 대조: route 가 없는 Job 은 그때그때 잡는다
+
+    # ---------- 추적·로그 ----------
+    def test_trace_and_log_record_route_and_model_only(self):
+        self.make_routed()
+        r, _ = self.run_one(self.pinned("claude.cli", "sonnet"))
+        t = self.entrance.tracer.get(r["qid"])
+        self.assertEqual((t["prompt"]["route"], t["prompt"]["model"], t["prompt"]["pinned"]), ("claude.cli", "sonnet", True))
+        self.assertTrue(any("경로 claude.cli|sonnet" in m for m in self.logs), self.logs)
+        r2, _ = self.run_one()
+        t2 = self.entrance.tracer.get(r2["qid"])
+        self.assertEqual((t2["prompt"]["route"], t2["prompt"]["model"], t2["prompt"]["pinned"]), ("claude.cli", "haiku", False))
+
+    # ---------- capabilities ----------
+    def test_capabilities_connect_matches_provider_view(self):
+        self.make_routed(status={"claude.cli": "logged_in", "codex.cli": "logged_out"})
+        cap = pg.capabilities(self.svc)["connect"]
+        view = self.rt.providers_view()
+        self.assertEqual((cap["ready"], cap["setup"]), (view["ready"], view["setup"]))
+        by_id = {x["id"]: x for x in cap["routes"]}
+        self.assertEqual(list(by_id), [r["id"] for r in view["routes"]])
+        ok_states = {"unknown", "logged_in", "expiring", "logging_in", "rate_limited"}
+        for card in view["routes"]:
+            want = card["status"]["state"] in ok_states and (card["notice"] is None or card["notice"]["acked"])
+            self.assertEqual(by_id[card["id"]]["ready"], want, card["id"])
+            self.assertEqual(by_id[card["id"]]["ready"], by_id[card["id"]]["reason"] is None)
+        self.assertEqual(by_id["claude.oauth"]["reason"], cerrors.ADAPTER_MISSING)
+        self.assertEqual(by_id["codex.cli"]["reason"], "notice_required")
+        ack_route(self.rt, "codex.cli")
+        self.assertEqual({x["id"]: x["reason"] for x in pg.capabilities(self.svc)["connect"]["routes"]}["codex.cli"], cerrors.AUTH_REQUIRED)
+
+    def test_capabilities_without_connect_layer(self):
+        self.make()
+        self.assertIsNone(pg.capabilities(self.svc)["connect"])
+
+    def test_capabilities_connect_not_ready_without_selection(self):
+        self.make_routed(select=None)
+        cap = pg.capabilities(self.svc)["connect"]
+        self.assertEqual((cap["ready"], cap["setup"]), (False, {"needed": True, "reason": "no_selection"}))
 
 
 class AnchorTest(unittest.TestCase):
