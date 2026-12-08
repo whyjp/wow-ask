@@ -4,9 +4,9 @@
 
 | 요청 | 종류 | 응답 |
 |---|---|---|
-| `POST /api/playground/ask` | 쓰기(본문 4KB, 키 한도 6회/60초) | 202 `{qid, session, status, queue, ctx_label, tools}` |
+| `POST /api/playground/ask` | 쓰기(본문 4KB, 키 한도 6회/60초) | 202 `{qid, session, status, queue, ctx_label, tools}` (`ctx` 없는 질의의 `ctx_label` 은 null, `options.local_data` 로 로컬 DB 도구를 뺀다) |
 | `POST /api/playground/cancel` `{"qid"}` | 쓰기(본문 256B) | 200 `{qid, result}` (`skipped`·`suppressed`·`finished`·`unknown`) |
-| `GET /api/playground/capabilities` | 읽기 | 지금 붙을 도구와 이유, 실행기 준비 상태(`executor.ready`·`reason`, `connect{ready, setup, routes[]}`) |
+| `GET /api/playground/capabilities` | 읽기 | 지금 붙을 도구와 이유, 실행기 준비 상태(`executor.ready`·`reason`, `connect{ready, setup, routes[]}`), 로컬 데이터(`local_data{present, reason, toggle}`) |
 | `GET /api/playground/sessions` | 읽기 | `[{session, turns, last_qid, t}]`(질문 원문 없음) |
 | `GET /api/playground/trace/<qid>[?raw=1]` | 읽기 | `{qid, prompt, events[], truncated, dropped}` (입구가 낸 질의 ID 만, 그 밖은 404) |
 

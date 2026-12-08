@@ -234,7 +234,7 @@ class EndToEndTest(Base):
         self.assertRegex(r["session"], pg.SESSION_RE)
         self.assertEqual(rec["status"], "done")
         self.assertTrue(rec["lines"])
-        self.assertTrue(r["ctx_label"].startswith(pg.CTX_LABEL_HEAD))
+        self.assertIsNone(r["ctx_label"], "ctx 없는 질의에는 가정 캐릭터 표시가 없다")
         self.assertEqual([t["name"] for t in r["tools"]], ["wowdb", "wowlocal", "wowwiki", "wowfstate", "wowgame", "web"])
         events = {e for e, _ in sub.get_all(0.5)}
         self.assertTrue({"query", "stage", "answer"} <= events, events)
@@ -919,6 +919,163 @@ class RouteTest(Base):
         self.assertEqual((cap["ready"], cap["setup"]), (False, {"needed": True, "reason": "no_selection"}))
 
 
+class LocalBase(Base):
+    LOCAL_CFG = {"command": "x", "args": ["--db", "d.sqlite"]}
+
+    def make_local(self, **kw):
+        local = types.SimpleNamespace(summary=lambda: {"present": True}, path=None, chain_names=lambda f: [])
+        return self.make(local=local, local_mcp=dict(self.LOCAL_CFG, args=list(self.LOCAL_CFG["args"])),
+                         wiki_mcp={"command": "y", "args": []}, **kw)
+
+
+class BareQueryTest(LocalBase):
+    """질의-답변 채팅(ctx 없음): 가정 캐릭터를 채우지 않는다. 하네스가 네 값을 필수로 받아 자리표시자(`pg.BARE`)를 쓴다."""
+
+    def test_no_ctx_sends_placeholder_not_assumed_character(self):
+        self.make()
+        for req in (ask_req(), ask_req(ctx=None), ask_req(ctx={})):
+            r, rec = self.run_one(req)
+            self.assertEqual(rec["status"], "done")
+            self.assertIsNone(r["ctx_label"])
+            q = self.ask.calls[-1]["q"]
+            self.assertEqual((q["race"], q["faction"], q["class"], q["level"]),
+                             (pg.BARE["race"], pg.BARE["faction"], pg.BARE["class"], pg.BARE["level"]))
+            self.assertEqual(q["meta"], {})
+            prompt = cr.build_prompt(q)
+            for word in ("Human", "Alliance", "WARRIOR", "얼라이언스", "가정"):
+                self.assertNotIn(word, prompt)
+            self.assertIn("[캐릭터] 종족 Unknown, 진영 Unknown, 직업 Unknown", prompt)
+            self.assertIn("오그리마 경매장 어디야?", prompt)
+
+    def test_placeholder_is_not_a_real_race_faction_or_class(self):
+        self.assertNotIn(pg.BARE["faction"], sv.LOCAL_FACTIONS)
+        self.assertEqual({pg.BARE["race"], pg.BARE["class"], pg.BARE["faction"]}, {"Unknown"})
+        cr.validate_query({"intent": "ask", "text": "x", **pg.BARE})      # 하네스 검사를 지난다
+
+    def test_explicit_ctx_is_unchanged(self):
+        self.make()
+        r, _ = self.run_one(ask_req(ctx={"race": "Orc", "faction": "Horde", "class": "SHAMAN", "level": 20, "zone": "듀로타"}))
+        q = self.ask.calls[-1]["q"]
+        self.assertEqual((q["race"], q["faction"], q["class"], q["level"], q["meta"]),
+                         ("Orc", "Horde", "SHAMAN", 20, {"zone": "듀로타"}))
+        self.assertTrue(r["ctx_label"].startswith(pg.CTX_LABEL_HEAD))
+        self.assertIn("Orc", r["ctx_label"])
+        r, _ = self.run_one(ask_req(ctx={"zone": "듀로타"}))          # 메타만 보낸 ctx 는 기존 규칙(빠진 캐릭터 값은 가정값)
+        q = self.ask.calls[-1]["q"]
+        self.assertEqual((q["race"], q["class"], q["level"]), ("Human", "WARRIOR", 60))
+        self.assertTrue(r["ctx_label"].startswith(pg.CTX_LABEL_HEAD))
+
+    def test_no_ctx_does_not_pin_local_db_tool_to_placeholder(self):
+        svc = self.make_local()
+        self.run_one()
+        cfg = self.ask.calls[-1]["kw"]["local_mcp"]
+        self.assertEqual((cfg["command"], cfg["args"]), ("x", ["--db", "d.sqlite"]))
+        for flag in pg.PINNED_LOCAL_FLAGS:
+            self.assertNotIn(flag, cfg["args"])
+        self.assertEqual(svc.local_mcp["args"], ["--db", "d.sqlite"], "서비스의 설정 사본을 바꾸지 않는다")
+
+    def test_explicit_ctx_pins_local_db_tool_as_before(self):
+        self.make_local()
+        self.run_one(ask_req(ctx={"race": "Orc", "faction": "Horde", "class": "SHAMAN", "level": 20}))
+        args = self.ask.calls[-1]["kw"]["local_mcp"]["args"]
+        for flag, val in (("--faction", "Horde"), ("--race", "Orc"), ("--class", "SHAMAN"), ("--level", "20")):
+            self.assertEqual(args[args.index(flag) + 1], val, flag)
+
+    def test_unpinned_keeps_other_arguments(self):
+        cfg = {"command": "x", "env": {"A": "1"}, "args": ["--db", "d", "--race", "R", "--xp-cur", "3", "--level", "5", "--faction", "Horde"]}
+        out = pg._unpinned(cfg)
+        self.assertEqual(out, {"command": "x", "env": {"A": "1"}, "args": ["--db", "d", "--xp-cur", "3"]})
+        self.assertEqual(len(cfg["args"]), 10)
+        self.assertEqual(pg._unpinned(None), None)
+
+
+class LocalDataOptionTest(LocalBase):
+    """`options.local_data`(기본 true): 끄면 이 질의의 실행기 호출에 wowlocal 설정이 없다."""
+
+    def test_default_on_passes_local_tool(self):
+        self.make_local()
+        r, _ = self.run_one()
+        self.assertIn("local_mcp", self.ask.calls[-1]["kw"])
+        self.assertTrue({t["name"]: t for t in r["tools"]}["wowlocal"]["active"])
+        self.run_one(ask_req(options={"local_data": True}))
+        self.assertIn("local_mcp", self.ask.calls[-1]["kw"])
+
+    def test_off_removes_local_tool_only(self):
+        self.make_local()
+        r, rec = self.run_one(ask_req(options={"local_data": False}))
+        self.assertEqual(rec["status"], "done")
+        kw = self.ask.calls[-1]["kw"]
+        self.assertNotIn("local_mcp", kw)
+        self.assertIn("wiki_mcp", kw)
+        self.assertIn("wowdb", kw)
+        tools = {t["name"]: t for t in r["tools"]}
+        self.assertFalse(tools["wowlocal"]["active"])
+        self.assertEqual(tools["wowlocal"]["reason"], pg.LOCAL_DATA_OFF)
+        self.assertTrue(tools["wowwiki"]["active"])
+        self.assertTrue({t["name"]: t for t in pg.capabilities(self.svc)["tools"]}["wowlocal"]["active"], "서비스 전체 상태는 그대로")
+
+    def test_off_with_explicit_ctx(self):
+        self.make_local()
+        self.run_one(ask_req(ctx={"race": "Orc", "level": 20}, options={"local_data": False}))
+        self.assertNotIn("local_mcp", self.ask.calls[-1]["kw"])
+
+    def test_off_applies_to_fast_and_deep_tiers(self):
+        self.make_local(fast=True)
+        self.run_one(ask_req(options={"local_data": False}))
+        tiers = {c["kw"].get("tier") for c in self.ask.calls}
+        # 가짜 실행기가 tier 를 이름 있는 인자로 받아 kw 에 없다: 호출 수로 두 단계가 모두 지났는지 본다
+        self.assertGreaterEqual(len(self.ask.calls), 2, tiers)
+        self.assertTrue(all("local_mcp" not in c["kw"] for c in self.ask.calls))
+        self.run_one()
+        self.assertTrue(all("local_mcp" in c["kw"] for c in self.ask.calls[-2:]))
+
+    def test_off_in_trace_prompt_tools(self):
+        self.make_local()
+        r, _ = self.run_one(ask_req(options={"local_data": False}))
+        tools = self.entrance.tracer.get(r["qid"])["prompt"]["tools"]
+        self.assertNotIn("wowlocal", tools)
+        self.assertIn("wowwiki", tools)
+        r, _ = self.run_one()
+        self.assertIn("wowlocal", self.entrance.tracer.get(r["qid"])["prompt"]["tools"])
+
+    def test_off_never_touches_answer_cache(self):
+        self.make_local()
+        self.run_one(ask_req(options={"local_data": False, "cache_write": True, "cache_read": True}))
+        self.assertEqual((self.cache.puts, self.cache.gets), (0, 0))
+        self.run_one(ask_req(options={"cache_write": True, "cache_read": True}))
+        self.assertGreater(self.cache.puts + self.cache.gets, 0, "켠 질의는 옵션대로 캐시를 쓴다")
+
+    def test_off_without_local_db_is_harmless(self):
+        self.make()
+        r, rec = self.run_one(ask_req(options={"local_data": False}))
+        self.assertEqual(rec["status"], "done")
+        self.assertNotIn("local_mcp", self.ask.calls[-1]["kw"])
+
+    def test_value_must_be_boolean(self):
+        self.make()
+        for v in ("false", 0, None, "", []):
+            with self.subTest(v=v), self.assertRaises(pg.PlaygroundError) as cm:
+                self.entrance.submit(ask_req(options={"local_data": v}))
+            self.assertEqual((cm.exception.code, cm.exception.field, cm.exception.status),
+                             ("bad_query", "options.local_data", 400))
+
+    def test_capabilities_local_data_follows_wowlocal_state(self):
+        svc = self.make()
+        cap = pg.capabilities(svc)
+        self.assertEqual(set(cap["local_data"]), {"present", "reason", "toggle"})
+        self.assertEqual((cap["local_data"]["present"], cap["local_data"]["toggle"]), (False, True))
+        self.assertIn("데이터 팩", cap["local_data"]["reason"])
+        for k in ("executor", "connect", "game", "tools", "grounding", "limits"):
+            self.assertIn(k, cap)
+
+    def test_capabilities_local_data_present(self):
+        svc = self.make_local()
+        cap = pg.capabilities(svc)
+        wl = {t["name"]: t for t in cap["tools"]}["wowlocal"]
+        self.assertEqual(cap["local_data"], {"present": True, "reason": None, "toggle": True})
+        self.assertEqual((cap["local_data"]["present"], cap["local_data"]["reason"] or ""), (wl["active"], wl["reason"]))
+
+
 class AnchorTest(unittest.TestCase):
     """docs/36f 5.3·6.5: 입구는 답 캐시 앵커에 닿지 않는다.
     기준 값은 G1 착수 때(main b7b7e7a + P5a)의 값이다. 36e B1 처럼 EPOCH_FILES 바이트를 의도해 바꾸는 묶음이 병합되면
@@ -972,6 +1129,9 @@ class HeadlessTest(unittest.TestCase):
 
     def test_text_output_and_preset(self):
         rc, out = self.main("ask", "--intent", "hunt")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn(pg.CTX_LABEL_HEAD, out)
+        rc, out = self.main("ask", "--intent", "hunt", "--ctx", "level=20")
         self.assertEqual(rc, 0, out)
         self.assertIn(pg.CTX_LABEL_HEAD, out)
 

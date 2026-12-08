@@ -361,7 +361,7 @@ class PlaygroundApiTest(unittest.TestCase):
         self.assertEqual(code, 202)
         self.assertEqual(set(r), {"qid", "session", "status", "queue", "ctx_label", "tools"})
         self.assertTrue(pg.QID_RE.match(r["qid"]) and pg.SESSION_RE.match(r["session"]))
-        self.assertTrue(r["ctx_label"].startswith(pg.CTX_LABEL_HEAD))
+        self.assertIsNone(r["ctx_label"])
         self.assertEqual({t["name"] for t in r["tools"]}, set(pg.TOOL_LABELS))
         rec = e.wait_done(r["qid"])
         self.assertEqual(rec["status"], "done")
@@ -785,6 +785,18 @@ class PinnedRouteApiTest(unittest.TestCase):
             code, out = e.ask_post(options=opts)
             self.assertEqual((code, out["error"], out["reason"]), (409, "setup_required", "logged_out"), out)
 
+    def test_fresh_install_without_selection_keeps_reason_over_http(self):
+        """선택이 하나도 없는 새 설치: 화면이 모델 선택 안내를 낼 수 있게 409 본문에 `reason` 이 남는다."""
+        sub = self.tmp / "fresh"
+        sub.mkdir()
+        rt = make_runtime(sub, select=None)
+        e = Env(router=rt)
+        self.addCleanup(e.close)
+        code, out = e.ask_post()
+        self.assertEqual(code, 409, out)
+        self.assertEqual((out["error"], out["reason"]), ("setup_required", "no_selection"), out)
+        self.assertEqual(e.entrance.sessions(), [])
+
     def test_capabilities_connect_equals_providers(self):
         e = self.e
         code, cap = e.get("/api/playground/capabilities")
@@ -806,6 +818,63 @@ class PinnedRouteApiTest(unittest.TestCase):
         self.assertEqual((cap["connect"]["ready"], cap["connect"]["setup"]), (False, prov["setup"]))
         self.assertEqual(prov["setup"]["reason"], "logged_out")
         self.assertEqual({x["id"]: x["ready"] for x in cap["connect"]["routes"]}["claude.cli"], False)
+
+
+class LocalDataApiTest(unittest.TestCase):
+    """ctx 없는 질의와 `options.local_data` 의 HTTP 계약."""
+
+    def setUp(self):
+        local = types.SimpleNamespace(summary=lambda: {"present": True}, path=None, chain_names=lambda f: [])
+        self.e = Env(local=local, local_mcp={"command": "x", "args": ["--db", "d.sqlite"]})
+        self.addCleanup(self.e.close)
+
+    def test_capabilities_local_data_shape_and_equals_entrance(self):
+        code, caps = self.e.get("/api/playground/capabilities")
+        self.assertEqual(code, 200)
+        self.assertEqual(caps["local_data"], {"present": True, "reason": None, "toggle": True})
+        self.assertEqual(caps["local_data"], pg.capabilities(self.e.svc)["local_data"])
+        self.assertTrue({t["name"]: t for t in caps["tools"]}["wowlocal"]["active"])
+
+    def test_capabilities_local_data_absent_pack(self):
+        e = Env()
+        self.addCleanup(e.close)
+        code, caps = e.get("/api/playground/capabilities")
+        self.assertEqual((caps["local_data"]["present"], caps["local_data"]["toggle"]), (False, True))
+        self.assertIn("데이터 팩", caps["local_data"]["reason"])
+        self.assertEqual(caps["local_data"]["reason"], {t["name"]: t for t in caps["tools"]}["wowlocal"]["reason"])
+
+    def test_local_data_option_over_http(self):
+        e = self.e
+        code, r = e.ask_post(options={"local_data": False})
+        self.assertEqual(code, 202, r)
+        self.assertFalse({t["name"]: t for t in r["tools"]}["wowlocal"]["active"])
+        e.wait_done(r["qid"])
+        self.assertNotIn("local_mcp", e.ask.calls[-1]["kw"])
+        e.fresh_limiter()
+        code, r = e.ask_post()
+        e.wait_done(r["qid"])
+        cfg = e.ask.calls[-1]["kw"]["local_mcp"]
+        self.assertEqual(cfg["args"], ["--db", "d.sqlite"])
+
+    def test_local_data_option_must_be_boolean(self):
+        code, out = self.e.ask_post(options={"local_data": "false"})
+        self.assertEqual((code, out["error"], out["field"]), (400, "bad_query", "options.local_data"))
+
+    def test_no_ctx_response_has_no_character_and_secrets_stay_out(self):
+        e = self.e
+        code, r = e.ask_post(SENTINEL)
+        self.assertEqual(code, 202)
+        self.assertIsNone(r["ctx_label"])
+        rec = e.wait_done(r["qid"])
+        q = e.ask.calls[-1]["q"]
+        self.assertEqual(q["race"], pg.BARE["race"])
+        self.assertNotIn("가정", json.dumps(r, ensure_ascii=False))
+        e.fresh_limiter()
+        code, r2 = e.ask_post(ctx={"race": "Orc", "class": "SHAMAN", "level": 20})
+        self.assertTrue(r2["ctx_label"].startswith(pg.CTX_LABEL_HEAD))
+        e.wait_done(r2["qid"])
+        for row in e.audit_rows():
+            self.assertNotIn(SENTINEL, json.dumps(row, ensure_ascii=False))
 
 
 class TraceStoreTest(unittest.TestCase):

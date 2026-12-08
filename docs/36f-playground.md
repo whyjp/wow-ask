@@ -14,7 +14,7 @@
 
 1. **입구는 애드온 프레임 경로(`handle_line`·`on_q`)를 지나지 않는다.** 프레임을 흉내 내 넣으면 대시보드의 게임 연결 표시가 켜지고(`last_frame_t`), 게임 슬롯(`Data.lua`)에 답이 써진다 `[관찰]`(1.2). 새 모듈 `wask/playground.py` 가 `on_q` 의 가운데 부분(검증, 레코드, 캐시 판정, 예산, 큐 넣기)만 따라 하는 입구를 갖는다(2.1).
 2. **슬롯 쓰기는 래퍼로 막는다.** 쓰기 지점이 다섯 곳이고 그중 `_on_lines` 는 답 캐시 epoch 재료(`EPOCH_SERVICE_NAMES`)라 고칠 수 없다. `svc.slots` 를 playground 질의 ID 의 쓰기만 버리는 래퍼로 바꾼다(2.7).
-3. **"컨텍스트 없음"은 지금 하네스로 표현할 수 없다.** `validate_query` 가 종족·진영·직업·레벨을 요구하고 `build_prompt` 가 `[캐릭터]` 줄을 항상 만든다 `[관찰]`. 둘 다 epoch 재료 파일(`claude_runner.py`)에 있다. 첫 구현은 화면에 "가정 캐릭터"로 드러낸 기본값을 보내고, 진짜 컨텍스트 없음은 epoch 영향 평가를 붙인 별도 묶음(G4b)으로 둔다(2.4).
+3. **playground 는 질의-답변 채팅이고 게임 상태를 흉내 내지 않는다.** `ctx` 를 보내지 않으면 입구는 가정 캐릭터도 게임 메타도 만들지 않는다. 하네스(`validate_query`·`build_prompt`)가 종족·진영·직업·레벨을 필수로 받고 `[캐릭터]` 줄을 항상 만든다 `[관찰]`. 둘 다 epoch 재료 파일(`claude_runner.py`)에 있어 고치지 않고, ctx 없는 질의에는 자리표시자(`Unknown`·`Unknown`·`Unknown`·60)를 넣는다. 하네스 안에서 줄 자체를 없애는 변경은 epoch 영향 평가를 붙인 별도 묶음(G4b)이다(2.4).
 4. **도구 다섯 가운데 게임 데이터 없이 도는 것은 셋(wowdb, wowlocal, wowwiki)이다.** wowfstate 는 프로필이 없어 붙지 않고, wowgame 은 playground 에서 항상 끈다(게임이 없으면 호출마다 15초 대기) `[추정]`(1.3).
 5. **답 캐시 앵커는 그대로다.** 변경은 새 파일 중심이고 `service.py` 는 `EPOCH_EXCLUDED` 한 줄과 `_serve` 서너 줄뿐이다. `EPOCH_FILES`, `EPOCH_SERVICE_NAMES` 의 본문, `CACHE_SCHEMA` 를 건드리지 않는다. 기준 값은 통합 브랜치 `a6a47b6` 에서 본문 해시 `5cda3634d7f72b34`, epoch `8260843b4b69` 이다. epoch 는 36e B1 의 실행기 주입 커밋이 정한 값이고(`docs/11` 45절 릴리스 메모), 36c 에 적힌 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7` 의 값이다 `[관찰]`(5.3).
 6. **취소는 지금 "시작 전 취소"와 "결과 억제"만 된다.** 단일 실행 경로는 `proc_holder` 를 넘기지 않아 실행 중인 `claude` 를 끝낼 수 없다 `[관찰]`. 실제 종료는 별도 묶음(G5)이다(3.5).
@@ -134,18 +134,20 @@
 
 ```json
 {"session": "PL0K7Q", "intent": "ask", "text": "오그리마 경매장 어디야?",
- "ctx": {"preset": "assumed", "race": "Human", "faction": "Alliance", "class": "WARRIOR", "level": 60,
-         "zone": "", "subzone": "", "xp": null, "spec": ""},
- "options": {"cache_read": false, "cache_write": false, "persona": true, "followup": true, "route": null, "model": null}}
+ "options": {"cache_read": false, "cache_write": false, "persona": true, "followup": true, "route": null, "model": null,
+             "local_data": true}}
 ```
 
+`ctx` 는 선택이다. 보내면 `{"race", "faction", "class", "level", "zone", "subzone", "xp", "spec"}` 가운데 일부를 담는다(2.4).
+
 - `session` 이 없거나 `null` 이면 새 세션을 만든다. `intent` 는 `ask`·`hunt`·`growth`. `text` 는 `ask` 에서만 필수이고 200자까지(하네스 상한과 같다).
-- `ctx` 의 값은 하네스 검증 규칙을 그대로 따른다(토큰 `^[A-Za-z_]{2,20}$`, 레벨 1~100). 메타는 `zone`, `subzone`, `xp`, `spec` 만 받는다(좌표·퀘스트·장비는 첫 구현에서 받지 않는다) `[설계 판단]` P-02.
+- `ctx` 가 없거나 `null` 이거나 빈 객체면 ctx 없는 질의다(2.4). 보낸 `ctx` 의 값은 하네스 검증 규칙을 그대로 따른다(토큰 `^[A-Za-z_]{2,20}$`, 레벨 1~100). 메타는 `zone`, `subzone`, `xp`, `spec` 만 받는다(좌표·퀘스트·장비는 받지 않는다) `[설계 판단]` P-02.
+- `options.local_data`(boolean, 기본 `true`)는 이 서비스에 이미 있는 로컬 데이터(데이터 팩의 로컬 DB와 수집 기억, `wowlocal` 도구)를 이 질의에서 쓸지다. `false` 면 입구가 실행 함수 호출에서 `wowlocal` 설정(`local_mcp`)을 빼서 그 도구도, 그 서버가 필요한 사전 조회도 붙지 않고, 응답의 `tools` 에서 `wowlocal` 은 `active=false`(이유 "이 질문에서 로컬 데이터 사용을 껐습니다")다. 위키·웹 DB·웹 검색과 답 뒤처리(이름 링크, 근거 검증)는 그대로다. 답 캐시 서명에 도구 구성이 없으므로 `false` 인 질의는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다. 로컬 데이터가 없는 서비스에서는 `true`·`false` 모두 결과가 같다. boolean 이 아니면 400 `bad_query`(`field=options.local_data`) `[설계 판단]` P-32.
 - `options.route`(문자열, `routes` 매니페스트의 id)와 `options.model`(문자열, 그 경로 카탈로그의 모델 id)은 `null` 이거나 없으면 설정의 활성 선택으로 간다. `model` 만 있고 `route` 가 없으면 400 `bad_query`(`field=options.model`)다. 경로를 지정한 질의의 처리는 3.4.
 
-응답 202: `{"qid": "PL0K7Q-001", "session": "PL0K7Q", "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": "가정 캐릭터: 인간 전사 60레벨(얼라이언스)", "tools": [...2.8 의 표...]}`. 결과는 SSE 와 `GET /api/query/<qid>` 로 받는다. `status` 는 접수 직후 질의 기록의 상태다(`queued`, 답 캐시 적중이면 `done`) P-29.
+응답 202: `{"qid": "PL0K7Q-001", "session": "PL0K7Q", "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": null, "tools": [...2.8 의 표...]}`. `ctx_label` 은 ctx 없는 질의에서 `null`, `ctx` 를 보낸 질의에서 "가정 캐릭터(게임 정보 아님): 종족 Human, 진영 Alliance, 직업 WARRIOR, 레벨 60" 꼴의 문장이다. 결과는 SSE 와 `GET /api/query/<qid>` 로 받는다. `status` 는 접수 직후 질의 기록의 상태다(`queued`, 답 캐시 적중이면 `done`) P-29.
 
-오류: 400 `bad_query`(`field`), 400 `invalid`(`field=options.route`, 매니페스트에 없는 경로 id), 409 `paused`, 409 `busy`, 409 `queue_full`(전체 대기 상한), 409 `setup_required`(`reason`: 36e 준비 상태의 사유, 지정 질의에도 같다), 409 `route_unsupported`(연결 계층이 없는 서비스에서 경로 지정), 409 경로 Gate 거부(아래), 429 `rate_limited`(`Retry-After`), 413·415·403·421 은 W1~W7 의 공통 거부다. 본문은 `{"error": "<코드>", "message": "<한국어 한 줄>"}` 이고 질문 원문을 되풀이하지 않는다.
+오류: 400 `bad_query`(`field`), 400 `invalid`(`field=options.route`, 매니페스트에 없는 경로 id), 409 `paused`, 409 `busy`, 409 `queue_full`(전체 대기 상한), 409 `setup_required`(`reason`: 36e 준비 상태의 사유. 경로를 지정하지 않은 질의와 지정한 질의에 같다. 선택이 하나도 없는 새 설치는 `reason=no_selection` 이라 화면이 모델 선택 안내를 낼 수 있다), 409 `route_unsupported`(연결 계층이 없는 서비스에서 경로 지정), 409 경로 Gate 거부(아래), 429 `rate_limited`(`Retry-After`), 413·415·403·421 은 W1~W7 의 공통 거부다. 본문은 `{"error": "<코드>", "message": "<한국어 한 줄>"}` 이고 질문 원문을 되풀이하지 않는다.
 
 `POST /api/playground/cancel` `{"qid": "PL0K7Q-001"}` → 200 `{"qid", "result": "skipped" | "suppressed" | "finished" | "unknown"}`(3.5).
 
@@ -159,13 +161,16 @@
 
 ### 2.4 질의 컨텍스트
 
-- 사실: 컨텍스트를 비울 수 없다(B1·B2). 비우려면 `validate_query` 와 `build_prompt` 를 바꿔야 하고 둘 다 `claude_runner.py`(epoch 재료)에 있다.
-- 첫 구현(G1~G3): 컨텍스트 패널의 기본은 **가정 캐릭터**다. 화면 문구는 "가정 캐릭터(게임 정보 아님): 인간 전사 60레벨(얼라이언스)" 처럼 값과 함께 늘 보인다. 사용자는 직업·레벨·종족·진영·지역·경험치·특성 이름을 고칠 수 있다. 기록의 `context` 와 화면 머리에 같은 문장이 남는다 `[설계 판단]` P-01, P-02.
-- 진짜 컨텍스트 없음(G4b): `validate_query` 가 `ctx="none"` 을 받으면 `[캐릭터]` 줄 대신 `[캐릭터] 정보 없음(게임 밖 질문)` 을 쓰고, 캐시 키에 `|ctx-none` 을 더하고, wowlocal 인자에서 진영·종족·직업·레벨을 빼는 변경이다. 영향: `claude_runner.py` 바이트가 바뀌어 epoch 가 한 번 바뀌고(기존 답 캐시를 한 번 비운다) 프롬프트 골든(`test_prompt_hashes` 의 사용자 프롬프트 쪽, argv 골든)을 의도한 변경으로 고쳐 기록해야 한다 `[추정]`. `SYSTEM_PROMPT` sha12 는 바꾸지 않는다. 사용자 승인 뒤에만 한다.
+- playground 는 질의-답변만 한다. 애드온 상태(캐릭터·위치·프로필·게임 API)를 흉내 내지 않는다.
+- `ctx` 를 보내지 않은 질의(ctx 없음)는 가정 캐릭터와 게임 메타를 만들지 않는다. 질의 입력의 캐릭터 자리는 자리표시자 `종족 Unknown, 진영 Unknown, 직업 Unknown, 레벨 60`(`playground.BARE`)이고 메타는 비어 있다. 응답의 `ctx_label` 은 `null` 이다 `[설계 판단]` P-01.
+- 자리표시자가 필요한 이유 `[관찰]`: `validate_query`(`claude_runner.py`)가 종족·진영·직업 토큰과 레벨 1~100 을 필수로 받고, `build_prompt` 가 `[캐릭터] 종족 …, 진영 …, 직업 …, 레벨 …` 줄을 항상 만든다. 둘 다 epoch 재료라 고치지 않는다. 시스템 프롬프트가 `[캐릭터]` 의 진영·종족을 모든 답의 전제로 쓰라고 하므로(`prompts.py`) 모델이 자리표시자를 "알 수 없음"으로 다루는지는 실제 모델로 확인해야 한다 `[미검증]`.
+- 자리표시자는 `wowlocal` 서버의 고정 인자로 넘기지 않는다. 서비스는 질의의 캐릭터를 `--faction`·`--race`·`--class`·`--level` 로 서버에 고정하고, 고정되면 모델이 도구 인자로 준 값이 무시된다 `[관찰]`(`AskService.local_mcp_for`, `local_mcp.py` 의 인자 설명). 입구가 ctx 없는 질의의 실행 함수 호출에서 이 네 인자(와 값)만 뺀다. 나머지 인자(`--db`, 경험치, 프로필)는 그대로다.
+- `ctx` 를 보낸 질의는 보낸 값을 그대로 쓰고, 빠진 캐릭터 값만 가정값(인간·얼라이언스·전사·60)으로 채운다. 이때 `ctx_label` 은 "가정 캐릭터(게임 정보 아님): …" 이고 기록의 `context` 에 같은 값이 남는다 `[설계 판단]` P-02.
+- 하네스 안에서 `[캐릭터]` 줄 자체를 없애는 변경(G4b): `validate_query` 가 `ctx="none"` 을 받으면 `[캐릭터]` 줄 대신 `[캐릭터] 정보 없음(게임 밖 질문)` 을 쓰고, 캐시 키에 `|ctx-none` 을 더하고, wowlocal 인자에서 진영·종족·직업·레벨을 빼는 변경이다. 영향: `claude_runner.py` 바이트가 바뀌어 epoch 가 한 번 바뀌고(기존 답 캐시를 한 번 비운다) 프롬프트 골든(`test_prompt_hashes` 의 사용자 프롬프트 쪽, argv 골든)을 의도한 변경으로 고쳐 기록해야 한다 `[추정]`. `SYSTEM_PROMPT` sha12 는 바꾸지 않는다. 사용자 승인 뒤에만 한다.
 
 ### 2.5 답 캐시
 
-- 기본은 읽기 끔·쓰기 끔이다. 이유: playground 의 목적은 하네스를 실제로 돌려 보는 것이고, 가정 캐릭터로 만든 답이 같은 키·서명의 게임 질의에 돌아가면 안 된다 `[설계 판단]` P-03.
+- 기본은 읽기 끔·쓰기 끔이다. 이유: playground 의 목적은 하네스를 실제로 돌려 보는 것이고, 가정 캐릭터나 자리표시자로 만든 답이 같은 키·서명의 게임 질의에 돌아가면 안 된다 `[설계 판단]` P-03.
 - 토글은 요청마다 `options.cache_read`, `options.cache_write` 이고 화면은 `localStorage`(`wowf-pg-cache-read`, `wowf-pg-cache-write`)에 기억한다. 설정 파일(`settings.json`)에 키를 두지 않는다(P5a 의 설정 저장소는 모르는 최상위 키의 변경을 거부한다 `[관찰]` P5a 작업 트리).
 - 캐시 서명의 앞부분(`경로|모델`, `cache_route`)은 서비스 전체에 하나다 `[관찰]`. 그래서 다른 제공자로 다시 묻기(3.4)는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다.
 - 후속 질문(`history` 가 있는 질의)은 캐시를 쓰지 않는다. 이 규칙은 `on_q` 에 있으므로 입구가 같은 판정으로 `_nocache` 에 넣는다(2.1 의 7). 옵션의 쓰기 켬보다 앞선다.
@@ -191,6 +196,7 @@
 ```json
 {"executor": {"route_id": "fake", "model": "haiku", "fake": true},
  "game": {"connected": false},
+ "local_data": {"present": false, "reason": "데이터 팩이 풀리지 않았습니다(wask install)", "toggle": true},
  "tools": [
    {"name": "wowdb", "label": "웹 DB", "active": true, "reason": ""},
    {"name": "wowlocal", "label": "로컬 DB", "active": false, "reason": "데이터 팩이 풀리지 않았습니다(wask install)"},
@@ -202,6 +208,7 @@
  "limits": {"text_max": 200, "pending_per_session": 1}}
 ```
 
+- `local_data` 는 `wowlocal` 도구의 판정 값에서 만든다(같은 계산을 한 번만 한다): `present` 는 그 도구가 붙는지, `reason` 은 붙지 않을 때 `tools` 의 같은 문장(붙으면 `null`), `toggle` 은 `options.local_data` 를 받는지(항상 `true`)다.
 - 판정 재료: `svc.local_mcp`, `svc.wiki_mcp`, `svc.wowdb_cb.snapshot()`, `svc.lexicon`, `svc.cache_route`. wowdb 의 서킷이 열려 있으면 "응답이 없어 이번 질의에서 뺍니다".
 - 화면의 도구 라벨은 대시보드 용어(`TOOL` 사전: 로컬 DB, 웹 DB, 위키, 내 정보, 게임 조회, 웹 검색)를 쓴다 `[관찰]` `app.js`.
 
@@ -476,8 +483,8 @@
 
 | ID | 내용 | 선택한 기본값 | 바꿀 때 영향 범위 | 결정 필요 시점 |
 |---|---|---|---|---|
-| P-01 | 컨텍스트 없음의 처리 | 첫 구현은 "가정 캐릭터"를 화면에 드러내 보내고, 진짜 컨텍스트 없음은 G4b | G4b 를 앞당기면 epoch 1회 변경과 프롬프트 골든 갱신 | G4b 착수 전 |
-| P-02 | 가정 캐릭터 기본값과 받는 메타 | 인간·얼라이언스·전사·60레벨, 메타는 지역·하위 지역·경험치%·특성 이름만 | `playground.js` 기본값, 입구 검증 | G3 착수 전 |
+| P-01 | 컨텍스트 없음의 처리 | `ctx` 를 보내지 않으면 가정 캐릭터도 메타도 만들지 않고 자리표시자(`Unknown`·`Unknown`·`Unknown`·60)를 넣는다. 로컬 DB 도구의 캐릭터 고정 인자는 뺀다. 하네스 안에서 줄을 없애는 변경은 G4b | G4b 를 하면 epoch 1회 변경과 프롬프트 골든 갱신 | G4b 착수 전 |
+| P-02 | 보낸 ctx 의 기본값과 받는 메타 | 캐릭터 값이 빠진 항목만 인간·얼라이언스·전사·60레벨, 메타는 지역·하위 지역·경험치%·특성 이름만 | 입구 `ASSUMED`·검증 | G3 착수 전 |
 | P-03 | 답 캐시 토글 기본 | 읽기 끔, 쓰기 끔(요청마다 바꿀 수 있음) | 쓰기 기본 켬이면 가정 캐릭터 답이 게임 질의에 돌아갈 수 있음 | G1 병합 전 |
 | P-04 | playground 질의 ID | 세션 코드 `PL0`+3자, `<코드>-<번호>` | 접두 판정(이력 배지, trace 의 허용 범위)과 헤드리스 입구 | G1 착수 전 |
 | P-05 | 슬롯 쓰기 차단 방식 | `svc.slots` 래퍼(SlotGate) | `on_q`·`_finish` 수정 방식으로 바꾸면 `_on_lines`(epoch 재료)를 피할 수 없다 | G1 착수 전 |
@@ -507,6 +514,7 @@
 | P-29 | ask 응답의 `status` | 202 응답에 접수 직후 기록 상태(`queued`, 캐시 적중이면 `done`)를 넣음 | 빼면 FE 가 캐시 적중을 바로 알 수 없어 `GET /api/query/<qid>` 를 한 번 더 부른다 | G3 착수 전 |
 | P-30 | trace 응답 규칙 | 요약(기본)은 SSE `pg_trace` 와 같은 모양에 앞 240자, `raw=1` 은 마스킹 뒤 전체. 입구가 내는 ID 모양이 아니거나 기록이 없으면 404, `raw` 값·키가 어긋나면 400. 쓰기 경로의 GET 은 404, `Allow` 는 실제 허용 메서드(쓰기 경로 `POST`, 읽기 경로 `GET`) | `Allow` 에 GET 을 넣으면 404 인 메서드를 허용한다고 알린다 | G3 착수 전 |
 | P-31 | 취소 요청 규칙 | 본문은 `{qid}` 키 하나, 입구가 내는 질의 ID 모양만(그 밖은 400), 모양이 맞으면 200 과 결과 코드 넷 중 하나, ask 키 한도를 받지 않음 | 모양 검사를 풀면 입구가 낸 적 없는 ID 로 상태를 떠본다 | G3 착수 전 |
+| P-32 | `options.local_data` | boolean, 기본 `true`. 끄면 입구가 실행 함수 호출에서 `local_mcp` 를 빼고(앵커 파일 변경 없음), 그 질의는 답 캐시를 읽지도 쓰지도 않는다. `capabilities.local_data{present, reason, toggle}` 로 화면이 토글 표시 여부를 안다 | 입구의 실행 함수 래퍼, 응답 `tools` | 사용자 확인 전 |
 
 ## 10. 확인하지 못한 것
 
