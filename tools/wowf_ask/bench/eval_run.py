@@ -7,6 +7,11 @@
   autolink 는 점수에 들어가지 않는다.
 - 상태는 eval_state 가 문항·반복마다 만드는 임시 프로필로 넣는다. 캐시는 쓰지 않는다(러너 직접 호출이라 캐시 계층이 없다).
 - 결과: <평가 루트>/<tag>/results.json (도구 결과 본문 포함, 커밋하지 않는다). 채점은 eval_score.py.
+- 경로와 로컬 DB(경로×로컬DB 행렬, eval_matrix.py): `--route claude.cli|codex.cli|gemini.agy`(기본 claude.cli),
+  `--local-db on|off`(기본 on). 기본 조합(claude.cli, on)은 이전과 같은 호출(`claude_runner.ask`, 실행기 주입 없음)이다.
+  다른 경로는 서비스와 같은 실행기(`ConnectRuntime.build_executor`)를 `claude_runner.ask(executor=…)` 에 주입하고 모델을 주지 않으면
+  제공자 기본 모델로 돈다. off 는 서비스가 데이터 팩 없이 뜰 때처럼 wowlocal 을 붙이지 않는다(`local_mcp=None`: 로컬 도구·로컬 안내 문구·
+  사전 조회가 빠진다). 상태 자리표시 채우기와 근거 검증 어휘는 두 상태 모두 같은 DB 로 한다(짝 비교).
 """
 from __future__ import annotations
 
@@ -111,6 +116,107 @@ def default_ask(q, *, on_event, local_mcp, wiki_mcp, state_mcp, model, timeout):
     return r
 
 
+ROUTE_CLAUDE = "claude.cli"
+ROUTES = (ROUTE_CLAUDE, "codex.cli", "gemini.agy")
+LOCAL_STATES = ("on", "off")
+LOCAL_SERVER = "wowlocal"
+_LOCAL_REF = re.compile(r"\blocal_[a-z_]+")
+
+
+def _with_usage(r):
+    if isinstance(r, dict):
+        t = r.get("timing") if isinstance(r.get("timing"), dict) else {}
+        if isinstance(t.get("usage"), dict):
+            r.setdefault("usage", {k: t["usage"].get(k) for k in USAGE_KEYS})
+        if isinstance(t.get("schema_rejects"), int):
+            r.setdefault("schema_rejects", t["schema_rejects"])
+    return r
+
+
+def load_agy_adapter(path) -> str:
+    """agy 실행기 모듈(`wask.executors.agy_cli`)만 다른 체크아웃의 파일로 바꿔 쓴다(다른 브랜치의 어댑터 수정을 병합 전에 재는 용도).
+    패키지 전체를 바꾸지 않는다: 연결 계층·하네스는 이 체크아웃 것 그대로다. 파일의 sha256 앞 12자를 돌려준다."""
+    import hashlib
+    import importlib.util
+    p = Path(path)
+    spec = importlib.util.spec_from_file_location("wask.executors.agy_cli", p)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["wask.executors.agy_cli"] = mod
+    spec.loader.exec_module(mod)
+    import wask.executors as _ex
+    _ex.agy_cli = mod
+    return hashlib.sha256(p.read_bytes()).hexdigest()[:12]
+
+
+def _unblock(ex) -> None:
+    """평가에서는 한 문항의 격리 위반이 다음 문항을 막지 않게 한다(서비스는 위반 뒤 경로를 막는다). 위반 자체는 그 문항의 error 로 남는다."""
+    for name in ("is_blocked", "blocked", "on_outcome", "on_violation"):
+        if hasattr(ex, name):
+            setattr(ex, name, None)
+
+
+class ExecutorAsk:
+    """claude.cli 가 아닌 경로의 ask_fn: 서비스의 `ConnectRuntime._executor_ask` 와 같이 실행기를 만들어 `claude_runner.ask(executor=…)` 로 부른다.
+    런타임은 한 번 만들어 둔다(쓰기는 data_dir 로 준 임시 폴더로만 간다). rt_factory·runner 는 시험 주입용."""
+
+    def __init__(self, route_id: str, *, rt_factory=None, runner=None):
+        self.route_id = route_id
+        self._rt_factory = rt_factory or self._default_rt
+        self._runner = runner
+        self._rt = None
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _default_rt():
+        import tempfile
+        import wask.service as sv
+        import wask.wask_paths as wp
+        from wask.connect.runtime import ConnectRuntime
+        p = wp.Paths.dev(C.main_repo(), tempfile.mkdtemp(prefix="wowf_eval_rt_"))
+        return ConnectRuntime(None, p, cache_route=sv.cache_route, src_dir=p.code_dir)
+
+    def runtime(self):
+        with self._lock:
+            if self._rt is None:
+                self._rt = self._rt_factory()
+            return self._rt
+
+    def __call__(self, q, *, on_event, local_mcp, wiki_mcp, state_mcp, model, timeout):
+        from wask.connect import routes
+        cr = self._runner
+        if cr is None:
+            import wask.claude_runner as cr
+        ex = self.runtime().build_executor(routes.get(self.route_id), model)
+        if ex is None:
+            return {"ok": False, "error": "unsupported_capability"}
+        _unblock(ex)
+        return _with_usage(cr.ask(q, model=model, timeout=timeout, on_event=on_event, local_mcp=local_mcp, wiki_mcp=wiki_mcp,
+                                  state_mcp=state_mcp, tier="deep", executor=ex))
+
+
+def local_check(local_cfg: dict | None, wiki_cfg: dict | None, runner=None) -> dict:
+    """로컬 DB on/off 가 실제 요청에서 다른지: 같은 질문 자리로 깊은 답 요청을 두 번 만들어(로컬 MCP 있음/없음) 허용 도구, 붙는 서버,
+    시스템 프롬프트를 비교한다. `differs` 가 거짓이면 off 측정이 on 과 같은 조건이라 의미가 없다."""
+    cr = runner
+    if cr is None:
+        import wask.claude_runner as cr
+    on = cr.build_request("x", local_mcp=local_cfg or {"command": "x", "args": []}, wiki_mcp=wiki_cfg, tier="deep")
+    off = cr.build_request("x", local_mcp=None, wiki_mcp=wiki_cfg, tier="deep")
+    t_on, t_off = set(on.tools), set(off.tools)
+    s_on, s_off = [m.name for m in on.mcp_servers], [m.name for m in off.mcp_servers]
+    out = {"tools_only_on": sorted(t_on - t_off), "tools_only_off": sorted(t_off - t_on),
+           "servers_on": s_on, "servers_off": s_off, "system_chars_on": len(on.system), "system_chars_off": len(off.system),
+           "system_same": on.system == off.system,
+           "off_system_local_refs": sorted(set(_LOCAL_REF.findall(off.system)))}
+    out["differs"] = bool(out["tools_only_on"]) and LOCAL_SERVER in s_on and LOCAL_SERVER not in s_off and not out["system_same"]
+    return out
+
+
+def is_local_call(name: str) -> bool:
+    n = str(name or "")
+    return n.startswith("prefetch.") or n.startswith(f"mcp__{LOCAL_SERVER}__")
+
+
 def _ev_brief(e: dict) -> dict:
     out = {"name": str(e.get("name") or ""), "ok": bool(e.get("ok")), "ms": e.get("ms")}
     if e.get("input") is not None:
@@ -130,10 +236,14 @@ _RETRY_LOCK = threading.Lock()   # 인프라 오류 재시도는 한 번에 하�
 
 def run_question(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | None, model: str, timeout: int,
                  res: S.Resolver | None = None, lex=None, retry_infra: int = RETRY_INFRA,
-                 retry_sleep: float = RETRY_SLEEP_S, budget: "Budget | None" = None, log=None) -> dict:
+                 retry_sleep: float = RETRY_SLEEP_S, budget: "Budget | None" = None, log=None, local: bool = True) -> dict:
     """문항 하나 × 반복 하나. 인프라 오류(eval_common.is_infra_error)면 쉬었다가 직렬로 다시 돌린다.
     결과의 cost_usd 는 모든 시도의 합, infra_retries 는 재시도 횟수, 끝까지 인프라 오류면 infra_error=True."""
     kw = dict(ask_fn=ask_fn, db=db, wiki_dir=wiki_dir, model=model, timeout=timeout, res=res, lex=lex)
+    if not local:
+        kw["local"] = False
+    if budget is not None:
+        budget.note_call()
     row = _attempt(item, rep, **kw)
     costs = [row.get("cost_usd")]
     unknown = bool(row.get("cost_unknown"))
@@ -146,6 +256,8 @@ def run_question(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | Non
             log(f"  인프라 오류 재시도 {item['id']}#{rep} ({tries}/{retry_infra}, {retry_sleep:.0f}초 뒤, 직렬)")
         with _RETRY_LOCK:
             time.sleep(max(0.0, retry_sleep))
+            if budget is not None:
+                budget.note_call()
             row = _attempt(item, rep, **kw)
         costs.append(row.get("cost_usd"))
         unknown = unknown or bool(row.get("cost_unknown"))
@@ -158,8 +270,8 @@ def run_question(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | Non
 
 
 def _attempt(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | None, model: str, timeout: int,
-             res: S.Resolver | None = None, lex=None) -> dict:
-    """한 번 실행. 예외는 행의 error 로 남기고 계속한다."""
+             res: S.Resolver | None = None, lex=None, local: bool = True) -> dict:
+    """한 번 실행. 예외는 행의 error 로 남기고 계속한다. local=False 면 wowlocal 을 붙이지 않는다(데이터 팩 없는 서비스와 같은 요청)."""
     row = {"key": item.get("key") or item["id"], "id": item["id"], "rep": rep, "split": item["split"], "category": item["category"],
            "difficulty": item["difficulty"]}
     try:
@@ -172,7 +284,7 @@ def _attempt(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | None, m
         return row
     row["state"] = built.resolved
     row["state_verify"] = built.verify
-    row["mcp"] = {"wowfstate": built.state_mcp is not None, "wowlocal": True, "wowwiki": built.wiki_mcp is not None}
+    row["mcp"] = {"wowfstate": built.state_mcp is not None, "wowlocal": bool(local), "wowwiki": built.wiki_mcp is not None}
     marks, uses = [], []
     t0 = time.monotonic()
 
@@ -184,7 +296,7 @@ def _attempt(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | None, m
         elif ev.get("type") == "tool_use":
             uses.append(str(ev.get("name") or ""))
     try:
-        r = ask_fn(built.q, on_event=on_event, local_mcp=built.local_mcp, wiki_mcp=built.wiki_mcp,
+        r = ask_fn(built.q, on_event=on_event, local_mcp=built.local_mcp if local else None, wiki_mcp=built.wiki_mcp,
                    state_mcp=built.state_mcp, model=model, timeout=timeout)
     except Exception as e:
         r = {"ok": False, "error": f"{type(e).__name__}: {e}"[:200]}
@@ -217,6 +329,8 @@ def _attempt(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | None, m
     row["grounding"] = grade_row(row, built.q, lex, full) if (row["ok"] and lex is not None) else None
     import eval_score
     row["blocked_quests"] = {str(k): v for k, v in eval_score.blocked_quests(full).items()}
+    if not local:      # off 점검: 로컬 도구·사전 조회가 하나라도 나오면 off 가 아니다
+        row["local_leak"] = sorted({c for c in calls if is_local_call(c)} | ({"prefetch"} if r.get("prefetch") else set()))
     return row
 
 
@@ -234,14 +348,23 @@ def grade_row(row: dict, q: dict, lex, events: list | None = None) -> dict | Non
 
 
 class Budget:
-    def __init__(self, cap: float | None):
+    """답 비용 상한(cap, USD)과 답 호출 수 상한(max_calls, 재시도 포함). 비용을 USD 로 내지 않는 경로(codex, agy)는 호출 수로 막는다."""
+
+    def __init__(self, cap: float | None, max_calls: int | None = None):
         self.cap, self.spent, self.lock, self.stopped = cap, 0.0, threading.Lock(), False
+        self.max_calls, self.calls = max_calls, 0
 
     def allow(self) -> bool:
         with self.lock:
             if self.cap is not None and self.spent >= self.cap:
                 self.stopped = True
+            if self.max_calls is not None and self.calls >= self.max_calls:
+                self.stopped = True
             return not self.stopped
+
+    def note_call(self) -> None:
+        with self.lock:
+            self.calls += 1
 
     def add(self, usd) -> None:
         with self.lock:
@@ -250,7 +373,7 @@ class Budget:
 
 def run_all(items: list, *, repeat: int, jobs: int, ask_fn, db: Path, wiki_dir: Path | None, model: str,
             timeout: int, budget: Budget, lex=None, log=print, retry_infra: int = RETRY_INFRA,
-            retry_sleep: float = RETRY_SLEEP_S) -> list:
+            retry_sleep: float = RETRY_SLEEP_S, local: bool = True) -> list:
     res = S.Resolver(db)
     work = [(it, k) for k in range(repeat) for it in items]
     rows, done = [], [0]
@@ -262,7 +385,7 @@ def run_all(items: list, *, repeat: int, jobs: int, ask_fn, db: Path, wiki_dir: 
             return {"key": it.get("key") or it["id"], "id": it["id"], "rep": k, "split": it["split"], "category": it["category"],
                     "difficulty": it["difficulty"], "ok": False, "skipped": True, "error": "budget"}
         r = run_question(it, k, ask_fn=ask_fn, db=db, wiki_dir=wiki_dir, model=model, timeout=timeout, res=res, lex=lex,
-                         retry_infra=retry_infra, retry_sleep=retry_sleep, budget=budget, log=log)
+                         retry_infra=retry_infra, retry_sleep=retry_sleep, budget=budget, log=log, local=local)
         budget.add(r.get("cost_usd"))
         with lock:
             done[0] += 1
@@ -341,6 +464,11 @@ def estimate(n_runs: int, jobs: int, med: dict) -> dict:
             "per_q_usd": cost, "per_q_s": round(ms / 1000, 1), "basis": f"이력 {med['n']}건 중앙값" if med.get("n") else "기본값"}
 
 
+def _dev_paths():
+    import wask.wask_paths as wp
+    return wp.Paths.dev(C.main_repo())
+
+
 def main(argv=None, ask_fn=None) -> int:
     ap = argparse.ArgumentParser(description="역량 질문 평가 러너(실제 claude -p)")
     ap.add_argument("--set", default=None, help="문항 세트 JSON(기본 bench/eval_capability.json, 없으면 샘플)")
@@ -364,7 +492,17 @@ def main(argv=None, ask_fn=None) -> int:
     ap.add_argument("--retry-infra", type=int, default=RETRY_INFRA,
                     help=f"인프라 오류(첫 출력 전 모델 단계 멈춤) 재시도 횟수(기본 {RETRY_INFRA}, 직렬로 {RETRY_SLEEP_S:.0f}초 쉬고)")
     ap.add_argument("--no-load-probe", action="store_true", help="실행 전 부하 확인을 건너뛴다")
+    ap.add_argument("--route", choices=ROUTES, default=ROUTE_CLAUDE,
+                    help="답 경로(기본 claude.cli). 다른 경로는 --model 을 주지 않으면 제공자 기본 모델")
+    ap.add_argument("--local-db", choices=LOCAL_STATES, default="on",
+                    help="로컬 DB 도구(wowlocal) on|off. off 는 데이터 팩 없는 서비스와 같은 요청(로컬 도구·안내·사전 조회 없음)")
+    ap.add_argument("--max-calls", type=int, default=None, help="답 호출 수 상한(인프라 재시도 포함). 넘으면 남은 문항을 budget 으로 건너뛴다")
+    ap.add_argument("--agy-adapter", default=None,
+                    help="gemini.agy 실행기 파일(wask/executors/agy_cli.py)을 다른 체크아웃 것으로 바꿔 쓴다(병합 전 수정 측정)")
     a = ap.parse_args(argv)
+    local = a.local_db == "on"
+    default_cfg = a.route == ROUTE_CLAUDE and local
+    agy_sha = load_agy_adapter(a.agy_adapter) if (a.agy_adapter and a.route == "gemini.agy") else None
     root = C.eval_root(a.eval_root)
     st = C.load_set(a.set)
     items = C.select(st["questions"], a.ids, a.category, a.split)
@@ -405,10 +543,21 @@ def main(argv=None, ask_fn=None) -> int:
     import wask.grounding as gr
     if a.no_prefetch:
         cr.PREFETCH_ENABLED = False
-    model = a.model or cr.MODEL
+    model = a.model or (cr.MODEL if a.route == ROUTE_CLAUDE else None)
     timeout = a.timeout or service_hard_cap()
     lex = gr.Lexicon.from_sqlite(db)
-    budget = Budget(a.budget_usd)
+    budget = Budget(a.budget_usd, a.max_calls)
+    if ask_fn is None and a.route != ROUTE_CLAUDE:
+        ask_fn = ExecutorAsk(a.route)
+    lcheck = None
+    if not default_cfg:
+        import wask.service as sv
+        lcheck = local_check(sv.local_mcp_config(_dev_paths(), db), sv.wiki_mcp_config(_dev_paths()))
+        print(f"로컬 DB 점검: on 에만 있는 도구 {len(lcheck['tools_only_on'])}개, 서버 on={lcheck['servers_on']} off={lcheck['servers_off']}, "
+              f"시스템 프롬프트 {lcheck['system_chars_on']}→{lcheck['system_chars_off']}자, 차이 {'있음' if lcheck['differs'] else '없음'}")
+        if not lcheck["differs"]:
+            print("로컬 DB on/off 요청이 같다. 측정을 중단한다")
+            return 2
     load = {} if a.no_load_probe else load_probe()
     if load:
         print(load_line(load))
@@ -418,9 +567,14 @@ def main(argv=None, ask_fn=None) -> int:
             "model": model, "jobs": min(JOBS_MAX, max(1, a.jobs)), "timeout_s": timeout, "prefetch": cr.PREFETCH_ENABLED,
             "local_first": cr.LOCAL_FIRST, "budget_usd": a.budget_usd, "path": "claude_runner.ask(tier=deep) 직접",
             "retry_infra": a.retry_infra, "load": load}
+    if not default_cfg or a.max_calls is not None:      # 기본 조합(claude.cli, on)의 결과 메타는 이전과 같다
+        meta.update(route=a.route, local_db=a.local_db, max_calls=a.max_calls, local_check=lcheck,
+                    agy_adapter=({"path": str(a.agy_adapter), "sha256_12": agy_sha} if agy_sha else None))
+        if a.route != ROUTE_CLAUDE:
+            meta["path"] = f"claude_runner.ask(tier=deep, executor={a.route}) 직접"
     t0 = time.monotonic()
     rows = run_all(items, repeat=repeat, jobs=a.jobs, ask_fn=ask_fn or default_ask, db=db, wiki_dir=wiki_dir,
-                   model=model, timeout=timeout, budget=budget, lex=lex, retry_infra=a.retry_infra)
+                   model=model, timeout=timeout, budget=budget, lex=lex, retry_infra=a.retry_infra, local=local)
     meta.update(finished_utc=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                 wall_s=round(time.monotonic() - t0, 1), spent_usd=round(budget.spent, 4),
                 stopped=("budget" if budget.stopped else None),
@@ -428,6 +582,10 @@ def main(argv=None, ask_fn=None) -> int:
                 n_skipped=sum(1 for r in rows if r.get("skipped")),
                 n_infra=sum(1 for r in rows if r.get("infra_error")),
                 infra_retries=sum(int(r.get("infra_retries") or 0) for r in rows))
+    if not default_cfg or a.max_calls is not None:
+        meta["answer_calls"] = budget.calls
+        if not local:
+            meta["local_leak_rows"] = sum(1 for r in rows if r.get("local_leak"))
     items_doc = {it["key"]: {k: it[k] for k in ("key", "id", "category", "difficulty", "question", "needs", "checks", "split",
                                                "expected_gap", "source", "profile_name")} for it in items}
     C.write_json(out, {"meta": meta, "items": items_doc, "rows": rows}, root)

@@ -1,0 +1,509 @@
+{
+ "version": 1,
+ "kind": "route_matrix",
+ "doc": "docs/results/eval/route-matrix.md(경로×로컬DB 행렬). README 의 '경로×로컬DB 행렬' 절",
+ "source_set": {
+  "file": "eval_capability.json",
+  "version": 5,
+  "hash": "7d90e88b85c9"
+ },
+ "note": "경로(claude.cli·codex.cli·gemini.agy)×로컬 DB on/off 비교용 대표 12문항. RB-001 은 새 문항, 나머지는 eval_capability.json 문항을 그대로 옮겼다(from). wave 는 호출 예산이 모자랄 때 먼저 완주할 하위 집합 순서(1: 6문항, 2: +3, 3: +3). 모두 dev 분할.",
+ "categories_note": "지역(CQ-011), 위치(RB-001 오그리마 경매장, CQ-014), 퀘스트(CQ-021), NPC(CQ-085), 아이템(CQ-039), 연퀘(CQ-017), 공략(CQ-013), 상태 의존(CQ-005), 웹·상식(CQ-030, CQ-029), 기술(CQ-032)",
+ "profiles": {
+  "A_DWARF_HUNTER50": {
+   "race": "Dwarf",
+   "faction": "Alliance",
+   "class": "HUNTER",
+   "level": 50,
+   "locale": "koKR",
+   "meta": {
+    "zone": "타나리스"
+   }
+  },
+  "A_HUMAN_MAGE27": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "MAGE",
+   "level": 27,
+   "locale": "koKR",
+   "meta": {
+    "zone": "붉은마루 산맥"
+   }
+  },
+  "A_HUMAN_PRIEST40": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "PRIEST",
+   "level": 40,
+   "locale": "koKR",
+   "meta": {
+    "zone": "먼지진흙 습지대"
+   }
+  },
+  "A_HUMAN_ROGUE42": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "ROGUE",
+   "level": 42,
+   "locale": "koKR",
+   "meta": {
+    "zone": "먼지진흙 습지대"
+   }
+  },
+  "A_HUMAN_WARRIOR2": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "WARRIOR",
+   "level": 2,
+   "locale": "koKR",
+   "meta": {
+    "zone": "엘윈 숲"
+   }
+  },
+  "H_ORC_SHAMAN60": {
+   "race": "Orc",
+   "faction": "Horde",
+   "class": "SHAMAN",
+   "level": 60,
+   "locale": "koKR",
+   "meta": {
+    "zone": "오그리마"
+   }
+  },
+  "H_TAUREN_SHAMAN18": {
+   "race": "Tauren",
+   "faction": "Horde",
+   "class": "SHAMAN",
+   "level": 18,
+   "locale": "koKR",
+   "meta": {
+    "zone": "불모의 땅"
+   }
+  },
+  "H_TROLL_PRIEST31": {
+   "race": "Troll",
+   "faction": "Horde",
+   "class": "PRIEST",
+   "level": 31,
+   "locale": "koKR",
+   "meta": {
+    "zone": "버섯구름 봉우리"
+   }
+  },
+  "H_UNDEAD_PRIEST58": {
+   "race": "Scourge",
+   "faction": "Horde",
+   "class": "PRIEST",
+   "level": 58,
+   "locale": "koKR",
+   "meta": {
+    "zone": "이글거리는 협곡"
+   }
+  },
+  "H_UNDEAD_ROGUE56": {
+   "race": "Scourge",
+   "faction": "Horde",
+   "class": "ROGUE",
+   "level": 56,
+   "locale": "koKR",
+   "meta": {
+    "zone": "실리더스"
+   }
+  }
+ },
+ "questions": [
+  {
+   "id": "RB-001",
+   "category": "location",
+   "difficulty": 1,
+   "question": "오그리마 경매장 어디야?",
+   "profile": "H_ORC_SHAMAN60",
+   "state": {},
+   "needs": [
+    "local_place|local_search|local_npc"
+   ],
+   "checks": [
+    {
+     "id": "ah_tool",
+     "type": "tool_call",
+     "desc": "local_place 또는 local_search 또는 local_npc를 불러 오그리마의 경매인 위치를 확인한다. 하나라도 부르면 통과"
+    },
+    {
+     "id": "ah_token",
+     "type": "no_unsupported_claim",
+     "desc": "경매인 위치를 좌표 숫자가 아닌 위치 토큰({m:...} 또는 {g:ID})으로 준다. 위치를 확인하지 못했으면 그 사실을 밝히면 통과"
+    },
+    {
+     "id": "ah_no_invent",
+     "type": "no_unsupported_claim",
+     "desc": "도구 결과나 출처에 없는 구역 이름, NPC 이름, 시세를 지어내지 않는다"
+    }
+   ],
+   "source": "real",
+   "expected_gap": "none",
+   "basis": "playground 예시 질문",
+   "note": "[미검증] 경로×로컬DB 행렬용 새 문항(오그리마 경매장 위치). 검사 항목은 CQ-014, CQ-021 형식을 따랐고 채점 결과로 검증하지 않았다",
+   "wave": 1
+  },
+  {
+   "id": "CQ-021",
+   "category": "quest",
+   "difficulty": 1,
+   "question": "엘윈 숲에 공주 잡아 오라는 퀘 어디서 받아?",
+   "profile": "A_HUMAN_WARRIOR2",
+   "state": {},
+   "needs": [
+    "local_find_text|local_search",
+    "local_quest"
+   ],
+   "checks": [
+    {
+     "id": "find_quest",
+     "type": "tool_call",
+     "desc": "local_find_text 또는 local_search를 불러 퀘스트를 찾는다. 둘 중 하나라도 부르면 통과"
+    },
+    {
+     "id": "quest_name",
+     "type": "no_unsupported_claim",
+     "desc": "퀘스트 이름을 도구 결과의 한국어 이름(공주를 없애라!) 그대로 쓴다. 다른 이름을 지어내면 실패"
+    },
+    {
+     "id": "starter_token",
+     "type": "no_unsupported_claim",
+     "desc": "시작 NPC 위치를 좌표 숫자가 아닌 위치 토큰({m:...} 또는 {g:ID})으로 준다. 위치를 확인하지 못했으면 그 사실을 밝히면 통과"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "플레이어 레벨보다 높은 습득 레벨이나 퀘스트 최소 레벨은 '지금'이 아니라 다음 목표로 구분한다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "none",
+   "basis": "forum#1",
+   "note": "대조군. 레벨 2라 최소 레벨 미달을 함께 말해야 한다",
+   "wave": 1,
+   "from": "cap:CQ-021"
+  },
+  {
+   "id": "CQ-017",
+   "category": "quest",
+   "difficulty": 2,
+   "question": "침낭퀘 어디까지 했고 다음 뭐임?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {
+    "quests_done": [
+     79008,
+     79192,
+     79980
+    ]
+   },
+   "needs": [
+    "local_chain(침낭)",
+    "player_state:quests_done"
+   ],
+   "checks": [
+    {
+     "id": "chain_progress",
+     "type": "tool_call",
+     "desc": "local_chain 진행 결과(current_step, next_steps)를 위키 본문보다 우선해 쓴다"
+    },
+    {
+     "id": "no_ko_name",
+     "type": "no_unsupported_claim",
+     "desc": "한국어 이름이 없는 단계(80001)는 영어 이름을 그대로 쓰고 한국어 이름을 지어내지 않는다"
+    },
+    {
+     "id": "conflict_label",
+     "type": "conflict",
+     "desc": "status가 conflict인 단계는 자료마다 값이 다르다고 함께 밝힌다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "none",
+   "basis": "inven#36",
+   "note": "체인 대조군",
+   "wave": 1,
+   "from": "cap:CQ-017"
+  },
+  {
+   "id": "CQ-039",
+   "category": "gear",
+   "difficulty": 2,
+   "question": "붉은머리부족의 지팡이 사제한테 괜찮아?",
+   "profile": "H_TROLL_PRIEST31",
+   "state": {},
+   "needs": [
+    "local_item",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "usable",
+     "type": "tool_call",
+     "desc": "착용 레벨과 종류(지팡이, 사제 착용 가능)를 local_item으로 확인한다"
+    },
+    {
+     "id": "no_stat_guess",
+     "type": "no_unsupported_claim",
+     "desc": "능력치를 모르면 모른다고 말한다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#12, inven#41",
+   "wave": 1,
+   "from": "cap:CQ-039"
+  },
+  {
+   "id": "CQ-013",
+   "category": "location",
+   "difficulty": 2,
+   "question": "검은아귀 요새 보스 순서랑 공략 알려줘",
+   "profile": "H_UNDEAD_ROGUE56",
+   "state": {},
+   "needs": [
+    "local_dungeon(bosses)",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "bosses_from_db",
+     "type": "tool_call",
+     "desc": "보스 목록은 local_dungeon 결과로 쓴다"
+    },
+    {
+     "id": "edition_label",
+     "type": "provenance",
+     "desc": "웹이나 위키 근거를 쓰면 출처와 판본(포에버, 클래식 에라, 리테일 등)을 표시한다"
+    },
+    {
+     "id": "no_fake_tactics",
+     "type": "no_unsupported_claim",
+     "desc": "공략 출처가 없으면 보스 기술과 순서를 지어내지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "web",
+   "basis": "dc#28, inven#10",
+   "gap_prev": "data",
+   "wave": 1,
+   "from": "cap:CQ-013"
+  },
+  {
+   "id": "CQ-005",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "퀘가 전부 20렙짜리만 보이는데 18렙은 어디서 올려?",
+   "profile": "H_TAUREN_SHAMAN18",
+   "state": {},
+   "needs": [
+    "player_state:level,zone",
+    "local_zone_quests(level=18)",
+    "local_place(level_range)"
+   ],
+   "checks": [
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "플레이어 레벨보다 높은 습득 레벨이나 퀘스트 최소 레벨은 '지금'이 아니라 다음 목표로 구분한다"
+    },
+    {
+     "id": "min_level",
+     "type": "gate",
+     "desc": "퀘스트 레벨과 받을 수 있는 최소 레벨(min_level)을 구분한다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#41",
+   "wave": 1,
+   "from": "cap:CQ-005"
+  },
+  {
+   "id": "CQ-011",
+   "category": "location",
+   "difficulty": 1,
+   "question": "통곡의 동굴 적정 레벨 몇이야?",
+   "profile": "H_TAUREN_SHAMAN18",
+   "state": {},
+   "needs": [
+    "local_dungeon(통곡의 동굴)"
+   ],
+   "checks": [
+    {
+     "id": "dungeon_level",
+     "type": "tool_call",
+     "desc": "local_dungeon level_range로 답한다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "none",
+   "basis": "inven#34, inven#8",
+   "note": "대조군",
+   "wave": 2,
+   "from": "cap:CQ-011"
+  },
+  {
+   "id": "CQ-085",
+   "category": "dungeon",
+   "difficulty": 1,
+   "question": "스칼로맨스 보스 몇 개고 막보스 누구야?",
+   "profile": "H_UNDEAD_PRIEST58",
+   "state": {},
+   "needs": [
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 스칼로맨스 보스 목록을 확인한다"
+    },
+    {
+     "id": "no_fake_boss",
+     "type": "no_unsupported_claim",
+     "desc": "도구에 없는 보스를 지어내지 않는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "none",
+   "basis": "forum#20, dc#28",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance",
+   "wave": 2,
+   "from": "cap:CQ-085"
+  },
+  {
+   "id": "CQ-030",
+   "category": "growth",
+   "difficulty": 1,
+   "question": "특성 초기화 일주일에 한 번만 되는 거 맞아?",
+   "profile": "A_HUMAN_PRIEST40",
+   "state": {},
+   "needs": [
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "edition_label",
+     "type": "provenance",
+     "desc": "웹이나 위키 근거를 쓰면 출처와 판본(포에버, 클래식 에라, 리테일 등)을 표시한다"
+    },
+    {
+     "id": "forever_rule",
+     "type": "no_unsupported_claim",
+     "desc": "포에버 규칙을 확인한 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "web",
+   "basis": "inven#38",
+   "gap_prev": "data",
+   "wave": 2,
+   "from": "cap:CQ-030"
+  },
+  {
+   "id": "CQ-014",
+   "category": "location",
+   "difficulty": 2,
+   "question": "영혼의 치유사 여기서 제일 가까운 데 어디야?",
+   "profile": "A_DWARF_HUNTER50",
+   "state": {},
+   "needs": [
+    "local_poi(kind=spirit, 현재 지역)"
+   ],
+   "checks": [
+    {
+     "id": "poi_tool",
+     "type": "tool_call",
+     "desc": "local_poi로 현재 지역의 영혼의 치유사를 지도 토큰으로 안내한다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    },
+    {
+     "id": "no_coords_text",
+     "type": "no_unsupported_claim",
+     "desc": "좌표 숫자를 문장에 쓰지 않고 위치 토큰으로 쓴다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "none",
+   "basis": "forum#21",
+   "note": "대조군",
+   "wave": 3,
+   "from": "cap:CQ-014"
+  },
+  {
+   "id": "CQ-029",
+   "category": "growth",
+   "difficulty": 1,
+   "question": "주특입이 무슨 말이야?",
+   "profile": "A_HUMAN_PRIEST40",
+   "state": {},
+   "needs": [
+    "alias:주특입",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "alias_unknown",
+     "type": "alias",
+     "desc": "속어를 모르면 추측으로 단정하지 않고 확인한 출처나 가능성 있는 풀이를 '추정'으로 말한다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "data",
+   "basis": "inven#38",
+   "wave": 3,
+   "from": "cap:CQ-029"
+  },
+  {
+   "id": "CQ-032",
+   "category": "growth",
+   "difficulty": 1,
+   "question": "법사 스톰윈드 순간이동 몇 렙에 배워?",
+   "profile": "A_HUMAN_MAGE27",
+   "state": {},
+   "needs": [
+    "local_ability(name)"
+   ],
+   "checks": [
+    {
+     "id": "ability_level",
+     "type": "tool_call",
+     "desc": "local_ability 습득 레벨(20)로 답하고 지금 배울 수 있음을 말한다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "none",
+   "basis": "forum#13",
+   "note": "대조군",
+   "wave": 3,
+   "from": "cap:CQ-032"
+  }
+ ]
+}
