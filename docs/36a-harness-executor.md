@@ -180,7 +180,8 @@ class Executor(Protocol):
 |---|---|---|
 | `claude.cli` | `system/init` 의 `mcp_servers[].status` 에서 채운다 | `RunInstr` |
 | `claude.oauth` | 도구 호스트의 `servers_info()`(서버마다 `connected`·`failed`, `in_process`·`stdio`)에서 채운다 | `tool_host.py`, `executors/loop.py` |
-| `codex.cli` | 늘 `[]`·`0`. **관측 불가** | 아래 |
+| `codex.cli`(exec 전송, 기본) | 늘 `[]`·`0`. **관측 불가** | 아래 |
+| `codex.cli`(appserver 전송) | `mcpServer/startupStatus/updated` 에서 채운다(`ready` → `connected`, `failed`). 실패한 서버는 `timing.tool_lost`(`{code: "mcp_startup_failed", servers}`)로도 올린다 | 4.5 |
 | `gemini.agy` | 늘 `[]`·`0`. **관측 불가** `[미검증]` | 아래 |
 
 `codex.cli` `[관찰 codex-cli 0.172.0, 2026-12-08]`: `codex exec --json` 이 내는 JSONL 이벤트 종류는 `thread.started`, `turn.started`, `turn.completed`, `turn.failed`, `item.started`·`item.updated`·`item.completed`, `error` 뿐이다(설치된 `codex.exe` 의 `ThreadEvent` 직렬화 문자열). 내부 프로토콜에는 `McpStartupUpdate`·`McpStartupComplete` 이벤트가 있지만 JSONL 로 나오지 않는다.
@@ -188,6 +189,8 @@ class Executor(Protocol):
 그래서 실행기는 기동 실패를 이벤트로 뽑지 않고 `timing.mcp=[]`·`mcp_failed=0` 으로 둔다. 기동에 실패한 서버의 도구는 모델에 보이지 않을 뿐이고, 질의 기록에서는 그 서버 도구의 호출이 0건인 것으로만 드러난다. 실제 모델까지 가는 실행에서 다르게 나오는지는 `[미검증]` 이다(유료 호출이 필요하다).
 
 `gemini.agy`: `stream-json` 의 `init` 은 `cwd`, 내장 도구 목록(`tools`), `permission_mode` 를 담고 MCP 서버 상태를 담지 않는다(`testdata/fake_cli/fake_agy.py` 의 관찰 기반 모양). 기동 실패가 다른 줄이나 stderr 로 나오는지는 실제 `agy -p` 가 유료 호출이라 확인하지 않았다 `[미검증]`.
+
+`codex.cli` 의 appserver 전송 `[관찰 codex-cli 0.172.0, 2026-12-09, 모델 호출 없는 thread/start]`: thread 를 열면 설정한 서버마다 `mcpServer/startupStatus/updated`(`starting` → `ready` 또는 `failed`, `error` 문구)가 온다. 없는 실행 파일을 가리킨 서버는 `failed`, 정상 서버는 `ready` 였다. exec 전송의 관측 불가 문제는 appserver 전송에서 풀린다. 실패 문구는 경로가 섞일 수 있어 싣지 않고 서버 이름과 상태만 남긴다.
 
 ### 4.4 한도 신호의 공통 구조
 
@@ -215,6 +218,46 @@ class Executor(Protocol):
 판정은 보수적이다(`classify_text`): 한도 문구("quota reached", "usage limit", "hit your limit", "rate limit", "too many requests", 단독 429, "overloaded", "at capacity")가 있어야 한도로 본다. "quota" 한 단어, 시간 초과, 문맥 길이·최대 턴 같은 다른 한도, 다른 숫자에 붙은 429(4290, 429ms)는 한도가 아니다. 한도가 아니면 어댑터는 기존 동작(일반 오류)을 그대로 따른다. `codex_cli.classify_message` 의 한도 판정도 이 함수를 쓴다.
 
 `claude.cli` 의 실행기와 러너는 답 캐시 재료라 고치지 않는다. 대신 연결 계층이 질의마다 넘기는 `popen` 의 stdout 중계기(`usage_sources.TeeLines`, `on_limit`)가 한도 신호를 모으고, 질의가 실패했을 때만 그 신호를 결과의 `limit` 으로 쓴다(추가 사용량이 켜져 있으면 `rejected` 이벤트 뒤에도 질의가 성공할 수 있다).
+
+### 4.5 `codex.cli` 의 전송: exec · appserver
+
+같은 Route(`codex.cli`)를 두 가지 방식으로 실행한다. 새 Route 를 만들지 않는다.
+
+| 전송 | 실행기 | 켜는 법 | 상태 |
+|---|---|---|---|
+| `exec`(기본) | `executors/codex_cli.py` `CodexCliExecutor`: 질의마다 `codex exec --json` 프로세스 | 기본값 | 현행 |
+| `appserver` | `executors/codex_appserver.py` `CodexAppServerExecutor`: `codex app-server --listen stdio://` 하나를 띄워 두고 JSON-RPC 로 질의마다 새 thread | 개발 환경 변수 `WASK_CODEX_TRANSPORT=appserver`(설정 화면에 없다) | 실험. 기본 전환은 사용자 결정 |
+
+- 선택: runtime 이 `routes.executor_impl(route)` 로 실행기 클래스를 고른다. 값이 `exec`·`appserver` 밖이면 `exec` 이다.
+- 답 캐시: `ROUTE_SIG_FILES["codex.cli"]` 에 두 실행기 파일이 모두 들어 있고, appserver 전송이면 경로 서명 해시에 전송 이름(`routes.sig_variant`)을 섞는다. 두 전송의 답은 서로 다른 `codex_cli.<해시 8자>` 로 저장돼 섞이지 않는다. exec 전송의 서명은 재료 파일 목록이 늘어 한 번 바뀐다(codex 답만 한 번 비워진다. 전역 epoch 는 그대로다).
+- 공유 프로세스: spawner(자식 환경 정리·Job Object) 하나에 app-server 하나. 질의 사이에 다시 쓰고, 죽어 있으면 다음 질의가 새로 띄우며, 진행 중인 질의 없이 300초가 지나면 끝낸다. 동시 질의(빠른 답·깊은 답)는 같은 프로세스에서 thread 로 나뉜다. 읽기 스레드 하나가 응답은 id 로, 알림·서버 요청은 `threadId` 로 질의별 수신함에 나눈다.
+- 프로세스 인자: `-c features.shell_tool=false -c approval_policy="never" -c thread_unload_delay_secs=1` 과 끄기 키(`QUIET_KEYS` 8개, 모두 `false`). `thread_unload_delay_secs` 는 구독을 끊은 thread 를 곧 내려 그 thread 의 MCP 자식을 거둔다(기본 60초) `[관찰]`. app-server 에는 `--ignore-user-config`·`--ignore-rules` 가 없어 사용자 `config.toml` 이 읽힌다 `[관찰 0.172]`. 그래서 모델과 추론 깊이를 늘 인자로 준다: 요청에 없으면 `model/list` 의 기본 모델(`isDefault`)과 그 모델의 기본 깊이(exec 전송이 사용자 설정 없이 쓰는 값과 같다).
+- 질의: `thread/start`(`ephemeral`, `sandbox:"read-only"`, `approvalPolicy:"never"`, `cwd`=하네스의 빈 작업 폴더, `baseInstructions`=시스템 프롬프트 + `web_note` + `shape_note`(exec 전송의 지침 파일과 같은 바이트, codex 기본 지침을 통째로 대체), `config`=`web_search` 와 MCP 서버 표 `mcp_servers.<이름>`(허용 도구만 `enabled_tools`, 자동 승인)) → `turn/start`(입력 텍스트=프롬프트, `outputSchema`=엄격 스키마(`to_strict`), `effort`) → 끝나면 `thread/unsubscribe`. 같은 thread 를 질문 사이에 다시 쓰지 않는다(이력이 섞인다).
+- 도구: 기본은 MCP 주입(위 `config`). 동적 도구(`dynamicTools` + `item/tool/call` 을 도구 호스트 `tool_host` 로 디스패치)는 실험 옵션이다(`WASK_CODEX_DYNAMIC_TOOLS=1`, 기본 꺼짐). 동적 도구 이름은 `<서버>__<도구>` 이고(`mcp__` 접두는 app-server 가 예약 이름으로 거부한다 `[관찰]`) 호출은 정규 이름 `mcp__<서버>__<도구>` 로 되돌린다. 질의당 호출 상한은 `max_turns`(없으면 24)이고 넘으면 도구 결과 대신 한도 안내를 준다.
+- 이벤트 대응(정규 이벤트, 3.1):
+
+  | app-server 메시지 | 정규 이벤트 |
+  |---|---|
+  | `thread/started` | `session` |
+  | `item/started`·`item/completed` 의 `mcpToolCall` | `tool_start`·`tool_end`(이름 `mcp__<서버>__<도구>`, 본문은 `result.content` 텍스트 또는 `structuredContent`) |
+  | 같은 것의 `dynamicToolCall`(동적 도구 모드) | `tool_start`·`tool_end`(본문은 `contentItems` 텍스트) |
+  | `webSearch`(요청에 `WebSearch` 가 있을 때, 끝난 항목) | `action.type` 이 `search` 면 `WebSearch`, `openPage`·`findInPage` 면 `WebFetch` |
+  | `reasoning` 항목, `item/reasoning/*Delta` | `thinking` |
+  | `agentMessage` 시작(`phase` 가 `final_answer` 또는 없음, 구조화 답) | `mark compose_start` |
+  | 그 항목의 `item/agentMessage/delta` | `partial`(답 JSON 조각). `commentary` 메시지의 조각은 `heartbeat` |
+  | `thread/tokenUsage/updated` | `heartbeat`(사용량은 `total` 을 모아 `timing.usage`) |
+  | `account/rateLimits/updated`(threadId 없음) | 사용량 소스 갱신 훅(`runtime.codex_rate_limit_sink` → `usage_sources.parse_codex_rate_limits` → 사용량 저장소, 36h) |
+  | `mcpServer/startupStatus/updated` | `heartbeat`, `timing.mcp`·`mcp_failed`·`tool_lost` |
+  | `error`(`willRetry` false) | 분류용으로 보관(아래) |
+  | `turn/completed` | `final`(`completed`=성공, `failed`=분류된 오류, `interrupted`=취소) |
+  | 그 밖의 알림 | `heartbeat` |
+
+- `Capabilities.partial=True`: 답 조각이 오므로 하네스의 줄 먼저 쓰기(`on_lines`)와 compose 단계가 codex 에서도 생긴다. 워치독의 모델 무이벤트 한도는 답 조각이 오는 실행기의 기본값(25초)을 쓴다(exec 전송은 60초).
+- 오류: `codexErrorInfo` 로 먼저 분류한다. `usageLimitExceeded`·`rateLimitExceeded`·`serverOverloaded`·`*SpendLimitExceeded`·`sessionBudgetExceeded` → `rate_limited`, `unauthorized` → `auth_required`, `httpConnectionFailed` 등 연결 계열 → `transient_network`, `contextWindowExceeded` → `context_window_exceeded`, 문구의 `invalid_json_schema` → `invalid_json_schema`. 모르면 exec 전송과 같은 문구 분류. 한도면 `timing.limit` 에 `{reason, resets_at, scope, source:"codex.appserver"}` 를 싣는다(`reason`: `quota_exhausted`·`rate_limited`·`overloaded`, `resets_at`: 마지막 한도 알림에서 가장 많이 찬 창의 리셋 시각, `scope`: 기본 버킷이면 `personal`, 모델별 버킷이면 `model_group`). 공통 한도 모듈(`executors/limits.py`)과 같은 키라 병합 때 그 모듈로 옮긴다.
+- 격리: 허용 항목 형식은 `userMessage`·`agentMessage`·`reasoning`·`mcpToolCall`·`plan`·`contextCompaction`, 요청에 `WebSearch` 가 있으면 `webSearch`, 동적 도구 모드면 `dynamicToolCall` 이다. 그 밖의 형식(`commandExecution`·`fileChange`·`collabAgentToolCall`·`imageView`·`hookPrompt` 등)이나 허용 목록 밖 도구, 명령·파일 승인 요청이 오면 그 질의 결과를 버리고(`final` 을 내지 않는다) 공유 프로세스를 끝내고 Route 를 차단한다(`isolation_violation`, `err_detail` 은 형식 이름만).
+- 서버 요청은 모두 응답한다(응답하지 않으면 turn 이 멈춘다): 명령·파일 승인은 `decline`(그리고 위반), 권한 요청은 빈 허용, MCP elicitation 은 허용 도구가 있는 서버면 `accept` 아니면 `decline`, 사용자 입력 요청은 빈 답, 모르는 요청은 JSON-RPC 오류.
+- 취소: `turn/interrupt` 를 보내고 `turn/completed(interrupted)` 를 5초까지 기다린다. `proc_holder` 에는 공유 프로세스가 아니라 이 질의만 끊는 손잡이를 넣는다(서비스의 단계 취소가 다른 질의를 죽이지 않는다).
+- 알림 끄기: `initialize` 의 `optOutNotificationMethods` 로 `turn/moderationMetadata`·`remoteControl/status/changed` 를 받지 않는다(기기 이름·설치 id 가 들어 있다).
 
 ## 5. 에이전트 루프의 소유
 
