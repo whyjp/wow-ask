@@ -113,5 +113,8 @@ def badges(route: Route, active: bool) -> list:
     return out
 
 
+WEB_LOGIN_ROUTES = ("gemini.agy",)      # CLI 가 소유한 인증이지만 창 없는 자식 프로세스로 브라우저 OAuth 를 하는 Route(login 이 kind=browser 를 낸다)
+
+
 def login_kind(route: Route) -> str:
-    return "browser" if route.auth == "oauth_pkce" else "terminal"
+    return "browser" if route.auth == "oauth_pkce" or route.id in WEB_LOGIN_ROUTES else "terminal"

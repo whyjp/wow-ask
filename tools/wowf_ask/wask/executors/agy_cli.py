@@ -433,6 +433,9 @@ def _kill(proc) -> None:
     kill_tree(proc)
 
 
+kill_process = _kill                          # 로그인 프로세스 정리가 같은 방식(자식 트리까지)으로 끊는다
+
+
 def _finish(proc, grace: float) -> None:
     """프로세스가 끝나기를 grace 만큼 기다리고, 못 끝나면 자식까지 끊는다."""
     try:

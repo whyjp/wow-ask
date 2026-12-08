@@ -11,7 +11,7 @@
 
 1. 선택지는 넷이다. Route id 는 `claude.oauth`, `claude.cli`, `gemini.agy`, `codex.cli` 다. 이 중 하나를 **활성 경로**로 고르고 경로마다 모델을 고른다.
 2. `claude.oauth` 는 앱 자신의 PKCE 브라우저 로그인으로 받은 토큰을 DPAPI vault 에 두고 Messages API 를 직접 부른다. 도구 루프는 실행기 계층의 `ToolLoop` 가 돌고, MCP 도구 5개는 프로세스 안에서 디스패치한다. 전송은 **표준 라이브러리 HTTP** 이고 `anthropic` 패키지는 넣지 않는다.
-3. `claude.cli`·`codex.cli`·`gemini.agy` 는 각 CLI 의 로그인 명령을 새 터미널 창에서 연다. 와스크는 그 입출력을 읽지 않는다(36b 5절).
+3. `claude.cli`·`codex.cli` 는 각 CLI 의 로그인 명령을 새 터미널 창에서 연다. 와스크는 그 입출력을 읽지 않는다(36b 5절). `gemini.agy` 는 로그인 명령을 창 없는 자식 프로세스로 실행하고 CLI 가 직접 브라우저 OAuth 를 한다(4.3). 토큰은 CLI 가 보관하고 와스크는 읽지 않으며, CLI 가 출력한 인증 주소(https 만, 형식 검증)만 화면에 넘긴다.
 4. Codex·`agy` 는 유료 관문(36b 6.2·6.3)을 사용자가 라이브로 확인하기 전까지 `확인 전` 배지를 달고 **활성 경로로 고를 수 없다.** 시험은 36f playground 의 경로 지정으로 한다.
 5. 서비스가 처음 켜졌을 때 선택이 없거나 선택한 경로가 로그인돼 있지 않으면, 대시보드가 **모델 선택 뷰(`/?view=providers`)로 먼저 보낸다.** 트레이 `로그인…` 은 `모델 선택…` 으로 이름을 바꾸고 같은 뷰를 연다.
 6. 선택은 질의 **접수 시점의 스냅샷**으로 질의 경로에 반영된다. 답 캐시 서명의 `경로|모델` 도 그 스냅샷에서 나온다.
@@ -25,7 +25,7 @@
 | # | 요구 |
 |---|---|
 | U1 | 기본 경로 로그인을 구현한다. Claude 는 OAuth 경로와 로컬 CLI(`claude -p`) 경로를 **둘 다** 구현한다 |
-| U2 | 서비스 첫 실행 때와 새 메뉴에서 모델을 고를 수 있다. 선택지: claude(oauth), claude(local), gemini(agy), openai(codex). 로그인은 각각 OAuth 로 한다(claude oauth 는 자체 PKCE 브라우저 로그인, 나머지는 각 CLI 의 자체 로그인을 터미널에서 연다) |
+| U2 | 서비스 첫 실행 때와 새 메뉴에서 모델을 고를 수 있다. 선택지: claude(oauth), claude(local), gemini(agy), openai(codex). 로그인은 각각 OAuth 로 한다(claude oauth 는 자체 PKCE 브라우저 로그인, claude(local)·openai(codex) 는 각 CLI 의 자체 로그인을 터미널에서 열고, gemini(agy) 는 창 없는 자식 프로세스가 브라우저 OAuth 를 한다) |
 | U3 | 라이브 로그인은 사용자가 아침에 직접 한다. 에이전트는 설계·구현·빌드까지 하고 가짜 CLI·모의 인증 서버로 시험한다 |
 | U4 | 첫 설치 뒤 FE 를 열 때 선택이나 로그인이 없으면 모델 선택(로그인) 뷰로 보낸다. 트레이 `로그인…` 도 같은 뷰를 연다 |
 | U5 | 애드온과 별개의 debug playground 채팅 화면(36f 소유). 36e 는 선택 결과를 질의 경로에 반영하는 방식과 상태 조회 API 를 정의한다 |
@@ -37,7 +37,7 @@
 - **(i) Claude OAuth 를 기본 경로의 선택지로 당긴다.** 36 결정 3·10 과 C11~C21 은 Claude OAuth 를 실험 경로(`claude.oauth.research`)로 두고 P6 의 6a·6b·6d 에서 만들도록 적는다. 이번 지시(U1·U2)는 이를 **P5 의 선택지**로 당긴다. 이 문서는 그 Route 를 `claude.oauth` 로 부르고, 36b 의 부품 설계(PKCE, vault, 갱신 coordinator, `ToolLoop`/`LoopExecutor`, 두 어댑터)는 그대로 쓴다.
 - **(ii) C21(API 키 경로를 도입하지 않는다)은 유지한다.** `claude.oauth` 가 쓰는 것은 사용자가 브라우저에서 로그인해 받은 구독 OAuth 토큰이고 API 키가 아니다. API 키 입력 UI 는 만들지 않는다. 36b 13절의 약관 위험과, 사용자가 확정한 설계 제약 둘(결정 10: 다른 앱의 자격 증명 읽기는 동의 뒤에만 하고 원문을 남기지 않는다, 첫 사용 때 위험을 고지한다)은 그대로 지킨다.
 - **(iii) 메모리 방침 "Claude SDK 구독 모드 미채택"은 이번 지시로 대체된다.** 사용자가 말한 "Claude SDK(OAuth)"는 구독 OAuth 토큰으로 Claude 를 직접 부르는 경로로 읽는다 `[설계 판단]`. 구현은 `anthropic` 패키지나 Agent SDK 가 아니라 표준 라이브러리 HTTP 다(3.5절, A-12).
-- 유지: Route 매니페스트는 코드 상수이고 설정은 고르기와 끄기만 한다(36b 2절). 자동 폴백 없음(36b 8절). 터미널 로그인, 상태 명령 허용 필드만 읽기, 인증 변수 제거, Job Object 정리(36b 5·7절). `openai.siwc` 는 이 문서의 범위가 아니다(P6 그대로).
+- 유지: Route 매니페스트는 코드 상수이고 설정은 고르기와 끄기만 한다(36b 2절). 자동 폴백 없음(36b 8절). 터미널 로그인(`gemini.agy` 는 창 없는 웹 로그인), 상태 명령 허용 필드만 읽기, 인증 변수 제거, Job Object 정리(36b 5·7절). `openai.siwc` 는 이 문서의 범위가 아니다(P6 그대로).
 
 ### 1.3 개정 대상 표
 
@@ -113,7 +113,7 @@ class Route:
 | `not_installed` | 실행 파일 없음 | `CliLocator` 실패 | 해당 없음 |
 | `version_unsupported` | 최소 버전 미만 | `--version` 비교 | 해당 없음 |
 | `logged_out` | 로그인 없음 | 상태 명령 | vault 레코드 없음 |
-| `logging_in` | 로그인 진행 중 | 터미널을 연 뒤 다음 확인 전까지 | PKCE 흐름 진행 중 |
+| `logging_in` | 로그인 진행 중 | 터미널을 연 뒤 다음 확인 전까지(`gemini.agy` 는 이 상태를 쓰지 않고 `login_state` 로 진행을 본다) | PKCE 흐름 진행 중 |
 | `logged_in` | 사용 가능 | 상태 명령 | 레코드 있음(access 만료는 자동 갱신) |
 | `expiring` | 만료 3일 전부터 | `loginExpiresAt` | refresh 만료 정보가 있으면 |
 | `expired` | 재로그인 필요 | 상태 명령 | 갱신이 `invalid_grant`(A-31) |
@@ -396,7 +396,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 
 - 실행 인자, 상태 확인, 격리 판정은 36b 6.2·6.3 그대로다. 어댑터는 문서에 적힌 이벤트 형식으로 만든 **가짜 CLI** 로 시험한다.
 - `codex.cli`: 상태 `codex login status`(종료 코드와 "ChatGPT" 여부만, 파싱 실패는 `unknown`). 로그인 `codex login`. `command_execution`·`file_change` 이벤트가 오면 결과를 버리고 `isolation_violation` 으로 Route 를 차단한다.
-- `gemini.agy`: 상태 명령이 없어 `unknown` 으로 시작하고 질의 결과로 갱신한다. `연결 확인` 은 가장 짧은 `agy -p` 한 번이고 버튼에 "모델 호출 1회가 한도에서 차감됩니다"를 적는다(C13). 로그인은 터미널에서 `agy` 를 대화형으로 한 번 실행한다. `agy` 가 도구 루프를 소유하는 실행에만 쓰고, 이 Route 의 salvage 단발 호출은 끈다(Q3 권고, A-18). 허용 밖 도구 이벤트는 Codex 와 같다.
+- `gemini.agy`: 상태 명령이 없어 `unknown` 으로 시작하고 질의 결과로 갱신한다. `연결 확인` 은 가장 짧은 `agy -p` 한 번이고 버튼에 "모델 호출 1회가 한도에서 차감됩니다"를 적는다(C13). 로그인은 `agy` 의 로그인 명령(`auth login`, `[미검증]`)을 창 없는 자식 프로세스(`CREATE_NO_WINDOW`, `stdin=DEVNULL`, job 에 넣어 정리)로 실행해 CLI 가 직접 브라우저 OAuth 를 한다. 응답은 `{kind:"browser", login_id, receive:"loopback", expires_at, url?}` 이고 `url` 은 CLI 출력에서 읽은 https 인증 주소(형식 검증을 통과한 것만)이며 와스크가 브라우저를 또 열지는 않는다. 진행은 `login_state`(`awaiting_browser` → `exchanging` → `succeeded`·`failed`·`cancelled`·`timeout`)로 본다. 로그인 프로세스가 성공 종료(종료 코드 0)하면 연결 확인(모델 호출 1회)을 한 번 돌려 상태를 확정한다. 취소는 자식 트리를 끝내고, 5분이 지나면 끝낸 뒤 `timeout` 이다. `agy` 가 도구 루프를 소유하는 실행에만 쓰고, 이 Route 의 salvage 단발 호출은 끈다(Q3 권고, A-18). 허용 밖 도구 이벤트는 Codex 와 같다.
 
 ### 4.4 관문 전 표시 규칙
 
@@ -448,7 +448,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | 유료 관문 확인 전입니다. 시험은 플레이그라 | 유료 관문 확인 전입니다.                    |
 | 운드에서 할 수 있습니다.                   |                                             |
 | 모델: CLI 기본                             | 모델: CLI 기본                              |
-| [터미널에서 로그인] [연결 확인(호출 1회)]  | [터미널에서 로그인] [연결 확인]             |
+| [브라우저에서 로그인] [연결 확인(호출 1회)] | [터미널에서 로그인] [연결 확인]             |
 |               [이 경로 사용](비활성)       |                [이 경로 사용](비활성)       |
 +--------------------------------------------+---------------------------------------------+
 | 저장됨 · rev 7 · 마지막 기록: 경로 선택 성공                                              |
@@ -473,9 +473,10 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | 경로 | 로그인 | 진행 표시 | 취소 | 재시도 | 로그아웃 |
 |---|---|---|---|---|---|
 | `claude.oauth` | 시스템 브라우저(3.2절) | 상태 폴링, 붙여넣기 칸 | `취소` 버튼 | `다시 시도`(새 흐름) | vault 레코드 삭제와 원격 폐기 시도 |
-| CLI 셋 | 새 터미널 창에서 벤더 명령 | "터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요". 상태를 `logging_in` 으로 두고 5초 간격으로 최대 5분 동안 상태 명령을 다시 돌린다(`agy` 는 안 한다) | 해당 없음(창을 닫는다) | `터미널에서 로그인` 다시 | 새 터미널 창에서 벤더 로그아웃 명령(A-16) |
+| `gemini.agy` | 창 없는 자식 프로세스가 CLI 의 브라우저 OAuth 를 한다(`auth login`, `[미검증]`) | `login_state` 폴링. 인증 주소가 나오면 "브라우저가 열리지 않으면 이 주소를 여세요" 링크(https 만). 프로세스가 성공 종료하면 연결 확인 1회로 상태를 확정 | `취소` 버튼(자식 트리 종료) | `다시 시도`(새 흐름) | 지원하지 않는다(501 `not_implemented`) |
+| `claude.cli`·`codex.cli` | 새 터미널 창에서 벤더 명령 | "터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요". 상태를 `logging_in` 으로 두고 5초 간격으로 최대 5분 동안 상태 명령을 다시 돌린다 | 해당 없음(창을 닫는다) | `터미널에서 로그인` 다시 | 새 터미널 창에서 벤더 로그아웃 명령(A-16) |
 
-터미널을 열 수 없으면 501 `terminal_unavailable` 과 함께 `명령 복사` 를 보인다.
+터미널 로그인에서 터미널을 열 수 없으면 501 `terminal_unavailable` 과 함께 `명령 복사` 를 보인다.
 
 ### 5.6 FE 모듈 분리
 
@@ -498,7 +499,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | `GET /api/providers` | 읽기(Host 만) | 없음 | `{schema, rev, selection:{route, model}, ready, setup:{needed, reason}, routes:[{id, provider, label, auth, policy, selectable, badges[], status:{state, version, expires_at, checked_at, env_keys[]}, gate:{passed, reason}, models:[{id, label, class, default}], login:{kind:"terminal"\|"browser", in_progress}, notice:{group, version, acked}}], notices:{<group.key>:{version, title, body}}}`. 서브프로세스를 띄우지 않는다 | | |
 | `POST /api/providers/select` | 전부. 속도 분당 10 | `{route, model\|null, rev}` | 200 `{selection, rev}` | 409 `rev_conflict`, 409 `not_eligible`, 409 `notice_required{route, group, version}`, 409 `policy_blocked`, 422 `invalid` | `provider_select` |
 | `POST /api/providers/{id}/check` | 전부. Route 당 10초 1회 | `{}` | 200 `{status}` | 404 `unknown_route`, 409 `not_installed`, 429 | `provider_check` |
-| `POST /api/providers/{id}/login` | 전부. Route 당 분당 3 | `{}` | 202 `{kind:"terminal", command}` 또는 `{kind:"browser", login_id, receive:"loopback"\|"paste", expires_at}` | 409 `not_installed`, 409 `login_in_progress`, 409 `notice_required`, 409 `policy_blocked`, 501 `terminal_unavailable{command}` | `provider_login` |
+| `POST /api/providers/{id}/login` | 전부. Route 당 분당 3 | `{}` | 202 `{kind:"terminal", command}` 또는 `{kind:"browser", login_id, receive:"loopback"\|"paste", expires_at, url?}`(`url` 은 `gemini.agy` 가 CLI 출력에서 읽어 검증한 https 주소) | 409 `not_installed`, 409 `login_in_progress`, 409 `notice_required`, 409 `policy_blocked`, 501 `terminal_unavailable{command}` | `provider_login` |
 | `GET /api/providers/{id}/login/{login_id}` | 읽기 | 없음 | `{state, error_code?}`(코드·주소 없음) | 404 | |
 | `POST /api/providers/{id}/login/{login_id}/code` | 전부 | `{code}`(붙여넣기 방식만, 길이 상한 1KB) | 200 `{state:"exchanging"}` | 409 `bad_state`, 422 `bad_code` | `provider_login_code`(값 없음) |
 | `POST /api/providers/{id}/login/{login_id}/cancel` | 전부 | `{}` | 200 `{state:"cancelled"}` | 404 | `provider_login_cancel` |
@@ -701,7 +702,7 @@ settings_store  ◀── (검증기 주입) ── service
 | O3 | `로그아웃` | `로그아웃` 상태, vault 파일 없음(`<쓰기 위치>\vault`) | 감사 줄 `provider_logout` |
 | X1 Codex | (설치돼 있으면) `터미널에서 로그인` → `연결 확인` | `로그인됨`, 배지 `확인 전`, `이 경로 사용` 비활성 | `unknown` 이면 `codex login status` 출력 형식 |
 | X2 | playground 에서 Codex 경로를 지정해 질문 1~3개(유료 관문, 36b 6.2 항목) | 도구 이벤트가 보이고 셸 실행 이벤트 0 | `isolation_violation`, 이벤트 녹화 |
-| G1 Gemini | `터미널에서 로그인`(`agy` 대화형 실행) | 상태 `확인 안 됨` 유지(정상) | |
+| G1 Gemini | `브라우저에서 로그인`(창 없는 `agy` 로그인 명령) | 브라우저에서 승인하면 연결 확인 1회 뒤 `로그인됨`. 브라우저가 열리지 않으면 카드의 주소 링크 | 로그인 명령 이름·출력 주소 형식·창 없이 실행했을 때 브라우저가 열리는지(`[미검증]`) |
 | G2 | `연결 확인(호출 1회)` 또는 playground 질문 | `로그인됨` 으로 바뀜 | `authentication required` → 로그인 다시 |
 | 끝 | 결과를 조정 목록 A-17·A-18·K 항목에 적는다 | | |
 
