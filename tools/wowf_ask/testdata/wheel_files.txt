@@ -43,6 +43,7 @@ wask/connect/selection.py
 wask/connect/spawn.py
 wask/connect/status.py
 wask/connect/terminal.py
+wask/connect/web_login.py
 wask/dashboard_server.py
 wask/datapack.py
 wask/entities.py
