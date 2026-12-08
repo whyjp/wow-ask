@@ -2317,6 +2317,13 @@ class PlaygroundNodeTests(unittest.TestCase):
           const ch = routeChoices(prov, null);
           const by = (id) => ch.find((c) => c.id === id);"""
 
+    def test_resolved_text_shows_the_server_fallback_label_when_no_model_runs(self):
+        r = self._run("""
+          return [resolvedText({ source: 'fallback', model: null, label: '제공자 기본 모델의 낮은 깊이' }),
+                  resolvedText({ source: 'default', model: null, label: null }), resolvedText({ source: 'fallback', model: null }),
+                  resolvedText({ source: 'live', model: 'm-1', label: 'M One' })];""")
+        self.assertEqual(r, ["제공자 기본 모델의 낮은 깊이", "제공자 기본", "제공자 기본", "M One"])   # agy 는 모델 없이 --effort low 로 돈다
+
     def test_route_choices_follow_selectable_and_show_reasons(self):
         r = self._run(self.PROV + """
           const conn = { ready: false, setup: { needed: true, reason: 'logged_out' }, routes: [

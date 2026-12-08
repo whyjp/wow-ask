@@ -14,7 +14,7 @@ import shutil
 import subprocess
 from typing import Sequence
 
-from wask.connect import child_env
+from wask.connect import child_env, cli_locate
 from wask.connect.errors import ConnectError
 from wask.connect.jobobj import CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW
 
@@ -59,7 +59,7 @@ def open_terminal(argv: Sequence[str], display: str | None = None, *, environ=No
     shown = display or " ".join([os.path.basename(argv[0]) if argv else "", *argv[1:]]).strip()
     if os.name != "nt" or not argv or not safe_exe_path(argv[0]) or not all(_safe_arg(a) for a in argv[1:]):
         raise ConnectError(501, "terminal_unavailable", command=shown)
-    env = child_env.build(os.environ if environ is None else environ).env
+    env = child_env.build(os.environ if environ is None else environ, cli=cli_locate.vendor_of(argv[0])).env    # claude 면 고정 값(자동 갱신 끔)
     wt = which("wt.exe") or which("wt")
     cmd = build_launch(argv, wt=wt)
     base = CREATE_NO_WINDOW if isinstance(cmd, str) else 0

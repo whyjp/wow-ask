@@ -104,6 +104,10 @@
 .pv-install { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .pv-install-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .pv-install-text { margin: 0; font-size: 13px; color: var(--muted); }
+.pv-fetch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pv-fetch-bar { width: 220px; height: 10px; accent-color: var(--gold); }
+.pv-fetch-text { margin: 0; font-size: 13px; color: var(--muted); }
+.pv-fetch-err { color: var(--err); }
 
 .pv-flow { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px dashed var(--gold-dim); border-radius: var(--radius-s); background: var(--surface); }
 .pv-flow p { margin: 0; }

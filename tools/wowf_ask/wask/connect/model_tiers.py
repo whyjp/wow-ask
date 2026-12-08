@@ -94,7 +94,9 @@ class Rule:
     effort_mode: str = ""                               # 추론 깊이를 거는 방법: "param" | "suffix"(모델 id 접미사) | ""(깊이 축 없음)
     efforts: tuple = ()                                 # 이 Route 가 낼 수 있는 깊이(default 제외, EFFORTS 의 부분집합)
     default_effort: str | None = None                   # suffix 형에서 크기를 골랐는데 깊이가 default 일 때 쓰는 접미사
-    tier_efforts: dict = field(default_factory=dict)    # suffix 형: 단계 → 깊이가 default 일 때의 접미사(없으면 default_effort)
+    tier_efforts: dict = field(default_factory=dict)    # suffix 형: 단계 → 깊이가 default 일 때의 접미사 후보(앞에서부터 목록에 있는 것, 없으면 default_effort)
+    tier_groups: dict = field(default_factory=dict)     # suffix 형: 단계 → 계열 후보(앞에서부터 목록에 있는 것). 있으면 group_tiers 대신 쓴다(한 계열이 여러 단계를 맡는다)
+    fallback_label: str | None = None                   # 모델을 풀지 못했을 때 화면에 보일 이름(실행기가 모델 인자 없이 도는 방식이 제공자 기본과 다를 때)
     sole_group_all_tiers: bool = False                  # 목록에 계열이 하나뿐이면 모든 단계가 그 계열로 풀린다(크기를 가를 수 없다)
 
 
@@ -109,16 +111,19 @@ RULES: dict = {
                       # 깊이: `-c model_reasoning_effort="<값>"`. 허용 값은 고른 모델의 supported_reasoning_levels(codex 가 max·ultra 도 주지만 두 번째 축은 xhigh 까지만 낸다)
                       effort_mode="param", efforts=("low", "medium", "high", "xhigh")),
     # `agy models`(읽기 전용): `<id>\t<표시명>` 줄. id `gemini-<버전>-<계열>-<깊이>`: 계열이 모델 크기이고 접미사(low·medium·high·xhigh)가 추론 깊이다.
-    # 계열→단계 표: hydrogen 가벼움, neon 높음. 목록에 계열이 셋(neon·carbon·hydrogen)이라 표 없이는 어느 단계도 풀리지 않는다[관찰 agy 1.5.26].
-    # 크기는 같은 질문 묶음에서 잰 시간·생각 토큰으로 정했다(hydrogen-low 10~45초, neon-high 40~146초 [관찰 gemspeed]. 제공자가 크기를 밝히지 않아 [미검증]).
-    # 기본 단계는 가벼움을 따른다(default_tier): 제공자 기본(Gemini 4 Neon High)을 기본으로 두지 않는다(사용자 결정 2026-12-09, claude·codex 기본과 같은 자리).
-    # 깊이가 default 일 때의 접미사: 가벼움 low, 높음 high, 그 밖(보통) medium. 표에 없는 단계(보통: carbon 은 크기 근거가 없어 넣지 않았다)는
-    # 기본 단계의 계열(hydrogen)로 푼다. 목록이 없어 풀지 못하면 모델 인자 없이 가는데, 실행기가 그때 `--effort low` 를 붙인다(agy_cli.FALLBACK_EFFORT).
-    # 목록에 계열이 하나뿐이면 모든 단계가 그 계열이다(sole_group_all_tiers).
+    # 단계 → (계열, 깊이 기본): 기본·가벼움 hydrogen low, 보통 neon low, 높음 neon high(없으면 medium). 기본 단계는 가벼움을 따른다(default_tier).
+    # 제공자 기본(Gemini 4 Neon High)은 높음 단계를 명시로 고를 때만 쓴다(사용자 결정 2026-12-09: claude·codex 기본과 같은 자리).
+    # 근거 [관찰 gemspeed, 같은 3문항]: hydrogen-low acc 85.5·12.3초, neon-low 82.5·21.7초, neon-medium 81.0·56.6초, neon-high 84.6·103초.
+    # 계열 크기는 제공자가 밝히지 않아 이 측정으로 정했다 [미검증]. carbon 은 근거가 없어 어느 단계에도 넣지 않는다.
+    # 단계의 계열·깊이가 목록에 없으면 가벼운 쪽으로 푼다(`_light_order`: 단계 표 순서의 계열, 그다음 목록 순서). 목록이 아예 없으면 모델 인자 없이 가고
+    # 실행기가 `--effort low` 를 붙인다(agy_cli.FALLBACK_EFFORT: 제공자 기본 모델의 낮은 깊이). 목록에 계열이 하나뿐이면 모든 단계가 그 계열이다.
     "gemini.agy": Rule(list_args=("models",), parser="agy",
                        id_re=re.compile(rf"^gemini-{_VER}-(?P<group>[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*?)-(?P<effort>[a-z]+)$"),
-                       group_tiers={"hydrogen": LIGHT, "neon": HIGH}, sole_group_all_tiers=True, effort_mode="suffix", default_tier=LIGHT,
-                       efforts=("low", "medium", "high", "xhigh"), default_effort="medium", tier_efforts={LIGHT: "low", HIGH: "high"}),
+                       sole_group_all_tiers=True, effort_mode="suffix", default_tier=LIGHT,
+                       tier_groups={LIGHT: ("hydrogen",), MEDIUM: ("neon",), HIGH: ("neon",)},
+                       efforts=("low", "medium", "high", "xhigh"), default_effort="medium",
+                       tier_efforts={LIGHT: ("low",), MEDIUM: ("low",), HIGH: ("high", "medium")},
+                       fallback_label="제공자 기본 모델의 낮은 깊이"),
     # Anthropic Models API(`GET /v1/models`): `{"data":[{id, display_name, created_at}]}`. id 는 `claude-<계열>-<버전>[-<날짜>]` 또는 `claude-<버전>-<계열>[-<날짜>]`
     # (날짜는 8자리 숫자, 버전은 `4`·`4-5` 처럼 `-` 로 잇는다). haiku 가벼움, sonnet 보통, opus 높음. 표에 없는 계열(fable 등)은 어느 단계에도 넣지 않는다.
     # Messages API 는 모델이 필수라 기본 단계도 라이트 단계를 따른다(예전 기본이 가장 작은 계열이었다). 해석하지 못하면 실행하지 않는다.
@@ -321,28 +326,65 @@ def _group_for(rule: Rule, groups: dict, tier: str) -> str | None:
         return next(iter(groups))
     if tier == DEFAULT:
         return None
+    if rule.tier_groups:
+        return next((g for g in rule.tier_groups.get(tier, ()) if g in groups), None)
     cands = [g for g in groups if rule.group_tiers.get(g) == tier]
     return max(cands, key=lambda g: max(v for v, _x, _e in groups[g])) if cands else None
 
 
+def _newest(groups: dict, fam: str, suffix: str):
+    """계열 `fam` 에서 깊이 접미사가 `suffix` 인 항목 중 가장 최신. 없으면 None."""
+    best = None
+    for ver, eff, e in groups.get(fam, ()):
+        if eff == suffix and (best is None or _newer(ver, e, best[0], best[1])):
+            best = (ver, e)
+    return best[1] if best else None
+
+
+def _wants(rule: Rule, tier: str, effort: str) -> tuple:
+    """고를 깊이 접미사 후보(앞에서부터). 깊이를 정했으면 그것 하나, default 면 그 단계의 `tier_efforts`(없으면 `default_effort`)."""
+    if effort != EFFORT_DEFAULT:
+        return (effort,)
+    w = rule.tier_efforts.get(tier, rule.default_effort)
+    return tuple(w) if isinstance(w, (tuple, list)) else ((w,) if w else ())
+
+
+def _light_order(rule: Rule, groups: dict) -> list:
+    """가벼운 쪽 폴백에서 볼 계열 순서: 단계 표(`tier_groups`)의 가벼움→보통→높음 순서로 나온 계열, 그다음 표에 없는 계열(목록 순서)."""
+    out = []
+    for t in (LIGHT, MEDIUM, HIGH):
+        for g in rule.tier_groups.get(t, ()):
+            if g in groups and g not in out:
+                out.append(g)
+    return out + [g for g in groups if g not in out]
+
+
 def pick_suffix(route_id: str, entries, tier: str, effort: str = EFFORT_DEFAULT):
-    """suffix 형 Route(agy): 단계가 가리키는 계열에서 깊이 접미사가 맞는 항목 중 가장 최신. 깊이가 default 면 그 단계의 `tier_efforts`(없으면 `default_effort`).
-    표에 없는 단계는 `default_tier` 가 있으면 그 단계의 계열로 푼다(깊이는 요청한 단계 기준). 없으면 None."""
+    """suffix 형 Route(agy): 단계가 가리키는 계열에서 깊이 접미사 후보(`_wants`)가 맞는 항목 중 가장 최신. 기본 단계는 `default_tier` 를 따른다.
+    단계의 계열이나 그 깊이가 목록에 없고 `default_tier` 가 있으면 가벼운 쪽으로 푼다: `_light_order` 의 계열에서 기본 단계의 깊이 후보
+    (깊이를 정했으면 그 깊이). 그래도 없으면 None(모델 인자 없음)."""
     rule = RULES.get(route_id)
     if rule is None or rule.effort_mode != "suffix":
         return None
     groups = _groups(route_id, entries)
-    fam = _group_for(rule, groups, tier)
-    if fam is None and rule.default_tier and tier != rule.default_tier:
-        fam = _group_for(rule, groups, rule.default_tier)
-    if fam is None:
+    if not groups:
         return None
-    want = effort if effort != EFFORT_DEFAULT else rule.tier_efforts.get(tier, rule.default_effort)
-    best = None
-    for ver, eff, e in groups[fam]:
-        if eff == want and (best is None or _newer(ver, e, best[0], best[1])):
-            best = (ver, e)
-    return best[1] if best else None
+    t = rule.default_tier if tier == DEFAULT and rule.default_tier else tier
+    fam = _group_for(rule, groups, t)
+    if fam is not None:
+        for w in _wants(rule, t, effort):
+            e = _newest(groups, fam, w)
+            if e is not None:
+                return e
+    if not rule.default_tier:
+        return None
+    wants = _wants(rule, rule.default_tier, effort)
+    for g in _light_order(rule, groups):
+        for w in wants:
+            e = _newest(groups, g, w)
+            if e is not None:
+                return e
+    return None
 
 
 def pick(route_id: str, entries, effort: str = EFFORT_DEFAULT) -> dict:
