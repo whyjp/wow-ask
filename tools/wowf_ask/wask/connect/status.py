@@ -60,7 +60,8 @@ class BaseAuth:
     """인증 공급자 계약. 메서드 반환 모양은 API 응답에 그대로 쓰인다(docs/36e 6.1).
 
     - status() -> RouteStatus. 서브프로세스를 띄울 수 있다(상태 캐시만 부른다).
-    - login() -> {"kind": "terminal", "command": str} 또는 {"kind": "browser", "login_id", "receive": "loopback"|"paste", "expires_at"}.
+    - login() -> {"kind": "terminal", "command": str} 또는 {"kind": "browser", "login_id", "receive": "loopback"|"paste"|"acp", "expires_at"}.
+      보조 방식이 있는 공급자는 `login_modes` 를 밝히고 `login(mode=...)` 를 받는다(gemini.agy 의 "code").
       거부는 ConnectError(409 login_in_progress, 409 not_installed, 501 terminal_unavailable{command} 등).
     - login_state(login_id) -> {"state", "error_code"?} 또는 None(없는 흐름). 상태: awaiting_browser, awaiting_code, exchanging,
       succeeded, failed, cancelled, timeout.

@@ -68,6 +68,13 @@
     invalid_code: '승인 코드가 맞지 않거나 만료됐습니다. 다시 로그인해 새 코드를 받으세요.',
     token_exchange_failed: '승인 코드로 로그인을 마치지 못했습니다. 잠시 뒤 다시 시도하세요.',
     cancelled: '승인 코드를 받지 못해 로그인이 끝났습니다.',
+    auth_failed: 'Google 로그인을 마치지 못했습니다. 다시 시도하거나 `코드로 로그인`을 누르세요.',
+    acp_unsupported: '이 agy 는 자동 로그인을 지원하지 않습니다. `코드로 로그인`을 누르세요.',
+  };
+  // 자동 로그인(receive=acp)에서 같은 사유 코드의 문구가 다른 것
+  const LOGIN_ERR_ACP = {
+    cancelled: '브라우저에서 로그인을 취소했습니다.',
+    login_failed: '로그인은 끝났지만 로그인 상태를 확인하지 못했습니다. `연결 확인`을 누르거나 다시 시도하세요.',
   };
   // 창 없는 로그인이 안 될 때(실패·시간 초과, 또는 CLI 가 인증 주소를 내지 않을 때) 보이는 수동 로그인 안내(경로별)
   const MANUAL_LOGIN = {
@@ -371,10 +378,11 @@
     });
   }
 
-  async function login(r) {
+  // mode: 공급자의 보조 로그인 방식(gemini.agy 의 'code' = 승인 코드 붙여 넣기). 없으면 기본 로그인
+  async function login(r, mode) {
     await act(r, 'login', async () => {
       if (needsAck(r, 'login') && !(await ensureAck(r))) return;   // 로그인 전에는 위험 안내(notice)만 요구한다. 전송 안내(transfer)는 경로를 고를 때 받는다(docs/36e 2.4)
-      const res = await jpost(`/api/providers/${encodeURIComponent(r.id)}/login`, {});
+      const res = await jpost(`/api/providers/${encodeURIComponent(r.id)}/login`, loginBody(mode));
       const b = res.body || {};
       const url = safeHttpsUrl(b.url);   // 서비스가 CLI 의 웹 인증 주소를 돌려주면 열리지 않을 때를 위해 링크로 둔다(https 만)
       const kind = classifyLogin(res.status, b, !!INSTALL[r.id]);
@@ -384,7 +392,8 @@
         note(r.id, '터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요.', '');
         P.last = `${r.label} 로그인 시작`;
       } else if (kind === 'browser') {
-        P.flow[r.id] = { kind: 'browser', loginId: str(b.login_id), receive: b.receive === 'paste' ? 'paste' : 'loopback', expiresAt: num(b.expires_at), state: b.receive === 'paste' ? 'awaiting_code' : 'awaiting_browser', errorCode: '', url, since: Date.now() };
+        const receive = receiveOf(b);
+        P.flow[r.id] = { kind: 'browser', loginId: str(b.login_id), receive, expiresAt: num(b.expires_at), state: receive === 'paste' ? 'awaiting_code' : 'awaiting_browser', errorCode: '', url, since: Date.now() };
         note(r.id, '', '');
         P.last = `${r.label} 로그인 시작`;
         pollLogin(r.id);
@@ -441,12 +450,13 @@
     P.timers.login[id] = setTimeout(tick, POLL_LOGIN_MS);
   }
   function flowLine(f) {
+    if (f.state === 'awaiting_browser' && f.receive === 'acp') return '브라우저 창에서 Google 로그인을 마쳐 주세요. 끝나면 자동으로 이어집니다.';
     if (f.state === 'awaiting_browser') return '브라우저에서 로그인을 마치세요. 끝나면 자동으로 이어집니다.';
     if (f.state === 'awaiting_code') return '브라우저에서 승인한 뒤 표시되는 코드를 붙여 넣으세요.';
     if (f.state === 'exchanging') return '로그인을 마무리하는 중입니다.';
     if (f.state === 'cancelled') return '로그인을 취소했습니다.';
     if (f.state === 'timeout') return '로그인 시간이 지났습니다. 다시 시도하세요.';
-    if (f.state === 'failed') return `로그인에 실패했습니다. ${LOGIN_ERR[f.errorCode] || (f.errorCode ? `오류 코드: ${f.errorCode}` : '')}`.trim();
+    if (f.state === 'failed') return `로그인에 실패했습니다. ${(f.receive === 'acp' && LOGIN_ERR_ACP[f.errorCode]) || LOGIN_ERR[f.errorCode] || (f.errorCode ? `오류 코드: ${f.errorCode}` : '')}`.trim();
     return '';
   }
   const flowOpen = (f) => f && f.kind === 'browser' && ['awaiting_browser', 'awaiting_code', 'exchanging'].includes(f.state);
@@ -473,6 +483,18 @@
       P.last = '로그인 취소';
       await load(true);
     });
+  }
+  // `코드로 로그인`: 진행 중인 자동 로그인을 취소한 뒤 승인 코드 붙여 넣기 로그인을 시작한다
+  async function codeLogin(r) {
+    const f = P.flow[r.id];
+    if (flowOpen(f)) {
+      await act(r, 'cancel', async () => {
+        await jpost(`/api/providers/${encodeURIComponent(r.id)}/login/${encodeURIComponent(f.loginId)}/cancel`, {});
+        stopLoginPoll(r.id);
+      });
+    }
+    delete P.flow[r.id];
+    await login(r, 'code');
   }
   async function logout(r) {
     await act(r, 'logout', async () => {
@@ -619,6 +641,19 @@
   function polledUrl(prev, body) {
     return safeHttpsUrl(body && body.url) || prev || '';
   }
+  // 로그인 요청 본문: 보조 방식이 있으면 {mode}, 없으면 빈 객체(기본 로그인)
+  function loginBody(mode) {
+    return typeof mode === 'string' && mode ? { mode } : {};
+  }
+  // 로그인 응답의 받기 방식: paste(승인 코드 붙여 넣기) | acp(CLI 가 브라우저를 열고 끝을 받는다. 주소·코드 칸 없음) | loopback(그 밖)
+  function receiveOf(b) {
+    const v = b && b.receive;
+    return v === 'paste' || v === 'acp' ? v : 'loopback';
+  }
+  // 보조 버튼 `코드로 로그인`을 보일 때: 자동 로그인(acp)이 기다리는 중이거나, 성공하지 못하고 끝났을 때
+  function showCodeLogin(f) {
+    return !!f && f.kind === 'browser' && f.receive === 'acp' && ['awaiting_browser', 'failed', 'timeout', 'cancelled'].includes(f.state);
+  }
   // 공급사 로고 파일(경로의 provider 값 → dashboard/ 의 SVG). 모르는 값은 null 이라 글자 아이콘으로 그린다
   const LOGOS = { anthropic: 'logo-claude.svg', openai: 'logo-openai.svg', google: 'logo-gemini.svg' };
   function logoFor(provider) {
@@ -744,9 +779,10 @@
     const line = flowLine(f);
     const open = flowOpen(f);
     return h('div', { class: 'pv-flow' },
-      h('p', { class: 'pv-flow-line', text: line }),
+      h('p', { class: 'pv-flow-line' }, rich(line)),
       f.expiresAt ? h('p', { class: 'muted pv-flow-sub', text: `제한 시간 ${fmtClock(f.expiresAt)} 까지` }) : null,
       urlHint(r, f),
+      open && f.receive === 'acp' ? h('p', { class: 'pv-flow-sub muted' }, rich('브라우저 창이 열리지 않으면 `코드로 로그인`을 누르세요. 주소를 직접 열고 승인 코드를 붙여 넣는 방식입니다.')) : null,
       manualHint(r, f),
       open && f.receive === 'paste' && f.state === 'awaiting_code' ? h('div', { class: 'pv-code' },
         h('label', { class: 'pv-k', for: `pv-code-${r.id}`, text: '승인 코드' }),
@@ -755,7 +791,8 @@
         h('button', { type: 'button', id: `pv-send-${r.id}`, class: 'btn btn-sm', text: '코드 보내기', disabled: busy || !(P.code[r.id] || '').trim(), 'data-fk': `send:${r.id}`, on: { click: () => sendCode(r) } })) : null,
       h('div', { class: 'pv-flow-actions' },
         open ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '취소', disabled: busy, 'data-fk': `cancel:${r.id}`, on: { click: () => cancelLogin(r) } }) : null,
-        !open ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '다시 시도', disabled: busy, 'data-fk': `retry:${r.id}`, on: { click: () => { delete P.flow[r.id]; login(r); } } }) : null,
+        !open ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '다시 시도', disabled: busy, 'data-fk': `retry:${r.id}`, on: { click: () => { const m = f.receive === 'paste' ? 'code' : undefined; delete P.flow[r.id]; login(r, m); } } }) : null,
+        showCodeLogin(f) ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '코드로 로그인', disabled: busy, 'data-fk': `codelogin:${r.id}`, on: { click: () => codeLogin(r) } }) : null,
         !open ? dismiss : null));
   }
   function installBox(r) {

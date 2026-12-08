@@ -161,6 +161,9 @@ class ConnectApi:
         return 200, {"schema": 1, "status": st.view()}, {}
 
     def _provider_login(self, m, body):
+        """본문은 `{}` 이거나 `{"mode": "<보조 방식>"}`(gemini.agy 의 `code`). 방식을 받는지는 runtime 이 공급자에게 묻는다."""
+        if isinstance(body, dict) and set(body) == {"mode"} and isinstance(body["mode"], str) and 0 < len(body["mode"]) <= 16:
+            return 202, {"schema": 1, **self.rt.login(m["id"], body["mode"])}, {}
         _empty(body)
         return 202, {"schema": 1, **self.rt.login(m["id"])}, {}
 

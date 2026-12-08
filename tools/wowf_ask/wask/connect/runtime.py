@@ -710,10 +710,13 @@ class ConnectRuntime:
                                            "effort": sel.get("efforts", {}).get(sel["route"], model_tiers.EFFORT_DEFAULT)},
                 "rev": doc["rev"], "_changed": changed}
 
-    def login(self, route_id: str) -> dict:
+    def login(self, route_id: str, mode: str | None = None) -> dict:
+        """로그인 시작. `mode` 는 공급자가 `login_modes` 로 밝힌 보조 방식만 받는다(gemini.agy 의 `code`: 승인 코드 붙여 넣기). 그 밖은 422 `invalid`."""
         r = routes.get(route_id)
         if r is None:
             raise ConnectError(404, "unknown_route")
+        if mode is not None and mode not in getattr(self.auth(route_id), "login_modes", ()):
+            raise ConnectError(422, "invalid")
         doc = self._doc()
         g = gate.check_login(route_id, doc, self.disabled(doc), self.status.get(route_id), self.unavailable())
         if not g.passed:
@@ -721,7 +724,7 @@ class ConnectRuntime:
         a = self.auth(route_id)
         if a.in_progress():
             raise ConnectError(409, "login_in_progress")
-        out = a.login()
+        out = a.login() if mode is None else a.login(mode=mode)
         if out.get("kind") == "terminal" and route_id not in NO_STATUS_COMMAND:
             # 상태 명령이 있는 Route 만: 상태 명령이 없는 Route 는 `logging_in` 을 둘 수도 풀 수도 없어 카드가 멈춘다
             self.status.set(route_id, RouteStatus("logging_in", checked_at=self.clock()))
