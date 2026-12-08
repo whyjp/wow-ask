@@ -174,6 +174,21 @@ class Executor(Protocol):
 
 `watchdog.on_raw`(78-110)는 원시 형식을 직접 읽는 유일한 바깥 모듈이다. `Watchdog.on_event(정규 이벤트)` 를 더하고 `on_raw` 는 Claude 어댑터가 부르는 호환 래퍼로 남긴다(`test_watchdog.py` 유지, docs/21 4.6).
 
+### 4.3 MCP 서버 기동 실패의 관측(경로별)
+
+| 경로 | `timing.mcp`·`timing.mcp_failed` | 근거 |
+|---|---|---|
+| `claude.cli` | `system/init` 의 `mcp_servers[].status` 에서 채운다 | `RunInstr` |
+| `claude.oauth` | 도구 호스트의 `servers_info()`(서버마다 `connected`·`failed`, `in_process`·`stdio`)에서 채운다 | `tool_host.py`, `executors/loop.py` |
+| `codex.cli` | 늘 `[]`·`0`. **관측 불가** | 아래 |
+| `gemini.agy` | 늘 `[]`·`0`. **관측 불가** `[미검증]` | 아래 |
+
+`codex.cli` `[관찰 codex-cli 0.172.0, 2026-12-08]`: `codex exec --json` 이 내는 JSONL 이벤트 종류는 `thread.started`, `turn.started`, `turn.completed`, `turn.failed`, `item.started`·`item.updated`·`item.completed`, `error` 뿐이다(설치된 `codex.exe` 의 `ThreadEvent` 직렬화 문자열). 내부 프로토콜에는 `McpStartupUpdate`·`McpStartupComplete` 이벤트가 있지만 JSONL 로 나오지 않는다.
+확인 방법: 빈 `CODEX_HOME`, `--ignore-user-config`, 모델 제공자를 `127.0.0.1:9` 로 가리킨 가짜 제공자(모델 호출·로그인 없음)로 `codex exec --json` 을 돌리고 MCP 서버 둘을 붙였다(없는 실행 파일, 표지 파일을 쓰고 바로 끝나는 python). 표지 파일로 서버가 실제로 실행된 것을 확인했고, JSONL 에는 `thread.started`, 모델 메타데이터 경고 `item.completed`(`type=error`), `turn.started`, 재연결 `error` 만 나왔다. stderr 는 `RUST_LOG=error` 를 주어도 비어 있었다. 기록은 `CODEX_HOME` 아래 `logs_2.sqlite` 로만 간다(사용자 홈의 codex 로그라 읽지 않는다).
+그래서 실행기는 기동 실패를 이벤트로 뽑지 않고 `timing.mcp=[]`·`mcp_failed=0` 으로 둔다. 기동에 실패한 서버의 도구는 모델에 보이지 않을 뿐이고, 질의 기록에서는 그 서버 도구의 호출이 0건인 것으로만 드러난다. 실제 모델까지 가는 실행에서 다르게 나오는지는 `[미검증]` 이다(유료 호출이 필요하다).
+
+`gemini.agy`: `stream-json` 의 `init` 은 `cwd`, 내장 도구 목록(`tools`), `permission_mode` 를 담고 MCP 서버 상태를 담지 않는다(`testdata/fake_cli/fake_agy.py` 의 관찰 기반 모양). 기동 실패가 다른 줄이나 stderr 로 나오는지는 실제 `agy -p` 가 유료 호출이라 확인하지 않았다 `[미검증]`.
+
 ## 5. 에이전트 루프의 소유
 
 | | CLI 소유(기본 경로 3종) | 하네스 쪽 소유(실험 경로의 직접 HTTP) |
