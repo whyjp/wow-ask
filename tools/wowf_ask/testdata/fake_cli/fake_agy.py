@@ -97,14 +97,31 @@ LOGIN_LINES = {
     "bad_urls": ["http://accounts.example.test/o/oauth2/auth?x=1", "https://user:pw@accounts.example.test/x", "https://127.0.0.1/x",
                  "https://localhost/x", "javascript:alert(1)", "https://accounts.example.test:8443/x"],
     "none": ["waiting for browser sign-in"],
+    "docs_first": ["Docs: https://antigravity.google/docs/help", f"Sign in: {LOGIN_URL}"],
+    "docs_only": ["Docs: https://antigravity.google/docs/help"],
+    "two_auth": [f"Sign in: {LOGIN_URL}", "Or: https://accounts.example.test/o/oauth2/auth?client_id=fake&state=s2"],
 }
 
 
-def login(spec, rec, argv, gate):
-    """웹 로그인: 주소 줄을 출력하고(시나리오 `login_lines`) 게이트 파일이 생길 때까지 기다린 뒤 `login` 값(ok | fail)으로 끝낸다. 게이트가 없으면 끝나지 않는다."""
+def spawn_login_child(spec, pidfile):
+    """`login_child` 시나리오: 로그인 프로세스가 띄운 자손(브라우저 대역). browser: 표준 입출력을 잇지 않는다. holds_stdout: 표준 출력을 물려받는다(파이프를 붙든다)."""
+    kind = spec.get("login_child")
+    if not kind:
+        return
+    quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if kind == "browser" else {}
+    gc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], **quiet)
+    if pidfile:
+        Path(pidfile).write_text(json.dumps({"grandchild": gc.pid}), encoding="utf-8")
+
+
+def login(spec, rec, argv, gate, pidfile=None):
+    """웹 로그인: 주소 줄을 출력하고(시나리오 `login_lines`, 출력 통로 `login_stream`: stdout | stderr) 게이트 파일이 생길 때까지 기다린 뒤 `login` 값(ok | fail)으로 끝낸다.
+    게이트가 없으면 끝나지 않는다. `login_child` 가 있으면 먼저 자손을 띄운다(`--pidfile` 에 pid)."""
     record(rec, "login", argv)
+    spawn_login_child(spec, pidfile)
+    stream = sys.stderr if spec.get("login_stream") == "stderr" else sys.stdout
     for line in LOGIN_LINES[spec.get("login_lines", "default")]:
-        print(line, flush=True)
+        print(line, file=stream, flush=True)
     end = time.time() + 600
     while time.time() < end and not (gate and os.path.exists(gate)):
         time.sleep(0.05)
@@ -124,7 +141,7 @@ def main(argv):
         print(spec["version"])
         return 0
     if argv[:2] == ["auth", "login"]:
-        return login(spec, rec, argv, gate)
+        return login(spec, rec, argv, gate, pidfile)
     if "-p" not in argv:
         sys.stderr.write("interactive mode is not available in the fake")
         return 2
