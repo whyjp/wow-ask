@@ -372,7 +372,7 @@ class EventTest(unittest.TestCase):
 
     def test_capabilities(self):
         c = CodexCliExecutor.caps
-        self.assertEqual((c.owns_tool_loop, c.structured, c.partial, c.web, c.hard_isolation, c.cost), (True, "schema", False, "none", False, "tokens"))
+        self.assertEqual((c.owns_tool_loop, c.structured, c.partial, c.web, c.hard_isolation, c.cost), (True, "schema", False, "client", False, "tokens"))
         self.assertEqual(CodexCliExecutor.route_id, "codex_cli")
 
 

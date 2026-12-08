@@ -108,10 +108,12 @@
     if (rows.length) {
       return rows.map((r) => ({
         id: r.id, label: str(r.label) || r.id, enabled: r.selectable === true, reason: routeReason(r, crs[r.id]), warn: routeWarn(r, crs[r.id]), models: modelList(r.models),
+        web: crs[r.id] && typeof crs[r.id].web === 'boolean' ? crs[r.id].web : null,
       }));
     }
     return Object.values(crs).map((c) => ({
       id: c.id, label: str(c.label) || c.id, enabled: c.ready === true, reason: c.ready === true ? '준비됨' : `준비 안 됨: ${reasonText(c.reason)}`, warn: '', models: [],
+      web: typeof c.web === 'boolean' ? c.web : null,
     }));
   }
   function defaultModel(choice) {
@@ -141,6 +143,13 @@
     const c = choices.find((x) => x.id === route);
     const m = c ? c.models.find((x) => x.id === model) : null;
     return `이 질문은 ${c ? c.label : route}${m ? ` · ${m.label}` : ''} 경로로 보냅니다.`;
+  }
+  // 질문이 가는 경로(지정한 경로, 없으면 설정에서 고른 기본 경로)가 웹 검색을 못 쓰면 참. 서버가 알려 주지 않았으면(null) 거짓
+  const WEB_OFF_NOTE = '이 경로는 웹 검색을 쓸 수 없습니다.';
+  function routeWebOff(choices, route, prov) {
+    const id = route || (prov && prov.selection && typeof prov.selection.route === 'string' ? prov.selection.route : '');
+    const c = id ? choices.find((x) => x.id === id) : null;
+    return !!c && c.web === false;
   }
   // 기본 경로가 준비됐는지: connect 가 있으면 그것을, 없으면 providers 의 ready 를 본다. 모르면 ready 는 null(막지 않는다).
   function defaultReady(prov, connect) {
@@ -606,6 +615,7 @@
     }
     const parts = [routeNote(S.choices, S.route, S.model, S.prov)];
     if (c && c.warn) parts.push(c.warn);
+    if (routeWebOff(S.choices, S.route, S.prov)) parts.push(WEB_OFF_NOTE);
     if (S.provStatus && !S.prov && !S.choices.length) parts.push('경로 목록을 읽지 못했습니다.');
     parts.push(CACHE_NOTE);
     e.note.textContent = parts.filter(Boolean).join(' ');

@@ -79,6 +79,11 @@ def _load(spec: str):
         return None
 
 
+def route_web(route: Route) -> bool:
+    """그 경로 실행기의 선언(`caps.web == "client"`: 어댑터가 WebSearch·WebFetch 를 제공한다)에서 파생한다. 실행기 클래스를 못 불러오면 거짓."""
+    return getattr(getattr(_load(route.executor_impl), "caps", None), "web", "none") == "client"
+
+
 def adapter_missing_message(route_id: str) -> str:
     """경로 이름을 넣은 adapter_missing 문구(예: "이 빌드에는 Claude · 구독 로그인(OAuth) 연결 어댑터가 없습니다.")."""
     r = routes.get(route_id)
@@ -324,7 +329,7 @@ class ConnectRuntime:
         rows = []
         for r in routes.ROUTES:
             g = self._infer_gate(r, doc)
-            rows.append({"id": r.id, "label": r.label, "ready": g.passed, "reason": infer_code(g)})
+            rows.append({"id": r.id, "label": r.label, "ready": g.passed, "reason": infer_code(g), "web": route_web(r)})
         return {"ready": not setup["needed"], "setup": setup, "routes": rows}
 
     def snapshot(self) -> Resolved:

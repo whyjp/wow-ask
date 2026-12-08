@@ -24,6 +24,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
 
+# 웹 도구의 정규 이름과 wowweb(웹 문서 읽기 MCP 서버, wask/wowweb_mcp.py)의 이름. 어댑터가 제공자 쪽 이름(내장 검색 도구, wowweb 의 도구)을
+# 이 이름으로 바꿔 내보내 하네스의 증거 수집·진행 표시·도구 집계가 Claude 경로와 같게 동작한다(docs/36a 6절 `web="client"`).
+WEB_SEARCH = "WebSearch"
+WEB_FETCH = "WebFetch"
+WEB_MCP_NAME = "wowweb"
+WEB_MCP_TOOL = "web_fetch"
+
 EVENT_TYPES = ("session", "tool_start", "tool_end", "text", "thinking", "partial", "heartbeat", "final",
                "schema_reject", "mark")
 CANCEL_ANSWERED = "accepted"       # 하네스가 답을 확정해 더 기다리지 않는다
@@ -53,6 +60,20 @@ class McpServer:
     args: tuple = ()
     url: str = ""
     env: tuple = ()                # 자식 프로세스에 줄 환경 변수 (이름, 값) 쌍(stdio 만, 비어 있으면 설정에 넣지 않는다)
+
+
+def web_mcp_from(rt) -> McpServer | None:
+    """runtime 의 경로 계산(`rt.paths.mcp_command("wowweb_mcp")`, 덕 타이핑)으로 wowweb(웹 문서 읽기) 서버 설정을 만든다.
+    없거나 실패하면 None: 그 어댑터는 `WebFetch` 를 제공하지 않는다."""
+    mk = getattr(getattr(rt, "paths", None), "mcp_command", None)
+    if not callable(mk):
+        return None
+    try:
+        cfg = mk("wowweb_mcp")
+        return McpServer(WEB_MCP_NAME, command=str(cfg["command"]), args=tuple(str(a) for a in cfg.get("args", ())),
+                         env=tuple((str(k), str(v)) for k, v in (cfg.get("env") or {}).items()))
+    except Exception:
+        return None
 
 
 @dataclass(frozen=True)
@@ -125,7 +146,7 @@ class Capabilities:
     structured: str                # "schema" | "text"
     partial: bool                  # 구조화 답의 증분이 온다
     tool_events: bool              # 도구 시작·결과가 호출마다 이벤트로 온다
-    web: str                       # "client" | "none"
+    web: str                       # "client" | "none". client: 어댑터가 WebSearch·WebFetch 를 제공한다(요청의 도구 목록에 있을 때). none: 하네스가 웹 도구를 요청에서 뺀다
     hard_isolation: bool           # 셸·파일 도구가 모델에게 보이지 않는다
     cost: str                      # "usd" | "tokens" | "none"
 

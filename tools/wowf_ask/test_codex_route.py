@@ -147,7 +147,7 @@ class RegistrationTest(unittest.TestCase):
         for f in self.NEW:
             self.assertNotIn(f, sv.EPOCH_FILES, f)
             self.assertIn(f, sv.EPOCH_EXCLUDED, f)
-        self.assertEqual(routes.ROUTE_SIG_FILES["codex.cli"], ("wask/executors/codex_cli.py",))
+        self.assertEqual(routes.ROUTE_SIG_FILES["codex.cli"], ("wask/executors/codex_cli.py", "wask/wowweb_mcp.py"))
 
     def test_wheel_golden_lists_them_in_sorted_position(self):
         names = [l.strip() for l in (HERE / "testdata" / "wheel_files.txt").read_text(encoding="utf-8").splitlines() if l.strip()]

@@ -30,6 +30,7 @@ ANSWER = {"lines": ["가짜 agy 답"], "conf": "mid", "src": "가짜"}
 USAGE = {"input_tokens": 11, "output_tokens": 7, "thinking_tokens": 3, "cache_read_tokens": 5, "total_tokens": 18}
 PLUGIN = "wask"
 SCHEMA_FILE = "C:\\Users\\someone\\.gemini\\antigravity-cli\\mcp\\wask_wowlocal\\lookup.json"
+WEB_SCHEMA_FILE = "C:\\Users\\someone\\.gemini\\antigravity-cli\\mcp\\wask_wowweb\\web_fetch.json"
 
 # 실제 `agy --help`(1.5.26)의 플래그. 값을 받는 것과 받지 않는 것.
 VALUE_FLAGS = {"--add-dir", "--agent", "--conversation", "--effort", "--input-format", "--json-schema", "--log-file", "--mode", "--model",
@@ -241,6 +242,21 @@ def main(argv):
             out(mcp_tool(3, "ACTIVE", "wask_wowlocal", "lookup"))
             out(mcp_tool(3, "DONE", "wask_wowlocal", "lookup", output="found: x"))
         out(step(4, "DONE", "error_message", duration_seconds=0))
+    if mode == "web_ok":                    # 내장 검색(search_web: 허용 규칙 없이 실행된다) + wowweb 의 web_fetch(허용 규칙이 있을 때만) [관찰 agy 1.5.26: search_web]
+        out(tool(1, "ACTIVE", "search_web", {"query": "WoW Forever Orgrimmar auction house"}))
+        out(tool(1, "DONE", "search_web", {"query": "WoW Forever Orgrimmar auction house"}, duration_seconds=4.3))
+        out(tool(2, "ACTIVE", "read_file", {"Path": WEB_SCHEMA_FILE}))
+        out(tool(2, "DONE", "read_file", {"Path": WEB_SCHEMA_FILE}, output="1 lines, 90 bytes"))
+        if "wowweb" not in plugin_servers():
+            out(mcp_tool(3, "ERROR", "wask_wowweb", "web_fetch", error={"type": "TOOL_ERROR", "message": "mcp server \"wask_wowweb\" is not ready"}))
+        elif not allowed(settings, "mcp(wask_wowweb/web_fetch)"):
+            out(mcp_tool(3, "ERROR", "wask_wowweb", "web_fetch", error={"type": "TOOL_ERROR", "message": "permission check failed"}))
+            denied = True
+        else:
+            out(mcp_tool(3, "ACTIVE", "wask_wowweb", "web_fetch"))
+            out(mcp_tool(3, "DONE", "wask_wowweb", "web_fetch", output="[외부 웹 문서 …]\n주소: https://example.com/\n본문"))
+    if mode == "web_fetch_only":            # 검색 없이 wowweb 호출만(요청에 WebFetch 가 없으면 위반이어야 한다)
+        out(mcp_tool(2, "ACTIVE", "wask_wowweb", "web_fetch"))
     if mode == "mcp_tool_error":
         out(mcp_tool(1, "ACTIVE", "wask_wowlocal", "lookup"))
         out(mcp_tool(1, "ERROR", "wask_wowlocal", "lookup", error={"type": "TOOL_ERROR", "message": "boom"}))

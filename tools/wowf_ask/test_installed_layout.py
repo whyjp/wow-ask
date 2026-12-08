@@ -395,7 +395,7 @@ class ModuleRunTest(LayoutRunBase):
         return {"local_mcp": ["--db", str(db)], "wiki_mcp": ["--wiki-dir", str(REPO / "wiki")],
                 "state_mcp": ["--profile", str(self.root / "p.json")],
                 "game_mcp": ["--rpc-dir", str(self.root / "rpc"), "--catalog", str(self.root / "catalog.json")],
-                "wowdb_proxy_mcp": ["--url", "http://127.0.0.1:9/mcp"]}
+                "wowdb_proxy_mcp": ["--url", "http://127.0.0.1:9/mcp"], "wowweb_mcp": []}
 
     def test_children_start_as_modules_from_a_package_only_folder(self):
         site = self.make_site()
@@ -415,7 +415,7 @@ class ModuleRunTest(LayoutRunBase):
         self.assertTrue(got["has_place"])
         cwd = self.root / "cwd"
         cwd.mkdir()
-        want = {"local_mcp": 29, "wiki_mcp": 3, "state_mcp": 6, "game_mcp": 4, "wowdb_proxy_mcp": 3}
+        want = {"local_mcp": 29, "wiki_mcp": 3, "state_mcp": 6, "game_mcp": 4, "wowdb_proxy_mcp": 3, "wowweb_mcp": 1}
         for name, n in want.items():
             with self.subTest(name):
                 cfg = got["cmds"][name]

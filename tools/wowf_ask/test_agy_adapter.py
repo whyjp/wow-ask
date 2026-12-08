@@ -125,11 +125,11 @@ class PureFunctionTest(unittest.TestCase):
         req = RunRequest(system="SYS", prompt="Q", tools=(LOOKUP,), mcp_servers=(McpServer("wowlocal", command="py", args=("a",)),),
                          schema={"type": "object"}, model="m", tier="deep")
         argv = agy_cli.argv_for(req, settings_path="S")
-        self.assertEqual(argv, ["agy", "-p", f"[시스템 지침]\nSYS\n\n{agy_cli.MCP_NOTE}\n\n[요청]\nQ", "--output-format", "stream-json",
+        self.assertEqual(argv, ["agy", "-p", f"[시스템 지침]\nSYS\n\n{agy_cli.MCP_NOTE}\n\n{agy_cli.NO_BUILTIN_NOTE}\n\n[요청]\nQ", "--output-format", "stream-json",
                                 "--json-schema", '{"type": "object"}', "--print-timeout", "180s", "--sandbox", "--settings", "S", "--model", "m"])
         self.assertNotIn("--mcp-config", argv, "agy 1.5.26 에는 --mcp-config 가 없다(미정의 플래그는 exit 2)")
-        plain = RunRequest(system="SYS", prompt="Q", model=None)          # 도구가 없으면 대응 문구를 붙이지 않는다
-        self.assertEqual(agy_cli.compose_prompt(plain), "[시스템 지침]\nSYS\n\n[요청]\nQ")
+        plain = RunRequest(system="SYS", prompt="Q", model=None)          # 웹 도구가 없으면 내장 도구 금지 안내만 붙인다
+        self.assertEqual(agy_cli.compose_prompt(plain), f"[시스템 지침]\nSYS\n\n{agy_cli.NO_BUILTIN_NOTE}\n\n[요청]\nQ")
         bare = RunRequest(system="", prompt="Q", model=None)
         self.assertEqual(agy_cli.argv_for(bare), ["agy", "-p", "Q", "--output-format", "stream-json", "--print-timeout", "180s", "--sandbox"])
 
@@ -290,7 +290,7 @@ class PureFunctionTest(unittest.TestCase):
 
     def test_capabilities(self):
         c = agy_cli.CAPS
-        self.assertEqual((c.owns_tool_loop, c.structured, c.web, c.hard_isolation), (True, "schema", "none", False))
+        self.assertEqual((c.owns_tool_loop, c.structured, c.web, c.hard_isolation), (True, "schema", "client", False))
         self.assertEqual(AgyCliExecutor.route_id, routes.get(ROUTE).cache_id)
 
 

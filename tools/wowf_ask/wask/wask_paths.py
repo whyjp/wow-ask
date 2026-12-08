@@ -205,7 +205,7 @@ def mcp_python() -> str:
     return exe
 
 
-MCP_SERVERS = ("state_mcp", "local_mcp", "game_mcp", "wiki_mcp", "wowdb_proxy_mcp")   # MCP 자식 모듈(패키지 `wask` 안)
+MCP_SERVERS = ("state_mcp", "local_mcp", "game_mcp", "wiki_mcp", "wowdb_proxy_mcp", "wowweb_mcp")   # MCP 자식 모듈(패키지 `wask` 안)
 
 
 def mcp_module(name: str) -> str:

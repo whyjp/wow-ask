@@ -583,6 +583,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 |---|---|---|---|
 | `wask/connect/__init__.py` | 패키지 표시 | B1 | 제외 |
 | `wask/connect/routes.py` | Route 매니페스트, `ROUTE_SIG_FILES`, `GATE` | B1(행 넷), B5·B6(`GATE` 자기 행) | 제외 |
+| `wask/wowweb_mcp.py` | 웹 문서 읽기 MCP 서버(`web_fetch`, 36a 6.2) | 웹 도구 | codex·agy 경로 서명 재료(전역 epoch 제외) |
 | `wask/connect/models.py` | 모델 단계 표(단계 id 선택지) | B1 | 제외(해석한 모델 id 는 서명에 들어간다) |
 | `wask/connect/model_tiers.py` | 단계 정의, 제공자별 해석 규칙 표, 목록 파서·고르기(순수 함수) | 단계 해석 | 제외(해석한 모델 id 는 서명에 들어간다) |
 | `wask/connect/model_directory.py` | 제공자 모델 목록 조회·TTL·저장(`model_cache.json`), 단계 → 모델 | 단계 해석 | 제외(해석한 모델 id 는 서명에 들어간다) |

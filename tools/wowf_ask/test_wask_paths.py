@@ -265,7 +265,7 @@ class McpCommandTest(unittest.TestCase):
         self.assertEqual(c["env"], {"PYTHONPATH": str(HERE)})       # 개발 체크아웃: 자식이 wask 를 찾도록 코드 폴더를 더한다
 
     def test_every_mcp_module_is_available_and_listed(self):
-        self.assertEqual(set(wp.MCP_SERVERS), {"state_mcp", "local_mcp", "game_mcp", "wiki_mcp", "wowdb_proxy_mcp"})
+        self.assertEqual(set(wp.MCP_SERVERS), {"state_mcp", "local_mcp", "game_mcp", "wiki_mcp", "wowdb_proxy_mcp", "wowweb_mcp"})
         for n in wp.MCP_SERVERS:
             self.assertTrue(wp.mcp_available(n), n)
             self.assertTrue((wp.HERE / f"{n}.py").is_file(), n)

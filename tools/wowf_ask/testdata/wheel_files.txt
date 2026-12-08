@@ -181,6 +181,7 @@ wask/wowdb.py
 wask/wowdb_proxy_mcp.py
 wask/wowdb_tools.json
 wask/wowf_io.py
+wask/wowweb_mcp.py
 wask/write_guard.py
 wask/xp_estimate.py
 wask/zone_xp.py

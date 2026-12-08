@@ -303,7 +303,7 @@ print(json.dumps({"site": str(site), "wask": str(Path(wask.__file__).resolve()),
 
 # 개발 배치의 도구 수와 정의 해시(36c 3.3.4 표)
 TOOLS_WANT = {"local_mcp": (29, "33037393562d"), "wiki_mcp": (3, "bffae6763ca8"), "state_mcp": (6, "ddfd1ac29da1"),
-              "game_mcp": (4, "46f4b133f8ef"), "wowdb_proxy_mcp": (3, "4d8c61012818")}
+              "game_mcp": (4, "46f4b133f8ef"), "wowdb_proxy_mcp": (3, "4d8c61012818"), "wowweb_mcp": (1, "49672b98e8e8")}
 
 
 def free_port() -> int:
@@ -466,7 +466,7 @@ class WheelInstallTest(unittest.TestCase):
         return {"local_mcp": ["--db", str(db)], "wiki_mcp": ["--wiki-dir", str(REPO / "wiki")],
                 "state_mcp": ["--profile", str(self.root / "p.json")],
                 "game_mcp": ["--rpc-dir", str(self.root / "rpc"), "--catalog", str(self.root / "catalog.json")],
-                "wowdb_proxy_mcp": ["--url", "http://127.0.0.1:9/mcp"]}
+                "wowdb_proxy_mcp": ["--url", "http://127.0.0.1:9/mcp"], "wowweb_mcp": []}
 
     def test_2_module_names_resolve_to_installed_files(self):
         """(6) 설치 환경에서 `wask` 와 모든 하위 모듈이 그 환경의 site-packages 안 파일로 풀린다(저장소의 파일이 아니다)."""

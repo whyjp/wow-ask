@@ -1055,6 +1055,7 @@ import wask.connect.models as _cmodels  # noqa: E402
 import wask.connect.model_tiers as _ctiers  # noqa: E402
 import wask.connect.notices as _cnotices  # noqa: E402
 import wask.connect.routes as _croutes  # noqa: E402
+from wask.connect.runtime import route_web as _route_web  # noqa: E402
 
 PROV_LOCK = threading.RLock()
 PROV: dict = {}
@@ -1345,7 +1346,7 @@ def _connect_view():
     routes = []
     for r in v["routes"]:
         ok = r["selectable"] and r["status"]["state"] == "logged_in" and r["gate"]["passed"]
-        routes.append({"id": r["id"], "label": r["label"], "ready": bool(ok),
+        routes.append({"id": r["id"], "label": r["label"], "ready": bool(ok), "web": _route_web(_croutes.get(r["id"])),
                        "reason": None if ok else (r["gate"]["reason"] if not r["gate"]["passed"] else r["status"]["state"])})
     return {"ready": v["ready"], "setup": dict(v["setup"]), "routes": routes}
 
