@@ -14,7 +14,7 @@
   Messages API 는 모델 인자가 필수라(`requires_model`) 해석하지 못하면 "인자 없이 실행"이 불가능하다: 결과 종류는 `unresolved` 이고 런타임이 질의를 `model_unresolved` 로 거부한다.
 
 **두 축**(docs/36e 2.5): ① 모델 단계(크기) `default·light·medium·high` ② 추론 깊이 `default·low·medium·high·xhigh`. 둘은 독립이다.
-깊이를 거는 방법은 Route 마다 다르다(`Rule.effort_mode`): `param`(실행 인자로 넘긴다: codex `-c model_reasoning_effort`), `suffix`(모델 id 의
+깊이를 거는 방법은 Route 마다 다르다(`Rule.effort_mode`): `param`(실행 인자로 넘긴다: codex `-c model_reasoning_effort`, claude `--effort`), `suffix`(모델 id 의
 접미사가 깊이다: agy `gemini-<버전>-<계열>-<깊이>`. 이때 크기는 **계열**로 가른다), 없음(`claude.oauth`: 깊이 축을 내지 않는다). 깊이가 `default` 면
 아무것도 덮어쓰지 않는다(제공자 기본).
 
@@ -101,7 +101,9 @@ _VER = r"(?P<ver>\d+(?:\.\d+)*)"
 RULES: dict = {
     # claude CLI 의 `--model` 별칭은 항상 최신 모델로 풀린다(도움말). 기본 단계는 서비스 `--model`(기본 haiku 별칭)을 그대로 쓴다.
     "claude.cli": Rule(aliases={LIGHT: "haiku", MEDIUM: "sonnet", HIGH: "opus"}, service_default=True,
-                       legacy={"haiku": LIGHT, "sonnet": MEDIUM, "opus": HIGH}),
+                       legacy={"haiku": LIGHT, "sonnet": MEDIUM, "opus": HIGH},
+                       # 깊이: CLI `--effort <값>`(도움말: low, medium, high, xhigh, max). 두 번째 축은 xhigh 까지만 낸다. 모델별 지원 여부는 목록이 없어 확인하지 못한다
+                       effort_mode="param", efforts=("low", "medium", "high", "xhigh")),
     # `codex debug models`(읽기 전용): visibility 가 list 인 항목. 계열 luna 가벼움, sol 보통, astra 높음. terra 는 어느 단계에도 넣지 않는다.
     "codex.cli": Rule(list_args=("debug", "models"), parser="codex", id_re=re.compile(rf"^gpt-{_VER}-(?P<group>[a-z][a-z0-9]*)$"),
                       group_tiers={"luna": LIGHT, "sol": MEDIUM, "astra": HIGH},

@@ -496,9 +496,10 @@ def mcp_config_json(servers) -> str:
     return json.dumps({"mcpServers": out})
 
 
-def build_argv(req, *, stream: bool = False) -> list:
+def build_argv(req, *, stream: bool = False, effort: str | None = None) -> list:
     """RunRequest → argv. `--tools` 는 허용 목록 중 내장 도구(mcp__ 로 시작하지 않는 것)이고 `--allowedTools` 는 허용 목록 전부다.
-    stream=True 이면 stream-json 출력에 `--verbose --include-partial-messages` 를 더한다(부분 메시지: 긴 최종 생성 중에도 이벤트가 온다)."""
+    stream=True 이면 stream-json 출력에 `--verbose --include-partial-messages` 를 더한다(부분 메시지: 긴 최종 생성 중에도 이벤트가 온다).
+    effort(추론 깊이)가 있으면 맨 끝에 `--effort <값>` 을 더한다. None 이면 argv 는 이전과 바이트까지 같다."""
     builtin = [t for t in req.tools if not t.startswith("mcp__")]
     cmd = ["claude", "-p", req.prompt, "--model", req.model, "--system-prompt", req.system,
            "--tools", ",".join(builtin), *(["--allowedTools", *req.tools] if req.tools else []),
@@ -517,6 +518,8 @@ def build_argv(req, *, stream: bool = False) -> list:
         cmd += ["--max-turns", str(int(req.max_turns))]
     if req.budget_usd is not None:
         cmd += ["--max-budget-usd", f"{req.budget_usd:.2f}"]
+    if effort:
+        cmd += ["--effort", str(effort)]
     return cmd
 
 
@@ -541,8 +544,9 @@ class ClaudeCliExecutor:
                         hard_isolation=True, cost="usd")
 
     def __init__(self, popen=subprocess.Popen, clock=None, early_return: bool | None = None, reap_grace: float | None = None,
-                 proc_holder: list | None = None, trace: bool = False):
+                 proc_holder: list | None = None, trace: bool = False, effort: str | None = None):
         self.popen = popen
+        self.effort = effort                  # 추론 깊이(`--effort`). None 이면 CLI 기본
         self.clock = clock or time.monotonic
         self.early_return = early_return
         self.reap_grace = reap_grace
@@ -551,7 +555,7 @@ class ClaudeCliExecutor:
 
     def run(self, req, emit, cancel) -> RunResult:
         clock = self.clock
-        cmd = build_argv(req, stream=True)
+        cmd = build_argv(req, stream=True, effort=self.effort)
         t_run0 = clock()
         usage, instr = UsageTally(), RunInstr()
         do_early = early_return_enabled() if self.early_return is None else bool(self.early_return)

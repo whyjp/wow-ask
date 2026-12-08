@@ -373,15 +373,17 @@ class ConnectRuntime:
                             GateResult(False, errors.POLICY_BLOCKED, {"cause": "snapshot_error"}))
 
     def _ask_fn(self, route: Route, model, effort=None) -> Callable:
-        return self.claude_cli_ask(model) if route.id == CLAUDE_CLI else self._executor_ask(route, model, effort)
+        if route.id == CLAUDE_CLI:
+            return self.claude_cli_ask(model) if effort is None else self.claude_cli_ask(model, effort)
+        return self._executor_ask(route, model, effort)
 
     def spawn_kw(self) -> dict:
         """claude_runner.ask 의 popen·runner 주입(B2 가 자식 환경·Job Object 래퍼를 넘긴다). 비어 있으면 현행 그대로."""
         sp = self.ctx.spawn
         return dict(sp.runner_kw()) if sp is not None and hasattr(sp, "runner_kw") else {}
 
-    def claude_cli_ask(self, model) -> Callable:
-        """claude.cli: 서비스가 쓰던 claude_runner.ask 호출 그대로(인자·순서 같음)."""
+    def claude_cli_ask(self, model, effort=None) -> Callable:
+        """claude.cli: 서비스가 쓰던 claude_runner.ask 호출 그대로(인자·순서 같음). 추론 깊이(`effort`)가 있을 때만 `effort=` 가 더해진다(스트리밍 경로로 간다)."""
         cr = self._runner()
         runner_kw = set(inspect.signature(cr.ask).parameters)
         d = self.defaults
@@ -400,6 +402,8 @@ class ConnectRuntime:
                     if name in runner_kw:
                         extra[name] = evidence
                         break
+            if effort is not None and "effort" in runner_kw:
+                extra["effort"] = effort
             res = cr.ask(q, model=model, budget=d.budget, timeout=int(timeout or d.timeout),
                          on_event=on_event, state_mcp=state_mcp, game_mcp=game_mcp, tier=tier,
                          proc_holder=proc_holder, local_mcp=local_mcp, wowdb=wowdb, wiki_mcp=wiki_mcp,
