@@ -119,8 +119,8 @@
 
 ### 5.1 실행기 구성
 - `ClaudeCliExecutor`: 유지. 사용자가 설치한 claude 가 없으면 와스크가 받은 공식 claude 를 실행한다(5.3, D2·D4).
-- `AgyCliExecutor`: 유지. `agy acp` 상주 방식은 검토 대상(ACP 의 MCP 주입·권한·스키마 지원은 `[미검증]`).
-- `CodexCliExecutor`: 옵션 경로 `[결정]`. SIWC 가 관문을 통과한 뒤에는 기본 목록에서 내리고 폴백으로만 둔다.
+- `AgyCliExecutor`: 유지. `agy acp` 상주 방식은 검토 대상(ACP 의 MCP 주입·권한·스키마 지원은 `[미검증]`). 로그인은 `agy acp --login` 을 창 없는 자식으로 돌리고 사용자가 붙여 넣은 승인 코드를 stdin 으로 한 번 넘기는 방식이다(36e 4.3). 자격 증명은 `agy` 가 저장하고 와스크는 읽지 않으므로 공식 런타임 밖에서 자격 증명을 쓰는 일이 없다 `[설계 판단]`.
+- `CodexCliExecutor`: 옵션 경로 `[결정]`. SIWC 실호출 확인(W7)이 끝나면 기본 목록에서 내리고 폴백으로만 둔다.
 - `LoopExecutor(provider)`: 전송(`AnthropicMessages` | `OpenAIResponses` 신규) + 도구(`tool_host.py`) + 인증(`connect/oauth/*`).
 
 ### 5.2 구현 항목
@@ -144,7 +144,7 @@
 
 **공식 claude 받기**(D2 (A)·D4 첫 실행 받기·D6 공식 프로그램만, 코드 `wask/connect/claude_fetch.py`·`install_api.py`):
 - 원천: `https://downloads.claude.ai/claude-code-releases/<버전>/<플랫폼>/claude.exe` 하나. 같은 scheme·host·port 로의 리다이렉트만 따라가고 그 밖은 `redirect_refused`. 실행 중에 `latest`·manifest 를 받지 않는다.
-- 신뢰의 뿌리: 코드의 상수 표 `RELEASES`(버전, 플랫폼, sha256, 크기). 지금 값은 `2.1.337 win32-x64 22c67de30d21ccd540329b9c81d045f023338be79ebfbce700be8656bae44a9a 381035680` 하나다. 표에 없는 플랫폼(mac, linux, win32-arm64)은 "지원 안 함"이고 버튼을 보이지 않는다. 와스크 릴리스마다 manifest 를 보고 표와 `cli_locate.CLAUDE.tested_max` 를 함께 올린다(시험이 둘의 관계를 본다).
+- 신뢰의 뿌리: 코드의 상수 표 `RELEASES`(버전, 플랫폼, sha256, 크기). 지금 값은 `2.1.337 win32-x64 22c67de30d21ccd540329b9c81d045f023338be79ebfbce700be8656bae44a9a 381035680` 하나다. 표에 없는 플랫폼(mac, linux, win32-arm64)은 "지원 안 함"이고 버튼을 보이지 않는다. 와스크 릴리스마다 manifest 를 보고 새 줄을 **덧붙이고 이전 줄은 남긴다**(받기는 플랫폼의 마지막 줄을 쓰고, CURRENT 는 표에 있는 sha 만 믿으므로 줄을 지우면 이미 받은 claude 가 "설치 안 됨" 이 되고 380MB 폴더가 남는다). `cli_locate.CLAUDE.tested_max` 도 함께 올린다(시험이 둘의 관계를 본다).
 - 받기: `<뿌리>/<sha256>.part` 에 스트리밍으로 쓴다. 시작 전에 디스크 여유가 크기 × 1.2 이상인지 본다(`disk_full`). 연결이 끊기면 `.part` 를 남기고 다음 받기에서 `Range` 로 잇는다(206 의 시작 위치가 맞지 않거나 200·416 이면 처음부터). 크기를 넘는 순간 멈춘다. 취소하면 `.part` 를 지운다.
 - 검증: 크기와 sha256 이 표와 같아야 한다(필수). Windows Authenticode 서명 유효 + 서명자 `Anthropic, PBC` 확인(WinVerifyTrust, 폐기 확인 없음·네트워크 없음)은 선택 플래그 `verify_signature` 이고 기본은 끈다(해시 고정이 이미 바이트를 확정한다).
 - 설치: `<뿌리>/<sha256>/<uuid>/claude.exe` 로 옮긴 뒤 `<뿌리>/CURRENT`(내용 `<sha256>/<uuid>`)를 원자적으로 바꾼다. 중간에 실패하면 CURRENT 는 그대로다. 이전 uuid 폴더·다른 판의 `.part` 는 최선 노력으로 지운다(실행 중이라 잠긴 파일은 남는다). 막 쓴 exe 를 백신이 잡고 있으면 옮기기를 0.5초 간격으로 10번까지 다시 한다.
@@ -155,13 +155,14 @@
 - API(대시보드, W1~W7 가드와 감사): `GET /api/providers/claude.cli/install`(지원 여부·버전·크기·받은 버전·진행 중 작업), `POST …/install` 본문 `{"consent": true, "version": "<표의 버전>"}`(202, 동의가 없으면 422 `consent_required`, 속도 2회/60초), `GET …/install/{id}`(받은 바이트·전체·사유), `POST …/install/{id}/cancel`. 거부 코드: `already_installed`(쓸 수 있는 claude.exe 가 이미 있음), `install_in_progress`, `version_mismatch`, `unsupported_platform`. 작업 사유 코드: `offline`·`http_error`·`redirect_refused`·`size_mismatch`·`hash_mismatch`·`signature_invalid`·`disk_full`·`cancelled`·`install_failed`.
 - 화면: 설정의 claude.cli 행이 "설치 안 됨" 이면 `공식 Claude Code 받기` 버튼 → 동의 대화상자("Anthropic 의 공식 Claude Code(버전, 약 363 MB)를 Anthropic 배포 서버에서 직접 받습니다 … 사용에는 Anthropic 의 약관이 적용됩니다", 확인 상자 뒤 `동의하고 받기`) → 진행률과 `받기 취소` → 완료하면 상태를 다시 확인해 행이 "로그아웃" 이 되고 `로그인` 버튼이 켜진다. 실패하면 사유 한 줄과 `다시 받기`.
 
-**수동 시험 절차**(실제 받기 1회, 사용자): 자동 시험은 가짜 HTTP 서버만 쓰고 실제 배포 서버에 접속하지 않는다.
-1. 와스크를 끈 상태에서 `%LOCALAPPDATA%\wask-runtime\claude` 가 없는지 본다. 직접 설치한 claude 가 PATH 나 `~/.local/bin` 에 있으면 받기 버튼이 보이지 않으므로(사용자 설치본 우선), 시험 동안만 설정의 `cli_paths.claude` 를 없는 경로로 두거나 시험 PC 를 쓴다. 이미 설치한 claude 와 `~/.claude` 는 지우지 않는다.
-2. C: 여유가 약 460MB 이상인지 본다(부족하면 `disk_full` 이 맞는 동작이다. `WASK_CLAUDE_RUNTIME_DIR` 로 D: 를 가리켜 다시 한다).
-3. 설정 → 모델 선택에서 Claude · 로컬 CLI 행의 `공식 Claude Code 받기` → 확인 상자 → `동의하고 받기`. 받은 크기(약 363MB)와 걸린 시간을 적는다.
-4. 완료 뒤 행이 "로그아웃" 이 되는지, `%LOCALAPPDATA%\wask-runtime\claude\CURRENT` 와 `<sha256>\<uuid>\claude.exe` 가 생겼는지, `.part` 가 남지 않았는지 본다.
-5. `로그인` → 브라우저 OAuth 로 본인 구독 계정 로그인 → 행이 "로그인됨 · v2.1.337" 이 되는지, 질문 1개가 답하는지 본다.
-6. (선택) 받는 중 `받기 취소`, 받는 중 네트워크 끊기 → 다시 받기에서 이어 받기가 되는지 본다.
+**수동 시험 절차**(실제 받기 1회, 사용자): 자동 시험은 가짜 HTTP 서버만 쓰고 실제 배포 서버에 접속하지 않는다. 이 PC 에는 직접 설치한 claude 가 있어 그대로는 받기 버튼이 보이지 않는다(사용자 설치본 우선). 사용자 지정 경로(`cli_paths.claude`)는 지정하면 그것만 보므로 아래 순서로 한다.
+1. C: 여유가 적으면 사용자 환경 변수 `WASK_CLAUDE_RUNTIME_DIR` 를 D: 의 빈 폴더로 정하고 와스크(서비스)를 다시 시작한다(서비스 프로세스가 새 값을 봐야 한다). 받는 데 약 460MB 여유가 필요하고, 부족하면 `disk_full` 이 맞는 동작이다.
+2. 버튼을 보이게 하려고 설정 파일의 `cli_paths.claude` 를 없는 경로(예: `D:\none\claude.exe`)로 두고 모델 선택 화면을 연다. Claude · 로컬 CLI 행이 "설치 안 됨" 이고 `공식 Claude Code 받기` 버튼이 보인다.
+3. `공식 Claude Code 받기` → 확인 상자 → `동의하고 받기`. 받은 크기(약 363MB)와 걸린 시간을 적는다. 완료 뒤에도 행은 "설치 안 됨" 으로 남는다(2번의 지정 경로가 받은 것을 가린다). 버튼을 다시 누르지 않는다(또 받는다).
+4. 받기 폴더에 `CURRENT` 와 `<sha256>\<uuid>\claude.exe` 가 생겼는지, `.part` 가 남지 않았는지 본다. `cli_paths.claude` 를 CURRENT 가 가리키는 `claude.exe` 의 전체 경로로 바꾸고 `연결 확인` 을 누른다. 행에 버전 2.1.337 이 보이면 받은 claude 가 실제로 실행된 것이다.
+5. 받은 claude 는 직접 설치한 claude 와 같은 `~/.claude` 를 쓴다. 이미 로그인돼 있으면 곧바로 "로그인됨" 이 된다. 질문 1개가 답하는지 본다. (선택) 로그인 흐름까지 보려면 `연결 해제` 뒤 `로그인` 을 누르는데, 이때 직접 설치한 Claude Code 도 함께 로그아웃된다.
+6. (선택) 2번 상태에서 받는 중 `받기 취소`, 받는 중 네트워크 끊기 → 다시 받기에서 이어 받기를 본다.
+7. 끝나면 `cli_paths.claude` 를 지워 평소대로 돌린다(받은 폴더는 남겨도 되고, 와스크를 끈 뒤 지워도 된다).
 
 ### 5.4 하지 않는 것
 - 도구 이름·스키마를 별칭으로 바꿔 제공자의 과금 분류기를 피하는 위장(hermes 방식)은 하지 않는다. 제공자의 과금 통제를 우회하는 일이다.
@@ -178,7 +179,7 @@
 | W4 | `/v1/models` → `model_tiers` | 작음 | 가짜 응답 |
 | W5 | `web_fetch`(`feat/webtools` 의 차단 규칙 재사용) | 작음~중간 | 차단 대상·크기 상한 |
 | W6 | 공식 claude 첫 실행 받기(5.3): `claude_fetch`·`install_api`, `cli_locate` 의 받은 claude 탐색, 대시보드 버튼 | 구현(`feat/claudefetch`) | 가짜 HTTP 서버(정상·해시·크기·끊김 재개·Range 불일치·416·404·리다이렉트·느린 응답 취소·디스크 부족), 원자 설치, 찾기 순서, 서명, 동의·쓰기 가드 |
-| W7 | 실제 호출 관문 | — | 사용자 승인 뒤 SIWC 로그인 1회와 질의 3~5개(도구, 구조화 답, 취소). 결과를 관문(GATE)에 기록 |
+| W7 | 실호출 확인 절차 | — | 사용자 승인 뒤 SIWC 로그인 1회와 질의 3~5개(도구, 구조화 답, 취소). 결과는 보고서에 남긴다. 코드에는 관문 장치가 없다: 그 전까지 `routes.ADAPTERS["openai.siwc"]=False` 로 두면 선택·로그인·추론이 `adapter_missing` 으로 막히고, 확인 뒤 그 값을 `True` 로 바꾼다(36e 4.4 선택 가능 규칙) |
 
 선행: CLI 경로의 도구·웹 호출 보완(`feat/webtools`: `wowweb`, codex MCP 자동 승인, agy 내장 도구 처리) 확인 `[결정]`. W7 은 사용자 승인 전에는 실제 로그인·유료 호출을 하지 않는다. 표시 조건(2.1)은 W3 에 포함한다.
 
@@ -192,7 +193,7 @@
 | D4 | 동봉 claude 배포 방식 | 필수 의존 / 선택 의존 / 첫 실행 다운로드 | 첫 실행 다운로드(바이너리 재배포 권리가 없다) | **확정: 첫 실행 다운로드(해시 검증, Aside 방식)**. 세부(D-a~D-g)는 아래 표 |
 | D5 | 웹 도구 | 제공자 내장 / 우리 `web_fetch` | 우리 `web_fetch` | 권고 |
 | D6 | 약관 위험 수용 범위 | 공식 프로그램만 기본 / 모방 포함 | 공식 프로그램(SIWC, Agent SDK)만 기본으로 켠다. 모방은 기본 꺼짐 + 고지 | **확정: 공식 프로그램만 기본** |
-| D7 | 표시(A-06·A-07) | — | SIWC 가 관문을 통과하면 OpenAI 카드를 "ChatGPT 로그인" 으로 바꾼다 | 권고 |
+| D7 | 표시(A-06·A-07) | — | SIWC 실호출 확인(W7)이 끝나면 OpenAI 카드를 "ChatGPT 로그인" 으로 바꾼다 | 권고 |
 
 공식 claude 받기의 세부 권고(사용자 검토 대상, 구현은 이 권고대로):
 
@@ -202,7 +203,7 @@
 | D-b | 약관 동의 | 동의 대화상자(Anthropic 에서 직접 받음, Anthropic 약관 적용) + 확인 상자, API 는 `consent: true` 없으면 거부 | 고지 문구가 Commercial Terms·소비자 약관 중 무엇을 가리켜야 하는지 법무 검토 필요 |
 | D-c | API 키 인증 차단 | 현행 유지(구독 전용 방침) | 공식 예외 조건 "내장 인증 방식을 제한하지 않는다" 와 충돌할 수 있다 |
 | D-d | 저장 위치 | `%LOCALAPPDATA%\wask-runtime\claude`, 정식·dev 공유, `WASK_CLAUDE_RUNTIME_DIR` 로 변경 | C: 여유가 적은 PC 는 `disk_full`(약 457MB 필요) |
-| D-e | 우선순위 | 사용자 설치 `.exe` → 받은 것 → 래퍼(.cmd) | 래퍼만 있는 PC 는 받은 `.exe` 가 질의에 쓰인다(상태 확인도 같은 실행 파일) |
+| D-e | 우선순위 | 사용자 설치 `.exe` → 받은 것 → 래퍼(.cmd) | 래퍼(.cmd)만 있는 PC 는 상태가 "설치 안 됨" 이 아니라(래퍼를 찾고 `cli_unsupported_install` 표시) 받기 버튼이 보이지 않는다. 받은 `.exe` 가 이미 있으면 래퍼보다 먼저 쓴다 |
 | D-f | 자동 갱신 | 모든 claude 자식에 `DISABLE_AUTOUPDATER=1`, 표 갱신은 와스크 릴리스로 | 사용자 설치본도 와스크 안에서는 스스로 갱신하지 않는다(와스크 밖 실행은 영향 없음). 서버가 버전 하한을 올리면 와스크 릴리스 전까지 막힐 수 있다 |
 | D-g | `claude.oauth` | 건드리지 않음(미구현 유지) | — |
 

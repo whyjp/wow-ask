@@ -58,6 +58,7 @@ wask/executors/agy_cli.py
 wask/executors/anthropic_messages.py
 wask/executors/base.py
 wask/executors/claude_cli.py
+wask/executors/codex_appserver.py
 wask/executors/codex_cli.py
 wask/executors/limits.py
 wask/executors/loop.py

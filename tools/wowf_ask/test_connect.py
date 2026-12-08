@@ -121,6 +121,20 @@ def adapter_present(route_id="claude.oauth"):
         routes.ADAPTERS[route_id] = old
 
 
+@contextlib.contextmanager
+def manifest_not_selectable(route_id):
+    """매니페스트의 selectable 을 잠시 False 로(현재 매니페스트에는 그런 Route 가 없다)."""
+    import dataclasses
+    old, old_routes = routes.BY_ID[route_id], routes.ROUTES
+    new = dataclasses.replace(old, selectable=False)
+    routes.BY_ID[route_id] = new
+    routes.ROUTES = tuple(new if r.id == route_id else r for r in old_routes)
+    try:
+        yield
+    finally:
+        routes.BY_ID[route_id], routes.ROUTES = old, old_routes
+
+
 class ManifestTest(unittest.TestCase):
     def test_four_routes_in_instruction_order(self):
         self.assertEqual([r.id for r in routes.ROUTES], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli"])
@@ -135,13 +149,23 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(routes.get("claude.cli").cache_id, ClaudeCliExecutor.route_id)
         self.assertNotIn("claude.cli", routes.ROUTE_SIG_FILES)
 
-    def test_gate_rows_empty_means_not_selectable(self):
-        self.assertFalse(routes.selectable(routes.get("codex.cli")))
-        self.assertFalse(routes.selectable(routes.get("gemini.agy")))
-        self.assertTrue(routes.selectable(routes.get("claude.cli")))
-        self.assertTrue(routes.selectable(routes.get("claude.oauth")))
-        self.assertIn(routes.BADGE_UNVERIFIED, routes.badges(routes.get("codex.cli"), False))
+    def test_manifest_allows_every_route_and_no_paid_gate_switch_exists(self):
+        """선택 가능 여부는 매니페스트·어댑터·차단 스위치·연동 상태로만 정한다. 유료 관문 기록·개발 스위치·확인 전 배지는 없다."""
+        for r in routes.ROUTES:
+            self.assertTrue(routes.selectable(r), r.id)
+        for name in ("GATE", "DEV_UNGATED_ENV", "BADGE_UNVERIFIED", "gate_passed", "gate_recorded"):
+            self.assertFalse(hasattr(routes, name), name)
+        self.assertEqual(routes.badges(routes.get("codex.cli"), False), [])
+        self.assertEqual(routes.badges(routes.get("gemini.agy"), True), [routes.BADGE_ACTIVE])
+        self.assertEqual(routes.badges(routes.get("claude.oauth"), False), [routes.BADGE_EXPERIMENTAL])
         self.assertEqual(routes.badges(routes.get("claude.cli"), True), [routes.BADGE_RECOMMENDED, routes.BADGE_ACTIVE])
+
+    def test_linked_states(self):
+        self.assertEqual(routes.LINKED_STATES, frozenset({"logged_in", "expiring", "rate_limited"}))
+        for st in ("logged_in", "expiring", "rate_limited"):
+            self.assertTrue(routes.linked(st), st)
+        for st in ("expired", "logged_out", "logging_in", "unknown", "not_installed", "version_unsupported", "policy_blocked", "unavailable", None):
+            self.assertFalse(routes.linked(st), st)
 
     def test_impl_strings_point_at_existing_classes(self):
         import importlib
@@ -175,8 +199,10 @@ class GateTableTest(unittest.TestCase):
             ("claude.oauth", "light", risk, frozenset(), (True, None)),
             ("claude.oauth", "claude-haiku-5-5", risk, frozenset(), (False, "invalid")),      # 모델 id 는 선택지가 아니다(단계만)
             ("claude.oauth", "haiku", risk, frozenset(), (False, "invalid")),
-            ("codex.cli", "default", acked_doc(("transfer", "openai")), frozenset(), (False, "not_eligible")),
-            ("gemini.agy", "high", {}, frozenset(), (False, "not_eligible")),
+            ("codex.cli", "default", acked_doc(("transfer", "openai")), frozenset(), (True, None)),
+            ("codex.cli", "default", {}, frozenset(), (False, "notice_required")),
+            ("gemini.agy", "high", {}, frozenset(), (False, "notice_required")),
+            ("gemini.agy", "high", acked_doc(("transfer", "google")), frozenset(), (True, None)),
         ]
         for rid, m, doc, dis, want in rows:
             with self.subTest(route=rid, model=m):
@@ -185,56 +211,14 @@ class GateTableTest(unittest.TestCase):
         g = gate.check_select("claude.oauth", "light", {"ack": {"notice": {"claude.oauth": {"version": "old"}}}})
         self.assertEqual((g.reason, g.detail["group"], g.detail["version"]), ("notice_required", "notice", "36e-risk-1"))
 
-    def test_select_after_gate_passes_for_transfer_route(self):
-        old = dict(routes.GATE)
-        try:
-            routes.GATE["codex.cli"] = {"versions": "x", "date": "2026-12-09"}
-            self.assertEqual(gate.check_select("codex.cli", "default", {}).reason, "notice_required")
-            self.assertTrue(gate.check_select("codex.cli", "default", acked_doc(("transfer", "openai"))).passed)
-        finally:
-            routes.GATE.clear()
-            routes.GATE.update(old)
-
-    @staticmethod
-    def _env(value):
-        """개발 스위치 환경변수를 잠시 바꾼다(None 이면 지운다). unittest.mock 은 asyncio 를 불러 와서, 서브프로세스 가드가 걸린 뒤에는 쓰지 않는다."""
-        import contextlib, os
-
-        @contextlib.contextmanager
-        def cm():
-            old = os.environ.get(routes.DEV_UNGATED_ENV)
-            if value is None:
-                os.environ.pop(routes.DEV_UNGATED_ENV, None)
-            else:
-                os.environ[routes.DEV_UNGATED_ENV] = value
-            try:
-                yield
-            finally:
-                if old is None:
-                    os.environ.pop(routes.DEV_UNGATED_ENV, None)
-                else:
-                    os.environ[routes.DEV_UNGATED_ENV] = old
-        return cm()
-
-    def test_dev_ungated_switch_opens_only_listed_gated_routes(self):
-        import os
-        codex, agy, cli = routes.get("codex.cli"), routes.get("gemini.agy"), routes.get("claude.cli")
-        with self._env(" codex.cli , nope.route,claude.cli"):
-            self.assertTrue(routes.selectable(codex))
-            self.assertFalse(routes.selectable(agy))                       # 목록에 없는 관문 전 경로는 그대로 닫힌다
-            self.assertTrue(routes.selectable(cli))
-            self.assertIn(routes.BADGE_UNVERIFIED, routes.badges(codex, False))   # 기록은 그대로라 배지는 확인 전
-            self.assertTrue(gate.check_select("codex.cli", "default", acked_doc(("transfer", "openai"))).passed)
-            self.assertEqual(gate.check_select("gemini.agy", "default", {}).reason, "not_eligible")
-        for raw in (None, "", " , "):
-            with self._env(raw):
-                self.assertFalse(routes.selectable(codex), raw)                  # 기본은 꺼져 있다
-                self.assertEqual(gate.check_select("codex.cli", "default", acked_doc(("transfer", "openai"))).reason, "not_eligible")
+    def test_select_refuses_manifest_not_selectable_route(self):
+        with manifest_not_selectable("codex.cli"):
+            self.assertEqual(gate.check_select("codex.cli", "default", acked_doc(("transfer", "openai"))).reason, "not_eligible")
 
     def test_login(self):
         self.assertEqual(gate.check_login("claude.oauth", {}).reason, "notice_required")
         self.assertTrue(gate.check_login("claude.oauth", acked_doc(("notice", "claude.oauth"))).passed)
-        self.assertTrue(gate.check_login("codex.cli", {}).passed)                     # 로그인은 관문·전송 고지와 무관(4.4)
+        self.assertTrue(gate.check_login("codex.cli", {}).passed)                     # 로그인은 전송 고지와 무관(4.4)
         self.assertEqual(gate.check_login("claude.cli", {}, frozenset({"claude.cli"})).reason, "policy_blocked")
         self.assertEqual(gate.check_login("claude.cli", {}, status=RouteStatus("not_installed")).reason, "not_installed")
         self.assertEqual(gate.check_login("claude.cli", {}, status=RouteStatus("version_unsupported")).reason, "version_unsupported")
@@ -249,7 +233,7 @@ class GateTableTest(unittest.TestCase):
                 self.assertEqual(gate.check_infer("claude.cli", {}, status=st).reason, want)
         self.assertEqual(gate.check_infer("claude.cli", {}, frozenset({"claude.cli"})).reason, "policy_blocked")
         self.assertEqual(gate.check_infer("claude.oauth", {}).reason, "policy_blocked")         # 고지 확인 없음
-        self.assertTrue(gate.check_infer("codex.cli", acked_doc(("transfer", "openai"))).passed)  # 관문 전이라도 추론 전은 통과(playground)
+        self.assertTrue(gate.check_infer("codex.cli", acked_doc(("transfer", "openai"))).passed)  # 전송 고지를 확인했으면 추론 전 통과
 
     def test_disabled_sources(self):
         self.assertEqual(gate.disabled_routes({"routes": {"disabled": ["claude.oauth", 3]}}, {"WASK_DISABLE_ROUTES": " codex.cli ,"}),
@@ -695,19 +679,81 @@ class AdapterMissingTest(unittest.TestCase):
 
 
 class ActiveSelectionGateTest(unittest.TestCase):
-    """손으로 고친 설정의 관문 전 활성 선택은 질의를 실행하지 않는다. playground 의 경로 지정은 그대로 된다(A-17)."""
+    """활성 선택의 추가 검사는 매니페스트 허용뿐이다. 고지를 확인한 전송 경로는 활성 경로로 질의를 실행한다."""
 
-    def test_unverified_active_route_is_refused(self):
+    def _rt(self, route, ack):
         tmp = tempfile.mkdtemp(prefix="wowf_connect_i2_")
         p = Path(tmp) / "settings.json"
-        p.write_text(json.dumps({**defaults(), "rev": 3, "selection": {"route": "codex.cli", "models": {}},
-                                 **acked_doc(("transfer", "openai"))}), encoding="utf-8")
-        rt = runtime(store(tmp))
+        p.write_text(json.dumps({**defaults(), "rev": 3, "selection": {"route": route, "models": {}}, **acked_doc(ack)}), encoding="utf-8")
+        return runtime(store(tmp))
+
+    def test_transfer_route_active_selection_runs(self):
+        rt = self._rt("codex.cli", ("transfer", "openai"))
         snap = rt.snapshot()
-        self.assertEqual((snap.route.id, snap.gate.passed), ("codex.cli", False))
-        self.assertEqual(snap.ask_fn({})["error_kind"], "policy_blocked")
-        self.assertTrue(rt.resolve("codex.cli").gate.passed)                    # 명시 경로(playground)
-        self.assertEqual(rt.providers_view()["setup"]["reason"], "not_eligible")
+        self.assertEqual((snap.route.id, snap.gate.passed), ("codex.cli", True))
+
+    def test_manifest_not_selectable_active_route_is_refused(self):
+        rt = self._rt("codex.cli", ("transfer", "openai"))
+        with manifest_not_selectable("codex.cli"):
+            snap = rt.snapshot()
+            self.assertEqual((snap.route.id, snap.gate.passed, snap.gate.detail), ("codex.cli", False, {"cause": "not_eligible"}))
+            self.assertEqual(snap.ask_fn({})["error_kind"], "policy_blocked")
+            self.assertTrue(rt.resolve("codex.cli").gate.passed)                    # 명시 경로(playground)는 매니페스트를 보지 않는다(A-17)
+            self.assertEqual(rt.providers_view()["setup"]["reason"], "not_eligible")
+
+
+class SelectableRuleTest(unittest.TestCase):
+    """카드의 selectable = 매니페스트 허용 AND 어댑터 있음 AND 차단 스위치 밖 AND 연동 상태(routes.LINKED_STATES). 화면 라디오와 같은 규칙."""
+
+    def card(self, rt, rid):
+        return next(x for x in rt.providers_view()["routes"] if x["id"] == rid)
+
+    def test_selectable_follows_link_state(self):
+        rt = runtime(store(tempfile.mkdtemp(prefix="wowf_connect_sel_")))
+        from wask.connect.status import STATES
+        for st in sorted(set(STATES) - {"unavailable"}):
+            with self.subTest(state=st):
+                rt.status.set("claude.cli", RouteStatus(st))
+                c = self.card(rt, "claude.cli")
+                self.assertEqual(c["selectable"], st in ("logged_in", "expiring", "rate_limited"))
+                self.assertEqual(c["gate"], {"passed": True, "reason": None})        # 연동 전이어도 선택 시점 검사는 통과(이유는 상태가 말한다)
+
+    def test_adapter_missing_and_disabled_are_not_selectable_even_when_linked(self):
+        rt = runtime(store(tempfile.mkdtemp(prefix="wowf_connect_sel_")), environ={"WASK_DISABLE_ROUTES": "codex.cli"})
+        rt.status.set("codex.cli", RouteStatus("logged_in"))
+        rt.status.set("claude.oauth", RouteStatus("logged_in"))
+        rt.status.set("gemini.agy", RouteStatus("logged_in"))
+        self.assertFalse(self.card(rt, "claude.oauth")["selectable"])               # 어댑터 없음(이 빌드 기본값)
+        self.assertEqual(self.card(rt, "codex.cli")["gate"]["reason"], "policy_blocked")
+        self.assertFalse(self.card(rt, "codex.cli")["selectable"])
+        self.assertTrue(self.card(rt, "gemini.agy")["selectable"])                  # 전송 고지 확인 전이어도 연동됐으면 고를 수 있다(고지는 선택 때 확인)
+        with manifest_not_selectable("gemini.agy"):
+            self.assertFalse(self.card(rt, "gemini.agy")["selectable"])
+
+    def test_rule_terms_directly(self):
+        """상태 캐시가 어댑터 없음을 unavailable 로 덮기 전에도 규칙 자체가 어댑터·차단·매니페스트·연동을 모두 본다."""
+        cli, linked = routes.get("claude.cli"), RouteStatus("logged_in")
+        sel = ConnectRuntime._selectable
+        self.assertTrue(sel(cli, linked, frozenset(), frozenset()))
+        self.assertFalse(sel(cli, linked, frozenset(), frozenset({"claude.cli"})))       # 어댑터 없음
+        self.assertFalse(sel(cli, linked, frozenset({"claude.cli"}), frozenset()))       # 차단 스위치
+        self.assertFalse(sel(cli, RouteStatus("expired"), frozenset(), frozenset()))     # 연동 전
+        with manifest_not_selectable("claude.cli"):
+            self.assertFalse(sel(routes.get("claude.cli"), linked, frozenset(), frozenset()))
+
+    def test_old_settings_with_stray_gate_fields_load(self):
+        """유료 관문 상태는 파일에 쓰지 않는다. 손으로 넣은 모르는 키가 있어도 오류 없이 읽고 무시한다."""
+        tmp = tempfile.mkdtemp(prefix="wowf_connect_old_")
+        (Path(tmp) / "settings.json").write_text(json.dumps({**defaults(), "rev": 4, "gate": {"codex.cli": None}, "dev_ungated": ["codex.cli"],
+                                                            "selection": {"route": "codex.cli", "models": {"codex.cli": "default"}},
+                                                            **acked_doc(("transfer", "openai"))}), encoding="utf-8")
+        rt = runtime(store(tmp))
+        rt.status.set("codex.cli", RouteStatus("logged_in"))
+        v = rt.providers_view()
+        self.assertEqual((v["selection"]["route"], v["ready"]), ("codex.cli", True))
+        self.assertTrue(self.card(rt, "codex.cli")["selectable"])
+        self.assertNotIn("unverified", self.card(rt, "codex.cli")["badges"])
+        self.assertTrue(rt.snapshot().gate.passed)
 
 
 class SnapshotErrorTest(unittest.TestCase):

@@ -1,7 +1,7 @@
-"""gemini.agy 어댑터(docs/36e B6): 인증 공급자(연결 확인, 질의 결과로 상태 갱신), 실행기(이벤트, 격리, salvage 끔), 런타임 연결, 선택 거부.
+"""gemini.agy 어댑터(docs/36e B6): 인증 공급자(연결 확인, 질의 결과로 상태 갱신, 창 없는 로그인과 승인 코드 붙여 넣기), 실행기(이벤트, 격리, salvage 끔), 런타임 연결, 선택 거부.
 
 python -X utf8 -m unittest test_agy_adapter   (tools/wowf_ask 폴더에서. 실제 agy·gemini·claude 를 부르지 않는다: 모든 CLI 는 testdata/fake_cli 의 가짜)
-실제 터미널 창을 열지 않는다(열기 함수는 늘 가짜). 환경 변수 값은 가짜 센티널이다.
+실제 터미널 창을 열지 않고(열기 함수는 늘 가짜) 실제 로그인을 하지 않는다(가짜 `acp --login`). 환경 변수 값은 가짜 센티널이다.
 """
 import test_support_guard as testguard
 
@@ -9,6 +9,7 @@ testguard.install()       # 실제 벤더 CLI 실행 시도를 막는다(단독 
 import hashlib
 import inspect
 import json
+import logging
 import os
 import re
 import shutil
@@ -26,7 +27,7 @@ sys.path.insert(0, str(HERE))
 
 import wask.claude_runner as cr  # noqa: E402
 import wask.service as sv  # noqa: E402
-from wask.connect import agy_auth, auth_url, cli_locate, errors, jobobj, model_directory, notices, routes, selection, spawn  # noqa: E402
+from wask.connect import agy_auth, auth_url, cli_locate, errors, jobobj, model_directory, notices, routes, selection, spawn, web_login  # noqa: E402
 from wask.connect.agy_auth import AGY, AgyAuth, AgyLocator  # noqa: E402
 from wask.connect.errors import ConnectError  # noqa: E402
 from wask.connect.runtime import ConnectRuntime  # noqa: E402
@@ -39,6 +40,7 @@ from wask.settings_store import SettingsStore  # noqa: E402
 
 FAKE_AGY = HERE / "testdata" / "fake_cli" / "fake_agy.py"
 FAKE_CLAUDE = HERE / "testdata" / "fake_cli" / "fake_cli.py"
+AGY_GOOD_CODE = "4/0AfakeGOODcode"         # 가짜 agy 의 `acp --login` 이 받는 맞는 코드(fake_agy.GOOD_CODE)
 GOOD = {"intent": "hunt", "race": "Human", "faction": "Alliance", "class": "HUNTER", "level": 12, "locale": "koKR"}
 SENTINEL = "sk-test-SENTINEL-not-a-real-key"
 TMP_ROOT = os.environ.get("WASK_TEST_TMP") or None
@@ -125,18 +127,38 @@ class PureFunctionTest(unittest.TestCase):
         req = RunRequest(system="SYS", prompt="Q", tools=(LOOKUP,), mcp_servers=(McpServer("wowlocal", command="py", args=("a",)),),
                          schema={"type": "object"}, model="m", tier="deep")
         argv = agy_cli.argv_for(req, settings_path="S")
-        self.assertEqual(argv, ["agy", "-p", f"[시스템 지침]\nSYS\n\n{agy_cli.MCP_NOTE}\n\n{agy_cli.NO_BUILTIN_NOTE}\n\n[요청]\nQ", "--output-format", "stream-json",
+        self.assertEqual(argv, ["agy", "-p", f"[시스템 지침]\nSYS\n\n{agy_cli.MCP_NOTE}\n\n{agy_cli.NO_BUILTIN_NOTE}\n\n{agy_cli.TOOL_NOTE}\n\n[요청]\nQ",
+                                "--output-format", "stream-json",
                                 "--json-schema", '{"type": "object"}', "--print-timeout", "180s", "--sandbox", "--settings", "S", "--model", "m"])
         self.assertNotIn("--mcp-config", argv, "agy 1.5.26 에는 --mcp-config 가 없다(미정의 플래그는 exit 2)")
         plain = RunRequest(system="SYS", prompt="Q", model=None)          # 웹 도구가 없으면 내장 도구 금지 안내만 붙인다
         self.assertEqual(agy_cli.compose_prompt(plain), f"[시스템 지침]\nSYS\n\n{agy_cli.NO_BUILTIN_NOTE}\n\n[요청]\nQ")
-        bare = RunRequest(system="", prompt="Q", model=None)
-        self.assertEqual(agy_cli.argv_for(bare), ["agy", "-p", "Q", "--output-format", "stream-json", "--print-timeout", "180s", "--sandbox"])
+        bare = RunRequest(system="", prompt="Q", model=None)                # 모델을 풀지 못했으면 제공자 기본(Neon High) 대신 깊이 low 로 낮춘다
+        self.assertEqual(agy_cli.argv_for(bare), ["agy", "-p", "Q", "--output-format", "stream-json", "--print-timeout", "180s", "--sandbox",
+                                                  "--effort", "low"])
+
+    def test_tool_note_is_the_last_instruction_only_when_tools_are_attached(self):
+        srv = (McpServer("wowlocal", command="py", args=("a",)),)
+        self.assertEqual(agy_cli.TOOL_NOTE, (
+            "[도구 규칙] 사전 조회 결과에 있는 정보는 같은 도구로 다시 확인하지 않고, 같은 도구를 같은 인자로 두 번 부르지 않는다. "
+            "셸 명령·파일 검색·파일 쓰기·브라우저 도구는 쓰지 않는다(쓰면 답이 버려진다). 도구 결과가 파일로 넘어오면 그 파일은 read_file 로만 읽는다."))
+        web = McpServer("wowweb", command="py", args=("w",))
+        with_web = RunRequest(system="SYS", prompt="Q", tools=(LOOKUP, "WebSearch", "WebFetch"), mcp_servers=srv)
+        got = agy_cli.compose_prompt(with_web, web)
+        self.assertTrue(got.endswith(f"{agy_cli.web_note(with_web, web)}\n\n{agy_cli.TOOL_NOTE}\n\n[요청]\nQ"), got[-300:])
+        self.assertTrue(got.startswith("[시스템 지침]\nSYS\n\n"), "시스템 프롬프트 바이트는 앞에 그대로")
+        self.assertEqual(agy_cli.tool_note(RunRequest(system="SYS", prompt="Q")), "")
+        self.assertNotIn(agy_cli.TOOL_NOTE, agy_cli.compose_prompt(RunRequest(system="SYS", prompt="Q")))
+        self.assertEqual(agy_cli.compose_prompt(RunRequest(system="", prompt="Q", mcp_servers=srv)), "Q", "지침이 없으면 덧붙이지 않는다")
 
     def test_model_flag_only_when_a_model_is_given(self):
         for m, want in ((None, False), ("", False), ("gem", True)):
             argv = agy_cli.argv_for(RunRequest(system="s", prompt="p", model=m))
             self.assertEqual(agy_cli.FLAG_MODEL in argv, want)
+            self.assertEqual(agy_cli.FLAG_EFFORT in argv, not want, "모델이 없을 때만 깊이를 낮춘다(모델 id 의 접미사와 겹치지 않게)")
+            if not want:
+                self.assertEqual(argv[-2:], ["--effort", "low"])
+        self.assertEqual(agy_cli.FALLBACK_EFFORT, "low", "제공자 기본(Neon High)으로 두지 않는다")
 
     def test_check_argv_is_the_shortest_call_with_the_same_safety_flags(self):
         with tempfile.TemporaryDirectory(dir=TMP_ROOT) as d:
@@ -1129,76 +1151,271 @@ class LoginUrlTest(unittest.TestCase):
 
 
 class LoginTest(unittest.TestCase):
-    """로그인은 터미널 방식이다: 새 터미널 창에서 인자 없는 `agy`(대화형)를 열고 사용자가 그 안에서 로그인한다. 와스크는 입출력을 읽지 않는다.
-    `agy` 에는 로그인·로그아웃 하위 명령이 없다(`/login`·`/logout` 은 대화형 안의 슬래시 명령)."""
+    """로그인은 창 없는 `agy acp --login` 에 승인 코드를 붙여 넣는 방식이다(공용 흐름 web_login, receive=paste). 터미널 창을 열지 않는다.
+    성공 확인은 `agy usage --json` 한 번이다(모델 호출 아님). 가짜 agy 만 쓴다(실제 로그인·키링을 건드리지 않는다)."""
+    GOOD = AGY_GOOD_CODE
 
-    def test_login_opens_a_terminal_with_the_located_executable_and_no_arguments(self):
-        calls = []
-        rig = Rig(self, "ok", terminal_fn=lambda argv, display=None: calls.append((tuple(argv), display)))
-        out = rig.auth.login()
-        self.assertEqual(out, {"kind": "terminal", "command": "agy"})
-        self.assertEqual(len(calls), 1)
-        argv, display = calls[0]
-        self.assertEqual(argv, tuple(rig.loc.find().argv))               # 찾은 실행 파일 그대로, 상수 인자도 없다
-        self.assertNotIn("auth", argv)
-        self.assertNotIn("login", argv)
-        self.assertEqual(display, "agy")
-        self.assertTrue(rig.auth.in_progress())
-        self.assertEqual(rig.rows(), [])                                  # 와스크는 agy 를 직접 실행하지 않는다(모델 호출도 없다)
+    def setUp(self):
+        self.auths = []
 
-    def test_in_progress_is_a_short_window_and_ends_when_the_connection_check_sees_a_login(self):
-        t = [1000.0]
-        rig = Rig(self, "ok", terminal_fn=lambda argv, display=None: None, clock=lambda: t[0])
-        rig.auth.login()
+    def tearDown(self):
+        for a in self.auths:
+            f = a._flow
+            if f is not None and not f.finished():
+                f.cancelled.set()
+                f.close_stdin()
+                web_login.end(f.proc)
+                f.done.wait(5)
+
+    def rig(self, scenario="login_ok", **kw):
+        pdir = tempfile.mkdtemp(dir=TMP_ROOT)
+        self.addCleanup(shutil.rmtree, pdir, True)
+        rig = Rig(self, scenario, extra=("--pidfile", str(Path(pdir) / "pids.json")), **kw)
+        rig.auth.url_wait_s = 10.0
+        self.auths.append(rig.auth)
+        return rig
+
+    def wait_state(self, a, lid, want, timeout=20.0):
+        end = time.time() + timeout
+        st = None
+        while time.time() < end:
+            st = a.login_state(lid)
+            if st and st["state"] in want:
+                return st
+            time.sleep(0.05)
+        self.fail(f"상태가 {want} 가 되지 않았다: {st}")
+
+    def test_login_starts_a_windowless_child_with_a_pipe_and_returns_the_google_address_for_pasting(self):
+        seen = {}
+        real = spawn.ChildSpawner.popen
+
+        def spy(self_, cmd, **kw):
+            seen.update(kw, cmd=list(cmd), popen_cls=self_._popen_cls)
+            return real(self_, cmd, **kw)
+        with mock.patch.object(spawn.ChildSpawner, "popen", spy):
+            rig = self.rig()
+            out = rig.auth.login()
+        self.assertEqual(set(out), {"kind", "login_id", "receive", "expires_at", "url"})
+        self.assertEqual((out["kind"], out["receive"]), ("browser", "paste"))
+        self.assertTrue(out["url"].startswith("https://accounts.google.com/o/oauth2/auth?"), out["url"])
+        self.assertIn("redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback", out["url"])
+        self.assertEqual(seen["cmd"], ["agy", "acp", "--login"])
+        self.assertIs(seen["stdin"], subprocess.PIPE)
+        self.assertTrue(seen["creationflags"] & jobobj.CREATE_NO_WINDOW)
+        self.assertIs(seen["popen_cls"], subprocess.Popen)
+        self.assertEqual(rig.auth.login_state(out["login_id"]), {"state": "awaiting_code", "url": out["url"]})
         self.assertTrue(rig.auth.in_progress())
-        t[0] += agy_auth.LOGIN_WINDOW_S + 1
-        self.assertFalse(rig.auth.in_progress())                           # 창을 닫았을 수 있다: 시간이 지나면 다시 시도할 수 있다
-        rig.auth.login()
-        self.assertTrue(rig.auth.in_progress())
-        self.assertEqual(rig.auth.status().state, "logged_in")             # 연결 확인이 로그인됨을 보면 끝
+        with self.assertRaises(ConnectError) as cm:
+            rig.auth.login()
+        self.assertEqual((cm.exception.status, cm.exception.code), (409, "login_in_progress"))
+
+    def test_the_right_code_succeeds_with_one_usage_read_and_no_model_call(self):
+        rig = self.rig()
+        lid = rig.auth.login()["login_id"]
+        self.assertEqual(rig.auth.login_code(lid, self.GOOD), {"state": "exchanging"})
+        self.assertTrue(rig.auth._flow.proc.stdin.closed)                  # 코드는 한 번만 넘기고 바로 닫는다
+        self.assertEqual(self.wait_state(rig.auth, lid, ("succeeded", "failed"))["state"], "succeeded")
+        self.assertEqual(rig.cache.get(ROUTE).state, "logged_in")
         self.assertFalse(rig.auth.in_progress())
+        self.assertEqual(rig.rows("p"), [])                                # 연결 확인(`agy -p`)을 부르지 않는다
+        self.assertEqual(len(rig.rows("usage")), 1)
+        (row,) = rig.rows("login")
+        self.assertEqual((row["got_code"], row["code_ok"], row["code_len"]), (True, True, len(self.GOOD)))
+        self.assertIn(row["line_end"], ("crlf", "lf"))                     # 한 줄로 끝난다(Windows 텍스트 모드는 crlf)
 
-    def test_start_problems(self):
-        rig = Rig(self, custom=["D:/nonexistent-agy-dir/agy.exe"], terminal_fn=lambda argv, display=None: None)
+    def test_spaces_control_characters_and_a_landing_address_are_accepted(self):
+        for code in (" \t" + self.GOOD[:5] + "\n" + self.GOOD[5:] + "\x00 \r\n",
+                     "https://antigravity.google/oauth-callback?state=fakeSTATE123&code=" + self.GOOD.replace("/", "%2F") + "&scope=email"):
+            with self.subTest(code=code[:20]):
+                rig = self.rig()
+                lid = rig.auth.login()["login_id"]
+                rig.auth.login_code(lid, code)
+                self.assertEqual(self.wait_state(rig.auth, lid, ("succeeded", "failed"))["state"], "succeeded")
+                self.assertEqual(len(rig.rows("login")), 1)
+
+    def test_failure_reasons_come_from_the_cli_output(self):
+        for scenario, code, want in (("login_ok", "4/0AwrongCODE", "invalid_code"), ("login_token_fail", self.GOOD, "token_exchange_failed")):
+            with self.subTest(scenario):
+                rig = self.rig(scenario)
+                lid = rig.auth.login()["login_id"]
+                rig.auth.login_code(lid, code)
+                st = self.wait_state(rig.auth, lid, ("succeeded", "failed"))
+                self.assertEqual((st["state"], st["error_code"]), ("failed", want))
+                self.assertEqual(rig.rows("usage"), [])
+                self.assertNotEqual(rig.cache.get(ROUTE).state, "logged_in")
+                self.assertFalse(rig.auth.in_progress())
+
+    def test_stdin_closed_without_a_code_is_the_cli_cancelled_reason(self):
+        rig = self.rig()
+        lid = rig.auth.login()["login_id"]
+        rig.auth._flow.close_stdin()
+        st = self.wait_state(rig.auth, lid, ("succeeded", "failed"))
+        self.assertEqual((st["state"], st["error_code"]), ("failed", "cancelled"))
+
+    def test_bad_codes_are_refused_before_reaching_the_cli_and_the_flow_keeps_waiting(self):
+        rig = self.rig()
+        lid = rig.auth.login()["login_id"]
+        for bad in ("", "   \n\t", "x" * (web_login.CODE_MAX + 1), "코드", "\x00\x01", None, 123):
+            with self.assertRaises(ConnectError) as cm:
+                rig.auth.login_code(lid, bad)
+            self.assertEqual((cm.exception.status, cm.exception.code), (422, "bad_code"), repr(bad)[:20])
+        self.assertEqual(rig.auth.login_state(lid)["state"], "awaiting_code")
+        self.assertEqual(rig.rows("login"), [])                            # CLI 는 아직 아무것도 받지 않았다
+        rig.auth.login_code(lid, "x" * web_login.CODE_MAX)                 # 상한 그대로는 받는다(틀린 코드라 실패)
+        st = self.wait_state(rig.auth, lid, ("succeeded", "failed"))
+        self.assertEqual((st["state"], st["error_code"]), ("failed", "invalid_code"))
+
+    def test_a_code_is_taken_once_and_only_for_a_known_waiting_flow(self):
+        rig = self.rig()
+        with self.assertRaises(ConnectError) as cm:
+            rig.auth.login_code("nope-nope-nope", self.GOOD)
+        self.assertEqual((cm.exception.status, cm.exception.code), (404, "not_found"))
+        lid = rig.auth.login()["login_id"]
+        with self.assertRaises(ConnectError) as cm:
+            rig.auth.login_code("wrong-id-123", self.GOOD)
+        self.assertEqual(cm.exception.code, "not_found")
+        rig.auth.login_code(lid, self.GOOD)
+        with self.assertRaises(ConnectError) as cm:
+            rig.auth.login_code(lid, self.GOOD)
+        self.assertEqual((cm.exception.status, cm.exception.code), (409, "bad_state"))
+        self.wait_state(rig.auth, lid, ("succeeded",))
+        with self.assertRaises(ConnectError) as cm:
+            rig.auth.login_code(lid, self.GOOD)
+        self.assertEqual(cm.exception.code, "bad_state")
+        self.assertEqual(len(rig.rows("login")), 1)
+
+    def test_cancel_closes_stdin_and_ends_the_child(self):
+        rig = self.rig()
+        out = rig.auth.login()
+        proc = rig.auth._flow.proc
+        self.assertIsNone(proc.poll())
+        self.assertEqual(rig.auth.login_cancel(out["login_id"]), {"state": "cancelled"})
+        self.assertIsNotNone(proc.poll())
+        self.assertTrue(proc.stdin.closed)
+        self.assertFalse(rig.auth.in_progress())
+        with self.assertRaises(ConnectError) as cm:
+            rig.auth.login_code(out["login_id"], self.GOOD)
+        self.assertEqual(cm.exception.code, "bad_state")
+        self.assertEqual(rig.rows("login"), [])
+
+    def test_cancel_kills_the_grandchild(self):
+        rig = self.rig("login_grandchild")
+        out = rig.auth.login()
+        pidfile = Path(rig_pidfile(rig))
+        pids = None
+        end = time.time() + 15
+        while time.time() < end and pids is None:
+            try:
+                pids = json.loads(pidfile.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                time.sleep(0.05)
+        self.assertIsNotNone(pids, "가짜 agy 가 손자를 띄우지 않았다")
+        try:
+            rig.auth.login_cancel(out["login_id"])
+            end = time.time() + 10
+            while time.time() < end and jobobj.pid_alive(pids["grandchild"]):
+                time.sleep(0.1)
+            self.assertFalse(jobobj.pid_alive(pids["grandchild"]))
+        finally:
+            for pid in pids.values():
+                if jobobj.pid_alive(pid):
+                    subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=jobobj.CREATE_NO_WINDOW)
+
+    def test_timeout_ends_a_silent_child(self):
+        rig = self.rig("login_silent")
+        rig.auth.login_timeout_s = 1.0
+        rig.auth.url_wait_s = 0.2
+        out = rig.auth.login()
+        self.assertIsNone(out["url"])
+        proc = rig.auth._flow.proc
+        self.assertEqual(self.wait_state(rig.auth, out["login_id"], ("timeout",), timeout=15)["state"], "timeout")
+        self.assertIsNotNone(proc.poll())
+        self.assertFalse(rig.auth.in_progress())
+        self.assertEqual(web_login.LOGIN_TIMEOUT_S, 300.0)                 # 기본 한도는 5분
+
+    def test_no_address_waits_for_a_code_and_an_immediate_exit_is_confirmed_by_usage(self):
+        rig = self.rig("login_no_url")
+        rig.auth.url_wait_s = 0.5
+        out = rig.auth.login()
+        self.assertIsNone(out["url"])
+        self.assertEqual(rig.auth.login_state(out["login_id"]), {"state": "awaiting_code"})
+        rig.auth.login_cancel(out["login_id"])
+        rig = self.rig("login_exit_now")                                   # 주소 없이 곧바로 0(이미 로그인된 경우의 모양 `[미검증]`)
+        rig.auth.url_wait_s = 0.5
+        lid = rig.auth.login()["login_id"]
+        self.assertEqual(self.wait_state(rig.auth, lid, ("succeeded", "failed"))["state"], "succeeded")
+        self.assertEqual(len(rig.rows("usage")), 1)
+
+    def test_exit_zero_is_not_enough_when_usage_does_not_confirm(self):
+        for scenario in ("login_ok_usage_auth", "login_ok_usage_garbage"):
+            with self.subTest(scenario):
+                rig = self.rig(scenario)
+                lid = rig.auth.login()["login_id"]
+                rig.auth.login_code(lid, self.GOOD)
+                st = self.wait_state(rig.auth, lid, ("succeeded", "failed"))
+                self.assertEqual((st["state"], st["error_code"]), ("failed", "login_failed"))
+                self.assertNotEqual(rig.cache.get(ROUTE).state, "logged_in")
+                self.assertEqual(rig.rows("p"), [])
+
+    def test_a_login_does_not_clear_an_isolation_block(self):
+        rig = self.rig()
+        rig.auth.outcome_sink(rig.cache)(errors.ISOLATION_VIOLATION)
+        lid = rig.auth.login()["login_id"]
+        rig.auth.login_code(lid, self.GOOD)
+        st = self.wait_state(rig.auth, lid, ("succeeded", "failed"))
+        self.assertEqual((st["state"], st["error_code"]), ("failed", "login_failed"))
+        self.assertEqual(rig.cache.get(ROUTE).state, "policy_blocked")
+        self.assertEqual(rig.auth.blocked, errors.ISOLATION_VIOLATION)
+
+    def test_the_code_is_never_kept_logged_recorded_or_put_in_an_error(self):
+        leak = "4/0AsentinelLEAKcheck" + "Q" * 12
+        rig = self.rig(env={**os.environ, "GEMINI_API_KEY": SENTINEL})
+        with self.assertLogs(level="DEBUG") as logs:
+            logging.getLogger().debug("시작")
+            lid = rig.auth.login()["login_id"]
+            for bad in (leak + "é", leak * 40):
+                with self.assertRaises(ConnectError) as cm:
+                    rig.auth.login_code(lid, bad)
+                self.assertNotIn(leak, str(cm.exception) + repr(cm.exception.extra) + repr(cm.exception.args))
+            rig.auth.login_code(lid, leak)
+            st = self.wait_state(rig.auth, lid, ("succeeded", "failed"))
+        self.assertEqual(st["error_code"], "invalid_code")
+        flow = rig.auth._flow
+        dump = repr(vars(flow)) + json.dumps(rig.auth.login_state(lid)) + rig.rec.read_text(encoding="utf-8") + "\n".join(logs.output) \
+            + repr(vars(rig.auth)) + json.dumps(rig.cache.get(ROUTE).view())
+        self.assertNotIn(leak, dump)
+        self.assertNotIn("invalid_grant", dump)                             # 출력 원문도 남기지 않는다(사유 코드만)
+        (row,) = rig.rows("login")
+        self.assertNotIn("GEMINI_API_KEY", {n.upper() for n in row["env_names"]})
+
+    def test_start_problems_and_logout(self):
+        rig = Rig(self, custom=["D:/nonexistent-agy-dir/agy.exe"])
         with self.assertRaises(ConnectError) as cm:
             rig.auth.login()
         self.assertEqual((cm.exception.status, cm.exception.code), (409, "not_installed"))
         self.assertFalse(rig.auth.in_progress())
-        rig = Rig(self, "ok")
-        rig.ctx.terminal = None
-        with self.assertRaises(ConnectError) as cm:
-            rig.auth.login()
-        self.assertEqual((cm.exception.status, cm.exception.code, cm.exception.extra), (501, "terminal_unavailable", {"command": "agy"}))
-        self.assertFalse(rig.auth.in_progress())
-
-        def boom(argv, display=None):
-            raise ConnectError(501, "terminal_unavailable", command=display)
-        rig = Rig(self, "ok", terminal_fn=boom)
-        with self.assertRaises(ConnectError) as cm:
-            rig.auth.login()
-        self.assertEqual((cm.exception.status, cm.exception.code, cm.exception.extra), (501, "terminal_unavailable", {"command": "agy"}))
-        self.assertFalse(rig.auth.in_progress())                           # 열지 못했으면 진행 중이 아니다
         unwired = AgyAuth(AuthContext(clock=lambda: 5.0, environ={}))
         with self.assertRaises(ConnectError) as cm:
             unwired.login()
         self.assertEqual(cm.exception.code, "not_implemented")
-
-    def test_no_web_login_code_remains(self):
-        """`auth login` 은 실제 agy 에 없는 명령이다. 창 없는 자식 로그인(웹) 코드도 이 모듈에 없다."""
-        src = inspect.getsource(agy_auth)
-        for gone in ('"auth", "login"', "LOGIN_ARGS", "CREATE_NO_WINDOW,\n                                                   ", "_read_login", "_watch_login", "login_state", "login_cancel"):
-            self.assertNotIn(gone, src, gone)
-        self.assertFalse(hasattr(AgyAuth, "login_state") and AgyAuth.login_state is not AgyAuth.__mro__[1].login_state)
-
-    def test_logout_is_not_implemented_because_agy_has_only_the_interactive_slash_command(self):
-        rig = Rig(self, "ok")
         with self.assertRaises(ConnectError) as cm:
-            rig.auth.logout()
+            Rig(self, "ok").auth.logout()                                   # 로그아웃 하위 명령이 없다(대화형 `/logout` 뿐)
         self.assertEqual((cm.exception.status, cm.exception.code), (501, "not_implemented"))
 
-    def test_the_card_kind_is_terminal_for_both_cli_owned_routes_and_browser_for_the_web_ones(self):
+    def test_no_terminal_login_code_remains(self):
+        src = inspect.getsource(agy_auth)
+        for gone in ("ctx.terminal", "LOGIN_WINDOW_S", "DISPLAY_LOGIN", "_login_at", '"auth", "login"'):
+            self.assertNotIn(gone, src, gone)
+
+    def test_every_route_logs_in_through_the_browser_card(self):
         kinds = {r.id: routes.login_kind(r) for r in routes.ROUTES}
-        self.assertEqual((kinds["claude.oauth"], kinds["claude.cli"], kinds["gemini.agy"], kinds["codex.cli"]), ("browser", "browser", "terminal", "browser"))
+        self.assertEqual(set(kinds.values()), {"browser"})
+        self.assertEqual(routes.get(ROUTE).auth, "cli_web")
+
+
+def rig_pidfile(rig):
+    argv = rig.loc._custom_value()
+    return argv[argv.index("--pidfile") + 1]
 
 
 class RuntimeWiringTest(unittest.TestCase):
@@ -1279,28 +1496,32 @@ class RuntimeWiringTest(unittest.TestCase):
         self.assertEqual(len(rig.rows("p")), 1)
         self.assertEqual(rt.providers_view()["routes"][2]["status"]["state"], "logged_in")
 
-    def test_login_through_the_runtime_opens_the_terminal_and_leaves_the_card_unchanged_until_a_connection_check(self):
-        opened = []
-        rig, rt = self.rt("ok", terminal_fn=lambda argv, display=None: opened.append(display))
+    def test_login_through_the_runtime_is_a_paste_flow_and_makes_no_model_call(self):
+        rig, rt = self.rt("login_ok")
+        rig.auth.url_wait_s = 10.0
         card = lambda: rt.providers_view()["routes"][2]                      # noqa: E731
-        self.assertEqual(card()["login"], {"kind": "terminal", "in_progress": False})
+        self.assertEqual(card()["login"], {"kind": "browser", "in_progress": False})
         out = rt.login(ROUTE)
-        self.assertEqual(out, {"kind": "terminal", "command": "agy"})
-        self.assertEqual(opened, ["agy"])
-        self.assertEqual(rt.status.get(ROUTE).state, "unknown")              # 상태 명령이 없는 경로는 logging_in 을 두지 않는다(풀 수단이 없어 카드가 멈춘다)
-        self.assertEqual(card()["login"], {"kind": "terminal", "in_progress": True})
-        self.assertIsNone(rt.start_poll(ROUTE, done=lambda st: True))        # 폴링도 하지 않는다
+        self.addCleanup(lambda: rig.auth._flow.finished() or rt.login_cancel(ROUTE, out["login_id"]))
+        self.assertEqual((out["kind"], out["receive"]), ("browser", "paste"))
+        self.assertEqual(rt.login_state(ROUTE, out["login_id"])["state"], "awaiting_code")
+        self.assertEqual(card()["login"], {"kind": "browser", "in_progress": True})
+        self.assertEqual(rt.status.get(ROUTE).state, "unknown")              # 웹 로그인은 상태를 logging_in 으로 두지 않는다
         with self.assertRaises(ConnectError) as cm:
             rt.login(ROUTE)
         self.assertEqual(cm.exception.code, "login_in_progress")
+        self.assertEqual(rt.login_code(ROUTE, out["login_id"], LoginTest.GOOD), {"state": "exchanging"})
+        end = time.time() + 20
+        while time.time() < end and rt.login_state(ROUTE, out["login_id"])["state"] == "exchanging":
+            time.sleep(0.05)
+        self.assertEqual(rt.login_state(ROUTE, out["login_id"])["state"], "succeeded")
+        self.assertEqual(card()["status"]["state"], "logged_in")
+        self.assertEqual(card()["login"], {"kind": "browser", "in_progress": False})
+        self.assertEqual(rig.rows("p"), [])                                  # 로그인·확인·보기 어디서도 모델 호출이 없다
+        self.assertEqual(len(rig.rows("usage")), 1)
         with self.assertRaises(ConnectError) as cm:
             rt.logout(ROUTE)
         self.assertEqual(cm.exception.code, "not_implemented")
-        self.assertEqual(rig.rows("p"), [])                                  # 로그인도, 보기도 모델 호출을 만들지 않는다
-        self.assertEqual(rt.check(ROUTE).state, "logged_in")                 # 사용자가 로그인을 마치고 `연결 확인` 을 누른다
-        self.assertEqual(len(rig.rows("p")), 1)
-        self.assertEqual(card()["login"], {"kind": "terminal", "in_progress": False})
-        self.assertEqual(card()["status"]["state"], "logged_in")
 
     def test_connect_check_is_the_only_model_call(self):
         rig, rt = self.rt("ok")
@@ -1348,8 +1569,10 @@ class ModelCatalogTest(unittest.TestCase):
     def test_a_tier_runs_the_listed_model_and_an_unlisted_directory_runs_without_the_flag(self):
         d = model_directory.ModelDirectory(lambda rid, args: self.LISTING)
         self.assertTrue(d.refresh(ROUTE))
-        for eff, want in (("default", "gemini-4-hydrogen-medium"), ("low", "gemini-4-hydrogen-low"), ("high", "gemini-4-hydrogen-high"), ("xhigh", "gemini-4-hydrogen-xhigh")):
+        tier_default = {"light": "gemini-4-hydrogen-low", "medium": "gemini-4-hydrogen-medium", "high": "gemini-4-hydrogen-high"}   # 깊이 기본 = 단계별 접미사
+        for eff, want in (("default", None), ("low", "gemini-4-hydrogen-low"), ("high", "gemini-4-hydrogen-high"), ("xhigh", "gemini-4-hydrogen-xhigh")):
             for tier in ("light", "medium", "high"):                                  # 계열이 하나라 크기는 가르지 않는다
+                want = tier_default[tier] if eff == "default" else want
                 with self.subTest(tier=tier, effort=eff):
                     rig = Rig(self, "ok")
                     rt = rig.runtime(None, model_dir=d)
@@ -1375,33 +1598,27 @@ class ModelCatalogTest(unittest.TestCase):
                 self.assertEqual(next(e for e in ev if e["type"] == "session")["model"], model)
 
 
-class SelectionRefusedTest(unittest.TestCase):
-    """GATE 행이 None 인 동안(유료 관문 전) 활성 경로로 고를 수 없다. 명시 경로(playground)는 된다(A-17)."""
+class SelectionTest(unittest.TestCase):
+    """gemini.agy 는 매니페스트상 고를 수 있다. 선택은 전송 고지 확인 뒤 저장되고 활성 경로로 실행된다."""
 
-    def test_gate_row_is_empty_and_the_route_is_not_selectable(self):
-        self.assertIsNone(routes.GATE[ROUTE])
+    def test_route_is_selectable_by_manifest(self):
         r = routes.get(ROUTE)
-        self.assertFalse(routes.selectable(r))
-        self.assertIn(routes.BADGE_UNVERIFIED, routes.badges(r, False))
+        self.assertTrue(routes.selectable(r))
+        self.assertEqual(routes.badges(r, False), [])
         self.assertFalse(r.hard_isolation)
-        self.assertEqual((r.auth, r.provider, r.notice, r.cache_id), ("cli_owned", "google", "transfer", "gemini_agy"))
+        self.assertEqual((r.auth, r.provider, r.notice, r.cache_id), ("cli_web", "google", "transfer", "gemini_agy"))
 
-    def test_select_is_refused_and_an_active_selection_does_not_run(self):
+    def test_select_is_saved_and_the_active_selection_passes(self):
         tmp = tempfile.mkdtemp(dir=TMP_ROOT)
         self.addCleanup(shutil.rmtree, tmp, True)
         st = acked_store(tmp)
         rig = Rig(self, "ok")
         rt = rig.runtime(st)
-        with self.assertRaises(GateRejected) as cm:
-            rt.select(ROUTE, None, st.snapshot()["rev"])
-        self.assertEqual(cm.exception.result.reason, "not_eligible")
-        st.update(st.snapshot()["rev"], {"selection": {"route": ROUTE, "models": {}}})       # 손으로 고친 설정
+        self.assertEqual(rt.select(ROUTE, None, st.snapshot()["rev"])["selection"]["route"], ROUTE)
         snap = rt.snapshot()
-        self.assertEqual((snap.route.id, snap.gate.passed, snap.gate.reason), (ROUTE, False, "policy_blocked"))
-        self.assertEqual(snap.ask_fn(GOOD)["error_kind"], "policy_blocked")
-        self.assertEqual(rig.rows(), [])
-        self.assertTrue(rt.resolve(ROUTE).gate.passed)             # 명시 경로(playground)는 관문 전에도 된다
-        self.assertEqual(rt.providers_view()["setup"]["reason"], "not_eligible")
+        self.assertEqual((snap.route.id, snap.gate.passed), (ROUTE, True))
+        self.assertTrue(rt.resolve(ROUTE).gate.passed)
+        self.assertEqual(rig.rows(), [])                            # 선택과 스냅샷은 실행하지 않는다
 
 
 class BoundaryAndAnchorTest(unittest.TestCase):

@@ -1,6 +1,6 @@
 """터미널 열기(docs/36e 4.1): wt.exe 가 있으면 새 창, 없으면 cmd.exe /c start. 명령은 매니페스트 상수뿐. 열 수 없으면 ConnectError(501, "terminal_unavailable", command=…).
 
-- `open_terminal(argv, display=…)`: argv 는 `찾은 실행 파일 + 상수 인자`(예: `("C:\\...\\codex.exe", "logout")`, 대화형을 여는 `agy` 는 인자 없이 `("C:\\...\\agy.exe",)`)다. 사용자 입력이 들어가지 않는다.
+- `open_terminal(argv, display=…)`: argv 는 `찾은 실행 파일 + 상수 인자`(예: `("C:\\...\\codex.exe", "logout")`)다. 사용자 입력이 들어가지 않는다.
   실행 파일 경로는 locator 가 낸 값(사용자 설정일 수 있다)이므로 cmd·wt 의 특수 문자(`& | < > ^ % ! " ; ,` 등)가 있으면 열지 않는다.
 - 창은 `cmd /k` 로 남겨 로그인 결과를 볼 수 있게 한다(A-32). 자식 환경에서는 인증 변수를 뺀다(child_env).
   Job Object 밖에서 띄운다(`CREATE_BREAKAWAY_FROM_JOB`). 서비스를 가둔 job 이 breakaway 를 허용하지 않아 실패하면 그 플래그 없이 한 번 더 시도한다.
