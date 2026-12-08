@@ -141,13 +141,13 @@ class GateRefusalTest(unittest.TestCase):
 
 
 class RegistrationTest(unittest.TestCase):
-    NEW = ("wask/connect/codex_auth.py", "wask/executors/codex_cli.py")
+    NEW = ("wask/connect/codex_auth.py", "wask/executors/codex_cli.py", "wask/executors/codex_appserver.py")
 
     def test_new_files_are_signature_material_not_epoch(self):
         for f in self.NEW:
             self.assertNotIn(f, sv.EPOCH_FILES, f)
             self.assertIn(f, sv.EPOCH_EXCLUDED, f)
-        self.assertEqual(routes.ROUTE_SIG_FILES["codex.cli"], ("wask/executors/codex_cli.py", "wask/wowweb_mcp.py"))
+        self.assertEqual(routes.ROUTE_SIG_FILES["codex.cli"], ("wask/executors/codex_cli.py", "wask/executors/codex_appserver.py", "wask/wowweb_mcp.py"))
 
     def test_wheel_golden_lists_them_in_sorted_position(self):
         names = [l.strip() for l in (HERE / "testdata" / "wheel_files.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
@@ -155,7 +155,8 @@ class RegistrationTest(unittest.TestCase):
             self.assertIn(f, names)
         wask = [n for n in names if n.startswith("wask/")]
         self.assertEqual(wask, sorted(wask))
-        for f in ("testdata/fake_cli/fake_codex.py", "test_codex_auth.py", "test_codex_executor.py", "test_codex_route.py"):
+        for f in ("testdata/fake_cli/fake_codex.py", "testdata/fake_cli/fake_codex_appserver.py", "test_codex_auth.py", "test_codex_executor.py",
+                  "test_codex_route.py", "test_codex_appserver.py"):
             self.assertFalse(any(n.endswith(f) for n in names), f)
 
     def test_cache_id_carries_the_executor_hash_and_changes_with_its_bytes(self):
@@ -173,14 +174,16 @@ class RegistrationTest(unittest.TestCase):
         self.assertNotEqual(cid, rt.cache_id(routes.get("claude.cli")))
 
     def test_executors_import_no_connect_or_harness_module(self):
-        tree = ast.parse((HERE / "wask/executors/codex_cli.py").read_text(encoding="utf-8"))
-        mods = set()
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Import):
-                mods.update(a.name for a in n.names)
-            elif isinstance(n, ast.ImportFrom):
-                mods.add(("." * n.level) + (n.module or ""))
-        self.assertFalse([m for m in mods if m.startswith("wask.connect") or m.startswith("wask.harness") or m in ("wask.claude_runner", "wask.prompts")], mods)
+        for rel in ("wask/executors/codex_cli.py", "wask/executors/codex_appserver.py"):
+            tree = ast.parse((HERE / rel).read_text(encoding="utf-8"))
+            mods = set()
+            for n in ast.walk(tree):
+                if isinstance(n, ast.Import):
+                    mods.update(a.name for a in n.names)
+                elif isinstance(n, ast.ImportFrom):
+                    mods.add(("." * n.level) + (n.module or ""))
+            self.assertFalse([m for m in mods if m.startswith("wask.connect") or m.startswith("wask.harness") or m in ("wask.claude_runner", "wask.prompts",
+                                                                                                                       "wask.tool_host", "wask.usage_sources")], (rel, mods))
 
     @staticmethod
     def local_names() -> set:
@@ -193,7 +196,8 @@ class RegistrationTest(unittest.TestCase):
         return {n for n in names if len(n) >= 3}
 
     def test_sources_have_no_history_phrases_or_personal_names(self):
-        for rel in (*self.NEW, "testdata/fake_cli/fake_codex.py", "test_codex_auth.py", "test_codex_executor.py", "test_codex_route.py"):
+        for rel in (*self.NEW, "testdata/fake_cli/fake_codex.py", "testdata/fake_cli/fake_codex_appserver.py", "test_codex_auth.py", "test_codex_executor.py",
+                    "test_codex_route.py", "test_codex_appserver.py"):
             text = (HERE / rel).read_text(encoding="utf-8")
             for bad in ("예전" + "에는", "제거되어 " + "이제", chr(0xce69)):
                 self.assertNotIn(bad, text, (rel, bad))

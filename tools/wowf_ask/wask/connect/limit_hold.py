@@ -115,10 +115,12 @@ class LimitHold:
         return until
 
     def get(self, route: str, family=None):
-        """지금 걸린 (Limit, since, until) 또는 None. 시각이 지난 항목은 지운다."""
+        """지금 걸린 (Limit, since, until) 또는 None. 시각이 지난 항목은 지운다. 계열을 아는 질의는 경로 전체 항목과 그 계열 항목을,
+        계열을 모르는 질의(기본 모델)는 그 경로의 어느 항목이든 본다(어느 묶음 모델로 갈지 모르니 막힌 묶음이 하나라도 있으면 막는다)."""
         now = self.clock()
         with self._lock:
-            for key in ((route, None), (route, family)) if family else ((route, None),):
+            keys = ((route, None), (route, family)) if family else tuple(k for k in self._d if k[0] == route)
+            for key in keys:
                 v = self._d.get(key)
                 if v is None:
                     continue
