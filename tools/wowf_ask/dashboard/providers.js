@@ -17,7 +17,6 @@
   const BADGE = {
     experimental: ['실험', 'pv-badge-warn', '약관·계정 위험이 있는 경로입니다. 선택하기 전에 안내를 확인합니다.'],
     recommended: ['권장', 'pv-badge-good', '처음 쓰는 경우 이 경로를 권장합니다.'],
-    unverified: ['확인 전', 'pv-badge-low', '유료 관문을 확인하기 전이라 활성 경로로 고를 수 없습니다.'],
     active: ['사용 중', 'pv-badge-active', '지금 질문에 쓰는 경로입니다.'],
   };
   const DESC = {
@@ -518,6 +517,7 @@
     return !!(r && r.status && CONNECTED_STATES.indexOf(r.status.state) >= 0);
   }
   // 연동이 끝난 상태: 로그인 정보가 있고 지금 쓸 수 있다(만료됨은 다시 로그인해야 하므로 뺀다). 이 상태의 경로만 질문에 쓸 경로로 고른다.
+  // 서비스의 routes.LINKED_STATES 와 같은 집합이다(서비스가 카드의 selectable 을 이 규칙으로 계산한다).
   const LINKED_STATES = CONNECTED_STATES.filter((s) => s !== 'expired');
   function isLinked(r) {
     return !!(r && r.status && LINKED_STATES.indexOf(r.status.state) >= 0);
@@ -531,11 +531,13 @@
     expired: '다시 로그인하면 질문에 쓸 수 있습니다.',
     unknown: '`연결 확인` 으로 로그인을 확인하면 질문에 쓸 수 있습니다.',
   };
-  // 질문에 쓸 경로 라디오를 켤 수 있는가와 꺼진 이유. 어댑터 없음·차단·관문 전은 상태 줄과 관문 줄이 이미 이유를 말하므로 why 가 빈 문자열이다
+  // 질문에 쓸 경로 라디오를 켤 수 있는가와 꺼진 이유. 켜짐은 서비스가 준 selectable 하나만 본다(어댑터 있음, 차단 밖, 연동 상태).
+  // 어댑터 없음·차단·정책 거부는 상태 줄과 안내 줄(gateLine)이 이미 이유를 말하므로 why 가 빈 문자열이다
   function pickState(r) {
     const st = (r && r.status && r.status.state) || '';
-    if (!r || st === 'unavailable' || st === 'policy_blocked' || !r.selectable || (r.gate && r.gate.passed === false)) return { enabled: false, why: '' };
-    if (isLinked(r)) return { enabled: true, why: '' };
+    if (!r || st === 'unavailable' || st === 'policy_blocked' || (r.gate && r.gate.passed === false)) return { enabled: false, why: '' };
+    if (r.selectable === true) return { enabled: true, why: '' };
+    if (isLinked(r)) return { enabled: false, why: '' };
     return { enabled: false, why: Object.prototype.hasOwnProperty.call(PICK_WHY, st) ? PICK_WHY[st] : '`연결 확인` 으로 연결을 확인하면 질문에 쓸 수 있습니다.' };
   }
   // 서비스가 로그아웃을 지원하지 않는 경로(501 not_implemented). 카드에 지원 여부 필드가 없어 FE 가 경로 id 로 안다.
@@ -701,9 +703,7 @@
   function gateLine(r) {
     const g = r.gate || {};
     if (isUnavailable(r)) return '';   // 상태 줄이 이미 이유를 말한다
-    if (r.selectable && arr(r.badges).includes('unverified')) return '';   // 고를 수 있는 경로는 확인 전 안내를 띄우지 않는다
-    if (arr(r.badges).includes('unverified')) return '유료 관문 확인 전이라 아직 사용 경로로 고를 수 없습니다.';
-    if (!r.selectable || g.passed === false) return API_ERR[g.reason] || '이 경로는 지금 고를 수 없습니다.';
+    if (g.passed === false) return API_ERR[g.reason] || '이 경로는 지금 고를 수 없습니다.';   // 연동 전 이유는 pickState 의 why 가 말한다
     return '';
   }
   function urlHint(r, f) {

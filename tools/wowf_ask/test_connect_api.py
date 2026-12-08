@@ -268,7 +268,7 @@ class ProviderApiTest(unittest.TestCase):
         self.assertEqual(e.store.snapshot()["default_provider"], "claude")
         for body, want in (({"route": "claude.cli", "model": "gpt", "rev": 2}, (422, "invalid")),
                            ({"route": "nope.x", "model": None, "rev": 2}, (422, "invalid")),
-                           ({"route": "codex.cli", "model": None, "rev": 2}, (409, "not_eligible")),
+                           ({"route": "codex.cli", "model": None, "rev": 2}, (409, "notice_required")),        # 전송 고지 확인 전
                            ({"route": "claude.cli", "rev": 2, "extra": 1}, (422, "invalid")),
                            ({"route": "claude.oauth", "effort": "high", "rev": 2}, (422, "invalid")),         # 깊이 축이 없는 Route
                            ({"route": "claude.cli", "effort": 3, "rev": 2}, (422, "invalid")),

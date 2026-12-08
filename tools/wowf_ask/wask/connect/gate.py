@@ -1,7 +1,8 @@
 """Policy Gate(docs/36e 2.4, 36b 3절). 순수 함수: 입력은 Route id·설정 문서·차단 목록·상태뿐이고 파일·프로세스를 건드리지 않는다.
 
 시점 넷: 선택(select), 로그인 전(login), 토큰 교환 전(oauth 엔진 B3a 가 직접 검사), 매 추론 전(infer).
-playground 의 경로 지정도 infer 를 똑같이 지난다. `selectable=False`(관문 전) Route 는 select 에서만 막힌다(A-17).
+playground 의 경로 지정도 infer 를 똑같이 지난다. 매니페스트 `selectable=False` Route 는 select 에서만 막힌다(A-17).
+선택 가능 여부의 연동 상태 조건(`routes.LINKED_STATES`)은 카드의 `selectable` 표시에만 쓰고 여기서는 보지 않는다(36e 2.4).
 """
 from __future__ import annotations
 

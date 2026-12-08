@@ -475,10 +475,6 @@ class RuntimeTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="wowf_models_rt_", dir=TMP_ROOT))
         self.addCleanup(shutil.rmtree, str(self.tmp), True)
-        self._gate = dict(routes.GATE)
-        routes.GATE["codex.cli"] = {"versions": "x", "date": "2026-12-09"}
-        routes.GATE["gemini.agy"] = {"versions": "x", "date": "2026-12-09"}
-        self.addCleanup(lambda: (routes.GATE.clear(), routes.GATE.update(self._gate)))
 
     def rt(self, lister=None, **kw):
         lister = lister or Lister(lambda rid: CODEX_NOW if rid == CODEX else AGY_NOW)
@@ -1012,10 +1008,6 @@ class EffortRuntimeTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="wowf_effort_rt_", dir=TMP_ROOT))
         self.addCleanup(shutil.rmtree, str(self.tmp), True)
-        self._gate = dict(routes.GATE)
-        routes.GATE["codex.cli"] = {"versions": "x", "date": "2026-12-09"}
-        routes.GATE["gemini.agy"] = {"versions": "x", "date": "2026-12-09"}
-        self.addCleanup(lambda: (routes.GATE.clear(), routes.GATE.update(self._gate)))
 
     def rt(self, lister=None, **kw):
         lister = lister or Lister(lambda rid: CODEX_LV if rid == CODEX else AGY_NOW)

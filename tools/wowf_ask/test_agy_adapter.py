@@ -1375,33 +1375,27 @@ class ModelCatalogTest(unittest.TestCase):
                 self.assertEqual(next(e for e in ev if e["type"] == "session")["model"], model)
 
 
-class SelectionRefusedTest(unittest.TestCase):
-    """GATE 행이 None 인 동안(유료 관문 전) 활성 경로로 고를 수 없다. 명시 경로(playground)는 된다(A-17)."""
+class SelectionTest(unittest.TestCase):
+    """gemini.agy 는 매니페스트상 고를 수 있다. 선택은 전송 고지 확인 뒤 저장되고 활성 경로로 실행된다."""
 
-    def test_gate_row_is_empty_and_the_route_is_not_selectable(self):
-        self.assertIsNone(routes.GATE[ROUTE])
+    def test_route_is_selectable_by_manifest(self):
         r = routes.get(ROUTE)
-        self.assertFalse(routes.selectable(r))
-        self.assertIn(routes.BADGE_UNVERIFIED, routes.badges(r, False))
+        self.assertTrue(routes.selectable(r))
+        self.assertEqual(routes.badges(r, False), [])
         self.assertFalse(r.hard_isolation)
         self.assertEqual((r.auth, r.provider, r.notice, r.cache_id), ("cli_owned", "google", "transfer", "gemini_agy"))
 
-    def test_select_is_refused_and_an_active_selection_does_not_run(self):
+    def test_select_is_saved_and_the_active_selection_passes(self):
         tmp = tempfile.mkdtemp(dir=TMP_ROOT)
         self.addCleanup(shutil.rmtree, tmp, True)
         st = acked_store(tmp)
         rig = Rig(self, "ok")
         rt = rig.runtime(st)
-        with self.assertRaises(GateRejected) as cm:
-            rt.select(ROUTE, None, st.snapshot()["rev"])
-        self.assertEqual(cm.exception.result.reason, "not_eligible")
-        st.update(st.snapshot()["rev"], {"selection": {"route": ROUTE, "models": {}}})       # 손으로 고친 설정
+        self.assertEqual(rt.select(ROUTE, None, st.snapshot()["rev"])["selection"]["route"], ROUTE)
         snap = rt.snapshot()
-        self.assertEqual((snap.route.id, snap.gate.passed, snap.gate.reason), (ROUTE, False, "policy_blocked"))
-        self.assertEqual(snap.ask_fn(GOOD)["error_kind"], "policy_blocked")
-        self.assertEqual(rig.rows(), [])
-        self.assertTrue(rt.resolve(ROUTE).gate.passed)             # 명시 경로(playground)는 관문 전에도 된다
-        self.assertEqual(rt.providers_view()["setup"]["reason"], "not_eligible")
+        self.assertEqual((snap.route.id, snap.gate.passed), (ROUTE, True))
+        self.assertTrue(rt.resolve(ROUTE).gate.passed)
+        self.assertEqual(rig.rows(), [])                            # 선택과 스냅샷은 실행하지 않는다
 
 
 class BoundaryAndAnchorTest(unittest.TestCase):
