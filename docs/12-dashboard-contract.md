@@ -39,7 +39,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 | `/api/persona` | GET 은 호칭·말투와 글자 수 한도, PUT `{name, style}` 은 저장, DELETE 는 초기화(docs/11 38절) |
 | `/api/csrf` | 쓰기 요청에 싣는 토큰 `{schema, token}`(2.5). `Sec-Fetch-Site: same-origin` 이 아니면 403 |
 | `/api/settings` | GET 은 설정 문서(`schema`, `rev`, `updated_at`, `default_provider`, `tiers`, `fallback`, `limits`, `ack`, `selection`), PUT 은 저장(2.5). `ack`·`selection` 은 서버가 정하는 키라 PUT 으로 바꿀 수 없다. 설정 저장소가 없는 실행에서는 404 |
-| `/api/providers`, `/api/providers/{id}/…` | 모델 선택·로그인·상태·고지 확인. `GET /api/providers` 는 활성 경로·경로별 모델·상태·고지를 한 번에 주고, 쓰기는 `POST /api/providers/select`, `POST /api/providers/{id}/{check,login,logout,ack}` 등이다. 연결 계층 확장(`wask/connect/api.py`)이 처리하며 경로·응답·오류 코드의 정본은 docs/36e 6.1. 연결 계층이 없는 실행에서는 404 |
+| `/api/providers`, `/api/providers/{id}/…` | 모델 선택·로그인·상태·고지 확인. `GET /api/providers` 는 활성 경로·경로별 모델·상태·고지를 한 번에 주고, 쓰기는 `POST /api/providers/select`, `POST /api/providers/{id}/{check,login,logout,ack}` 등이다. 웹 로그인 경로(`codex.cli`·`gemini.agy`)는 로그인 응답과 `GET /api/providers/{id}/login/{login_id}` 의 `url`(https 인증 주소 또는 없음)로 인증 주소를 주고, 화면은 https 일 때만 링크로 쓴다. 연결 계층 확장(`wask/connect/api.py`)이 처리하며 경로·응답·오류 코드의 정본은 docs/36e 6.1. 연결 계층이 없는 실행에서는 404 |
 | `/api/audit?limit=` | 쓰기 감사 로그의 최근 항목 배열(오래된 것부터, 기본 50, 최대 200, 2.5). 감사 로그가 없는 실행에서는 404 |
 | `/api/collect/status` | 퀘스트 제목 수집 진행 상황(제목 내용 없음, docs/11 27절) |
 
