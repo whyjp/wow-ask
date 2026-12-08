@@ -442,11 +442,12 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 
 | 부품 | 파일 | 내용 |
 |---|---|---|
-| 실행 파일 찾기·버전 | `wask/connect/cli_locate.py` | 설정의 사용자 지정 경로가 **가장 먼저**(지정했는데 쓸 수 없으면 다른 곳을 뒤지지 않고 설치 안 됨, A-41) → `shutil.which` → 알려진 설치 위치(36b 5절). `.exe` 를 먼저 찾고 없을 때만 `.cmd`·`.bat`·확장자 없는 래퍼를 찾아 `cli_unsupported_install` 로 돌려준다(상태·로그인은 인자가 상수라 쓸 수 있고, **질의 경로는 `.exe` 만** 실행한다). `--version` 파싱, 최소 버전과 시험한 최고 버전(A-33) |
+| 실행 파일 찾기·버전 | `wask/connect/cli_locate.py` | 설정의 사용자 지정 경로가 **가장 먼저**(지정했는데 쓸 수 없으면 다른 곳을 뒤지지 않고 설치 안 됨, A-41) → `shutil.which` → 알려진 설치 위치(36b 5절) → 와스크가 받은 공식 claude(`claude_fetch`, CURRENT 가 가리키는 `.exe`, [36g](36g-direct-oauth-agent.md) 5.3). `.exe` 를 먼저 찾고 없을 때만 `.cmd`·`.bat`·확장자 없는 래퍼를 찾아 `cli_unsupported_install` 로 돌려준다(상태·로그인은 인자가 상수라 쓸 수 있고, **질의 경로는 `.exe` 만** 실행한다). `--version` 파싱, 최소 버전과 시험한 최고 버전(A-33) |
 | 자식 환경 | `wask/connect/child_env.py` | 36b 7절 (1) 인증 변수 거부 목록을 먼저 적용. (2) 최소 허용 목록은 CLI 마다 `--version`·상태 명령 성공을 시험으로 확인한 뒤 켠다(`ALLOWLIST_VERIFIED`, 지금은 어느 CLI 도 켜지 않았다). 환경에 있던 인증 변수는 **이름만** 행 경고로 보낸다 |
 | Job Object | `wask/connect/jobobj.py` | 실행마다 job, `KILL_ON_JOB_CLOSE`, 취소는 `TerminateJobObject`, 실패 시 `taskkill /T /F` |
 | 생성 래퍼 | `wask/connect/spawn.py` | `popen`·`runner` 를 감싸 `env=child_env(...)` 로 바꾸고 job 에 넣는다. runtime 이 `claude_runner.ask(popen=…, runner=…)` 로 넘긴다(2.7절). 실행을 거부하는 경우: 찾지 못함(`cli_missing`), `.cmd`·`.bat`·확장자 없는 설치(`cli_unsupported_install`), 벤더 이름의 다른 파일, 명령줄이 32,767자 이상(`cmdline_too_long`, 운영체제 오류 206 대신). 사유는 `take_refusal()` 이 같은 스레드에서 돌려준다 |
 | 터미널 열기 | `wask/connect/terminal.py` | `wt.exe` 가 있고 실행 파일 경로에 공백이 없으면 `wt cmd.exe /d /k <실행 파일> <인자>`, 아니면 `cmd.exe /d /c start "" cmd.exe /d /k "<실행 파일> <인자>"`. 인자는 매니페스트 상수뿐(영숫자·`-`·`_` 32자 이하)이고 실행 파일 경로에 cmd·wt 특수 문자가 있으면 열지 않는다(`terminal_unavailable`). 자식 환경 적용, job 밖(`CREATE_BREAKAWAY_FROM_JOB`, 실패하면 그 플래그 없이 한 번 더). 로그인 뒤 결과를 볼 수 있게 창을 남긴다(A-32). 실제 창이 열리는 동작은 시험하지 않았다(열기 함수를 가짜로 바꿔 시험) `[미검증]` |
+| 공식 claude 받기 | `wask/connect/claude_fetch.py`, `install_api.py` | 설치 안 됨일 때 사용자 동의 뒤 Anthropic 배포 서버에서 공식 `claude.exe` 를 받아 크기·sha256 을 상수 표와 비교하고 `%LOCALAPPDATA%\wask-runtime\claude\<sha256>\<uuid>\` 에 둔 뒤 CURRENT 를 바꾼다. 모든 claude 자식 환경에 `DISABLE_AUTOUPDATER=1`(`child_env.CLI_FIXED`). 상세·API 는 [36g](36g-direct-oauth-agent.md) 5.3 |
 | 상태 캐시 | `wask/connect/status.py` | TTL 300초, `check` 는 Route 당 10초에 1회(`force` 는 무시), 실패 뒤 재확인, 로그아웃 뒤 `invalidate` |
 
 ### 4.2 `claude.cli` (B2)
@@ -593,6 +594,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | `POST /api/providers/{id}/logout` | 전부. Route 당 분당 3 | `{}` | oauth 200 `{revoked, deleted}`. `claude.cli` 200 `{kind:"cli"}`(창 없이 `claude auth logout` 실행). `codex.cli` 202 `{kind:"terminal", command}` | 404, 409 `adapter_missing`, 409 `not_installed`, 501 `terminal_unavailable`, 501 `not_implemented`(`gemini.agy`: 로그아웃 하위 명령이 없다), 502 `logout_failed`(`claude.cli` 종료 코드 0 아님) | `provider_logout` |
 | `POST /api/providers/{id}/ack` | 전부 | `{group:"notice"\|"transfer", version}` | 200 `{ack}` | 404 `unknown_route`, 422 `invalid`(고지가 없는 Route 이거나 `group` 이 다름), 422 `version_mismatch`(현재 문안 버전과 다름), 500 `settings_save_failed`. 어댑터가 없는 Route 도 받는다 | `provider_ack` |
 | `GET /api/state` | 읽기 | | 기존 + `connect:{route, ready, reason}` | | |
+| `GET·POST /api/providers/claude.cli/install`, `GET …/install/{id}`, `POST …/install/{id}/cancel` | `claude.cli` 만. 시작 분당 2 | 시작 `{consent:true, version}`, 취소 `{}` | 정보 200 `{supported, version, platform, size, fetched, job}`, 시작 202 `{id, state, version, received, total}`, 상태 200 같은 모양(+`reason`, `message`) | 422 `consent_required`·`invalid`, 409 `already_installed`·`install_in_progress`·`version_mismatch`·`unsupported_platform`, 404 `not_found` | `provider_install`, `provider_install_cancel` |
 
 - `command` 는 표시용 문자열이다(예: `agy`). 서버는 이 값을 다시 받지 않는다.
 - 속도 제한은 Route 별로 센다. `rate_rule` 의 세 번째 값이 속도 키이고 `<action>:<Route id>` 다(`select` 는 `provider_select` 하나). 키가 없으면 서버가 action 으로 센다.
@@ -624,6 +626,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | `wask/connect/api.py` | `/api/providers*` 처리 | B1 | 제외 |
 | `wask/connect/cli_locate.py`, `child_env.py`, `jobobj.py`, `spawn.py`, `terminal.py` | CLI 공통 | B2 | 제외 |
 | `wask/connect/claude_cli_auth.py` | `claude.cli` 상태·웹 로그인·로그아웃 명령 | B2 | 제외 |
+| `wask/connect/claude_fetch.py`, `install_api.py` | 공식 claude 받기·검증·설치, 받기 API(`API_EXTENSIONS` 에서 `connect.api` 앞) | W6([36g](36g-direct-oauth-agent.md)) | 제외 |
 | `wask/connect/web_login.py` | CLI 웹 로그인 공용 흐름(`claude.cli`·`codex.cli`) | B2·B5 | 제외 |
 | `wask/connect/oauth/__init__.py`, `pkce.py`, `receive.py`, `vault.py`, `refresh.py`, `adapters.py` | OAuth 엔진 | B3a | 제외(`adapters.py` 는 경로 서명 재료) |
 | `wask/connect/claude_oauth_auth.py` | `claude.oauth` 인증 공급자 | B3a | 제외 |

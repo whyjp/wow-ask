@@ -18,6 +18,7 @@ English summary: [Summary in English](#summary-in-english).
 | azeroth.wiki | 서비스가 직접: 답의 이름 토큰에 든 엔티티 이름(로컬 DB에 없을 때만, 30일 캐시, 질문 문장은 아님). 모델의 도구 호출: 모델이 준 이름과 인자를 그대로 전달. 대시보드: 아이콘 경로 | 답을 만든 뒤, 모델이 도구를 부를 때, 아이콘을 열 때 | `--no-wowdb`는 서비스의 이름 확인만 끕니다. 모델의 도구 호출과 아이콘 요청은 끌 수 없습니다 | `wask/wowdb.py`, `wask/wowdb_proxy_mcp.py`, `wask/dashboard_server.py` |
 | wowf.io | 허용된 경로의 GET만(쿼리 없음, `/players/` 거부). 질문당 2회 이하, 요청 간격 2초, 24시간 캐시, 사용자 에이전트에는 프로젝트 이름만 | 자세한 답에서 모델이 부를 때 | 전용 옵션이 없습니다(`--local-first`로 빠질 수 있음) | `wask/wowf_io.py` |
 | wago.tools | 대시보드 아이콘의 파일 번호(`?f=`) | 대시보드가 아이콘을 열 때 | `--no-icon-fetch` | `wask/iconstore.py` |
+| downloads.claude.ai (Anthropic 배포 서버) | 공식 Claude Code 실행 파일을 받는 GET 한 건(주소는 버전과 플랫폼뿐, 이어 받을 때 `Range` 헤더). 내 데이터·계정 정보는 나가지 않고, 사용자 에이전트는 `wask-claude-fetch/1` 입니다 | 모델 선택 화면에서 `공식 Claude Code 받기`를 누르고 동의했을 때 1회(와스크가 받을 버전을 올린 뒤 다시 받을 때 다시 1회). 자동으로 받지 않습니다 | 누르지 않거나 Claude Code 를 직접 설치하면 없습니다(직접 설치한 것을 먼저 씁니다) | `wask/connect/claude_fetch.py`, `wask/connect/install_api.py` |
 | GitHub, wago.tools(DB 만들기), GitHub(게임 API 목록 새로 만들기) | DB 만들기: 잠긴 버전의 원천 파일을 받는 요청 주소. 게임 API 목록 새로 만들기(선택. 목록은 와스크에 포함되어 있다, `tools/wowf_ask/wask/api_catalog.py build`): `gh api`로 `Gethe/wow-ui-source`의 `forever` 브랜치 문서를 조회하는 요청 주소. 둘 다 내 데이터는 나가지 않고, GitHub에는 `gh` 로그인 계정으로 요청이 갑니다 | 로컬 DB나 게임 API 목록을 직접 만들 때만 | 만들지 않으면 없습니다 | `tools/wowf_db/`, `tools/wowf_ask/wask/api_catalog.py` |
 
 모든 요청에서 상대 서버는 내 PC의 IP 주소를 봅니다.
@@ -92,7 +93,7 @@ Routes in this build: `claude.cli` (Anthropic, the default; question and system 
 If you pick a saved player profile under "User info" in the playground, that question also sends the saved-state index and whatever the model reads through `player_state` to the provider of the chosen route, the same way an add-on question does. With the default (none), nothing from the profile is sent.
 Character state and memory stay on your PC.
 
-The table in section 1 lists the outside destinations found by code search: Anthropic, web search and page reading by the model, azeroth.wiki, wowf.io, wago.tools (dashboard icons) and GitHub or wago.tools (only when you build the local DB or the game API list, request addresses only).
+The table in section 1 lists the outside destinations found by code search: Anthropic, web search and page reading by the model, azeroth.wiki, wowf.io, wago.tools (dashboard icons), GitHub or wago.tools (only when you build the local DB or the game API list, request addresses only), and downloads.claude.ai (Anthropic's release server: one GET for the official Claude Code executable, only after you press "Get official Claude Code" and agree; no personal data is sent; not used if you installed Claude Code yourself, which always takes priority).
 Every request exposes your PC's IP address to the other side.
 How Anthropic stores data and whether it trains on it follows Anthropic's terms and has not been verified here.
 Wask reads no character name, realm, guild, chat, mail, auction or account data.

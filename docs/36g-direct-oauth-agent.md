@@ -1,7 +1,7 @@
 # 36g. CLI 설치 없는 OAuth 에이전트 방식: 조사 결과와 설계 방향
 
 ## 문서 정보
-- 작성: 2026-12-08. 상태: **조사 완료, 설계 방향 일부 확정(OpenAI), 나머지는 사용자 결정 대기.** 구현은 아직 없다.
+- 작성: 2026-12-08, 갱신: 2026-12-09. 상태: **OpenAI 방향 확정, Claude 는 공식 `claude` 첫 실행 받기(D2·D4·D6)를 구현(브랜치 `feat/claudefetch`, 5.3·W6). 나머지는 사용자 결정 대기.**
 - 상위 문서: [36-public-beta-plan](36-public-beta-plan.md). 관련 부록: [36a](36a-harness-executor.md)(하네스·실행기 경계), [36b](36b-login.md)(로그인·자격 증명), [36e](36e-default-login-impl.md)(경로·모델 선택·OAuth 계층 3절), [36f](36f-playground.md)(playground), [33](33-distribution-and-fe-shell.md) 7.1(의존성 추가 기준).
 - 사용자 요구(2026-12-08): claude 외 제공자(codex, agy)는 CLI 설치를 전제하지 않고, 서비스 단일 바이너리 안의 에이전트(SDK 방식: 직접 API 호출과 최소 도구 루프)가 OAuth 로그인만으로 동작하길 기대한다. opencode·hermes·Aside·pi 가 하는 패턴과 같은 방식을 기대한다. claude 는 구독 로그인 제한 권고 때문에 CLI 기반이고, claude 도 Claude Code 클라이언트 모방 OAuth 로 기능 자체는 구현되길 기대한다(36e A-06).
 - 확정된 결정(사용자, 2026-12-08): **OpenAI 는 Sign in with ChatGPT(SIWC) OAuth 직접 호출을 기본 경로로 하고, codex CLI 는 옵션 경로로 내린다.** 순서는 CLI 경로의 도구·웹 호출 보완(`wowweb` 웹 도구, codex MCP 자동 승인, agy 내장 도구 처리)을 확인한 뒤 OAuth 구현을 이어 간다.
@@ -73,7 +73,10 @@
 ### 2.2 Claude
 - **모방 계약**(pi·hermes 소스가 일치 `[관찰]`): PKCE, 인가 `claude.ai/oauth/authorize`, 토큰 `platform.claude.com/v1/oauth/token`, Messages API 에 Bearer 와 beta `claude-code-20250219,oauth-2025-04-20`, UA `claude-cli/<버전>`, `x-app: cli`, 시스템 접두.
 - **서버 쪽 판정**: 모델 계열마다 Claude Code 버전 하한이 오르고, 과금 분류기가 도구 이름·스키마·문장으로 제3자를 가려 extra usage 로 돌린다. 모방이 동작해도 구독 한도가 아니라 토큰당 과금이 될 수 있다.
-- **공식 대안**: `claude-agent-sdk` 0.2.190(2026-12-04, MIT; 의존 anyio·jsonschema·mcp·sniffio). 플랫폼 휠에 CLI 가 동봉된다(win 156MB, mac 168~175MB, linux 175~178MB `[관찰: PyPI JSON]`). 휠 안 경로와 `claude.exe` 의 라이선스는 `[미검증]`.
+- **공식 대안**: `claude-agent-sdk` 0.2.190(2026-12-04, MIT; 의존 anyio·jsonschema·mcp·sniffio). 플랫폼 휠에 CLI 가 동봉된다(win 156MB, mac 168~175MB, linux 175~178MB `[관찰: PyPI JSON]`).
+- **동봉본 = 공식 릴리스** `[관찰]`: 휠의 `claude_agent_sdk/_bundled/claude.exe`(2.1.337, 381,035,680 B, sha256 `22c67de3…44a9a`)는 `https://downloads.claude.ai/claude-code-releases/2.1.337/manifest.json` 의 `platforms.win32-x64` checksum·size 와 바이트가 같고, Authenticode 서명자는 `Anthropic, PBC` 다. SDK 패키지는 MIT 지만 바이너리는 All rights reserved 이고 Commercial Terms 를 따르며 재배포 권리 조항이 없다. 그래서 와스크는 바이너리를 싣지 않고, 사용자 PC 가 공식 릴리스 채널에서 직접 받게 한다(5.3).
+- **공식 설치 스크립트의 흐름** `[관찰]`: `$BASE/latest` → `$BASE/<버전>/manifest.json` 의 `platforms.<플랫폼>.checksum`(sha256)·`size` → `$BASE/<버전>/<플랫폼>/claude.exe` 받기 → SHA256 비교(다르면 지우고 끝냄). `BASE=https://downloads.claude.ai/claude-code-releases`. 응답은 압축 없는 원본(버전별 약 300~420MB). manifest 필드는 version, commit, buildDate, platforms(darwin-arm64/x64, linux-arm64/x64(+musl), win32-x64/arm64 각각 binary·checksum·size). `manifest.json.sig`(PGP)가 있으나 키 지문의 공식 출처를 확인하지 못해 쓰지 않는다.
+- **Aside 의 구조** `[관찰]`: `~/.aside/claude-agent/<A>/CURRENT` 와 `<A>/<uuid>/{claude.exe, manifest.json}`. `<A>` 는 manifest.json 의 sha256(내용 주소)이고 CURRENT 는 uuid 폴더 이름이다(받아 검증한 뒤 포인터만 바꾼다).
 
 ### 2.3 Google
 - agy 1.5.26 `[관찰]`: 실행마다 language server 를 별도 프로세스로 띄워 localhost 임의 포트로 통신한다. 로그에 `codeAssist=true`, `default-cli-project` 가 찍힌다(백엔드는 Cloud Code 비공개 API 계열). `--help` 에 `--effort low|medium|high|xhigh|max`, `--model`, `--json-schema`, `--settings`, `--sandbox`, `acp`(Agent Client Protocol stdio 서버), `models`, `usage` 가 있다.
@@ -82,12 +85,14 @@
 
 ## 3. 사용 조건과 위험
 
-이 절의 Anthropic·OpenAI 사실은 기사·검색 요약이다 `[2차]`. Google Antigravity 약관 6항만 원문을 읽었다 `[관찰]`. 결정 전에 공식 원문을 다시 확인한다.
+이 절의 OpenAI 사실과 Anthropic 의 날짜별 변경은 기사·검색 요약이다 `[2차]`. Anthropic 공식 문서 문구(3.1 첫 항목)와 Google Antigravity 약관 6항은 원문을 읽었다 `[관찰]`.
 
 ### 3.1 Anthropic
 - 약관(2026-02 무렵): 구독 OAuth 토큰은 공식 인터페이스(Claude.ai, Claude Code 등) 전용이다 `[2차]`. 공식 문서(법적 고지·Agent SDK 개요, 날짜 없음 `[관찰]`): 제3자 개발자가 claude.ai 로그인이나 구독 한도를 자기 제품에 제공하는 것은 사전 승인이 없으면 허용하지 않고, 제품에는 API 키 인증을 쓰며, 사용자의 구독 자격 증명을 대신 중계하지 않는다. 예외는 사용자가 수정하지 않은 Claude Code 바이너리에 본인 구독으로 로그인하는 경우다.
 - 2026-04-04: 제3자 하네스 사용은 extra usage 로 넘어갔다 `[2차]`(pi·hermes 소스 문구와 일치 `[관찰]`).
-- 2026-05-13 발표: 2026-06-15 부터 Agent SDK·`claude -p`·Agent SDK 기반 제3자 앱을 별도 월 크레딧(Pro $20 / Max5x $100 / Max20x $200)으로 계산. 재허용으로 보도한 곳과 보류로 보도한 곳이 갈리고 지원 문서 문구도 판마다 다르다. 현재 적용 여부는 `[미검증]`.
+- 공식 문서 원문 `[관찰]`: "Anthropic does not permit third-party developers to offer Claude.ai login into their own applications ... developers may not collect, store, or intermediate Claude.ai credentials or session tokens — sign-in must complete through Anthropic's own flow." 예외: "an end user signing in to the unmodified Claude Code binary with their own Claude subscription". 이 예외를 쓰는 조건으로 읽히는 것: 바이너리를 고치지 않는다, 내장 인증 방식(API 키 포함)을 없애거나 끄거나 제한하지 않는다, 사용자 본인이 인증한다, "Claude Code" 이름·로고를 제품 이름에 쓰지 않는다(평문 서술만).
+- 와스크의 적용: 공식 바이너리를 고치지 않고 실행하며, 로그인은 `claude auth login --claudeai`(Anthropic 의 브라우저 로그인)이고 와스크는 자격 증명을 받거나 저장하지 않는다(저장소는 Claude Code 의 `~/.claude`). 다만 구독 전용 방침에 따라 자식 환경에서 `ANTHROPIC_*`·`CLAUDE_CODE_OAUTH_*` 를 빼고(`child_env.DENY_PREFIXES`) API 키 인증 방식을 막는다(`claude_cli_auth.BLOCKED_METHODS`). 이것이 "내장 인증 방식을 제한하지 않는다" 조건과 충돌하는지는 사용자 검토 항목이다 `[미검증]`.
+- 2026-05-13 발표: 2026-06-15 부터 Agent SDK·`claude -p`·Agent SDK 기반 제3자 앱을 별도 월 크레딧(Pro $20 / Max5x $100 / Max20x $200)으로 계산. 이 크레딧 풀은 보류 상태다: 2026-10-30 지원 문서는 SDK·`claude -p`·제3자 앱 사용이 아직 구독 사용 한도에서 차감된다고 적는다 `[관찰: 조사 보고]`.
 - 우리 방침(개인용 로컬, 서버 없음, 본인 구독)과의 관계: 보도된 약관은 운영 주체가 아니라 공식 인터페이스인지로 가른다. 개인용 로컬이라는 사실만으로 모방이 허용 범위에 들어간다는 근거는 찾지 못했다 `[2차]`.
 
 ### 3.2 OpenAI
@@ -113,7 +118,7 @@
 하네스(`prompts.py`·`claude_runner.py`·`harness_*.py`)의 바이트는 바꾸지 않는다. 모든 변환은 실행기 어댑터 아래에서 한다.
 
 ### 5.1 실행기 구성
-- `ClaudeCliExecutor`: 유지. 실행 파일 탐색 위치에 Agent SDK 휠 동봉 `claude` 를 추가하는 방안은 8절 D2·D4.
+- `ClaudeCliExecutor`: 유지. 사용자가 설치한 claude 가 없으면 와스크가 받은 공식 claude 를 실행한다(5.3, D2·D4).
 - `AgyCliExecutor`: 유지. `agy acp` 상주 방식은 검토 대상(ACP 의 MCP 주입·권한·스키마 지원은 `[미검증]`).
 - `CodexCliExecutor`: 옵션 경로 `[결정]`. SIWC 가 관문을 통과한 뒤에는 기본 목록에서 내리고 폴백으로만 둔다.
 - `LoopExecutor(provider)`: 전송(`AnthropicMessages` | `OpenAIResponses` 신규) + 도구(`tool_host.py`) + 인증(`connect/oauth/*`).
@@ -135,7 +140,28 @@
 | 표준 라이브러리 `http.client` | — | 권고. 현행과 같고 의존성이 늘지 않는다. 스트리밍이 필요해지면 SSE 줄 파서는 100줄 안쪽 |
 | `httpx` 0.29.0 | BSD-3, 71KB(+httpcore·anyio·certifi·idna) | 스트리밍·HTTP/2 가 필요할 때의 대안 |
 | `openai` 3.66.0 | Apache-2.0, 2.4MB(+httpx2·pydantic·jiter) | 비권고. 무겁고 갱신·출처 제한을 우리가 다시 감싸야 한다 |
-| `claude-agent-sdk` 0.2.190 | MIT, 동봉 바이너리 라이선스 `[미검증]`, win 휠 156MB | 동봉 `claude.exe` 를 쓰는 용도로만. 필수 의존(설치가 그만큼 커짐) / 선택 의존 `wask[claude]` / 첫 실행 때 받아 해시 검증(Aside 방식) 중 택일 |
+| `claude-agent-sdk` 0.2.190 | MIT, 동봉 바이너리는 All rights reserved(재배포 권리 없음), win 휠 156MB | 쓰지 않는다. 같은 바이너리를 공식 릴리스 채널에서 첫 실행 때 받는다(아래) |
+
+**공식 claude 받기**(D2 (A)·D4 첫 실행 받기·D6 공식 프로그램만, 코드 `wask/connect/claude_fetch.py`·`install_api.py`):
+- 원천: `https://downloads.claude.ai/claude-code-releases/<버전>/<플랫폼>/claude.exe` 하나. 같은 scheme·host·port 로의 리다이렉트만 따라가고 그 밖은 `redirect_refused`. 실행 중에 `latest`·manifest 를 받지 않는다.
+- 신뢰의 뿌리: 코드의 상수 표 `RELEASES`(버전, 플랫폼, sha256, 크기). 지금 값은 `2.1.337 win32-x64 22c67de30d21ccd540329b9c81d045f023338be79ebfbce700be8656bae44a9a 381035680` 하나다. 표에 없는 플랫폼(mac, linux, win32-arm64)은 "지원 안 함"이고 버튼을 보이지 않는다. 와스크 릴리스마다 manifest 를 보고 표와 `cli_locate.CLAUDE.tested_max` 를 함께 올린다(시험이 둘의 관계를 본다).
+- 받기: `<뿌리>/<sha256>.part` 에 스트리밍으로 쓴다. 시작 전에 디스크 여유가 크기 × 1.2 이상인지 본다(`disk_full`). 연결이 끊기면 `.part` 를 남기고 다음 받기에서 `Range` 로 잇는다(206 의 시작 위치가 맞지 않거나 200·416 이면 처음부터). 크기를 넘는 순간 멈춘다. 취소하면 `.part` 를 지운다.
+- 검증: 크기와 sha256 이 표와 같아야 한다(필수). Windows Authenticode 서명 유효 + 서명자 `Anthropic, PBC` 확인(WinVerifyTrust, 폐기 확인 없음·네트워크 없음)은 선택 플래그 `verify_signature` 이고 기본은 끈다(해시 고정이 이미 바이트를 확정한다).
+- 설치: `<뿌리>/<sha256>/<uuid>/claude.exe` 로 옮긴 뒤 `<뿌리>/CURRENT`(내용 `<sha256>/<uuid>`)를 원자적으로 바꾼다. 중간에 실패하면 CURRENT 는 그대로다. 이전 uuid 폴더·다른 판의 `.part` 는 최선 노력으로 지운다(실행 중이라 잠긴 파일은 남는다). 막 쓴 exe 를 백신이 잡고 있으면 옮기기를 0.5초 간격으로 10번까지 다시 한다.
+- 뿌리: `%LOCALAPPDATA%\wask-runtime\claude`(정식·dev 변형이 한 벌을 같이 쓴다). 환경 변수 `WASK_CLAUDE_RUNTIME_DIR` 로 바꾼다. 정의는 `wask_paths.claude_runtime_root` 한 곳이다.
+- 찾기 순서(`cli_locate`): 사용자 지정 경로(있으면 그것만) → PATH 의 `claude.exe` → 알려진 위치(`~/.local/bin`, `%APPDATA%\npm`)의 `claude.exe` → **받은 claude**(CURRENT, 크기 확인) → 래퍼(`.cmd`·`.bat`). 사용자가 직접 설치한 claude 가 늘 먼저다.
+- 자동 갱신: 와스크가 띄우는 claude 자식(질의, 상태, 로그인, 터미널)에는 늘 `DISABLE_AUTOUPDATER=1` 을 준다(`child_env.CLI_FIXED`). 받은 claude 가 스스로 바뀌거나 `~/.local/bin` 에 설치하지 않게 한다.
+- 하지 않는 것: `claude install` 실행(PATH·`~/.local/bin` 변경), 바이너리 수정, `~/.claude` 읽기·쓰기, GPG 서명 확인.
+- API(대시보드, W1~W7 가드와 감사): `GET /api/providers/claude.cli/install`(지원 여부·버전·크기·받은 버전·진행 중 작업), `POST …/install` 본문 `{"consent": true, "version": "<표의 버전>"}`(202, 동의가 없으면 422 `consent_required`, 속도 2회/60초), `GET …/install/{id}`(받은 바이트·전체·사유), `POST …/install/{id}/cancel`. 거부 코드: `already_installed`(쓸 수 있는 claude.exe 가 이미 있음), `install_in_progress`, `version_mismatch`, `unsupported_platform`. 작업 사유 코드: `offline`·`http_error`·`redirect_refused`·`size_mismatch`·`hash_mismatch`·`signature_invalid`·`disk_full`·`cancelled`·`install_failed`.
+- 화면: 설정의 claude.cli 행이 "설치 안 됨" 이면 `공식 Claude Code 받기` 버튼 → 동의 대화상자("Anthropic 의 공식 Claude Code(버전, 약 363 MB)를 Anthropic 배포 서버에서 직접 받습니다 … 사용에는 Anthropic 의 약관이 적용됩니다", 확인 상자 뒤 `동의하고 받기`) → 진행률과 `받기 취소` → 완료하면 상태를 다시 확인해 행이 "로그아웃" 이 되고 `로그인` 버튼이 켜진다. 실패하면 사유 한 줄과 `다시 받기`.
+
+**수동 시험 절차**(실제 받기 1회, 사용자): 자동 시험은 가짜 HTTP 서버만 쓰고 실제 배포 서버에 접속하지 않는다.
+1. 와스크를 끈 상태에서 `%LOCALAPPDATA%\wask-runtime\claude` 가 없는지 본다. 직접 설치한 claude 가 PATH 나 `~/.local/bin` 에 있으면 받기 버튼이 보이지 않으므로(사용자 설치본 우선), 시험 동안만 설정의 `cli_paths.claude` 를 없는 경로로 두거나 시험 PC 를 쓴다. 이미 설치한 claude 와 `~/.claude` 는 지우지 않는다.
+2. C: 여유가 약 460MB 이상인지 본다(부족하면 `disk_full` 이 맞는 동작이다. `WASK_CLAUDE_RUNTIME_DIR` 로 D: 를 가리켜 다시 한다).
+3. 설정 → 모델 선택에서 Claude · 로컬 CLI 행의 `공식 Claude Code 받기` → 확인 상자 → `동의하고 받기`. 받은 크기(약 363MB)와 걸린 시간을 적는다.
+4. 완료 뒤 행이 "로그아웃" 이 되는지, `%LOCALAPPDATA%\wask-runtime\claude\CURRENT` 와 `<sha256>\<uuid>\claude.exe` 가 생겼는지, `.part` 가 남지 않았는지 본다.
+5. `로그인` → 브라우저 OAuth 로 본인 구독 계정 로그인 → 행이 "로그인됨 · v2.1.337" 이 되는지, 질문 1개가 답하는지 본다.
+6. (선택) 받는 중 `받기 취소`, 받는 중 네트워크 끊기 → 다시 받기에서 이어 받기가 되는지 본다.
 
 ### 5.4 하지 않는 것
 - 도구 이름·스키마를 별칭으로 바꿔 제공자의 과금 분류기를 피하는 위장(hermes 방식)은 하지 않는다. 제공자의 과금 통제를 우회하는 일이다.
@@ -151,7 +177,7 @@
 | W3 | SIWC 인증: pkce, 루프백 수신, 동적 등록, vault, refresh, revoke, Route `openai.siwc` | 약 600줄 | 가짜 OAuth 서버: 콜백 client_id, state 불일치, refresh 교체, `invalid_grant`, 포트 점유 |
 | W4 | `/v1/models` → `model_tiers` | 작음 | 가짜 응답 |
 | W5 | `web_fetch`(`feat/webtools` 의 차단 규칙 재사용) | 작음~중간 | 차단 대상·크기 상한 |
-| W6 | `cli_locate` 가 동봉 claude 를 찾게 함(D2 결정 뒤) | 작음 | 가짜 설치 폴더 |
+| W6 | 공식 claude 첫 실행 받기(5.3): `claude_fetch`·`install_api`, `cli_locate` 의 받은 claude 탐색, 대시보드 버튼 | 구현(`feat/claudefetch`) | 가짜 HTTP 서버(정상·해시·크기·끊김 재개·Range 불일치·416·404·리다이렉트·느린 응답 취소·디스크 부족), 원자 설치, 찾기 순서, 서명, 동의·쓰기 가드 |
 | W7 | 실제 호출 관문 | — | 사용자 승인 뒤 SIWC 로그인 1회와 질의 3~5개(도구, 구조화 답, 취소). 결과를 관문(GATE)에 기록 |
 
 선행: CLI 경로의 도구·웹 호출 보완(`feat/webtools`: `wowweb`, codex MCP 자동 승인, agy 내장 도구 처리) 확인 `[결정]`. W7 은 사용자 승인 전에는 실제 로그인·유료 호출을 하지 않는다. 표시 조건(2.1)은 W3 에 포함한다.
@@ -161,17 +187,29 @@
 | ID | 항목 | 선택지 | 권고 | 상태 |
 |---|---|---|---|---|
 | D1 | OpenAI 경로 | (a) SIWC 직접 (b) Codex 모방 직접 (c) codex CLI 유지 | (a) 기본, (c) 폴백, (b) 하지 않음 | **확정: (a) 기본, codex CLI 는 옵션** |
-| D2 | Claude 에서 CLI 설치 단계를 없애는 방법 | (A) SDK 동봉 `claude` (B) OAuth 모방 LoopExecutor(B3a) (C) 현행(사용자가 Claude Code 설치) | (A) 기본. (B)는 약관 위험·extra usage 과금·버전 하한 추적 비용을 받아들일 때만 실험 경로(기본 꺼짐, 위험 고지) | 대기 |
+| D2 | Claude 에서 CLI 설치 단계를 없애는 방법 | (A) SDK 동봉 `claude` (B) OAuth 모방 LoopExecutor(B3a) (C) 현행(사용자가 Claude Code 설치) | (A) 기본. (B)는 약관 위험·extra usage 과금·버전 하한 추적 비용을 받아들일 때만 실험 경로(기본 꺼짐, 위험 고지) | **확정: (A)**. 같은 공식 바이너리를 공식 릴리스 채널에서 받는다(5.3) |
 | D3 | Google | (a) agy 유지 (b) Cloud Code 직접 (c) per-user quota | (a). (b)는 정지 보고가 몰린 경로, (c)는 공개 프로그램을 확인하지 못함 | 대기(권고 (a)) |
-| D4 | 동봉 claude 배포 방식 | 필수 의존 / 선택 의존 / 첫 실행 다운로드 | 선택 의존 또는 첫 실행 다운로드(라이선스 확인 뒤) | 대기 |
+| D4 | 동봉 claude 배포 방식 | 필수 의존 / 선택 의존 / 첫 실행 다운로드 | 첫 실행 다운로드(바이너리 재배포 권리가 없다) | **확정: 첫 실행 다운로드(해시 검증, Aside 방식)**. 세부(D-a~D-g)는 아래 표 |
 | D5 | 웹 도구 | 제공자 내장 / 우리 `web_fetch` | 우리 `web_fetch` | 권고 |
-| D6 | 약관 위험 수용 범위 | 공식 프로그램만 기본 / 모방 포함 | 공식 프로그램(SIWC, Agent SDK)만 기본으로 켠다. 모방은 기본 꺼짐 + 고지 | 대기 |
+| D6 | 약관 위험 수용 범위 | 공식 프로그램만 기본 / 모방 포함 | 공식 프로그램(SIWC, Agent SDK)만 기본으로 켠다. 모방은 기본 꺼짐 + 고지 | **확정: 공식 프로그램만 기본** |
 | D7 | 표시(A-06·A-07) | — | SIWC 가 관문을 통과하면 OpenAI 카드를 "ChatGPT 로그인" 으로 바꾼다 | 권고 |
 
+공식 claude 받기의 세부 권고(사용자 검토 대상, 구현은 이 권고대로):
+
+| ID | 항목 | 구현한 권고 | 검토할 위험 |
+|---|---|---|---|
+| D-a | 원천 | 공식 릴리스 채널 `downloads.claude.ai` 직접(SDK 휠 추출 안 함) | 주소 구조가 바뀌면 받기가 `http_error` 로 실패한다 |
+| D-b | 약관 동의 | 동의 대화상자(Anthropic 에서 직접 받음, Anthropic 약관 적용) + 확인 상자, API 는 `consent: true` 없으면 거부 | 고지 문구가 Commercial Terms·소비자 약관 중 무엇을 가리켜야 하는지 법무 검토 필요 |
+| D-c | API 키 인증 차단 | 현행 유지(구독 전용 방침) | 공식 예외 조건 "내장 인증 방식을 제한하지 않는다" 와 충돌할 수 있다 |
+| D-d | 저장 위치 | `%LOCALAPPDATA%\wask-runtime\claude`, 정식·dev 공유, `WASK_CLAUDE_RUNTIME_DIR` 로 변경 | C: 여유가 적은 PC 는 `disk_full`(약 457MB 필요) |
+| D-e | 우선순위 | 사용자 설치 `.exe` → 받은 것 → 래퍼(.cmd) | 래퍼만 있는 PC 는 받은 `.exe` 가 질의에 쓰인다(상태 확인도 같은 실행 파일) |
+| D-f | 자동 갱신 | 모든 claude 자식에 `DISABLE_AUTOUPDATER=1`, 표 갱신은 와스크 릴리스로 | 사용자 설치본도 와스크 안에서는 스스로 갱신하지 않는다(와스크 밖 실행은 영향 없음). 서버가 버전 하한을 올리면 와스크 릴리스 전까지 막힐 수 있다 |
+| D-g | `claude.oauth` | 건드리지 않음(미구현 유지) | — |
+
 ## 8. 미검증 목록
-- Anthropic 현재 정책: 2026-06-15 크레딧 풀이 적용 중인지, Agent SDK 를 쓰는 제3자 앱이 구독 로그인을 받아도 되는 조건. 공식 원문 미확인.
+- Anthropic 이 와스크 같은 로컬 개인 앱을 정책 문구의 "products or services" 로 보는지, 와스크의 API 키 인증 차단(3.1)이 예외 조건과 충돌하는지.
+- 받은 claude 로 `claude auth login --claudeai`(창 없는 웹 로그인)가 사용자 설치본과 똑같이 되는지(바이너리가 같으므로 될 것으로 추정). 첫 받기 1회 실측(크기·시간·검증)은 사용자 수동 시험으로 남긴다(5.3 아래 절차).
 - SIWC: 대상 플랜(Plus·Pro 만인지 Go·Business 도 되는지), `web_search`·`json_schema` 지원 여부, 인가·토큰 엔드포인트의 정확한 계약(공개 소스에서 확인한 것 외), 헤더, 오류 코드 전체.
-- 동봉 `claude.exe` 의 휠 안 경로·라이선스, 동봉본으로 웹 로그인(`claude auth login`)을 할 수 있는지.
 - agy 질의 창이 창 없음 플래그 적용 뒤에도 뜨는지(뜬다면 창 주인 프로세스), `agy acp` 의 기능 범위.
 - Google 이 제3자 앱에 여는 공식 등록 프로그램이 있는지.
 - Aside 의 Google 처리 방식.
