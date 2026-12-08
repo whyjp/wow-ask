@@ -121,6 +121,8 @@ class ConnectRuntime:
             auth_context = (build(paths=paths, settings=settings, clock=clock, environ=self.environ) if build is not None
                             else AuthContext(paths=paths, settings=settings, clock=clock, environ=self.environ))
         self.ctx = auth_context
+        if getattr(self.ctx, "status_cache", None) is None:      # 로그인 뒤 확정한 상태를 쓰는 공급자(agy)가 같은 캐시를 쓴다
+            self.ctx.status_cache = self.status
         self.runner = runner                        # claude_runner 모듈(시험 주입). None 이면 지연 import
         self._auth: dict = {}
         self.poll_s, self.poll_max_s = POLL_S, POLL_MAX_S        # 터미널 로그인·로그아웃 뒤 상태 재확인 간격과 상한(36e 5.5)

@@ -186,7 +186,8 @@ oauth_pkce (UD 8절 그대로):
 ### 6.3 Gemini (`gemini.agy`)
 
 - CLI: Antigravity CLI `agy`. Gemini CLI 는 2026-06-18부터 개인 계정(무료, AI Pro, Ultra, Code Assist 개인)의 Google 로그인을 받지 않고 대체가 `agy` 다 `[인용 LG C]`. Google Workspace 요금제에는 Antigravity 가 들어 있지 않다 `[인용]`.
-- 로그인: 터미널에서 `agy` 를 한 번 대화형으로 실행한다. 헤드리스는 그때 캐시된 자격 증명을 쓴다 `[인용]`.
+- 벤더의 로그인: 터미널에서 `agy` 를 한 번 대화형으로 실행하면 브라우저 로그인이 열린다. 헤드리스는 그때 캐시된 자격 증명을 쓴다 `[인용]`.
+- 와스크의 로그인: 로그인 명령(`auth login`, `[미검증]`)을 창 없는 자식 프로세스로 실행해 CLI 가 직접 브라우저 OAuth 를 하게 한다. 토큰은 CLI 가 보관하고 와스크는 읽지 않는다. CLI 가 출력한 https 인증 주소만(형식 검증 뒤) 화면에 넘기고 와스크가 브라우저를 또 열지는 않는다. 로그인 프로세스가 성공 종료하면 연결 확인 1회로 상태를 확정한다(36e 4.3). 창 없이 실행했을 때 브라우저가 열리는지와 출력 주소의 형식은 `[미검증]`.
 - **상태 확인의 대체 수단**(상태 명령이 문서에 없다):
 
 | 안 | 내용 | 평가 |
@@ -215,7 +216,7 @@ oauth_pkce (UD 8절 그대로):
 | Claude 권한 플래그 | 후보: `--permission-mode dontAsk`, `--permission-prompts none`, 도구 없는 등급에 `--disallowedTools "mcp__*"`. 추가 전후로 접두 캐시 적중률(`cache_read_input_tokens`)이 같은지 승인된 유료 호출로 확인한다 | `[인용 LG 1]`. 플래그가 CLI 의 요청 구성을 바꾸는지 `[미검증]` |
 | 작업 폴더 | 빈 폴더(지금 `%LOCALAPPDATA%\wowf_ask\sandbox`). `--bare` 없는 `-p` 는 작업 폴더의 `.claude/settings.json` 훅과 `.mcp.json` 을 신뢰 확인 없이 실행하므로 폴더가 비어 있어야 한다 | `[인용 LG A3]`, `[관찰 claude_runner.py:348]` |
 | 인자 전달 | 셸을 거치지 않는 argv 목록(현행). 프롬프트는 argv 로 전달한다(현행). Windows 명령줄 상한은 32,767자이고, MCP 넷과 퀘스트 하네스·페르소나를 켠 조합에서 사용자 프롬프트를 뺀 argv 가 약 17,700자(시스템 프롬프트 13,770자)다. 사전 조회 블록(상한 6,000바이트), 질문과 대화 맥락, 따옴표 이스케이프가 더해진다. P5 에서 실제 질의의 길이를 계측하고 상한의 80% 를 넘는 조합이 있으면 stdin 전달로 바꾼다. 질문 원문이 명령줄에 실려 같은 PC 의 다른 프로세스가 볼 수 있다는 점도 stdin 전달이 줄인다 | UD 9절은 stdin 을 권한다. argv 시험 15개 파일이 지금 형태를 지킨다(36a 11절). 길이는 `[관찰: build_cmd 로 계산]`, 실제 여유는 `[미검증]`(36의 R21) |
-| 프로세스 트리 정리 | Windows Job Object. 실행마다 job 을 만들어 CLI 프로세스를 넣고(`AssignProcessToJobObject`), 취소는 `TerminateJobObject`, job 에는 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`(0x2000, 확장 구조체)를 건다. 서비스 프로세스 전체에도 바깥 job 하나를 걸어 서비스가 죽으면 자식이 남지 않게 한다. 로그인 터미널과 갱신 헬퍼는 `BREAKAWAY_OK`(0x800)로 job 밖에서 띄운다. API 가 실패하면 지금의 `taskkill /T /F` 로 내려간다 | `[인용 PK E2]` 중첩 job 은 Windows 8 이상. 지금은 멈춤 시 `proc.kill()` 이라 MCP 자식이 남을 수 있다 `[관찰 1930, 추정]` |
+| 프로세스 트리 정리 | Windows Job Object. 실행마다 job 을 만들어 CLI 프로세스를 넣고(`AssignProcessToJobObject`), 취소는 `TerminateJobObject`, job 에는 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`(0x2000, 확장 구조체)를 건다. 서비스 프로세스 전체에도 바깥 job 하나를 걸어 서비스가 죽으면 자식이 남지 않게 한다. 로그인 터미널과 갱신 헬퍼는 `BREAKAWAY_OK`(0x800)로 job 밖에서 띄운다. API 가 실패하면 지금의 `taskkill /T /F` 로 내려간다. `gemini.agy` 의 웹 로그인 자식은 job 에 넣지 않고(정상 종료 때 CLI 가 연 브라우저를 닫지 않는다) 취소·제한 시간·예외·서비스 종료 때만 `taskkill /T /F` 로 끝낸다(36e 4.3) | `[인용 PK E2]` 중첩 job 은 Windows 8 이상. 지금은 멈춤 시 `proc.kill()` 이라 MCP 자식이 남을 수 있다 `[관찰 1930, 추정]` |
 | 시작 파일과 job | uv 시작 파일이 자식 Python 을 자체 job 에 넣는지, 우리 job 과 겹칠 때의 동작 | `[미검증]` P4 시험 항목 |
 | 로그 | 서브프로세스 stdout·stderr 원문을 로그와 오류 메시지에 남기지 않는다. 지금 `no result (exit N)` 뒤에 붙는 stderr 200자(2098-2101)는 마스킹을 거치게 하고 분류 코드만 화면에 보인다 | docs/22 I3, `[관찰]` |
 | 표준 입출력 | 창 없는 시작 파일(트레이) 아래에서는 서비스에 표준 입출력 핸들이 없다. 자식 CLI 를 띄울 때 `stdin` 을 명시하고(지금의 호출은 `stdout`·`stderr` 만 준다, `claude_runner.py` 1894-1895), 서비스의 `print` 로그는 파일 로그로 바꾼다 | `[관찰]` 호출 형태. 창 없는 프로세스에서의 실제 동작은 `[미검증]`(36의 R14, P4 수용 기준) |

@@ -25,7 +25,7 @@
 | # | 요구 |
 |---|---|
 | U1 | 기본 경로 로그인을 구현한다. Claude 는 OAuth 경로와 로컬 CLI(`claude -p`) 경로를 **둘 다** 구현한다 |
-| U2 | 서비스 첫 실행 때와 새 메뉴에서 모델을 고를 수 있다. 선택지: claude(oauth), claude(local), gemini(agy), openai(codex). 로그인은 각각 OAuth 로 한다(claude oauth 는 자체 PKCE 브라우저 로그인, 나머지는 각 CLI 의 자체 로그인을 터미널에서 연다) |
+| U2 | 서비스 첫 실행 때와 새 메뉴에서 모델을 고를 수 있다. 선택지: claude(oauth), claude(local), gemini(agy), openai(codex). 로그인은 각각 OAuth 로 한다(claude oauth 는 자체 PKCE 브라우저 로그인, claude(local)·openai(codex) 는 각 CLI 의 자체 로그인을 터미널에서 열고, gemini(agy) 는 창 없는 자식 프로세스가 브라우저 OAuth 를 한다) |
 | U3 | 라이브 로그인은 사용자가 아침에 직접 한다. 에이전트는 설계·구현·빌드까지 하고 가짜 CLI·모의 인증 서버로 시험한다 |
 | U4 | 첫 설치 뒤 FE 를 열 때 선택이나 로그인이 없으면 모델 선택(로그인) 뷰로 보낸다. 트레이 `로그인…` 도 같은 뷰를 연다 |
 | U5 | 애드온과 별개의 debug playground 채팅 화면(36f 소유). 36e 는 선택 결과를 질의 경로에 반영하는 방식과 상태 조회 API 를 정의한다 |
@@ -116,7 +116,7 @@ class Route:
 | `not_installed` | 실행 파일 없음 | `CliLocator` 실패 | 해당 없음 |
 | `version_unsupported` | 최소 버전 미만 | `--version` 비교 | 해당 없음 |
 | `logged_out` | 로그인 없음 | 상태 명령 | vault 레코드 없음 |
-| `logging_in` | 로그인 진행 중 | 터미널을 연 뒤 다음 확인 전까지 | PKCE 흐름 진행 중 |
+| `logging_in` | 로그인 진행 중 | 터미널을 연 뒤 다음 확인 전까지(`gemini.agy` 는 이 상태를 쓰지 않고 `login_state` 로 진행을 본다) | PKCE 흐름 진행 중 |
 | `logged_in` | 사용 가능 | 상태 명령 | 레코드 있음(access 만료는 자동 갱신) |
 | `expiring` | 만료 3일 전부터 | `loginExpiresAt` | refresh 만료 정보가 있으면 |
 | `expired` | 재로그인 필요 | 상태 명령 | 갱신이 `invalid_grant`(A-31) |
@@ -416,7 +416,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 
 - 실행 인자, 상태 확인, 격리 판정은 36b 6.2·6.3 그대로다. 어댑터는 문서에 적힌 이벤트 형식으로 만든 **가짜 CLI** 로 시험한다.
 - `codex.cli`: 상태 `codex login status`(종료 코드와 "ChatGPT" 여부만, 파싱 실패는 `unknown`). 로그인 `codex login`. `command_execution`·`file_change` 이벤트가 오면 결과를 버리고 `isolation_violation` 으로 Route 를 차단한다.
-- `gemini.agy`: 상태 명령이 없어 `unknown` 으로 시작하고 질의 결과로 갱신한다. `연결 확인` 은 가장 짧은 `agy -p` 한 번이고 버튼에 "모델 호출 1회가 한도에서 차감됩니다"를 적는다(C13). 로그인은 터미널에서 `agy` 를 대화형으로 한 번 실행한다. `agy` 가 도구 루프를 소유하는 실행에만 쓰고, 이 Route 의 salvage 단발 호출은 끈다(Q3 권고, A-18). 허용 밖 도구 이벤트는 Codex 와 같다.
+- `gemini.agy`: 상태 명령이 없어 `unknown` 으로 시작하고 질의 결과로 갱신한다. `연결 확인` 은 가장 짧은 `agy -p` 한 번이고 버튼에 "모델 호출 1회가 한도에서 차감됩니다"를 적는다(C13). 로그인은 `agy` 의 로그인 명령(`auth login`, `[미검증]`)을 창 없는 자식 프로세스(`CREATE_NO_WINDOW`, `stdin=DEVNULL`)로 실행해 CLI 가 직접 브라우저 OAuth 를 한다. 이 자식은 job 에 넣지 않는다(정상 종료 때 job 이 닫히면 CLI 가 연 브라우저가 함께 끝난다). 자손 트리는 취소·제한 시간·예외·서비스 종료 때만 `taskkill /T` 로 끝낸다. 종료 판정은 프로세스 종료를 기준으로 하고 출력 읽기는 종료 뒤 2초만 기다린다(자손이 출력 파이프를 붙들어도 상태가 멈추지 않는다). 응답은 `{kind:"browser", login_id, receive:"loopback", expires_at, url}` 이고 `url` 은 CLI 출력에서 읽은 https 인증 주소(형식 검증을 통과한 것만, 없으면 null. 검증: 길이 2048 이하, 보이는 ASCII, https, 사용자 정보·`localhost`·IP 표기(숫자·16진·8진·축약 포함)·빈 포트 없음, 마지막 라벨은 글자뿐. 후보가 여럿이면 경로·쿼리에 인증 단서가 있는 첫 주소, 없으면 첫 유효 주소)이며 터미널 안내용 `command` 는 보내지 않고 와스크가 브라우저를 또 열지는 않는다. 진행은 `login_state`(`awaiting_browser` → `exchanging` → `succeeded`·`failed`·`cancelled`·`timeout`)로 본다. 로그인 프로세스가 성공 종료(종료 코드 0)하면 연결 확인(모델 호출 1회)을 한 번 돌려 상태를 확정한다. 취소는 자식 트리를 끝내고, 5분이 지나면 끝낸 뒤 `timeout` 이다. `agy` 가 도구 루프를 소유하는 실행에만 쓰고, 이 Route 의 salvage 단발 호출은 끈다(Q3 권고, A-18). 허용 밖 도구 이벤트는 Codex 와 같다.
 
 ### 4.4 관문 전 표시 규칙
 
@@ -500,7 +500,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 - 응답의 `url` 이 `https:` 주소(아이디·비밀번호가 없고 2,048자 이하)이면 진행 표시에 "브라우저가 열리지 않으면 이 주소를 여세요" 링크(`rel="noopener noreferrer"`, 새 탭)를 보인다. 그 밖의 주소는 링크로 쓰지 않는다. 터미널 안내 문구는 응답 `kind` 가 `terminal` 일 때만 보인다.
 - 활성 경로의 `연결 해제` 는 확인 대화상자를 거치고, 서버 거부는 행의 줄에 보인다(5.3절).
 
-터미널을 열 수 없으면 501 `terminal_unavailable` 과 함께 `명령 복사` 를 보인다.
+터미널 로그인에서 터미널을 열 수 없으면 501 `terminal_unavailable` 과 함께 `명령 복사` 를 보인다.
 
 터미널 로그인·로그아웃 뒤의 상태 재확인은 runtime 의 `start_poll` 이 한다: 5초 간격으로 최대 5분 동안 상태 명령을 다시 돌려 끝 조건이 되면 그 상태를 캐시에 둔다(로그인은 상태가 `logged_out`·`unknown`·`logging_in` 이 아니게 될 때, 로그아웃은 `logged_out`·`not_installed`·`expired` 가 될 때). 같은 Route 의 새 폴링은 세대 번호로 이전 폴링을 끝낸다. FE 는 `GET /api/providers` 만 다시 읽는다. 상태 명령이 없는 `gemini.agy` 는 폴링하지 않는다 `[관찰 runtime.start_poll]`. 후속 항목은 A-39 다.
 
@@ -731,7 +731,7 @@ settings_store  ◀── (검증기 주입) ── service
 | O3 | `⋯` > `연결 해제` | 행에서 `로그아웃` 상태(활성 경로면 확인 대화상자 뒤), vault 파일 없음(`<쓰기 위치>\vault`) | 감사 줄 `provider_logout` |
 | X1 Codex | (설치돼 있으면) `+ 추가` > `OpenAI · Codex` → `연결 확인` | `로그인됨`, 배지 `확인 전`, 사용 선택 단추 비활성 | `unknown` 이면 `codex login status` 출력 형식 |
 | X2 | playground 에서 Codex 경로를 지정해 질문 1~3개(유료 관문, 36b 6.2 항목) | 도구 이벤트가 보이고 셸 실행 이벤트 0 | `isolation_violation`, 이벤트 녹화 |
-| G1 Gemini | `터미널에서 로그인`(`agy` 대화형 실행) | 상태 `확인 안 됨` 유지(정상) | |
+| G1 Gemini | `브라우저에서 로그인`(창 없는 `agy` 로그인 명령) | 브라우저에서 승인하면 연결 확인 1회 뒤 `로그인됨`. 브라우저가 열리지 않으면 카드의 주소 링크 | 로그인 명령 이름·출력 주소 형식·창 없이 실행했을 때 브라우저가 열리는지(`[미검증]`) |
 | G2 | `연결 확인(호출 1회)` 또는 playground 질문 | `로그인됨` 으로 바뀜 | `authentication required` → 로그인 다시 |
 | 끝 | 결과를 조정 목록 A-17·A-18·K 항목에 적는다 | | |
 

@@ -310,7 +310,9 @@ class ProviderApiTest(unittest.TestCase):
         self.assertEqual(e.post("/api/providers/claude.cli/login", {"x": 1})[0], 422)
         self.assertEqual(e.post(f"/api/providers/claude.oauth/login/{LID}/code", {"code": ""})[1]["error"], "bad_code")
         self.assertEqual(e.post(f"/api/providers/claude.oauth/login/{LID}/code", {"code": "x" * 1025})[1]["error"], "bad_code")
-        code, out = e.post("/api/providers/gemini.agy/login", {})                       # 공급자가 아직 없다(빈 틀)
+        code, out = e.post("/api/providers/gemini.agy/login", {})                       # agy 공급자는 있고, 환경이 비어 있어(PATH 없음) 설치를 찾지 못한다
+        self.assertEqual((code, out["error"]), (409, "not_installed"))
+        code, out = e.post("/api/providers/gemini.agy/logout", {})                      # 벤더 로그아웃 명령 이름을 확인하지 못했다(K-05)
         self.assertEqual((code, out["error"]), (501, "not_implemented"))
 
     def test_unknown_route_is_404_only_after_security(self):

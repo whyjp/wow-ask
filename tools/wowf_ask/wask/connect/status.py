@@ -51,6 +51,7 @@ class AuthContext:
     spawn: object = None                 # B2: popen·runner 래퍼
     terminal: object = None              # B2: 터미널 열기 함수
     open_browser: object = None          # B3a: webbrowser.open 대체(시험은 가짜)
+    status_cache: object = None          # 상태 캐시(StatusCache). runtime 이 채운다. 로그인 프로세스가 끝난 뒤 확정한 상태를 쓰는 공급자가 쓴다
 
 
 class BaseAuth:

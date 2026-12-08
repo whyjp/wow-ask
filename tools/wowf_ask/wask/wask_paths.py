@@ -162,6 +162,17 @@ def user_data_root(platform: str | None = None, environ=None, variant: str = PRO
     raise NotImplementedError(f"사용자 데이터 폴더가 이 OS({plat})에는 아직 없습니다(Windows 만 구현, macOS 후보는 [미검증])")
 
 
+def local_appdata_dir(platform: str | None = None, environ=None) -> Path | None:
+    """`%LOCALAPPDATA%` 의 값(Windows). 주어진 환경에 없거나 비어 있으면 None 이다(`user_data_root` 와 달리 홈 폴더로 대신하지 않는다).
+    다른 프로그램의 설치 위치를 찾을 때 쓴다: 환경을 주입한 호출이 이 PC 의 실제 폴더를 보지 않게 한다. Windows 가 아니면 `NotImplementedError`."""
+    plat = sys.platform if platform is None else platform
+    env = os.environ if environ is None else environ
+    if plat != "win32":
+        raise NotImplementedError(f"%LOCALAPPDATA% 는 이 OS({plat})에 없습니다(Windows 만 구현)")
+    base = env.get("LOCALAPPDATA")
+    return Path(base) if base else None
+
+
 def checkout_sandbox_dir(write_root: str | os.PathLike, variant: str = DEV, environ=None) -> Path:
     """개발 체크아웃이 쓰는 빈 작업 폴더: dev 변형은 `%LOCALAPPDATA%\\wask-dev\\sandbox-<쓰기 루트 해시 8자>`, 정식 변형은
     `%LOCALAPPDATA%\\wowf_ask\\sandbox-<해시>`(없으면 TEMP, 그것도 없으면 '.').
