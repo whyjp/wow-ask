@@ -99,12 +99,16 @@ def effort_view(route_id: str, resolve=None) -> list:
 
 
 def view(route_id: str, resolve=None) -> list:
-    """`GET /api/providers` 의 models 목록. `resolve(route_id, tier) -> Resolution` 이 있으면 `resolved` 를 채운다
-    (없으면 해석하지 않은 모양: 기본 단계는 default, 그 밖은 fallback(모델 인자가 필수인 Route 는 unresolved))."""
+    """`GET /api/providers` 의 models 목록. `resolve(route_id, tier) -> Resolution` 또는 `(Resolution, EffortResolution)` 이 있으면 `resolved` 를 채운다
+    (없으면 해석하지 않은 모양: 기본 단계는 default, 그 밖은 fallback(모델 인자가 필수인 Route 는 unresolved)).
+    깊이 해석을 함께 받으면 그 단계에서 실행 인자로 걸리는 깊이를 `resolved.effort` 로 둔다(걸지 않으면 None)."""
     out = []
     for m in models_for(route_id):
+        er = None
         if resolve is not None:
             res = resolve(route_id, m.id)
+            if isinstance(res, tuple):
+                res, er = res
         else:
             miss = mt.SRC_UNRESOLVED if mt.RULES[route_id].requires_model else mt.SRC_FALLBACK
             res = mt.Resolution(None, None, mt.SRC_DEFAULT if m.id == mt.DEFAULT and not mt.RULES[route_id].requires_model else miss)
@@ -112,5 +116,7 @@ def view(route_id: str, resolve=None) -> list:
         fb = mt.RULES[route_id].fallback_label if route_id in mt.RULES else None
         if fb and rv.get("model") is None:
             rv["label"] = fb                     # 모델 인자 없이 도는 방식이 제공자 기본과 다른 Route(agy 의 --effort low)는 그 이름을 보인다
+        if er is not None:
+            rv["effort"] = mt.exec_effort(route_id, er)
         out.append({"id": m.id, "label": m.label, "class": m.cls, "default": m.default, "resolved": rv})
     return out

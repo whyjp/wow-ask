@@ -275,9 +275,8 @@ class ConnectRuntime:
 
     @staticmethod
     def _exec_effort(route_id: str, er: model_tiers.EffortResolution):
-        """실행기에 인자로 넘길 깊이: param 형 Route 에서 실제로 걸린 값만(suffix 형은 모델 id 에 들어 있어 따로 넘기지 않는다)."""
-        rule = model_tiers.RULES.get(route_id)
-        return er.value if rule is not None and rule.effort_mode == "param" and er.source not in ("default", model_tiers.SRC_FALLBACK) else None
+        """실행기에 인자로 넘길 깊이(`model_tiers.exec_effort`)."""
+        return model_tiers.exec_effort(route_id, er)
 
     def _unresolved(self, route_id: str, rs: model_tiers.Resolution) -> bool:
         """모델 인자가 필수인 Route(claude.oauth)인데 단계를 모델로 풀지 못했다."""
@@ -645,7 +644,7 @@ class ConnectRuntime:
                 "id": r.id, "provider": r.provider, "label": r.label, "auth": r.auth, "policy": r.policy,
                 "selectable": self._selectable(r, st, disabled, unavail), "badges": routes.badges(r, r.id == active),
                 "status": st.view(), "gate": g.view() if g.reason != "notice_required" else {"passed": True, "reason": None},
-                "models": models.view(r.id, lambda rid, tier, _e=eff: self._resolution(rid, tier, _e)), "model": m,
+                "models": models.view(r.id, lambda rid, tier, _e=eff: self._resolve_pair(rid, tier, _e)), "model": m,
                 "efforts": models.effort_view(r.id, lambda rid, e, _t=m: self._effort_resolution(rid, _t, e)), "effort": eff,
                 "login": {"kind": routes.login_kind(r), "in_progress": busy or st.state == "logging_in"},
                 "notice": None if nk is None else {"group": nk[0], "key": nk[1], "version": notices.current(*nk)["version"],

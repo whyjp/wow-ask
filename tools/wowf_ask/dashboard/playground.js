@@ -95,11 +95,14 @@
     : r.selectable === true && (BAD_STATES.indexOf(r.status && r.status.state) >= 0 || (cr && cr.ready === false))
       ? '이 경로는 지금 상태에서 질문을 거부할 수 있습니다.' : '');
   // 단계가 가리키는 모델 이름(모델 없이 돌면 서버가 준 이름, 없으면 제공자 기본. 모델이 필수인 경로가 풀지 못했으면 확인 전)
-  function resolvedText(x) {
+  // 그 단계에서 실행 인자로 걸리는 깊이(x.effort)가 있으면 깊이 이름을 덧붙인다(예: 'GPT-6-Luna · 낮음').
+  function resolvedText(x, efforts) {
     if (!x || typeof x !== 'object') return '';
     if (x.source === 'unresolved') return '확인 전';
     if (x.source === 'default' || x.source === 'fallback' || !x.model) return str(x.label) || '제공자 기본';
-    return str(x.label) || str(x.model);
+    const name = str(x.label) || str(x.model);
+    const e = str(x.effort) ? arr(efforts).find((y) => y && y.id === x.effort) : null;
+    return e ? `${name} · ${str(e.label) || x.effort}` : name;
   }
   // 깊이 선택지: 서버가 준 efforts(그 경로가 지원하는 깊이만). 해석 상태가 fallback 이면 걸지 못해 기본으로 실행된다는 뜻이다.
   function effortList(efforts) {
@@ -107,8 +110,8 @@
       id: e.id, label: str(e.label) || e.id, def: !!e.default, res: e.resolved && e.resolved.source === 'fallback' && !e.default ? '적용 안 됨' : '',
     }));
   }
-  function modelList(models) {
-    return arr(models).map((m) => ({ id: m && typeof m.id === 'string' ? m.id : null, label: str(m && m.label) || str(m && m.id) || '기본', def: !!(m && m.default), res: resolvedText(m && m.resolved) }));
+  function modelList(models, efforts) {
+    return arr(models).map((m) => ({ id: m && typeof m.id === 'string' ? m.id : null, label: str(m && m.label) || str(m && m.id) || '기본', def: !!(m && m.default), res: resolvedText(m && m.resolved, efforts) }));
   }
   // 고를 수 있는지는 서버가 준 selectable 하나만 본다(어댑터 있음, 차단 밖, 연동 상태: 대시보드 경로 라디오와 같은 규칙).
   // providers 가 없으면(404 등) capabilities.connect.routes 의 ready 로 대신한다.
@@ -118,7 +121,7 @@
     const rows = arr(prov && prov.routes).filter((r) => r && typeof r.id === 'string');
     if (rows.length) {
       return rows.map((r) => ({
-        id: r.id, label: str(r.label) || r.id, enabled: r.selectable === true, reason: routeReason(r, crs[r.id]), warn: routeWarn(r, crs[r.id]), models: modelList(r.models), efforts: effortList(r.efforts),
+        id: r.id, label: str(r.label) || r.id, enabled: r.selectable === true, reason: routeReason(r, crs[r.id]), warn: routeWarn(r, crs[r.id]), models: modelList(r.models, r.efforts), efforts: effortList(r.efforts),
         web: crs[r.id] && typeof crs[r.id].web === 'boolean' ? crs[r.id].web : null,
       }));
     }

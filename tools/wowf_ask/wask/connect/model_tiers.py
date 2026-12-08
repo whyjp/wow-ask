@@ -16,7 +16,7 @@
 **두 축**(docs/36e 2.5): ① 모델 단계(크기) `default·light·medium·high` ② 추론 깊이 `default·low·medium·high·xhigh`. 둘은 독립이다.
 깊이를 거는 방법은 Route 마다 다르다(`Rule.effort_mode`): `param`(실행 인자로 넘긴다: codex `-c model_reasoning_effort`, claude `--effort`), `suffix`(모델 id 의
 접미사가 깊이다: agy `gemini-<버전>-<계열>-<깊이>`. 이때 크기는 **계열**로 가른다), 없음(`claude.oauth`: 깊이 축을 내지 않는다). 깊이가 `default` 면
-아무것도 덮어쓰지 않는다(제공자 기본).
+그 단계의 `tier_efforts`(기본 단계는 `default_tier` 의 것)를 쓰고, 그 표가 비어 있으면 아무것도 덮어쓰지 않는다(제공자 기본).
 
 계열→단계 표의 갱신: 제공자가 새 계열을 내면 `GROUP_TIERS` 에 한 줄을 더한다. 새 버전은 표를 고치지 않아도 자동으로 고른다.
 """
@@ -94,7 +94,8 @@ class Rule:
     effort_mode: str = ""                               # 추론 깊이를 거는 방법: "param" | "suffix"(모델 id 접미사) | ""(깊이 축 없음)
     efforts: tuple = ()                                 # 이 Route 가 낼 수 있는 깊이(default 제외, EFFORTS 의 부분집합)
     default_effort: str | None = None                   # suffix 형에서 크기를 골랐는데 깊이가 default 일 때 쓰는 접미사
-    tier_efforts: dict = field(default_factory=dict)    # suffix 형: 단계 → 깊이가 default 일 때의 접미사 후보(앞에서부터 목록에 있는 것, 없으면 default_effort)
+    tier_efforts: dict = field(default_factory=dict)    # 단계 → 깊이가 default 일 때 쓸 깊이 후보(앞에서부터). suffix 형: 목록에 있는 접미사(없으면 default_effort).
+                                                        # param 형(목록 Route): 고른 모델이 지원하는 값(`allowed_levels`)을 걸고, 하나도 없으면 걸지 않는다(fallback)
     tier_groups: dict = field(default_factory=dict)     # suffix 형: 단계 → 계열 후보(앞에서부터 목록에 있는 것). 있으면 group_tiers 대신 쓴다(한 계열이 여러 단계를 맡는다)
     fallback_label: str | None = None                   # 모델을 풀지 못했을 때 화면에 보일 이름(실행기가 모델 인자 없이 도는 방식이 제공자 기본과 다를 때)
     sole_group_all_tiers: bool = False                  # 목록에 계열이 하나뿐이면 모든 단계가 그 계열로 풀린다(크기를 가를 수 없다)
@@ -108,10 +109,14 @@ RULES: dict = {
                        # 깊이: CLI `--effort <값>`(도움말: low, medium, high, xhigh, max). 두 번째 축은 xhigh 까지만 낸다. 모델별 지원 여부는 목록이 없어 확인하지 못한다
                        effort_mode="param", efforts=("low", "medium", "high", "xhigh")),
     # `codex debug models`(읽기 전용): visibility 가 list 인 항목. 계열 luna 가벼움, sol 보통, astra 높음. terra 는 어느 단계에도 넣지 않는다.
+    # 기본 단계는 가벼움(luna)에 깊이 low 를 따른다(claude 기본 haiku·agy 기본 hydrogen-low 와 같은 자리, 사용자 지시 2026-12-09).
+    # 근거 [관찰 tiercmp, 12문항]: 모델 인자 없음(codex 내장 기본) acc 80.3·p90 30.6초, luna+low acc 85.2·p90 23.1초.
+    # 라이트 단계도 깊이를 정하지 않으면 low 다(기본과 같다). 보통·높음은 깊이를 정하지 않으면 덮어쓰지 않는다(모델 기본 깊이).
+    # 목록이 없거나 luna 가 low 를 지원하지 않으면 모델·깊이 인자를 붙이지 않는다(제공자 기본).
     "codex.cli": Rule(list_args=("debug", "models"), parser="codex", id_re=re.compile(rf"^gpt-{_VER}-(?P<group>[a-z][a-z0-9]*)$"),
-                      group_tiers={"luna": LIGHT, "sol": MEDIUM, "astra": HIGH},
+                      group_tiers={"luna": LIGHT, "sol": MEDIUM, "astra": HIGH}, default_tier=LIGHT,
                       # 깊이: `-c model_reasoning_effort="<값>"`. 허용 값은 고른 모델의 supported_reasoning_levels(codex 가 max·ultra 도 주지만 두 번째 축은 xhigh 까지만 낸다)
-                      effort_mode="param", efforts=("low", "medium", "high", "xhigh")),
+                      effort_mode="param", efforts=("low", "medium", "high", "xhigh"), tier_efforts={LIGHT: ("low",)}),
     # `agy models`(읽기 전용): `<id>\t<표시명>` 줄. id `gemini-<버전>-<계열>-<깊이>`: 계열이 모델 크기이고 접미사(low·medium·high·xhigh)가 추론 깊이다.
     # 단계 → (계열, 깊이 기본): 기본·가벼움 hydrogen low, 보통 neon low, 높음 neon high(없으면 medium). 기본 단계는 가벼움을 따른다(default_tier).
     # 제공자 기본(Gemini 4 Neon High)은 높음 단계를 명시로 고를 때만 쓴다(사용자 결정 2026-12-09: claude·codex 기본과 같은 자리).
@@ -436,7 +441,8 @@ def resolve_pair(route_id: str, tier: str, effort: str = EFFORT_DEFAULT, entries
 
     - 기본 단계: `default_tier` 가 있는 Route 는 그 단계를 따른다. 서비스 기본이 있는 Route 는 그 값(별칭), 아니면 모델 없음(제공자 기본).
     - 별칭형: 고정 별칭. 목록형: `pick`. 모르는 단계·Route 는 fallback(`requires_model` Route 는 unresolved).
-    - 깊이: `param` 형은 모델과 따로 건다(목록 Route 는 고른 모델이 지원하는 값만, 고정 Route 는 규칙의 값). `suffix` 형은 모델 id 의 접미사로 고른다
+    - 깊이: `param` 형은 모델과 따로 건다(목록 Route 는 고른 모델이 지원하는 값만, 고정 Route 는 규칙의 값). 깊이를 정하지 않았으면 그 단계(기본 단계는
+      `default_tier`)의 `tier_efforts` 후보 중 고른 모델이 지원하는 첫 값을 건다(후보가 없으면 default, 모델을 풀지 못했거나 하나도 지원하지 않으면 fallback). `suffix` 형은 모델 id 의 접미사로 고른다
       (그래서 크기와 깊이가 함께 모델을 정한다; `default_tier` 가 없는 Route 에서 크기가 default 이고 깊이도 default 면 모델 인자를 붙이지 않는다). 깊이 축이 없는 Route 는 요청해도 fallback."""
     rule = RULES.get(route_id)
     ask = effort if effort in EFFORTS and effort != EFFORT_DEFAULT else None
@@ -477,12 +483,26 @@ def resolve_pair(route_id: str, tier: str, effort: str = EFFORT_DEFAULT, entries
             if e is not None:
                 model, label, kind = e.id, e.label, "listed"
     if ask_ok is None:
-        return model, label, kind, None, bad
+        wants = _wants(rule, t, EFFORT_DEFAULT) if ask is None and t is not None else ()
+        if not wants:
+            return model, label, kind, None, bad
+        if rule.list_args:          # 모델을 풀지 못했으면(목록 없음) 기본 깊이도 걸지 않는다: 제공자 기본 모델·깊이
+            allowed = allowed_levels(route_id, entries, model) if model else frozenset()
+        else:
+            allowed = frozenset(rule.efforts)
+        w = next((x for x in wants if x in allowed), None)
+        return (model, label, kind, w, "applied") if w else (model, label, kind, None, "fallback")
     if rule.list_args:
         ok = ask_ok in allowed_levels(route_id, entries, model)
     else:
         ok = True
     return (model, label, kind, ask_ok, "applied") if ok else (model, label, kind, None, "fallback")
+
+
+def exec_effort(route_id: str, er: EffortResolution) -> str | None:
+    """실행기에 인자로 넘길 깊이: param 형 Route 에서 실제로 걸린 값만(suffix 형은 모델 id 에 들어 있어 따로 넘기지 않는다)."""
+    rule = RULES.get(route_id)
+    return er.value if rule is not None and rule.effort_mode == "param" and er.source not in ("default", SRC_FALLBACK) else None
 
 
 def resolve_static(route_id: str, tier: str, entries=None, service_default: str | None = None) -> tuple:

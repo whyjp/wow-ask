@@ -1237,9 +1237,13 @@ def _mock_resolve(route_id, tier):
 
 
 def _mock_effort_resolve(route_id, tier, effort):
-    """모의 깊이 해석. 기본이면 덮어쓰지 않고, 그 외는 건다. codex 라이트(luna)는 최고를 지원하지 않는 것으로 흉내 낸다(적용 안 됨 표시)."""
+    """모의 깊이 해석. 기본이면 그 단계(기본 단계는 default_tier)의 param 형 기본 깊이(`tier_efforts`)를 걸고, 없으면 덮어쓰지 않는다. 그 외는 건다.
+    codex 라이트(luna)는 최고를 지원하지 않는 것으로 흉내 낸다(적용 안 됨 표시)."""
     if effort == "default":
-        return _ctiers.EffortResolution(None, "default")
+        rule = _ctiers.RULES.get(route_id)
+        t = rule.default_tier if rule is not None and tier == "default" and rule.default_tier else tier
+        wants = rule.tier_efforts.get(t, ()) if rule is not None and rule.effort_mode == "param" else ()
+        return _ctiers.EffortResolution(wants[0], _ctiers.SRC_LIVE) if wants else _ctiers.EffortResolution(None, "default")
     if route_id == "codex.cli" and tier == "light" and effort == "xhigh":
         return _ctiers.EffortResolution(None, _ctiers.SRC_FALLBACK)
     return _ctiers.EffortResolution(effort, _ctiers.SRC_LIVE)
@@ -1261,7 +1265,7 @@ def prov_view():
                 "selectable": gate_reason is None and _croutes.linked(PROV["status"][r.id]["state"]), "badges": _croutes.badges(r, r.id == active),
                 "status": dict(PROV["status"][r.id]),
                 "gate": {"passed": gate_reason is None, "reason": gate_reason},
-                "models": _cmodels.view(r.id, _mock_resolve), "model": model,
+                "models": _cmodels.view(r.id, lambda rid, t, _e=effort: (_mock_resolve(rid, t), _mock_effort_resolve(rid, t, _e))), "model": model,
                 "efforts": _cmodels.effort_view(r.id, lambda rid, e, _m=model: _mock_effort_resolve(rid, _m, e)), "effort": effort,
                 "login": {"kind": _croutes.login_kind(r), "in_progress": login_in},
                 "notice": None if nk is None else {"group": nk[0], "key": nk[1], "version": _cnotices.current(*nk)["version"],

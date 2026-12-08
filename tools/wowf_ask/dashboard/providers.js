@@ -674,12 +674,15 @@
     return h('span', { class: `${cls} pv-ic-logo`, 'aria-hidden': 'true' }, h('img', { class: 'pv-ic-img', src: `/static/${file}`, alt: '', width: 20, height: 20 }));
   }
   // 단계가 가리키는 모델 이름(작은 글씨). 해석하지 못했거나 기본 단계면 서버가 준 이름(없으면 제공자 기본)만 보인다. 모델이 필수인 경로(unresolved)는 확인 전이라고 보인다.
-  function resText(m) {
+  // 그 단계에서 실행 인자로 걸리는 깊이(resolved.effort)가 있으면 깊이 이름을 덧붙인다(예: 'GPT-6-Luna · 낮음').
+  function resText(m, efforts) {
     const x = m && m.resolved;
     if (!x || typeof x !== 'object') return '';
     if (x.source === 'unresolved') return '확인 전';
     if (x.source === 'default' || x.source === 'fallback' || !x.model) return str(x.label) || '제공자 기본';
-    return str(x.label) || str(x.model);
+    const name = str(x.label) || str(x.model);
+    const e = str(x.effort) ? arr(efforts).find((y) => y && y.id === x.effort) : null;
+    return e ? `${name} · ${str(e.label) || x.effort}` : name;
   }
   // 고른 단계의 해석 상태 한 줄(모델을 못 찾았거나 목록이 낡았을 때만)
   function modelNote(r) {
@@ -737,7 +740,7 @@
         return h('label', { class: 'pv-model', for: id },
           h('input', { type: 'radio', id, name, value: String(i), checked: m.id === cur, disabled, 'data-fk': `model:${r.id}:${i}`, on: { change: () => chooseModel(r, m.id) } }),
           h('span', { text: m.label }),
-          resText(m) ? h('span', { class: 'pv-model-res', text: resText(m), title: m.resolved && m.resolved.model ? str(m.resolved.model) : '' }) : null);
+          resText(m, r.efforts) ? h('span', { class: 'pv-model-res', text: resText(m, r.efforts), title: m.resolved && m.resolved.model ? str(m.resolved.model) : '' }) : null);
       }));
   }
   function gateLine(r) {

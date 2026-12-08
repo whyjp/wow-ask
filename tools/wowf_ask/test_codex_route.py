@@ -275,5 +275,53 @@ class RuntimeWiringTest(unittest.TestCase):
         self.assertEqual(rt.status.get("codex.cli").state, "rate_limited")
 
 
+def models_listing(**levels) -> str:
+    """`codex debug models` 모양(slug → supported_reasoning_levels)."""
+    return json.dumps({"models": [{"slug": s, "display_name": s.upper(), "visibility": "list",
+                                   "supported_reasoning_levels": [{"effort": e} for e in lv]} for s, lv in levels.items()]})
+
+
+LISTING = models_listing(**{"gpt-6.2-sol": ("low", "medium", "high", "xhigh"), "gpt-6.2-astra": ("low", "medium", "high", "xhigh"),
+                            "gpt-6-luna": ("low", "medium", "high")})
+
+
+class DefaultArgvTest(unittest.TestCase):
+    """기본 질의(단계·깊이 모두 기본)의 실행 인자: 목록이 있으면 라이트 계열 모델과 깊이 low, 없으면 둘 다 붙이지 않는다(가짜 codex 가 받은 argv)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="wowf_codex_argv_", dir=TMP_ROOT)
+
+    def run_default(self, listing):
+        md = ModelDirectory(lambda rid, args: listing, spawn_thread=lambda fn: None)
+        if listing is not None:
+            md.refresh("codex.cli")
+        rt = runtime(acked(store(self.tmp)), model_dir=md)
+        rec = Path(self.tmp) / "rec.json"
+        wire_fake(rt, "answer_no_tools", "--record", str(rec))
+        res = rt.resolve("codex.cli").ask_fn(sv.query_input(BASE_Q), tier="deep")
+        self.assertTrue(res["ok"], res)
+        return json.loads(rec.read_text(encoding="utf-8"))["argv"]
+
+    @staticmethod
+    def pairs(argv, flag):
+        return [argv[i + 1] for i, a in enumerate(argv[:-1]) if a == flag]
+
+    def test_default_query_runs_the_light_model_at_low_depth(self):
+        argv = self.run_default(LISTING)
+        self.assertEqual(self.pairs(argv, "-m"), ["gpt-6-luna"])
+        self.assertIn('model_reasoning_effort="low"', self.pairs(argv, "-c"))
+        self.assertEqual(len([c for c in self.pairs(argv, "-c") if c.startswith("model_reasoning_effort=")]), 1)
+
+    def test_without_a_listing_neither_model_nor_depth_is_set(self):
+        argv = self.run_default(None)
+        self.assertEqual(self.pairs(argv, "-m"), [])
+        self.assertFalse([c for c in self.pairs(argv, "-c") if c.startswith("model_reasoning_effort=")])
+
+    def test_light_model_without_low_runs_without_a_depth_argument(self):
+        argv = self.run_default(models_listing(**{"gpt-6-luna": ("medium", "high"), "gpt-6.2-sol": ("low", "medium")}))
+        self.assertEqual(self.pairs(argv, "-m"), ["gpt-6-luna"])
+        self.assertFalse([c for c in self.pairs(argv, "-c") if c.startswith("model_reasoning_effort=")])
+
+
 if __name__ == "__main__":
     unittest.main()

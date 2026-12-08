@@ -200,7 +200,8 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(mt.resolve_static(CLAUDE, "default", None, "haiku"), ("haiku", "haiku", "alias"))     # 서비스 --model
         self.assertEqual(mt.resolve_static(CLAUDE, "default", None, None), (None, None, "default"))
         self.assertEqual([mt.resolve_static(CLAUDE, t)[0] for t in ("light", "medium", "high")], ["haiku", "sonnet", "opus"])
-        self.assertEqual(mt.resolve_static(CODEX, "default", listed), (None, None, "default"))
+        self.assertEqual(mt.resolve_static(CODEX, "default", listed), ("gpt-6-luna", "GPT-6-LUNA", "listed"))      # codex 기본 단계는 라이트(luna)를 따른다
+        self.assertEqual(mt.resolve_static(CODEX, "default", listed), mt.resolve_static(CODEX, "light", listed))
         self.assertEqual(mt.resolve_static(CODEX, "high", listed)[::2], ("gpt-6.2-astra", "listed"))
         self.assertEqual(mt.resolve_static(CODEX, "high", None), (None, None, "fallback"))
         self.assertEqual(mt.resolve_static(CODEX, "nope", listed), (None, None, "fallback"))
@@ -298,13 +299,21 @@ class DirectoryTest(unittest.TestCase):
         self.assertEqual((d.resolve(CODEX, "medium").model, d.resolve(CODEX, "medium").source), ("gpt-6.2-sol", "live"))
         self.assertEqual(d.pending, [])                                                           # 신선하면 다시 예약하지 않는다
 
-    def test_default_tier_and_alias_routes_never_list(self):
+    def test_alias_routes_never_list(self):
         lister = Lister(CODEX_NOW)
         d = directory(lister)
-        self.assertEqual(d.resolve(CODEX, "default").source, "default")
         self.assertEqual(d.resolve(CLAUDE, "high").model, "opus")
         self.assertEqual(d.resolve(CLAUDE, "default", "haiku").model, "haiku")
         self.assertEqual((d.pending, lister.calls), ([], []))
+
+    def test_codex_default_tier_needs_the_listing_and_falls_back_until_it_arrives(self):
+        lister = Lister(CODEX_NOW)
+        d = directory(lister)
+        r = d.resolve(CODEX, "default")
+        self.assertEqual((r.model, r.label, r.source), (None, None, "fallback"))                 # 목록 전: 모델 인자 없이(제공자 기본)
+        self.assertEqual(len(d.pending), 1)                                                       # 기본 단계도 라이트를 풀려고 목록을 예약한다
+        d.run()
+        self.assertEqual((d.resolve(CODEX, "default").model, d.resolve(CODEX, "default").source), ("gpt-6-luna", "live"))
 
     def test_ttl_expiry_serves_the_old_value_as_cache_and_refreshes_in_background(self):
         clk, lister = Clock(), Lister(CODEX_NOW)
@@ -597,12 +606,11 @@ class RuntimeTest(unittest.TestCase):
             self.assertEqual([m["default"] for m in rows[rid]["models"]], [True, False, False, False])
             self.assertEqual(rows[rid]["model"], "default")
         by = lambda rid: {m["id"]: m["resolved"] for m in rows[rid]["models"]}                   # noqa: E731
-        self.assertEqual(by(CLAUDE)["default"], {"model": "haiku", "label": "haiku", "source": "alias", "stale": False})
+        self.assertEqual(by(CLAUDE)["default"], {"model": "haiku", "label": "haiku", "source": "alias", "stale": False, "effort": None})
         self.assertEqual(by(CLAUDE)["high"]["model"], "opus")
-        self.assertEqual(by(CODEX)["medium"], {"model": "gpt-6.2-sol", "label": "GPT-6.2-SOL", "source": "live", "stale": False})
-        self.assertEqual(by(CODEX)["default"]["source"], "default")
-        self.assertEqual(by(AGY)["high"], {"model": None, "label": "제공자 기본 모델의 낮은 깊이", "source": "fallback", "stale": False})   # 아직 받지 못했다: --effort low 로 돈다
-        self.assertEqual(by(CODEX)["default"]["label"], None)                                                  # 폴백 이름이 없는 Route 는 그대로
+        self.assertEqual(by(CODEX)["medium"], {"model": "gpt-6.2-sol", "label": "GPT-6.2-SOL", "source": "live", "stale": False, "effort": None})
+        self.assertEqual(by(CODEX)["default"], {"model": "gpt-6-luna", "label": "GPT-6-LUNA", "source": "live", "stale": False, "effort": None})   # 기본 = 라이트. 목록이 깊이를 주지 않아 low 를 걸지 않는다
+        self.assertEqual(by(AGY)["high"], {"model": None, "label": "제공자 기본 모델의 낮은 깊이", "source": "fallback", "stale": False, "effort": None})   # 아직 받지 못했다: --effort low 로 돈다
         listed = models.view(AGY, lambda rid, t: mt.Resolution("gemini-4-hydrogen-low", "Gemini 4 Hydrogen (Low)", "live"))
         self.assertEqual({m["resolved"]["label"] for m in listed}, {"Gemini 4 Hydrogen (Low)"})                 # 모델을 풀었으면 폴백 이름을 쓰지 않는다
         self.assertEqual({m["id"]: m["resolved"]["source"] for m in rows[OAUTH]["models"]}["light"], "unresolved")     # 어댑터가 없는 Route: 조회하지 않고 unresolved
@@ -726,7 +734,7 @@ class OauthClassifyTest(unittest.TestCase):
         self.assertEqual(mt.resolve_static(OAUTH, "default", None), (None, None, "unresolved"))
         self.assertEqual(mt.resolve_static(OAUTH, "high", None), (None, None, "unresolved"))
         self.assertEqual(mt.resolve_static(OAUTH, "nope", entries), (None, None, "fallback"))
-        self.assertEqual(mt.resolve_static(CODEX, "default", mt.parse_listing(CODEX, CODEX_NOW)), (None, None, "default"))   # 다른 Route 는 그대로
+        self.assertEqual(mt.resolve_static(CLAUDE, "default", None, "haiku"), ("haiku", "haiku", "alias"))   # 별칭형은 서비스 --model 그대로
 
     def test_parse_anthropic_shapes(self):
         e = mt.parse_listing(OAUTH, oauth_json(("claude-haiku-5-5", "2026-11-01T00:00:00Z")))
@@ -1003,8 +1011,9 @@ class EffortAxisTest(unittest.TestCase):
 
     def test_codex_default_size_uses_only_depths_every_listed_model_supports(self):
         es = mt.parse_listing(CODEX, CODEX_LV)
-        self.assertEqual(mt.resolve_pair(CODEX, "default", "medium", es), (None, None, "default", "medium", "applied"))
-        self.assertEqual(mt.resolve_pair(CODEX, "default", "xhigh", es)[3:], (None, "fallback"))      # luna 가 지원하지 않아 모델이 정해지지 않은 상태에서는 걸지 않는다
+        self.assertEqual(mt.resolve_pair(CODEX, "default", "medium", es), ("gpt-6-luna", "gpt_6_luna", "listed", "medium", "applied"))   # 기본 단계 = 라이트(luna)
+        self.assertEqual(mt.resolve_pair(CODEX, "default", "xhigh", es), ("gpt-6-luna", "gpt_6_luna", "listed", None, "fallback"))      # luna 가 지원하지 않는다: 걸지 않는다
+        self.assertEqual(mt.allowed_levels(CODEX, es, None), frozenset({"low", "medium", "high"}))     # 모델을 풀지 못했을 때는 목록 공통 값만
 
     def test_unknown_levels_do_not_override(self):
         es = mt.parse_listing(CODEX, codex_levels_json(gpt_6_sol=None, gpt_6_luna=None))
@@ -1125,6 +1134,74 @@ class ClaudeEffortTest(unittest.TestCase):
         self.assertEqual(rt2.resolve(CLAUDE, "default", "default").cache_route, "claude_cli|haiku")                     # 선택 없음·기본 깊이: 이전 서명
 
 
+class CodexDefaultTierTest(unittest.TestCase):
+    """codex.cli 기본 단계 = 라이트(luna) + 깊이 low(claude 기본 haiku·agy 기본 hydrogen-low 와 같은 자리). 모델 id 는 목록에서 푼다."""
+
+    def test_resolution_table_for_every_tier_and_depth(self):
+        es = mt.parse_listing(CODEX, CODEX_LV)
+        luna, sol, astra = ("gpt-6-luna", "gpt_6_luna", "listed"), ("gpt-6.2-sol", "gpt_6P2_sol", "listed"), ("gpt-6.2-astra", "gpt_6P2_astra", "listed")
+        want = {
+            ("default", "default"): (*luna, "low", "applied"), ("light", "default"): (*luna, "low", "applied"),
+            ("medium", "default"): (*sol, None, "default"), ("high", "default"): (*astra, None, "default"),
+            ("default", "low"): (*luna, "low", "applied"), ("default", "medium"): (*luna, "medium", "applied"),
+            ("default", "high"): (*luna, "high", "applied"), ("default", "xhigh"): (*luna, None, "fallback"),
+            ("light", "medium"): (*luna, "medium", "applied"), ("light", "xhigh"): (*luna, None, "fallback"),
+            ("medium", "low"): (*sol, "low", "applied"), ("medium", "xhigh"): (*sol, "xhigh", "applied"),
+            ("high", "low"): (*astra, "low", "applied"), ("high", "xhigh"): (*astra, "xhigh", "applied"),
+        }
+        for (tier, eff), w in want.items():
+            self.assertEqual(mt.resolve_pair(CODEX, tier, eff, es), w, (tier, eff))
+
+    def test_the_model_comes_from_the_listing_not_a_fixed_id(self):
+        es = mt.parse_listing(CODEX, codex_levels_json(gpt_7_luna=("low", "medium"), gpt_6_luna=("low",), gpt_7_sol=ALL_LV))
+        self.assertEqual(mt.resolve_pair(CODEX, "default", "default", es)[::3], ("gpt-7-luna", "low"))          # 가장 높은 버전의 luna
+
+    def test_no_low_on_the_light_model_means_no_depth_argument(self):
+        es = mt.parse_listing(CODEX, codex_levels_json(gpt_6_luna=("medium", "high"), gpt_6P2_sol=ALL_LV))
+        self.assertEqual(mt.resolve_pair(CODEX, "default", "default", es), ("gpt-6-luna", "gpt_6_luna", "listed", None, "fallback"))
+        self.assertIsNone(mt.exec_effort(CODEX, mt.EffortResolution(None, mt.SRC_FALLBACK)))
+
+    def test_unknown_levels_or_no_listing_fall_back_to_the_provider_default(self):
+        unknown = mt.parse_listing(CODEX, codex_levels_json(gpt_6_luna=None, gpt_6P2_sol=ALL_LV))
+        self.assertEqual(mt.resolve_pair(CODEX, "default", "default", unknown), ("gpt-6-luna", "gpt_6_luna", "listed", None, "fallback"))
+        self.assertEqual(mt.resolve_pair(CODEX, "default", "default", None), (None, None, "fallback", None, "fallback"))     # 목록 없음: -m 도 깊이도 없다
+        no_luna = mt.parse_listing(CODEX, codex_levels_json(gpt_6P2_sol=ALL_LV, gpt_6P2_astra=ALL_LV))
+        self.assertEqual(mt.resolve_pair(CODEX, "default", "default", no_luna), (None, None, "fallback", None, "fallback"))  # 공통 값에 low 가 있어도 모델 없이는 걸지 않는다
+
+    def test_siwc_default_tier_is_unchanged(self):
+        es = mt.parse_listing("openai.siwc", CODEX_LV)
+        self.assertEqual(mt.RULES["openai.siwc"].default_tier, mt.MEDIUM)
+        self.assertEqual(mt.resolve_pair("openai.siwc", "default", "default", es), ("gpt-6.2-sol", "gpt_6P2_sol", "listed", None, "default"))
+        self.assertEqual(mt.resolve_pair("openai.siwc", "light", "default", es), ("gpt-6-luna", "gpt_6_luna", "listed", None, "default"))
+
+    def test_other_routes_keep_their_default_depth(self):
+        self.assertEqual(mt.resolve_pair(CLAUDE, "default", "default", None, "haiku"), ("haiku", "haiku", "alias", None, "default"))
+        self.assertEqual(mt.resolve_pair(CLAUDE, "light", "default"), ("haiku", "haiku", "alias", None, "default"))
+        agy = mt.parse_listing(AGY, AGY_NOW)
+        self.assertEqual(mt.resolve_pair(AGY, "default", "default", agy), ("gemini-4-hydrogen-low", "Gemini-4-Hydrogen-Low", "listed", "low", "default"))
+        self.assertIsNone(mt.exec_effort(AGY, mt.EffortResolution("low", "default")))                       # 접미사형은 깊이 인자를 따로 넘기지 않는다
+
+    def test_runtime_passes_luna_and_low_to_the_executor_for_a_default_query(self):
+        tmp = Path(tempfile.mkdtemp(prefix="wowf_cxdefault_", dir=TMP_ROOT))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+        d = directory(Lister(lambda rid: CODEX_LV))
+        rt = ConnectRuntime(store(tmp), None, cache_route=sv.cache_route, environ={}, runner=GuardRunner(), model_dir=d)
+        rt._auth[CODEX] = LoggedIn(rt.ctx)
+        seen = []
+        rt._ask_fn = lambda route, model, *eff: seen.append((model, eff)) or (lambda *a, **k: None)
+        before = rt.resolve(CODEX)                                                              # 목록 전: 모델·깊이 인자 없이
+        self.assertEqual((before.resolution["source"], before.effort_resolution["source"]), ("fallback", "fallback"))
+        self.assertRegex(before.cache_route, r"\|~default$")
+        d.refresh(CODEX)
+        r = rt.resolve(CODEX)
+        self.assertEqual((r.model, r.tier, r.effort, r.effort_resolution["value"]), ("gpt-6-luna", "default", "default", "low"))
+        self.assertRegex(r.cache_route, r"^codex_cli\.[0-9a-f]{8}\|gpt-6-luna\+low$")
+        self.assertEqual(seen, [(None, ()), ("gpt-6-luna", ("low",))])
+        row = {m["id"]: m["resolved"] for m in next(x for x in rt.providers_view()["routes"] if x["id"] == CODEX)["models"]}
+        self.assertEqual((row["default"]["label"], row["default"]["effort"]), ("gpt_6_luna", "low"))      # 화면: 기본 = 라이트 Luna · 낮음
+        self.assertEqual((row["medium"]["model"], row["medium"]["effort"]), ("gpt-6.2-sol", None))
+
+
 class EffortRuntimeTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="wowf_effort_rt_", dir=TMP_ROOT))
@@ -1177,10 +1254,12 @@ class EffortRuntimeTest(unittest.TestCase):
         deep = rt.resolve(CODEX, "high", "xhigh").cache_route
         self.assertEqual(deep, base + "+xhigh")
         self.assertNotEqual(rt.resolve(CODEX, "high", "high").cache_route, deep)
-        luna = rt.resolve(CODEX, "light", "xhigh")                                             # 걸 수 없는 깊이는 덮어쓰지 않으므로 서명도 그대로
-        self.assertEqual((luna.effort_resolution["source"], luna.cache_route), ("fallback", rt.resolve(CODEX, "light").cache_route))
-        self.assertRegex(rt.resolve(CODEX, "default").cache_route, r"\|~default$")
-        self.assertRegex(rt.resolve(CODEX, "default", "high").cache_route, r"\|~default\+high$")
+        luna = rt.resolve(CODEX, "light", "xhigh")                                             # 걸 수 없는 깊이는 덮어쓰지 않으므로 서명에 깊이가 없다
+        self.assertEqual((luna.effort_resolution["source"], luna.cache_route), ("fallback", base.replace("gpt-6.2-astra", "gpt-6-luna")))
+        self.assertEqual(rt.resolve(CODEX, "light").cache_route, base.replace("gpt-6.2-astra", "gpt-6-luna+low"))     # 라이트는 깊이를 정하지 않으면 low 를 건다
+        self.assertEqual(rt.resolve(CODEX, "default").cache_route, rt.resolve(CODEX, "light").cache_route)          # 기본 = 라이트+low
+        self.assertEqual(rt.resolve(CODEX, "default", "high").cache_route, base.replace("gpt-6.2-astra", "gpt-6-luna+high"))
+        self.assertRegex(rt.resolve(CODEX, "medium").cache_route, r"\|gpt-6\.2-sol$")                              # 미디엄은 덮어쓰지 않는다
         sig = lambda r: r.cache_route.rsplit("|", 1)[1]                                        # noqa: E731
         self.assertEqual(sig(rt.resolve(AGY, "default")), "gemini-4-hydrogen-low")             # agy 기본 단계는 가벼움(low)을 풀어 그 모델 id 가 서명이다
         self.assertEqual(sig(rt.resolve(AGY, "default", "high")), "gemini-4-hydrogen-high+high")
@@ -1206,7 +1285,8 @@ class EffortRuntimeTest(unittest.TestCase):
         self.assertEqual(set(by["low"]), {"id", "label", "default", "resolved"})
         self.assertEqual(by["high"]["resolved"], {"value": "high", "source": "live", "stale": False})
         self.assertEqual(by["xhigh"]["resolved"]["source"], "fallback")                       # 고른 모델(luna)이 지원하지 않는다
-        self.assertEqual(by["default"]["resolved"]["source"], "default")
+        self.assertEqual(by["default"]["resolved"], {"value": "low", "source": "live", "stale": False})   # 라이트의 기본 깊이
+        self.assertEqual({m["id"]: m["resolved"]["effort"] for m in codex["models"]}, {"default": "high", "light": "high", "medium": "high", "high": "high"})   # 고른 깊이(high)를 모든 단계가 지원
         self.assertEqual((rows[OAUTH]["efforts"], rows[OAUTH]["effort"]), ([], "default"))
         self.assertEqual(rt.providers_view()["selection"], {"route": CODEX, "model": "light", "effort": "high"})      # 활성 경로의 기억된 값
 
