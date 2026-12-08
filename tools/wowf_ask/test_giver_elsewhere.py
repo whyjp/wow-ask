@@ -460,7 +460,8 @@ class Harness(unittest.TestCase):
         for t in self.ZONE_QS:
             h = C.harness_for({"text": t})
             self.assertEqual(h.count(C.ZONE_QUEST_NOTICE), 1, t)
-            self.assertEqual(h, C.harness_prompt(C.plan_for(t).categories, C.plan_for(t).mode) + C.ZONE_QUEST_NOTICE, t)    # 기본 하네스는 그대로, 꼬리만
+            # 기본 하네스는 그대로, 꼬리만(퀘스트 답 골격 뒤에 온다)
+            self.assertEqual(h, C.harness_prompt(C.plan_for(t).categories, C.plan_for(t).mode) + C.QUEST_SHAPE_NOTICE + C.ZONE_QUEST_NOTICE, t)
         for t in self.OTHER_QS:
             self.assertNotIn(C.ZONE_QUEST_NOTICE, C.harness_for({"text": t}), t)
         self.assertNotIn(C.ZONE_QUEST_NOTICE, C.harness_for({"text": "퀘스트"}))
