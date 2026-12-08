@@ -752,15 +752,16 @@ class RouteTest(Base):
         self.run_one(self.pinned("claude.cli"))
         self.assertEqual([(c.route_id, c.model) for c in self.rt.made if c.calls], [("claude.cli", "haiku")])
 
-    def test_unverified_route_is_reachable_by_pinning_without_dev_switch(self):
-        """관문 전(selectable=False) 경로는 지정 질의로 쓸 수 있고(A-17), 활성 경로로는 고를 수 없다."""
+    def test_linked_transfer_route_is_selectable_and_pinnable(self):
+        """전송 고지를 확인하고 연동된 경로는 활성 경로로도 고르고 지정 질의로도 쓴다(개발 스위치 없음)."""
         self.make_routed(status={"codex.cli": "logged_in"})
         ack_route(self.rt, "codex.cli")
-        self.assertFalse(routes.selectable(routes.get("codex.cli")))
+        self.assertTrue(routes.selectable(routes.get("codex.cli")))
         self.assertEqual(self.rt.resolve("codex.cli").gate.passed, True)
-        with self.assertRaises(selection.GateRejected) as cm:
-            self.rt.select("codex.cli", None, self.rt.settings.snapshot()["rev"])
-        self.assertEqual(cm.exception.result.reason, "not_eligible")
+        card = next(x for x in self.rt.providers_view()["routes"] if x["id"] == "codex.cli")
+        self.assertEqual((card["selectable"], card["badges"]), (True, []))
+        out = self.rt.select("codex.cli", None, self.rt.settings.snapshot()["rev"])
+        self.assertEqual(out["selection"]["route"], "codex.cli")
         r, rec = self.run_one(self.pinned("codex.cli"))
         self.assertEqual(rec["status"], "done")
         self.assertEqual([(c.route_id, c.model) for c in self.rt.made if c.calls], [("codex.cli", None)])
@@ -773,16 +774,6 @@ class RouteTest(Base):
         r, rec = self.run_one(self.pinned("codex.cli", None, effort="high"))
         self.assertEqual(rec["status"], "done")
         self.assertEqual([c.effort for c in self.rt.made if c.calls], [None])                                  # 목록이 없어 깊이를 걸지 못한다: 덮어쓰지 않는다
-
-    def test_unverified_route_with_dev_switch_env(self):
-        from unittest import mock
-        with mock.patch.dict(os.environ, {routes.DEV_UNGATED_ENV: "codex.cli"}):
-            self.make_routed(status={"codex.cli": "logged_in"})
-            ack_route(self.rt, "codex.cli")
-            self.assertTrue(routes.selectable(routes.get("codex.cli")))
-            r, rec = self.run_one(self.pinned("codex.cli"))
-        self.assertEqual(rec["status"], "done")
-        self.assertEqual([c.route_id for c in self.rt.made if c.calls], ["codex.cli"])
 
     def test_no_route_option_follows_active_selection_as_before(self):
         self.make_routed()

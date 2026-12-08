@@ -1,4 +1,4 @@
-"""codex.cli 경로(docs/36e B5): 관문 전 선택 거부(GATE 행), 서명 재료·등록, 런타임 연결, 가짜 Codex 로 끝까지(하네스 → 실행기 → 가짜 CLI).
+"""codex.cli 경로(docs/36e B5): 선택(전송 고지·차단 스위치), 서명 재료·등록, 런타임 연결, 가짜 Codex 로 끝까지(하네스 → 실행기 → 가짜 CLI).
 
 python -X utf8 -m unittest test_codex_route   (tools/wowf_ask 폴더에서. 실제 codex 를 부르지 않는다)
 """
@@ -6,7 +6,6 @@ import test_support_guard as testguard
 
 testguard.install()       # 실제 벤더 CLI 실행 시도를 막는다(단독 실행에서도)
 import ast
-import contextlib
 import getpass
 import json
 import os
@@ -32,7 +31,6 @@ from test_service import BASE_Q  # noqa: E402
 
 FAKE = HERE / "testdata" / "fake_cli" / "fake_codex.py"
 TMP_ROOT = os.environ.get("WASK_TEST_TMP") or None
-GATE_PASSED = {"versions": "0.172.0..0.172.0", "date": "2026-12-09"}
 
 
 def store(tmp):
@@ -42,17 +40,6 @@ def store(tmp):
 def acked(st):
     st.set_ack("transfer", "openai", notices.current("transfer", "openai")["version"])
     return st
-
-
-@contextlib.contextmanager
-def gate_passed():
-    old = dict(routes.GATE)
-    routes.GATE["codex.cli"] = dict(GATE_PASSED)
-    try:
-        yield
-    finally:
-        routes.GATE.clear()
-        routes.GATE.update(old)
 
 
 def runtime(st, **kw):
@@ -71,56 +58,45 @@ def wire_fake(rt, scenario, *extra):
     return auth
 
 
-class GateRefusalTest(unittest.TestCase):
-    """관문 전(GATE["codex.cli"] 가 None)에는 활성 경로로 고를 수 없다. 이 행을 고치는 것은 유료 관문 통과 뒤 사람의 일이다."""
+class SelectionTest(unittest.TestCase):
+    """codex.cli 는 매니페스트상 고를 수 있다. 선택은 전송 고지 확인을 요구하고, 차단 스위치는 모든 시점에서 막는다."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="wowf_codex_route_", dir=TMP_ROOT)
 
-    def test_gate_row_is_still_closed_in_code(self):
-        self.assertIsNone(routes.GATE["codex.cli"])
-        self.assertFalse(routes.gate_passed("codex.cli"))
-        self.assertFalse(routes.selectable(routes.get("codex.cli")))
-        self.assertIn(routes.BADGE_UNVERIFIED, routes.badges(routes.get("codex.cli"), False))
+    def test_manifest_allows_selection_without_badge(self):
+        self.assertTrue(routes.selectable(routes.get("codex.cli")))
+        self.assertEqual(routes.badges(routes.get("codex.cli"), False), [])
 
-    def test_check_select_refuses_with_not_eligible_even_after_the_notice(self):
-        for doc in ({}, {"ack": {"transfer": {"openai": {"version": notices.current("transfer", "openai")["version"], "at": 1}}}}):
-            g = gate.check_select("codex.cli", None, doc)
-            self.assertEqual((g.passed, g.reason), (False, "not_eligible"))
+    def test_check_select_needs_only_the_transfer_notice(self):
+        self.assertEqual(gate.check_select("codex.cli", "default", {}).reason, "notice_required")
+        doc = {"ack": {"transfer": {"openai": {"version": notices.current("transfer", "openai")["version"], "at": 1}}}}
+        self.assertTrue(gate.check_select("codex.cli", "default", doc).passed)
 
-    def test_runtime_select_is_rejected_and_nothing_is_saved(self):
+    def test_runtime_select_saves_after_the_notice(self):
         st = acked(store(self.tmp))
+        rt = runtime(st)
+        out = rt.select("codex.cli", None, st.snapshot()["rev"])
+        self.assertEqual(out["selection"]["route"], "codex.cli")
+        self.assertEqual(selection.current(st.snapshot())["route"], "codex.cli")
+
+    def test_runtime_select_without_notice_is_rejected_and_nothing_is_saved(self):
+        st = store(self.tmp)
         rt = runtime(st)
         rev = st.snapshot()["rev"]
         with self.assertRaises(GateRejected) as cm:
             rt.select("codex.cli", None, rev)
-        self.assertEqual(cm.exception.result.reason, "not_eligible")
+        self.assertEqual(cm.exception.result.reason, "notice_required")
         self.assertEqual(st.snapshot()["rev"], rev)
-        self.assertIsNone(selection.current(st.snapshot())["route"])
 
-    def test_opening_the_gate_row_is_what_enables_selection(self):
+    def test_active_selection_runs_on_the_active_path(self):
         st = acked(store(self.tmp))
         rt = runtime(st)
-        with gate_passed():
-            out = rt.select("codex.cli", None, st.snapshot()["rev"])
-            self.assertEqual(out["selection"]["route"], "codex.cli")
-        self.assertIsNone(routes.GATE["codex.cli"])                          # 컨텍스트가 끝나면 닫힌다
-
-    def test_hand_edited_selection_does_not_run_codex_on_the_active_path(self):
-        st = store(self.tmp)
-        with gate_passed():
-            acked(st)
-            rt = runtime(st)
-            rt.select("codex.cli", None, st.snapshot()["rev"])
-        wire_fake(rt, "answer_no_tools")                                    # 관문이 닫힌 뒤 설정 파일에 남은 선택
+        rt.select("codex.cli", None, st.snapshot()["rev"])
         r = rt.resolve()
-        self.assertEqual(r.route.id, "codex.cli")
-        self.assertEqual((r.gate.passed, r.gate.reason, r.gate.detail), (False, errors.POLICY_BLOCKED, {"cause": "not_eligible"}))
-        res = r.ask_fn(sv.query_input(BASE_Q), tier="deep")
-        self.assertEqual((res["ok"], res["error_kind"]), (False, errors.POLICY_BLOCKED))
+        self.assertEqual((r.route.id, r.gate.passed), ("codex.cli", True))
 
-    def test_explicit_route_path_passes_the_gate_a17(self):
-        # playground 의 경로 지정은 selectable 을 보지 않는다(A-17). 고지 확인만 있으면 통과한다
+    def test_explicit_route_path_passes_with_the_notice_a17(self):
         rt = runtime(acked(store(self.tmp)))
         r = rt.resolve("codex.cli")
         self.assertTrue(r.gate.passed)
@@ -133,10 +109,9 @@ class GateRefusalTest(unittest.TestCase):
     def test_disabled_route_is_refused_everywhere(self):
         st = acked(store(self.tmp))
         rt = runtime(st, environ={"WASK_DISABLE_ROUTES": "codex.cli"})
-        with gate_passed():
-            with self.assertRaises(GateRejected) as cm:
-                rt.select("codex.cli", None, st.snapshot()["rev"])
-            self.assertEqual(cm.exception.result.reason, "policy_blocked")
+        with self.assertRaises(GateRejected) as cm:
+            rt.select("codex.cli", None, st.snapshot()["rev"])
+        self.assertEqual(cm.exception.result.reason, "policy_blocked")
         self.assertEqual(rt.resolve("codex.cli").gate.reason, "policy_blocked")
 
 

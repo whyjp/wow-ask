@@ -1110,7 +1110,7 @@ def usage_view():
 # 실제 서비스의 /api/providers* 와 같은 모양을 준다. Route·모델·안내 문안은 wask.connect 의 상수를 그대로 쓴다(화면 문구가 서비스와 같아진다).
 # 시나리오는 GET /api/__mock/providers?s=<이름>&... 로 바꾼다(이 경로는 목업에만 있다). 쓰기는 메모리 상태만 바꾼다. 실제 로그인·호출은 없다.
 #   s=first      선택 없음(처음 실행): claude.cli 로그인됨, oauth 로그아웃, agy 확인 안 됨, codex 설치 안 됨
-#   s=ready      claude.cli 선택됨·준비됨    s=oauth    claude.oauth 선택됨·로그인됨    s=allok  네 경로 모두 로그인됨(codex·agy 는 관문 전)
+#   s=ready      claude.cli 선택됨·준비됨    s=oauth    claude.oauth 선택됨·로그인됨    s=allok  네 경로 모두 로그인됨
 #   s=404        /api/providers 가 404(오래된 서비스. 가드는 건너뛰어야 한다)
 #   set=<route>:<state>[,...]  경로 상태를 덮어쓴다(state 는 status.state 값)   env=<route>:<KEY>[,...]  환경 변수 이름 표시
 #   receive=paste|loopback  oauth 로그인 받기 방식(agy 는 늘 paste)   hold=1  로그인 진행 상태를 끝내지 않는다   termfail=1  터미널 열기 실패(501)
@@ -1247,12 +1247,12 @@ def prov_view():
             effort = PROV["selection"].get("efforts", {}).get(r.id, "default")
             login_in = PROV["status"][r.id]["state"] == "logging_in"
             no_adapter = PROV["status"][r.id]["state"] == "unavailable"
-            gate_ok = _croutes.gate_passed(r.id) and not no_adapter
+            gate_reason = "adapter_missing" if no_adapter else (None if _croutes.selectable(r) else "not_eligible")
             out.append({
                 "id": r.id, "provider": r.provider, "label": r.label, "auth": r.auth, "policy": r.policy,
-                "selectable": _croutes.selectable(r) and not no_adapter, "badges": _croutes.badges(r, r.id == active),
+                "selectable": gate_reason is None and _croutes.linked(PROV["status"][r.id]["state"]), "badges": _croutes.badges(r, r.id == active),
                 "status": dict(PROV["status"][r.id]),
-                "gate": {"passed": gate_ok, "reason": "adapter_missing" if no_adapter else (None if gate_ok else "not_eligible")},
+                "gate": {"passed": gate_reason is None, "reason": gate_reason},
                 "models": _cmodels.view(r.id, _mock_resolve), "model": model,
                 "efforts": _cmodels.effort_view(r.id, lambda rid, e, _m=model: _mock_effort_resolve(rid, _m, e)), "effort": effort,
                 "login": {"kind": _croutes.login_kind(r), "in_progress": login_in},
@@ -1505,8 +1505,6 @@ def _pg_gate(route, model):
         return 409, {"error": "invalid", "message": "경로 지정 값이 올바르지 않습니다: options.model", "field": "options.model", "route": route}
     if row["gate"]["reason"] == "adapter_missing":
         return _pg_route_error("adapter_missing", route)
-    if not row["selectable"]:
-        return _pg_route_error("policy_blocked", route)
     if row["notice"] and not row["notice"]["acked"]:
         return _pg_route_error("notice_required", route, row["notice"])
     code = {"logged_out": "auth_required", "expired": "auth_required", "not_installed": "cli_missing", "version_unsupported": "cli_version_unsupported"}.get(row["status"]["state"])

@@ -115,7 +115,7 @@
 ### 5.1 실행기 구성
 - `ClaudeCliExecutor`: 유지. 실행 파일 탐색 위치에 Agent SDK 휠 동봉 `claude` 를 추가하는 방안은 8절 D2·D4.
 - `AgyCliExecutor`: 유지. `agy acp` 상주 방식은 검토 대상(ACP 의 MCP 주입·권한·스키마 지원은 `[미검증]`). 로그인은 `agy acp --login` 을 창 없는 자식으로 돌리고 사용자가 붙여 넣은 승인 코드를 stdin 으로 한 번 넘기는 방식이다(36e 4.3). 자격 증명은 `agy` 가 저장하고 와스크는 읽지 않으므로 공식 런타임 밖에서 자격 증명을 쓰는 일이 없다 `[설계 판단]`.
-- `CodexCliExecutor`: 옵션 경로 `[결정]`. SIWC 가 관문을 통과한 뒤에는 기본 목록에서 내리고 폴백으로만 둔다.
+- `CodexCliExecutor`: 옵션 경로 `[결정]`. SIWC 실호출 확인(W7)이 끝나면 기본 목록에서 내리고 폴백으로만 둔다.
 - `LoopExecutor(provider)`: 전송(`AnthropicMessages` | `OpenAIResponses` 신규) + 도구(`tool_host.py`) + 인증(`connect/oauth/*`).
 
 ### 5.2 구현 항목
@@ -152,7 +152,7 @@
 | W4 | `/v1/models` → `model_tiers` | 작음 | 가짜 응답 |
 | W5 | `web_fetch`(`feat/webtools` 의 차단 규칙 재사용) | 작음~중간 | 차단 대상·크기 상한 |
 | W6 | `cli_locate` 가 동봉 claude 를 찾게 함(D2 결정 뒤) | 작음 | 가짜 설치 폴더 |
-| W7 | 실제 호출 관문 | — | 사용자 승인 뒤 SIWC 로그인 1회와 질의 3~5개(도구, 구조화 답, 취소). 결과를 관문(GATE)에 기록 |
+| W7 | 실호출 확인 절차 | — | 사용자 승인 뒤 SIWC 로그인 1회와 질의 3~5개(도구, 구조화 답, 취소). 결과는 보고서에 남긴다. 코드에는 관문 장치가 없다: 그 전까지 `routes.ADAPTERS["openai.siwc"]=False` 로 두면 선택·로그인·추론이 `adapter_missing` 으로 막히고, 확인 뒤 그 값을 `True` 로 바꾼다(36e 4.4 선택 가능 규칙) |
 
 선행: CLI 경로의 도구·웹 호출 보완(`feat/webtools`: `wowweb`, codex MCP 자동 승인, agy 내장 도구 처리) 확인 `[결정]`. W7 은 사용자 승인 전에는 실제 로그인·유료 호출을 하지 않는다. 표시 조건(2.1)은 W3 에 포함한다.
 
@@ -166,7 +166,7 @@
 | D4 | 동봉 claude 배포 방식 | 필수 의존 / 선택 의존 / 첫 실행 다운로드 | 선택 의존 또는 첫 실행 다운로드(라이선스 확인 뒤) | 대기 |
 | D5 | 웹 도구 | 제공자 내장 / 우리 `web_fetch` | 우리 `web_fetch` | 권고 |
 | D6 | 약관 위험 수용 범위 | 공식 프로그램만 기본 / 모방 포함 | 공식 프로그램(SIWC, Agent SDK)만 기본으로 켠다. 모방은 기본 꺼짐 + 고지 | 대기 |
-| D7 | 표시(A-06·A-07) | — | SIWC 가 관문을 통과하면 OpenAI 카드를 "ChatGPT 로그인" 으로 바꾼다 | 권고 |
+| D7 | 표시(A-06·A-07) | — | SIWC 실호출 확인(W7)이 끝나면 OpenAI 카드를 "ChatGPT 로그인" 으로 바꾼다 | 권고 |
 
 ## 8. 미검증 목록
 - Anthropic 현재 정책: 2026-06-15 크레딧 풀이 적용 중인지, Agent SDK 를 쓰는 제3자 앱이 구독 로그인을 받아도 되는 조건. 공식 원문 미확인.

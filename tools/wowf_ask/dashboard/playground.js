@@ -67,7 +67,7 @@
     logged_in: '로그인됨', expiring: '곧 만료', expired: '만료됨', rate_limited: '사용 한도에 도달함', policy_blocked: '사용할 수 없음',
     unavailable: '이 빌드에서는 쓸 수 없음', unknown: '확인 안 됨',
   };
-  const GATE_TEXT = { adapter_missing: '이 빌드에는 연결 어댑터가 없음', not_eligible: '관문 전' };
+  const REFUSE_TEXT = { adapter_missing: '이 빌드에는 연결 어댑터가 없음', not_eligible: '활성 경로로 고를 수 없음', policy_blocked: '사용할 수 없음' };
   const LIMIT_WARN = '이 경로는 사용 한도에 도달했습니다. 보내도 한도 안내만 받습니다.';     // 보내기는 막지 않는다(사용자 결정)
   const BAD_STATES = ['not_installed', 'version_unsupported', 'logged_out', 'expired', 'policy_blocked', 'rate_limited', 'unavailable'];
   const SETUP_REASON = {
@@ -80,16 +80,13 @@
   };
   const stateText = (st) => STATE_TEXT[st && st.state] || `확인하지 못한 상태(${str(st && st.state) || '없음'})`;
   const reasonText = (code) => SETUP_REASON[code] || (code ? `준비되지 않았습니다(${str(code)}).` : '준비되지 않았습니다.');
-  // 경로 행 하나의 사유: 상태, 연결 준비, 관문, 고를 수 없음 순. 고를 수 있는 행에도 상태는 늘 붙는다
+  // 경로 행 하나의 사유: 상태, 연결 준비, 선택 거부, 고를 수 없음 순. 고를 수 있는 행에도 상태는 늘 붙는다
   function routeReason(r, cr) {
     const parts = [stateText(r.status)];
     if (cr && cr.ready === false) parts.push(`준비 안 됨: ${reasonText(cr.reason)}`);
     else if (cr && cr.ready === true) parts.push('준비됨');
-    const gate = r.gate || {};
-    if (gate.passed === false) {
-      const g = GATE_TEXT[gate.reason] || (gate.reason ? `관문: ${str(gate.reason)}` : '관문 전');
-      parts.push(r.selectable === true ? `${g}(개발 시험으로 고를 수 있음)` : g);
-    }
+    const g = r.gate || {};
+    if (g.passed === false) parts.push(REFUSE_TEXT[g.reason] || (g.reason ? `선택 거부: ${str(g.reason)}` : '선택 거부'));
     if (r.selectable !== true) parts.push('고를 수 없음');
     return parts.join(' · ');
   }
@@ -113,7 +110,8 @@
   function modelList(models) {
     return arr(models).map((m) => ({ id: m && typeof m.id === 'string' ? m.id : null, label: str(m && m.label) || str(m && m.id) || '기본', def: !!(m && m.default), res: resolvedText(m && m.resolved) }));
   }
-  // 고를 수 있는지는 서버가 준 selectable 하나만 본다. providers 가 없으면(404 등) capabilities.connect.routes 의 ready 로 대신한다.
+  // 고를 수 있는지는 서버가 준 selectable 하나만 본다(어댑터 있음, 차단 밖, 연동 상태: 대시보드 경로 라디오와 같은 규칙).
+  // providers 가 없으면(404 등) capabilities.connect.routes 의 ready 로 대신한다.
   function routeChoices(prov, connect) {
     const crs = {};
     for (const c of arr(connect && connect.routes)) if (c && typeof c.id === 'string') crs[c.id] = c;
