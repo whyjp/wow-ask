@@ -8,8 +8,9 @@ NotImplementedError 로 거절한다(runtime 이 unsupported_capability 로 끝�
 
 루프(`ToolLoop.run`):
 1. 도구 호스트가 아는 도구와 `req.tools` 의 교집합만 모델에 보인다(웹 도구는 없다). 이벤트의 도구 이름은 정규 이름 `mcp__<서버>__<도구>`.
-2. 구조화 답은 `StructuredOutput` 도구(입력 스키마 = `req.schema`)로 받는다. 스키마 위반이면 `schema_reject` 를 내고 한 번 더 기회를 준다.
-3. 한 응답의 도구 호출은 스레드(최대 4)로 병렬 실행한다. 이벤트는 모두 실행 스레드에서 차례로 낸다(`RunCollector` 계약).
+2. 구조화 답은 `StructuredOutput` 도구(입력 스키마 = `req.schema`)로 받는다. 검사 전에 원 스키마 기준으로 선택 속성의 null 을 지운다(`strip_nulls`).
+   스키마 위반이면 `schema_reject` 를 내고 한 번 더 기회를 준다.
+3. 한 응답의 도구 호출은 스레드(최대 4)로 병렬 실행한다. 인자가 객체로 풀리지 않으면 부르지 않고 도구 오류 본문을 돌려준다(`tool_args`). 이벤트는 모두 실행 스레드에서 차례로 낸다(`RunCollector` 계약).
 4. 턴 상한을 직접 집행한다(마지막 턴은 답 도구를 강제). 넘으면 `final(is_error, subtype="error_max_turns")`.
 5. 취소면 `final` 없이 `end="cancelled"`(하네스가 거부된 시도로 답을 확정했을 수 있다. 그 final 을 덮지 않는다).
 6. 비용은 단가표(`claude_cli.PRICE_PER_MTOK`) 추정이다. `RunResult.extras` 에 `timing`·`estimate` 를 채운다.
@@ -25,6 +26,7 @@ from dataclasses import dataclass
 from wask.executors import anthropic_messages as am
 from wask.executors.base import Capabilities, ErrorInfo, RunResult
 from wask.executors.claude_cli import ANSWER_TOOL, PRICE_PER_MTOK, reject_kind
+from wask.executors.codex_cli import strip_nulls
 
 DEFAULT_MAX_TURNS = 24          # req.max_turns 가 없을 때의 안전 상한(모델 요청 수)
 TOOL_TIMEOUT_S = 18.0           # 도구 호출 하나의 한도(CLI 경로의 MCP_TOOL_TIMEOUT_MS 와 같은 값)
@@ -34,6 +36,11 @@ MAX_TOKENS = {"deep": 8192, "fast": 2048, "salvage": 4096, "verify": 1024, "judg
 ANSWER_OK_BODY = "Structured output provided successfully"
 NUDGE = "StructuredOutput 도구로 답을 내라."
 UNKNOWN_TOOL_BODY = "허용되지 않은 도구입니다."
+BAD_ARGS_JSON_BODY = "도구 호출 실패: arguments JSON 파싱 실패. 인자를 JSON 객체로 다시 보낸다."
+BAD_ARGS_TYPE_BODY = "도구 호출 실패: arguments 는 JSON 객체여야 한다."
+ROUTE_ID = "claude_oauth"
+CAPS = Capabilities(owns_tool_loop=False, structured="schema", partial=False, tool_events=True, web="none",
+                    hard_isolation=True, cost="tokens")
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 
 
@@ -114,6 +121,22 @@ class Usage:
         usd = (t["input_tokens"] * pin + t["cache_creation_input_tokens"] * pin * 1.25
                + t["cache_read_input_tokens"] * pin * 0.1 + t["output_tokens"] * pout) / 1e6
         return round(usd, 6)
+
+
+def tool_args(raw):
+    """도구 호출 인자 → (객체, None) 또는 (None, 도구 오류 본문). 없음(None)은 빈 객체, 객체는 그대로, 문자열은 JSON 으로 풀어 객체일 때만 쓴다.
+    풀 수 없거나 객체가 아니면 도구를 부르지 않고 그 본문을 도구 결과로 돌려준다(빈 객체로 바꿔 부르지 않는다)."""
+    if raw is None:
+        return {}, None
+    if isinstance(raw, dict):
+        return raw, None
+    if isinstance(raw, str):
+        try:
+            v = json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            return None, BAD_ARGS_JSON_BODY
+        return (v, None) if isinstance(v, dict) else (None, BAD_ARGS_TYPE_BODY)
+    return None, BAD_ARGS_TYPE_BODY
 
 
 def _answer_input(v):
@@ -245,7 +268,8 @@ class ToolLoop:
                 results: dict = {}
                 for i, b in enumerate(answers):
                     tid = str(b.get("id"))
-                    inp = _answer_input(b.get("input"))
+                    # strict 변환 스키마(선택 속성을 널 허용으로 바꾼 꼴)로 낸 답의 null 은 원 스키마 기준으로 지운 뒤 검사한다(codex 경로와 같은 규칙)
+                    inp = strip_nulls(_answer_input(b.get("input")), req.schema)
                     emit({"type": "mark", "name": "compose_start"})
                     emit({"type": "tool_start", "id": tid, "name": ANSWER_TOOL, "input": inp, "batch": None, "answer": True})
                     errs = schema_errors(inp, req.schema) if i == 0 else [("/", "must be called once")]
@@ -275,10 +299,13 @@ class ToolLoop:
                         tid, name = str(b.get("id")), str(b.get("name") or "")
                         emit({"type": "tool_start", "id": tid, "name": name, "input": b.get("input"), "batch": batch_no,
                               "answer": False})
-                        if name in known:
-                            f = pool.submit(self._call, name, b.get("input"), timeout)
-                        else:
+                        args, bad = tool_args(b.get("input"))
+                        if name not in known:
                             f = pool.submit(lambda: (False, UNKNOWN_TOOL_BODY))
+                        elif bad is not None:
+                            f = pool.submit(lambda bad=bad: (False, bad))
+                        else:
+                            f = pool.submit(self._call, name, args, timeout)
                         futs[f] = (tid, name)
                     pending = set(futs)
                     while pending:
@@ -306,8 +333,8 @@ class ToolLoop:
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
 
-    def _call(self, name: str, args, timeout: float):
-        return self.host.call(name, args if isinstance(args, dict) else {}, timeout)
+    def _call(self, name: str, args: dict, timeout: float):
+        return self.host.call(name, args, timeout)
 
 
 class _RunHandle:
@@ -321,12 +348,12 @@ class _RunHandle:
 
 
 class LoopExecutor:
-    route_id = "claude_oauth"
-    caps = Capabilities(owns_tool_loop=False, structured="schema", partial=False, tool_events=True, web="none",
-                        hard_isolation=True, cost="tokens")
+    """route_id·caps 는 생성자 인자다(기본은 claude.oauth 의 값). 같은 루프를 다른 전송·경로가 쓰면 그 값을 넣는다."""
 
     def __init__(self, transport, tool_host_factory, *, model: str | None = None, clock=time.monotonic,
-                 proc_holder: list | None = None):
+                 proc_holder: list | None = None, route_id: str = ROUTE_ID, caps: Capabilities = CAPS):
+        self.route_id = route_id
+        self.caps = caps
         self.transport = transport
         self.tool_host_factory = tool_host_factory      # servers(McpServer 튜플) → 도구 호스트(list_tools, call, close)
         self.model = model
