@@ -357,14 +357,14 @@ class AgyRunTest(unittest.TestCase):
 class RouteWebFlagTest(unittest.TestCase):
     def test_flag_comes_from_the_executor_declaration(self):
         got = {r.id: route_web(r) for r in routes.ROUTES}
-        self.assertEqual(got, {"claude.oauth": False, "claude.cli": True, "gemini.agy": True, "codex.cli": True})
+        self.assertEqual(got, {"claude.oauth": False, "claude.cli": True, "gemini.agy": True, "codex.cli": True, "openai.siwc": True})
 
     def test_readiness_rows_carry_the_flag_and_the_playground_capabilities_pass_it_on(self):
         import test_connect as tcn
         with tempfile.TemporaryDirectory(dir=ta.TMP_ROOT) as d:
             rt = tcn.runtime(tcn.store(d))
             rows = {r["id"]: r for r in rt.readiness()["routes"]}
-        self.assertEqual({k: v["web"] for k, v in rows.items()}, {"claude.oauth": False, "claude.cli": True, "gemini.agy": True, "codex.cli": True})
+        self.assertEqual({k: v["web"] for k, v in rows.items()}, {"claude.oauth": False, "claude.cli": True, "gemini.agy": True, "codex.cli": True, "openai.siwc": True})
         for r in rows.values():
             self.assertIsInstance(r["web"], bool)
             self.assertEqual(set(r), {"id", "label", "ready", "reason", "web"})

@@ -41,7 +41,9 @@ MATCH_RESET_S = 1800                    # 한도 오류의 리셋 시각과 이�
 WINDOW_LABELS = {"5h": "5시간", "week": "주간", "week_opus": "주간 Opus", "week_sonnet": "주간 Sonnet",
                  "day": "일간", "month": "월간", "limit": "사용 한도"}
 WINDOW_ORDER = ("5h", "day", "week", "week_opus", "week_sonnet", "month")
-PROVIDER_SHORT = {"claude.cli": "Claude", "claude.oauth": "Claude", "codex.cli": "Codex", "gemini.agy": "Gemini"}
+PROVIDER_SHORT = {"claude.cli": "Claude", "claude.oauth": "Claude", "codex.cli": "Codex", "gemini.agy": "Gemini", "openai.siwc": "ChatGPT"}
+# 사용량 조회 수단이 없는 경로의 "사용량 관리" 화면(source none). SIWC 는 조회 API 가 없어 ChatGPT 설정의 사용량 화면으로 보낸다(공식 문서 "Tracking usage")
+MANAGE_LINKS = {"openai.siwc": "https://chatgpt.com/settings/usage"}
 READY_STATES = ("logged_in", "expiring", "rate_limited")
 _ID_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,40}$")
 _CTRL = re.compile(r"[\x00-\x1f\x7f|]")
@@ -494,6 +496,8 @@ class UsageHub:
         v = view(route, self.store.get(route), now=self.clock(), model=d.get("model"), supported=self._supported(route), ready=rdy)
         v.update(provider=PROVIDER_SHORT.get(route), model=d.get("model"), tier=d.get("tier"), tier_label=d.get("tier_label"),
                  effort=d.get("effort"), effort_label=d.get("effort_label"))
+        if route in MANAGE_LINKS:
+            v["manage_url"] = MANAGE_LINKS[route]
         return v
 
     def view_all(self, route_ids, kick: bool = False) -> dict:

@@ -1,6 +1,6 @@
 """Route 매니페스트(docs/36e 2.1). 코드 상수이고 설정은 고르기(selection)와 끄기만 한다.
 
-- 표시 순서는 사용자 지시 순서다(claude oauth, claude local, gemini, codex. 36e A-06).
+- 표시 순서는 사용자 지시 순서다(claude oauth, claude local, gemini, codex. 36e A-06). ChatGPT 로그인(SIWC, 36g)은 그 뒤다.
 - `cache_id` 는 답 캐시 서명 `경로|모델|…` 의 경로 자리다. `claude.cli` 는 실행기의 `route_id`(`claude_cli`)를 그대로 쓴다
   (바꾸면 모든 답 캐시가 무효, A-02). 새 경로는 runtime 이 `ROUTE_SIG_FILES` 바이트 해시 8자를 `.` 뒤에 붙인다(A-03).
 - `auth_impl`·`executor_impl` 은 `모듈:이름` 문자열이다. runtime 이 지연 import 한다. 각 묶음은 자기 모듈만 채운다.
@@ -49,6 +49,11 @@ ROUTES: tuple = (
           auth_impl="wask.connect.codex_auth:CodexAuth", executor_impl="wask.executors.codex_cli:CodexCliExecutor",
           cache_id="codex_cli", policy="default", selectable=True, settings_provider="codex", notice="transfer",
           hard_isolation=False),
+    # SIWC(Sign in with ChatGPT) 직접 호출(36g D1). 실호출 확인(36g W7)의 사용자 승인 전에는 ADAPTERS 가 False 다
+    Route(id="openai.siwc", provider="openai", label="OpenAI · ChatGPT 로그인(SIWC)", auth="oauth_pkce",
+          auth_impl="wask.connect.siwc_auth:SiwcAuth", executor_impl="wask.executors.openai_responses:SiwcLoopExecutor",
+          cache_id="openai_siwc", policy="experimental", selectable=True, settings_provider="codex", notice="transfer",
+          hard_isolation=True),
 )
 BY_ID: dict = {r.id: r for r in ROUTES}
 DEFAULT_ROUTE = "claude.cli"        # 선택이 없을 때 질의 경로(현행 동작, A-04)
@@ -60,6 +65,8 @@ ROUTE_SIG_FILES: dict = {
                      "wask/connect/oauth/adapters.py"),
     "codex.cli": ("wask/executors/codex_cli.py", "wask/executors/codex_appserver.py", "wask/wowweb_mcp.py"),
     "gemini.agy": ("wask/executors/agy_cli.py", "wask/wowweb_mcp.py"),
+    "openai.siwc": ("wask/executors/loop.py", "wask/executors/openai_responses.py", "wask/tool_host.py",
+                    "wask/connect/oauth/adapters.py", "wask/wowweb_mcp.py"),
 }
 
 # codex.cli 의 전송(docs/36a 4.3): exec(`codex exec --json`, 기본) | appserver(`codex app-server` JSON-RPC, 개발 환경 변수로만 켠다).
@@ -92,6 +99,7 @@ def sig_variant(route_id: str, environ=None) -> str:
 # 선택·로그인·추론 세 시점 모두 Gate 가 거부한다. 어댑터가 붙으면 이 값 하나만 True 로 바꾼다.
 ADAPTERS: dict = {
     "claude.oauth": False,      # (나) 어댑터는 사용자 판단 전까지 만들지 않는다(B3a 보류)
+    "openai.siwc": False,       # 코드는 있다. 36g W7(사용자 승인 뒤 실제 로그인·질의 확인) 뒤 True 로 바꾼다
 }
 
 # 연동이 끝난 상태(로그인 정보가 있고 지금 쓸 수 있다). 이 상태의 Route 만 카드의 `selectable` 이 참이다.

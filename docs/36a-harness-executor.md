@@ -2,7 +2,7 @@
 
 ## 문서 정보
 - 경로 표기: 이 문서의 `claude_runner.py`, `executors/…`, `watchdog.py`, `prefetch.py`, `harness_run.py`, `service.py` 같은 모듈 이름은 `tools/wowf_ask/wask/` 아래의 파일로 읽는다(P3a K2~K4 가 옮겼다). 줄 번호는 옮기기 전 `claude_runner.py` 기준의 관찰이다.
-- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 2절. 작성 2026-12-05. 상태: **P1 부분(경계 1, 12절의 S0~S6)은 이 설계로 구현돼 main `3533c7e` 에 병합됐다(2026-12-06). P1b(8절)도 구현돼 main `20b1970` 에 병합됐다(2026-12-06).** 실험 경로용 `ToolLoop`(P6)는 설계안이다. 이 문서는 코드를 바꾸지 않는다.
+- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 2절. 작성 2026-12-05. 상태: **P1 부분(경계 1, 12절의 S0~S6)은 이 설계로 구현돼 main `3533c7e` 에 병합됐다(2026-12-06). P1b(8절)도 구현돼 main `20b1970` 에 병합됐다(2026-12-06).** 실험 경로용 `ToolLoop`·`LoopExecutor` 와 전송 계층 둘(Messages, Responses)은 구현돼 있다(5절, 36e B3b, 36g). 이 문서는 코드를 바꾸지 않는다.
 - 근거: 하네스 결합도 분석 보고서(이하 HN, 36의 9절에 위치), `docs/21-providers.md`, `docs/results/providers/event-mapping.md`, 코드 직접 확인(줄 번호는 P1 전의 main `9a8bd59` 에서 확인한 것이다 `[관찰]`. P1 병합 뒤(main `3533c7e`) 러너 코드의 일부가 `executors/` 와 하네스 모듈로 옮겨졌으므로, 이 문서의 `claude_runner.py`·`service.py` 줄 번호는 P1 전의 위치를 가리킨다).
 - 표기: `[관찰]` 이 문서 작성 중 코드나 명령으로 확인, `[관찰 HN]` 보고서가 확인, `[인용]` 문서 근거, `[추정]`, `[미검증]`, `[설계 판단]` 근거 자료 없이 내린 설계 선택.
 - 이 부록이 답하는 질문: 로그인 방식과 모델 제공자가 늘어도 하네스 로직을 한 벌로 유지하려면 경계를 어디에 두고, 어떤 순서로 옮기며, 무엇으로 동작 불변을 증명하는가.
@@ -179,7 +179,7 @@ class Executor(Protocol):
 | 경로 | `timing.mcp`·`timing.mcp_failed` | 근거 |
 |---|---|---|
 | `claude.cli` | `system/init` 의 `mcp_servers[].status` 에서 채운다 | `RunInstr` |
-| `claude.oauth` | 도구 호스트의 `servers_info()`(서버마다 `connected`·`failed`, `in_process`·`stdio`)에서 채운다 | `tool_host.py`, `executors/loop.py` |
+| `claude.oauth`, `openai.siwc` | 도구 호스트의 `servers_info()`(서버마다 `connected`·`failed`, `in_process`·`stdio`)에서 채운다 | `tool_host.py`, `executors/loop.py` |
 | `codex.cli`(exec 전송, 기본) | 늘 `[]`·`0`. **관측 불가** | 아래 |
 | `codex.cli`(appserver 전송) | `mcpServer/startupStatus/updated` 에서 채운다(`ready` → `connected`, `failed`). 실패한 서버는 `timing.tool_lost`(`{code: "mcp_startup_failed", servers}`)로도 올린다 | 4.5 |
 | `gemini.agy` | 늘 `[]`·`0`. **관측 불가** `[미검증]` | 아래 |
@@ -268,17 +268,17 @@ class Executor(Protocol):
 | 하네스가 보는 것 | `tool_start`/`tool_end`(관찰만) | 같은 이벤트(ToolLoop 가 낸다) |
 | 개입 수단 | 취소뿐 | 취소, 턴 상한 직접 집행 |
 | 병렬 도구 호출 | CLI | ToolLoop 가 스레드로 실행 |
-| 구조화 출력 | CLI 플래그(`--json-schema`, `--output-schema`) | API 의 스키마 응답 형식 |
-| 프롬프트 접두 캐시 | CLI 가 처리(코드에 `cache_control` 없음 `[관찰 HN 6.3]`) | 전송 계층이 처리. Messages 는 캐시 표식을 직접 달아야 하고 Responses 는 자동일 것 `[추정]` |
-| 웹 검색 | Claude 만 클라이언트 도구(본문 있음) | 없음 |
+| 구조화 출력 | CLI 플래그(`--json-schema`, `--output-schema`) | 답 도구 `StructuredOutput`(입력 스키마 = 하네스 스키마). 검사 전에 선택 속성의 null 을 지운다 |
+| 프롬프트 접두 캐시 | CLI 가 처리(코드에 `cache_control` 없음 `[관찰 HN 6.3]`) | 전송 계층이 처리. Messages 는 캐시 표식을 직접 단다. Responses 는 표식이 없고 자동 캐시에 맡긴다(`prompt_cache_key` 는 설정으로만, 지원 `[미검증]`) |
+| 웹 검색 | Claude 만 클라이언트 도구(본문 있음) | 검색 없음. 페이지 읽기는 `openai.siwc` 만 도구 호스트의 wowweb(`WebFetch`) |
 
 설계 `[설계 판단]`:
 
 - 도구 루프는 하네스 로직이 아니다. "모델 호출 → 도구 호출 수집 → 실행 → 결과를 대화에 붙임 → 최종 답이 나올 때까지 반복"이라는 기계적 순환이고, 질문 범주·프롬프트·근거 검증·후처리를 모른다. 그래서 `ToolLoop` 를 **실행기 계층**에 두고 `LoopExecutor` 가 `Executor` 인터페이스로 감싼다. 하네스가 보는 인터페이스는 하나다.
-- `ModelTransport` 는 모델 호출 한 번을 스트림으로 돌려주는 얇은 계층이다(Responses, Messages). 사용자 설계 문서 9절의 이벤트 집합을 이 안쪽에서 쓴다.
+- 전송 계층은 모델 호출 한 번을 맡는 얇은 계층이다: `executors/anthropic_messages.py`(`MessagesTransport`, 비스트리밍, `claude.oauth`)와 `executors/openai_responses.py`(`ResponsesTransport`, SSE 스트림, `openai.siwc`). 둘 다 `create(messages, system, tools, model, max_tokens, tool_choice, cancel) -> ModelReply` 이고 실패는 `TransportError(kind)` 다(5.1).
 - 이중 실행 방지: `caps.owns_tool_loop=True` 인 경로에서는 하네스가 실행 중에 도구를 부르지 않는다. 사전 조회는 두 경우 모두 실행 **전**에 끝난다(사용자 설계 문서 3절의 "중복 실행하지 않는다").
 - `ToolLoop` 안에 하네스 로직을 넣지 않는다는 규칙을 시험으로 고정한다(`ToolLoop` 모듈의 import 목록에 하네스 모듈이 없음).
-- **지금은 만들지 않는다.** `ToolLoop`, `LoopExecutor`, `ModelTransport` 를 쓰는 경로는 실험 경로뿐이므로 P6 에서 만든다. P1 은 인터페이스가 이것을 막지 않는지만 확인한다(쓰지 않는 추상화를 미리 만들지 않는다).
+- `ToolLoop`·`LoopExecutor`(`executors/loop.py`)는 구현돼 있다(36e B3b). `openai.siwc` 는 그 하위 클래스 `SiwcLoopExecutor`(`executors/openai_responses.py`)를 쓴다. 두 경로 모두 실험 경로다(`claude.oauth` 는 어댑터 없음, `openai.siwc` 는 W7 승인 전이라 `ADAPTERS` False, 36g).
 
 하네스 공통성에 주는 영향:
 
@@ -286,6 +286,21 @@ class Executor(Protocol):
 2. Claude CLI 가 암묵적으로 해 주는 일(병렬 도구 호출, 턴 상한, 스키마 재시도, 부분 JSON, 접두 캐시)을 `ToolLoop` 가 다시 구현해야 한다. 같은 평가 세트(docs/21 6.2)로 동등성을 확인하기 전에는 그 경로를 "실험"으로 표시한다.
 3. 프로세스 안 디스패치의 범위: `prefetch._server()` 는 `wowlocal`, `wowwiki`, `wowfstate` 만 만든다 `[관찰 prefetch.py:757-769]`. `game_mcp.GameServer`, `wowdb_proxy_mcp.ProxyServer` 에도 `handle` 이 있으나 `[관찰]` 프로세스 안에서 만들어 부르는 경로는 확인하지 않았다 `[미검증]`. P6 의 선행 확인 항목이다.
 4. Antigravity 약관은 하니스를 외부 에이전트 루프의 모델 프록시로 쓰는 것을 금지한다(36b 6.3). 그래서 `gemini.agy` 는 `LoopExecutor` 의 전송 계층으로 쓰지 않고 CLI 소유 루프로만 쓰는 것을 권한다(권고이며 C14 는 열림, 36 의 7.3 Q3).
+
+### 5.1 전송 계층의 중립 블록
+
+`ToolLoop` 은 제공자 형식을 모르고 아래 중립 블록만 다룬다. 제공자 형식과의 변환(응답 → 블록, 이력 → 요청 본문)은 전송 계층이 맡는다 `[관찰 executors/openai_responses.py]`.
+
+| 대상 | 모양 |
+|---|---|
+| 응답 블록 | `{"type":"text","text"}`, `{"type":"thinking"}`, `{"type":"tool_use","id","name","input"}`(도구 호출. `id` 는 결과를 짝짓는 값, `input` 은 객체 또는 풀지 못한 원문 문자열) |
+| 이력 | `{"role":"user","content":str}`, `{"role":"assistant","content":<응답 블록>}`, `{"role":"user","content":[{"type":"tool_result","tool_use_id","content","is_error"?}]}` |
+| 도구 정의·강제 선택 | `{"name","description","input_schema"}`, `{"type":"tool","name"}` |
+| usage | `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
+
+- Messages 형식이 이 블록과 같아서 `MessagesTransport` 는 변환하지 않는다.
+- `ResponsesTransport` 는 응답 항목마다 블록을 만들고 원래 항목을 블록의 `raw` 에 붙인다. 다음 요청에서 assistant 이력은 `raw`(메시지, `function_call`, 암호화 추론 항목)를 id 를 빼고 되돌려 보내고(`store:false` 라 서버가 id 로 찾을 수 없다), `tool_result` 는 `function_call_output`(`call_id` 로 짝짓는다, 오류는 본문 앞 `[도구 오류]` 표지)으로 바꾼다. 암호 없는 추론 항목은 되돌리지 않는다. 도구 정의는 함수 도구로 바꿔 namespace 하나로 묶고(도구 스키마는 원본 `strict:false`, 답 도구만 `to_strict`), 강제 선택은 그 요청에 답 도구만 넣고 `tool_choice:"required"` 로 보낸다. `max_tokens` 는 쓰지 않는다(SIWC 가 `max_output_tokens` 를 받지 않는다). usage 의 `cached_tokens` 는 `cache_read_input_tokens` 로 옮긴다.
+- `ToolLoop` 의 비용은 단가표에 있는 모델만 추정한다. 단가표 밖 모델(`openai.siwc`)은 `cost_usd=None` 이고 토큰만 센다(`budget_usd` 는 그 경로에서 걸리지 않는다).
 
 ## 6. Capabilities 와 하네스 쪽 처리
 
@@ -320,7 +335,7 @@ docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남
 | `claude.cli` | True | schema | True | True | client | True | usd `[관찰: 현행]` |
 | `codex.cli` | True | schema(`--output-schema`, 엄격 구조화 출력이라 어댑터가 스키마를 변환한다, 36b 6.2 `[관찰]`) | `[미검증]` | `[미검증]` 코드 모드에서 MCP 호출이 개별 이벤트로 오는지 | client(내장 검색 + wowweb, 6.1) | False(셸 차단 여부 `[미검증]`) | tokens |
 | `gemini.agy` | True | schema(`--json-schema`, 결과의 `structured_output` `[관찰]`) | False(답 조각이 줄마다 오지만 구조화 답 조각은 아님) | `step_update` 의 도구 단계(`ACTIVE`→`DONE`·`ERROR`) `[관찰]` | client(내장 검색 + wowweb, 6.1) | False(읽기 전용 프리셋 없음 `[인용]`) | `usage` 필드 `[관찰]`, USD `[미검증]` |
-| `openai.siwc`(실험) | False | schema `[추정]` | True `[추정]` | True(ToolLoop 가 낸다) | none | True(준 함수만 보인다) | tokens |
+| `openai.siwc`(실험, 36g) | False | schema(답 도구 `StructuredOutput`) | False(스트림은 전송 안에서 읽고 이벤트가 오면 heartbeat 만 낸다) | True(ToolLoop 가 낸다) | client(wowweb 의 `WebFetch` 만, `WebSearch` 없음, 6.1) | True(준 함수만 보인다) | tokens `[관찰 executors/openai_responses.py CAPS]` |
 | `claude.oauth`(실험, 36e B3a·B3b) | False | schema `[추정]` | True `[추정]` | True | none | True | tokens |
 
 ### 6.1 경로별 웹 도구
@@ -333,6 +348,7 @@ docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남
 | `codex.cli` | `-c web_search="live"`(요청에 `WebSearch` 가 있을 때만, 없으면 `"disabled"`). 이벤트 `web_search` 항목의 `search` 동작 | `wowweb` MCP 서버의 `web_fetch`(`mcp__wowweb__web_fetch`). 내장 `web_search` 항목의 `open_page`·`find_in_page` 도 WebFetch 로 낸다(요청에 WebFetch 가 없으면 WebSearch) | 요청에 없는 웹 항목, `web_fetch` 가 요청에 없는데 wowweb 를 부름: 격리 위반 |
 | `gemini.agy` | 내장 `search_web`(`-p --sandbox` 에서 허용 규칙 없이 돈다) | 작업 폴더 플러그인에 붙인 `wask_wowweb` 서버의 `web_fetch`, 허용 규칙은 `mcp(wask_wowweb/web_fetch)` 한 줄 | 요청에 없는 웹 도구: 격리 위반 |
 | `claude.oauth`(실험) | 없음(`web="none"`, 하네스가 `WEB_OFF_PROMPT` 를 붙인다) | 없음 | 해당 없음 |
+| `openai.siwc`(실험) | 제공하지 않는다(호스팅 `web_search` 는 모델·계정 정책 조건부 `[미검증]`, 36g 5.2-4) | 도구 호스트가 프로세스 안에서 만든 wowweb(`tool_host.FACTORIES["wowweb_mcp"]`)의 `web_fetch` 를 `WebFetch` 라는 함수 이름으로 보이고 부른다(`WebAliasHost`) | 원래 이름(`mcp__wowweb__web_fetch`)으로 부르면 허용 밖 도구 본문 |
 
 - 내장 도구 차단: codex 는 `web_search="disabled"`·`features.shell_tool=false` 로 구조적으로 막힌다. agy 의 내장 `search_web` 은 권한 대상이 아니라 허용·deny 규칙(`search_web(*)`, `read_url(*)`, `execute_url(*)` 시험)으로 막을 수 없고 설정 키로 끄는 방법도 찾지 못했다 `[관찰 agy 1.5.26]`. 그래서 요청에 `WebSearch` 가 없는 호출에는 시스템 프롬프트 뒤에 "내장 `search_web`·`read_url_content`, 브라우저·셸·파일 도구를 쓰지 않는다" 안내를 붙이고(`agy_cli.NO_BUILTIN_NOTE`), 그래도 허용 밖 도구가 불리면 지금처럼 결과를 버리고 격리 위반으로 끝낸다(조용히 허용하면 `hard_isolation=False` 경로의 격리 보증이 사라진다). 안내만 준 호출에서 모델은 검색을 거절했다(1회 관찰). 도구(MCP)가 붙는 agy 호출에는 지침 맨 끝에 도구 규칙 꼬리 문장(`agy_cli.TOOL_NOTE`)을 붙인다: 사전 조회 결과를 같은 도구로 다시 확인하지 않고 같은 도구를 같은 인자로 두 번 부르지 않는다(정책 프롬프트 규칙을 다시 짚는다), 셸·파일 검색·파일 쓰기·브라우저 도구는 쓰지 않고 넘겨진 결과 파일은 `read_file` 로만 읽는다. 가벼운 계열이 넘겨진 결과 파일을 셸 명령(`run_command`)으로 검색하려다 격리 위반으로 끝난 일이 있다 `[관찰 1회]`. 이 문장은 agy 실행기 파일 안에 있어 바뀌면 `gemini.agy` 경로 서명만 바뀐다(시스템 프롬프트 바이트와 전역 epoch 는 그대로).
 - 검색 결과 본문: codex 는 결과 제목·주소·발췌(8KB 이하)를 도구 결과 본문으로 낸다. agy 의 내장 검색은 결과 본문을 주지 않아(질의만 온다) 본문이 비어 있다.

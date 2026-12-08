@@ -568,7 +568,7 @@ class ProvidersViewTest(unittest.TestCase):
             v = m.prov_view()
             views[sc] = v
             self.assertEqual(set(v), {"schema", "rev", "selection", "ready", "setup", "routes", "notices", "tiers_ignored"})
-            self.assertEqual([r["id"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli"])   # 사용자 지시 순서
+            self.assertEqual([r["id"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli", "openai.siwc"])   # 사용자 지시 순서
             for r in v["routes"]:
                 self.assertEqual(set(r), {"id", "provider", "label", "auth", "policy", "selectable", "badges", "status", "gate", "models", "model", "efforts", "effort", "login", "notice"})
                 self.assertEqual(set(r["status"]), {"state", "version", "expires_at", "checked_at", "env_keys", "reason", "message", "notes"})
@@ -604,7 +604,9 @@ class ProvidersViewTest(unittest.TestCase):
             self.assertEqual(sel, state in ("logged_in", "expiring", "rate_limited"), (rid, state))
         self.assertTrue(any(sel for _, sel in got.values()) and not all(sel for _, sel in got.values()))
         m.prov_reset("allok")
-        self.assertTrue(all(r["selectable"] for r in m.prov_view()["routes"]))
+        rows = m.prov_view()["routes"]
+        self.assertTrue(all(r["selectable"] for r in rows if r["status"]["state"] != "unavailable"))
+        self.assertEqual([r["id"] for r in rows if r["status"]["state"] == "unavailable"], ["openai.siwc"])   # 어댑터를 꺼 둔 경로(36g W7 전)
 
     def test_gate_line_speaks_only_for_policy_refusals(self):
         """안내 줄(gateLine)은 Gate 거부(gate.passed=false)일 때만 보인다. 연동 전 이유는 pickState 의 why 가 말한다."""
@@ -652,7 +654,10 @@ class ProvidersViewTest(unittest.TestCase):
         self.assertEqual(m.prov_view()["setup"], {"needed": True, "reason": "logged_out"})     # 로그인이 남았다
         code, body = m.prov_post("/api/providers/claude.cli/login", {})                  # claude 로그인은 웹(창 없는 자식)
         self.assertEqual((code, body["kind"], body["receive"]), (202, "browser", "loopback"))
-        code, body = m.prov_post("/api/providers/gemini.agy/login", {})                  # agy 로그인은 창 없는 로그인 + 승인 코드 붙여 넣기
+        code, body = m.prov_post("/api/providers/gemini.agy/login", {})                  # agy 기본 로그인은 자동(ACP): 주소·코드 칸 없음
+        self.assertEqual((code, body["kind"], body["receive"], body["url"]), (202, "browser", "acp", None))
+        m.prov_post(f"/api/providers/gemini.agy/login/{body['login_id']}/cancel", {})
+        code, body = m.prov_post("/api/providers/gemini.agy/login", {"mode": "code"})    # 보조: 창 없는 로그인 + 승인 코드 붙여 넣기
         self.assertEqual((code, body["kind"], body["receive"]), (202, "browser", "paste"))
         self.assertTrue(body["url"].startswith("https://accounts.google.com/"))
 
@@ -661,7 +666,7 @@ class ProvidersViewTest(unittest.TestCase):
         for code_text, want, err in (("4/0Agood", "succeeded", None), ("bad", "failed", "invalid_code"), ("tokenfail", "failed", "token_exchange_failed")):
             with self.subTest(code_text):
                 m.prov_reset("ready")
-                body = m.prov_post("/api/providers/gemini.agy/login", {})[1]
+                body = m.prov_post("/api/providers/gemini.agy/login", {"mode": "code"})[1]
                 lid = body["login_id"]
                 self.assertEqual(m.prov_login_state("gemini.agy", lid)[1]["state"], "awaiting_code")
                 self.assertEqual(m.prov_post(f"/api/providers/gemini.agy/login/{lid}/code", {"code": code_text}), (200, {"schema": 1, "state": "exchanging"}))
@@ -670,9 +675,30 @@ class ProvidersViewTest(unittest.TestCase):
                 self.assertEqual((st["state"], st.get("error_code")), (want, err))
                 self.assertEqual(m.prov_view()["routes"][2]["status"]["state"] == "logged_in", want == "succeeded")
         m.prov_reset("ready", {"agyurl": ["0"]})                                          # CLI 가 주소를 내지 않는 경우(화면은 수동 로그인 안내)
-        body = m.prov_post("/api/providers/gemini.agy/login", {})[1]
+        body = m.prov_post("/api/providers/gemini.agy/login", {"mode": "code"})[1]
         self.assertNotIn("url", body)
         self.assertNotIn("url", m.prov_login_state("gemini.agy", body["login_id"])[1])
+
+    def test_mock_agy_auto_login_outcomes(self):
+        """agy 기본 로그인(자동, receive=acp): 3초 뒤 시나리오 `agy` 값대로 끝난다. 주소는 시작·진행 응답 어디에도 없다. 방식 이름은 agy 의 code 만 받는다."""
+        m = self.mock
+        for agy, want, err in (("ok", "succeeded", None), ("unsupported", "failed", "acp_unsupported"), ("fail", "failed", "auth_failed"),
+                               ("denied", "failed", "cancelled"), ("timeout", "timeout", None), ("hold", "awaiting_browser", None)):
+            with self.subTest(agy):
+                m.prov_reset("ready", {"agy": [agy], "agyurl": ["1"]})
+                code, body = m.prov_post("/api/providers/gemini.agy/login", {})
+                self.assertEqual((code, body["receive"], body["url"]), (202, "acp", None))
+                lid = body["login_id"]
+                self.assertEqual(m.prov_login_state("gemini.agy", lid)[1], {"schema": 1, "state": "awaiting_browser"})
+                m.PROV["logins"][lid]["t0"] -= 5
+                st = m.prov_login_state("gemini.agy", lid)[1]
+                self.assertEqual((st["state"], st.get("error_code")), (want, err))
+                self.assertNotIn("url", st)
+                self.assertEqual(m.prov_view()["routes"][2]["status"]["state"] == "logged_in", want == "succeeded")
+                self.assertEqual(m.prov_post(f"/api/providers/gemini.agy/login/{lid}/code", {"code": "4/0Agood"})[1]["error"], "bad_state")
+        m.prov_reset("ready")
+        self.assertEqual(m.prov_post("/api/providers/gemini.agy/login", {"mode": "x"})[0], 422)
+        self.assertEqual(m.prov_post("/api/providers/claude.cli/login", {"mode": "code"})[0], 422)
 
     def test_mock_login_url_and_web_options(self):
         m = self.mock
@@ -1005,6 +1031,34 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertEqual((r["other"], r["empty"], r["nobody"]), ("error", "error", "web"))
         self.assertEqual(r["give"], ["기다리는 시간이 지났습니다. 터미널에서 마친 뒤 `연결 확인`을 누르세요.", "기다리는 시간이 지났습니다. 다시 로그인하세요.", "", ""])
 
+    def test_auto_login_helpers(self):
+        """로그인 본문·받기 방식·`코드로 로그인` 버튼 판정(순수 함수)."""
+        r = self._run(["p:rows", "p:loginflow"], """
+          const f = (receive, state) => ({ kind: 'browser', receive, state });
+          return {
+            body: [loginBody(), loginBody('code'), loginBody(''), loginBody(3)],
+            recv: [receiveOf({ receive: 'acp' }), receiveOf({ receive: 'paste' }), receiveOf({ receive: 'loopback' }), receiveOf({ receive: 'x' }), receiveOf(null)],
+            show: ['awaiting_browser', 'failed', 'timeout', 'cancelled', 'succeeded', 'exchanging'].map((s) => showCodeLogin(f('acp', s))),
+            other: [showCodeLogin(f('paste', 'awaiting_code')), showCodeLogin(f('loopback', 'awaiting_browser')), showCodeLogin({ kind: 'terminal', receive: 'acp', state: 'failed' }), showCodeLogin(null)],
+          };""")
+        self.assertEqual(r["body"], [{}, {"mode": "code"}, {}, {}])
+        self.assertEqual(r["recv"], ["acp", "paste", "loopback", "loopback", "loopback"])
+        self.assertEqual(r["show"], [True, True, True, True, False, False])
+        self.assertEqual(r["other"], [False, False, False, False])
+        pjs = self.pjs
+        line = pjs.split("function flowLine(f)", 1)[1].split("const flowOpen", 1)[0]
+        self.assertIn("브라우저 창에서 Google 로그인을 마쳐 주세요.", line)
+        self.assertIn("LOGIN_ERR_ACP[f.errorCode]", line)
+        code = pjs.split("async function codeLogin(r)", 1)[1].split("async function logout", 1)[0]
+        self.assertLess(code.index("/cancel`"), code.index("await login(r, 'code')"))         # 진행 중인 자동 로그인을 먼저 취소한다
+        box = pjs.split("function flowBox(r)", 1)[1].split("function installBox", 1)[0]
+        for frag in ("showCodeLogin(f) ? h('button'", "text: '코드로 로그인'", "on: { click: () => codeLogin(r) }",
+                     "const m = f.receive === 'paste' ? 'code' : undefined;", "브라우저 창이 열리지 않으면"):
+            self.assertIn(frag, box, frag)
+        self.assertIn("loginBody(mode)", pjs.split("async function login(r, mode)", 1)[1][:600])
+        self.assertIn("acp_unsupported:", pjs)
+        self.assertIn("auth_failed:", pjs)
+
     def test_provider_icons_are_the_vendor_logo_files(self):
         """경로의 공급사 값마다 로고 파일을 쓰고, 모르는 값은 글자 아이콘으로 둔다. 로고 파일은 스크립트·외부 참조 없는 SVG 다."""
         r = self._run(["p:rows", "p:loginflow"], """
@@ -1038,7 +1092,7 @@ class ViewRegistryNodeTests(unittest.TestCase):
     def test_login_wiring_rows_and_overlays_follow_helpers(self):
         """문자열로 보는 배선: 로그인 응답은 분류 함수를 거치고, 설치 안 됨 거절은 설치 안내 문구를 보이고, 모든 경로가 행이며, 포기 문구·바깥 클릭·메뉴 포커스는 순수 함수를 쓴다."""
         pjs = self.pjs
-        login = pjs.split("async function login(r)", 1)[1].split("function stopLoginPoll", 1)[0]
+        login = pjs.split("async function login(r, mode)", 1)[1].split("function stopLoginPoll", 1)[0]
         self.assertIn("classifyLogin(res.status, b, !!INSTALL[r.id])", login)
         nb = login.split("kind === 'not_installed') {", 1)[1].split("} else {", 1)[0]
         self.assertIn("note(r.id, INSTALL[r.id], 'warn')", nb)
@@ -1106,7 +1160,7 @@ class ViewRegistryNodeTests(unittest.TestCase):
             self.assertIn(frag, link, frag)
         self.assertEqual(pjs.count("safeHttpsUrl(b.url)"), 1)                   # 응답 주소는 한 곳에서만 받고 https 만 통과
         # 터미널 안내 문구는 터미널 방식의 흐름에서만
-        login = pjs.split("async function login(r)", 1)[1].split("function stopLoginPoll", 1)[0]
+        login = pjs.split("async function login(r, mode)", 1)[1].split("function stopLoginPoll", 1)[0]
         term = login.split("kind === 'terminal') {", 1)[1].split("} else if", 1)[0]
         self.assertIn("터미널 창에서 로그인을 마친 뒤", term)
         self.assertNotIn("터미널 창에서 로그인을 마친 뒤", login.split("kind === 'terminal') {", 1)[1].split("} else if", 1)[1])

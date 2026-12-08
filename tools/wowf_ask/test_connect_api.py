@@ -247,7 +247,7 @@ class ProviderApiTest(unittest.TestCase):
     def test_get_view(self):
         code, v = self.e.get("/api/providers")
         self.assertEqual((code, v["schema"], v["ready"], v["setup"]["reason"]), (200, 1, False, "no_selection"))
-        self.assertEqual([r["id"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli"])
+        self.assertEqual([r["id"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli", "openai.siwc"])
         self.assertEqual(FakeAuth.calls, [], "GET 은 상태 명령을 부르지 않는다")
         self.assertEqual(self.e.get("/api/providers?x=1")[0], 404)
         self.assertEqual(self.e.get("/api/providers/claude.oauth/login/zzzzzzzz99")[0], 404)
@@ -317,8 +317,40 @@ class ProviderApiTest(unittest.TestCase):
         code, out = e.post("/api/providers/gemini.agy/logout", {})                      # agy 에는 로그아웃 하위 명령이 없다(대화형 `/logout` 뿐)
         self.assertEqual((code, out["error"]), (501, "not_implemented"))
 
+    def test_agy_auto_login_through_the_api(self):
+        """gemini.agy 기본 로그인(본문 `{}`): `agy acp`(가짜)에 ACP authenticate → 링크·코드 칸 없이 succeeded. 보조 방식 이름은 공급자가 밝힌 것만 받는다."""
+        import os
+        import time
+        from wask.connect import spawn
+        from wask.connect.agy_auth import AGY, AgyAuth, AgyLocator
+        e = self.e
+        fake = Path(__file__).resolve().parent / "testdata" / "fake_cli" / "fake_agy.py"
+        rec = e.tmp / "agy_acp_rec.jsonl"
+        env = dict(os.environ)
+        loc = AgyLocator(AGY, environ=env, custom=[sys.executable, str(fake), "--scenario", "acp_ok", "--record", str(rec)])
+        e.rt._auth["gemini.agy"] = AgyAuth(e.rt.ctx, locator=loc, spawner=spawn.ChildSpawner(loc, environ=env))
+        for bad in ({"mode": "terminal"}, {"mode": "code", "x": 1}, {"mode": 1}, {"mode": ""}):     # 로그인 시작은 Route 당 60초 3회라 사례마다 비운다
+            e.srv.guard.limiter = wg.RateLimiter(time.monotonic)
+            self.assertEqual(e.post("/api/providers/gemini.agy/login", bad)[1]["error"], "invalid", bad)
+        self.assertEqual(e.post("/api/providers/claude.cli/login", {"mode": "code"})[1]["error"], "invalid")    # 보조 방식이 없는 경로
+        e.srv.guard.limiter = wg.RateLimiter(time.monotonic)                # 로그인 시작은 Route 당 60초 3회: 앞의 거부가 센 것을 비운다
+        e2 = e
+        st, out = e2.post("/api/providers/gemini.agy/login", {})
+        self.assertEqual((st, out["kind"], out["receive"], out["url"]), (202, "browser", "acp", None), out)
+        lid = out["login_id"]
+        end = time.time() + 20
+        while time.time() < end:
+            st, out = e2.get(f"/api/providers/gemini.agy/login/{lid}")
+            if out.get("state") != "awaiting_browser":
+                break
+            time.sleep(0.05)
+        self.assertEqual(out, {"schema": 1, "state": "succeeded"})
+        self.assertEqual(e2.get("/api/providers")[1]["routes"][2]["status"]["state"], "logged_in")
+        rows = [json.loads(x) for x in rec.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([r.get("method") for r in rows if r["kind"] == "acp" and r.get("method")], ["initialize", "authenticate"])
+
     def test_agy_paste_login_through_the_api_never_keeps_the_code(self):
-        """gemini.agy: 창 없는 `agy acp --login`(가짜) → 승인 코드 붙여 넣기 → 결과. 코드 값은 응답·감사·로그 어디에도 없다."""
+        """gemini.agy 보조 로그인(`{"mode": "code"}`): 창 없는 `agy acp --login`(가짜) → 승인 코드 붙여 넣기 → 결과. 코드 값은 응답·감사·로그 어디에도 없다."""
         import logging
         import os
         import time
@@ -336,7 +368,7 @@ class ProviderApiTest(unittest.TestCase):
         bodies = []
 
         def run(code_text):
-            st, out = e.post("/api/providers/gemini.agy/login", {})
+            st, out = e.post("/api/providers/gemini.agy/login", {"mode": "code"})
             bodies.append(out)
             self.assertEqual((st, out["kind"], out["receive"]), (202, "browser", "paste"), out)
             self.assertTrue(out["url"].startswith("https://accounts.google.com/"))

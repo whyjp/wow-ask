@@ -6,7 +6,7 @@
 
 받기 방식(`receive`, 하위 클래스가 정한다):
 - `loopback`(codex·claude): stdin 은 `DEVNULL`. 브라우저는 CLI 가 열고 CLI 의 로컬 콜백이 끝을 받는다. 흐름은 awaiting_browser 로 시작한다.
-- `paste`(agy): stdin 은 파이프. CLI 는 주소를 출력한 뒤 승인 코드(또는 도착한 페이지의 전체 주소)를 stdin 에서 기다린다. 사용자가 화면의
+- `paste`(agy 의 보조 로그인 `코드로 로그인`): stdin 은 파이프. CLI 는 주소를 출력한 뒤 승인 코드(또는 도착한 페이지의 전체 주소)를 stdin 에서 기다린다. 사용자가 화면의
   "승인 코드" 칸에 붙여 넣으면 `login_code()` 가 정리한 값에 줄바꿈을 붙여 한 번 쓰고 stdin 을 닫는다. 흐름은 awaiting_code 로 시작한다.
   코드 값은 흐름 객체·로그·기록·예외 문구 어디에도 두지 않는다.
 
@@ -17,6 +17,8 @@
 - `login()` 은 락 안에서 흐름 자리를 먼저 잡으므로 동시에 불려도 로그인 프로세스는 하나다(나머지는 409 `login_in_progress`).
 - `login_cancel(login_id)` 와 시간 초과는 자식 프로세스 트리를 끝낸 뒤 stdin 을 닫는다. 정상 종료한 자식 뒤에는 정리하지 않는다(브라우저가 CLI 의 자손이어도 닫지 않는다).
 - loopback 경로에서 창 없이 실행했을 때 브라우저가 실제로 열리는지와 주소 출력 형식은 확인하지 못했다 `[미검증]`.
+
+받기 방식이 다른 로그인(agy 의 ACP 자동 로그인)은 하위 클래스가 `_spawn_flow()`(흐름 자리·생성·오류 변환)와 `Flow`·`login_state`·`login_cancel` 을 함께 쓴다.
 
 하위 클래스가 채우는 것: `route_id`, `cli_name`(argv[0], 생성 래퍼가 찾은 실행 파일로 바꾼다), `login_args`, `thread_tag`, `receive`, `LOGIN_OK_STATES`,
 `status()`, `_login_parts()`(찾기·창 없는 생성 래퍼). 필요하면 `_classify_line()`(실패 사유), `_confirm_status()`(성공 확인, 기본은 `status()`).
@@ -146,34 +148,11 @@ class WebLoginAuth(BaseAuth):
 
     # ---------- 로그인(웹 OAuth, 창 없는 자식 프로세스) ----------
     def login(self) -> dict:
-        loc, plain = self._login_parts()
-        if loc is None or plain is None:
-            raise ConnectError(501, "not_implemented")
-        if loc.find() is None:
-            raise ConnectError(409, "not_installed")
         paste = self.receive == RECEIVE_PASTE
-        now = self._now()
-        flow = Flow(None, now, now + self.login_timeout_s, time.monotonic() + self.login_timeout_s,
-                    state="awaiting_code" if paste else "awaiting_browser")
-        with self._lock:                                     # 자리표시 흐름을 먼저 등록한다: 동시에 불려도 프로세스는 하나다
-            if self._flow is not None and not self._flow.finished():
-                raise ConnectError(409, "login_in_progress")
-            self._flow = flow
-        try:
-            proc = plain.popen([self.cli_name, *self.login_args], stdin=subprocess.PIPE if paste else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               text=True, encoding="utf-8", errors="replace", creationflags=WINDOWLESS)
-        except BaseException as e:
-            self._release(flow)
-            if isinstance(e, spawn.SpawnRefused):
-                if e.code == NOTE_UNSUPPORTED_INSTALL:
-                    raise ConnectError(409, NOTE_UNSUPPORTED_INSTALL, unsupported_install_message(self.cli_name))
-                raise ConnectError(409, "not_installed")
-            if isinstance(e, FileNotFoundError):
-                raise ConnectError(409, "not_installed")
-            if isinstance(e, Exception):
-                raise ConnectError(500, "login_failed")
-            raise
-        flow.proc = proc
+        flow = self._spawn_flow(self.login_args, "awaiting_code" if paste else "awaiting_browser",
+                                stdin=subprocess.PIPE if paste else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, encoding="utf-8", errors="replace")
+        proc = flow.proc
         try:
             flow.reader = threading.Thread(target=self._read, args=(flow,), daemon=True, name=f"wask-{self.thread_tag}-login-out")
             flow.reader.start()
@@ -187,6 +166,35 @@ class WebLoginAuth(BaseAuth):
             raise
         flow.url_seen.wait(self.url_wait_s)
         return {"kind": "browser", "login_id": flow.id, "receive": self.receive, "expires_at": flow.expires_at, "url": flow.url}
+
+    def _spawn_flow(self, args, state: str, **popen_kw) -> Flow:
+        """로그인 흐름 자리를 잡고 `<cli> args…` 를 창 없는 자식으로 띄운다(받기 방식이 다른 하위 클래스의 로그인도 같은 규칙을 쓴다).
+        찾지 못함·래퍼 설치·생성 실패는 ConnectError 로 바꾸고 자리를 비운다. 동시에 불려도 프로세스는 하나다(나머지는 409 `login_in_progress`)."""
+        loc, plain = self._login_parts()
+        if loc is None or plain is None:
+            raise ConnectError(501, "not_implemented")
+        if loc.find() is None:
+            raise ConnectError(409, "not_installed")
+        now = self._now()
+        flow = Flow(None, now, now + self.login_timeout_s, time.monotonic() + self.login_timeout_s, state=state)
+        with self._lock:                                     # 자리표시 흐름을 먼저 등록한다: 동시에 불려도 프로세스는 하나다
+            if self._flow is not None and not self._flow.finished():
+                raise ConnectError(409, "login_in_progress")
+            self._flow = flow
+        try:
+            flow.proc = plain.popen([self.cli_name, *args], creationflags=WINDOWLESS, **popen_kw)
+        except BaseException as e:
+            self._release(flow)
+            if isinstance(e, spawn.SpawnRefused):
+                if e.code == NOTE_UNSUPPORTED_INSTALL:
+                    raise ConnectError(409, NOTE_UNSUPPORTED_INSTALL, unsupported_install_message(self.cli_name))
+                raise ConnectError(409, "not_installed")
+            if isinstance(e, FileNotFoundError):
+                raise ConnectError(409, "not_installed")
+            if isinstance(e, Exception):
+                raise ConnectError(500, "login_failed")
+            raise
+        return flow
 
     def _release(self, flow) -> None:
         """프로세스를 만들지 못한 자리표시 흐름을 끝내고 자리를 비운다."""

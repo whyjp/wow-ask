@@ -11,7 +11,7 @@
 1. **세 경로 모두 값을 줄 길이 있다.** claude.cli 는 질의 중 stream-json 에 오는 `rate_limit_event`, codex.cli 는 공식 `codex app-server` 의 `account/rateLimits/read`, gemini.agy 는 `agy usage --json`. 모두 CLI 가 자기 로그인으로 읽어 주는 값이고, 우리가 저장된 토큰을 읽어 제공자 API 를 부르지 않는다.
 2. **창 모델이 구독마다 다르다.** claude(Pro·Max 등)·codex·agy 는 플랜에 따라 5시간 창이 있거나 없고, 주간 창이 하나이거나 모델별로 더 있다. 그래서 창 종류와 개수를 코드에 고정하지 않는다: 제공자가 알려 준 종류를 그대로 창으로 쓰고 모르는 종류는 원문 라벨로 보인다. 통일 스키마는 창 목록과, 막대에 보일 창(binding)이다. binding 은 **다음 한도에 가장 가까운 창**(리셋이 가장 이른 창, 이미 한도에 닿은 창이 있으면 그 창)이고 퍼센트가 큰 창이 아니다(3절).
 3. **수집 방식이 다르다.** claude 는 질의 중 딸려 오는 값을 우리가 받아 둔다(이벤트). codex·agy 는 명령을 백그라운드로 돌린다(명령, TTL 300초, 실패 시 60초 쉼). 둘 다 질의 경로에 지연을 더하지 않는다.
-4. **미지원:** `claude.oauth`(어댑터 없음), SIWC(`openai.siwc`, 구현 전). 후보만 적는다(2.4절).
+4. **미지원:** `claude.oauth`(어댑터 없음), SIWC(`openai.siwc`, 조회 API 가 없다). SIWC 보기는 `manage_url`(ChatGPT 사용량 화면)을 싣는다(2.4절).
 5. **전달:** 서비스 → 애드온은 슬롯 레코드 하나뿐이라(게임 안에서 서비스를 직접 부르지 못한다) 끝난 레코드(`ok`/`error`)에 선택 필드 `usage` 를 얹는다. 갱신 시점은 질의가 끝날 때다. 대시보드는 새 `GET /api/usage`.
 
 ## 1. 하네스 경계와 손대지 않는 것
@@ -52,7 +52,7 @@
 | 경로 | 후보 | 상태 |
 |---|---|---|
 | `claude.oauth` | `/v1/messages` 응답의 `anthropic-ratelimit-unified-*` 헤더(CLI 가 읽는 것과 같은 헤더 이름이 바이너리에 있다 `[관찰]`). 어댑터가 없다(`ADAPTERS`) | 표시 "미지원", 어댑터가 생기면 헤더를 `usage` 이벤트로 올린다 |
-| SIWC `openai.siwc` | `/v1/responses` 응답 헤더·`usage` 필드. 토큰 수만 올 가능성이 높고 한도 헤더는 확인하지 못했다 `[미검증]`. 한도 오류 코드 `subscription_sharing_usage_limit_exceeded` 는 상태(rejected)로만 쓸 수 있다 | 구현 전, 표시 "미지원" |
+| SIWC `openai.siwc` | 공식 문서상 사용량·한도 조회 API 가 없다. `/v1/responses` 의 `usage` 는 토큰 수뿐이다. 한도는 오류(`subscription_sharing_usage_limit_exceeded`, 429 또는 스트림 중 `response.failed`)로만 알고 리셋 시각을 알려 주지 않는다 | 수집기 없음(`source=none`, `unsupported`). `UsageStore.view` 가 `manage_url`(`https://chatgpt.com/settings/usage`, `usage.MANAGE_LINKS`)을 싣고 화면은 "Manage usage" 링크를 보인다. 한도 오류는 질의 결과의 한도 신호(`reason=quota_exhausted`, `resets_at=null`)로 간다(36g 4.1) |
 
 ## 3. 통일 스키마
 ```
