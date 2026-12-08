@@ -21,7 +21,7 @@
 4. **UI**: 대시보드에 "제공자" 보기를 추가한다. 제공자 카드(상태 배지, 로그인, 연결 확인), 등급별 모델 지정(깊은 답, salvage, verify), 외부 전송 고지와 프로필 전송 경고를 둔다. `빠른 답`은 `docs/11` 22로 폐지돼 있으므로 지정 대상에서 뺀다 `[결정 S6]`.
 5. **백엔드**: 상태를 바꾸는 API가 처음 생기므로 쓰기 API 보안 7조건(5.2절)을 먼저 구현한다. 설정은 `data/ask/settings.json` 한 파일, 쓰기 주체는 서비스 프로세스 하나다.
 6. **계약 우선**: 로그인·모델 선택 API 는 언어 중립 JSON 계약을 먼저 고정하고 Python 에서 구현한다. Rust 이행은 차후로 보류했다(33 D4).
-7. **이행 순서**: P0 계약·스키마 → P1 ClaudeProvider 리팩터링 → P2 읽기 전용 상태 화면 → P3 쓰기 API 보안 → P4 Codex(유료 관문 포함) → P5 모델 선택 UI(6절). 공개 베타의 단계 번호는 [36](36-public-beta-plan.md) 6절이 따로 정한다.
+7. **이행 순서**: P0 계약·스키마 → P1 ClaudeProvider 리팩터링 → P2 읽기 전용 상태 화면 → P3 쓰기 API 보안 → P4 Codex → P5 모델 선택 UI(6절). 공개 베타의 단계 번호는 [36](36-public-beta-plan.md) 6절이 따로 정한다.
 8. **사용자 결정**: S1~S14(8절). 핵심은 S1(제품 방침), S2(쓰기 API 도입), S3(제공자 범위).
 9. **Claude Agent SDK**: 구독 로그인과 함께 쓰지 않는다 `[결정 S14 제안]`. 공식 문구가 제3자 제품의 claude.ai 로그인 제공과 SDK 기반 에이전트를 함께 금지하고, 개인 로컬 사용은 명시적 허용도 금지도 없는 회색이다. `claude -p` 서브프로세스를 유지하고 경계를 정규 이벤트에 둔다(2.5).
 10. **FE 와 HTTP**: 릴리스는 Python 서비스의 로컬 HTTP 를 pywebview 창·트레이로 연다(33 D2·D3·D7). 그래서 쓰기 API 보안 W1~W7 이 릴리스에도 적용된다(5.2). 계약은 "작업 + JSON"으로 쓰고 HTTP 경로는 그 바인딩의 하나다(4.3).
@@ -360,7 +360,7 @@ mac 착수 시 첫 작업(이월): 게임 IPC 실측. `Logs/General.log` tail과
 | P1 | docs/21 1단계: `agent_loop`+`providers/claude`+`ProviderRegistry`+`ProviderAuth`(Claude 상태 파서), 동작 불변 | P0 | M~L | 기존 테스트 528+39 전부 통과, `eval_grounding.py --rescore` 동일, `--fake` 경로 동일, 상태 파서 허용 필드 시험(이메일·조직이 결과에 없음) |
 | P2 | 대시보드 읽기 전용 제공자 화면: `GET /api/providers`, `/status`, `/models`, 상태 캐시, `app.js` 보기 추가 | P1 | M | 골든 일치, 라이트·다크 1280px 화면 확인, 키 변수 감지가 이름 존재만 노출, 서브프로세스 없이 `GET /api/providers` 응답 |
 | P3 | 쓰기 API 보안 레이어 W1~W7과 `GET /api/csrf`(릴리스 HTTP에도 적용, 5.2), 감사 로그, `SettingsStore`, `PUT /api/settings`, `POST /check` | P2, S2 | M | `security_cases.json` 전부, `rev_conflict`, 원자적 쓰기(쓰기 중 강제 종료 시 파일 온전), 감사 로그에 비밀 없음 |
-| P4 | Codex 연동: 2a 유료 관문(docs/21 8.1), 어댑터, 가격표, 위반 감지, `LoginManager`(기기 코드), 평가 74문항×2 | P3, S3, 유료 승인(docs/21 D6) | L | 가짜 CLI로 로그인 시나리오(성공, 취소, 시간 초과, URL 없음, 허용 호스트 밖), 자식 트리 종료, 기기 코드가 로그·SSE에 없음, docs/21 6.2 기준 판정. **2a가 실패하면 중단하고 기록** |
+| P4 | Codex 연동: 어댑터, 가격표, 위반 감지, `LoginManager`(기기 코드), 평가 74문항×2 | P3, S3, 유료 승인(docs/21 D6) | L | 가짜 CLI로 로그인 시나리오(성공, 취소, 시간 초과, URL 없음, 허용 호스트 밖), 자식 트리 종료, 기기 코드가 로그·SSE에 없음, docs/21 6.2 기준 판정. |
 | P5 | 모델 선택 UI: 등급별 지정, 고지 대화상자, 로그인 대화상자, 평가·격리 배지, 잠금 표시 | P3 (P4와 병행 가능) | M | 접근성 점검(키보드, 대비, aria), `disclosure_required` 왕복, `not_eligible`, 설정 저장 뒤 다음 질의에 반영, 처리 중 질의는 스냅샷 유지 |
 | P7 | Grok Build CLI 어댑터와 로그인 중계 | P4 교훈 반영, S3, 설치 승인(docs/21 D8) | M~L | P4와 동일 |
 | P9 | Claude `login/start` 중계 확대(조건부). GUI에서는 외부 터미널 실행 버튼 검토(5.5) | 로컬 콜백만으로 끝나는지 확인, S5 | S | 상태 확인 시나리오 |
