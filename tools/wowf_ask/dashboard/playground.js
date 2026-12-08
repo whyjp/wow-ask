@@ -69,7 +69,7 @@
     not_installed: '고른 경로의 CLI 가 설치돼 있지 않습니다.', version_unsupported: '고른 경로의 CLI 버전이 지원 범위 밖입니다.',
     policy_blocked: '고른 경로를 지금 쓸 수 없습니다.', logged_out: '고른 경로에 로그인하지 않았습니다.', expired: '고른 경로의 로그인이 만료됐습니다.',
     unknown: '모델 경로의 상태를 확인하지 못했습니다.', not_eligible: '고른 경로는 아직 활성 경로로 쓸 수 없습니다.',
-    unavailable: '고른 경로를 이 빌드에서는 쓸 수 없습니다.', adapter_missing: '고른 경로를 이 빌드에서는 쓸 수 없습니다.',
+    unavailable: '고른 경로를 이 빌드에서는 쓸 수 없습니다.', adapter_missing: '고른 경로를 이 빌드에서는 쓸 수 없습니다.', model_unresolved: '고른 모델 단계에 맞는 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 다시 받으세요.',
     auth_required: '고른 경로에 로그인하지 않았습니다.', cli_missing: '고른 경로의 CLI 를 찾지 못했습니다.', cli_version_unsupported: '고른 경로의 CLI 버전이 지원 범위 밖입니다.',
   };
   const stateText = (st) => STATE_TEXT[st && st.state] || `확인하지 못한 상태(${str(st && st.state) || '없음'})`;
@@ -90,8 +90,15 @@
   // 고를 수 있지만 보내면 서버가 거부할 수 있는 상태
   const routeWarn = (r, cr) => (r.selectable === true && (BAD_STATES.indexOf(r.status && r.status.state) >= 0 || (cr && cr.ready === false))
     ? '이 경로는 지금 상태에서 질문을 거부할 수 있습니다.' : '');
+  // 단계가 가리키는 모델 이름(제공자 기본이면 그 사실만, 모델이 필수인 경로가 풀지 못했으면 확인 전)
+  function resolvedText(x) {
+    if (!x || typeof x !== 'object') return '';
+    if (x.source === 'unresolved') return '확인 전';
+    if (x.source === 'default' || x.source === 'fallback' || !x.model) return '제공자 기본';
+    return str(x.label) || str(x.model);
+  }
   function modelList(models) {
-    return arr(models).map((m) => ({ id: m && typeof m.id === 'string' ? m.id : null, label: str(m && m.label) || str(m && m.id) || 'CLI 기본', def: !!(m && m.default) }));
+    return arr(models).map((m) => ({ id: m && typeof m.id === 'string' ? m.id : null, label: str(m && m.label) || str(m && m.id) || '기본', def: !!(m && m.default), res: resolvedText(m && m.resolved) }));
   }
   // 고를 수 있는지는 서버가 준 selectable 하나만 본다. providers 가 없으면(404 등) capabilities.connect.routes 의 ready 로 대신한다.
   function routeChoices(prov, connect) {
@@ -176,6 +183,7 @@
   // 경로를 지정한 질문이 서버에서 거부될 때(409)의 코드별 문구. link 는 문구 옆에 붙일 이동 링크의 종류다.
   const ROUTE_ERR = {
     adapter_missing: ['이 빌드에는 고른 경로의 연결 어댑터가 없습니다. 다른 경로를 고르세요.', 'providers'],
+    model_unresolved: ['고른 모델 단계에 맞는 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 다시 받으세요.', 'providers'],
     policy_blocked: ['고른 경로를 지금 사용할 수 없습니다. 모델 선택에서 상태를 확인하세요.', 'providers'],
     notice_required: ['고른 경로의 전송 안내를 아직 확인하지 않았습니다. 전송 안내를 확인한 뒤 다시 보내세요.', 'notice'],
     cli_missing: ['고른 경로의 CLI 를 찾지 못했습니다. 모델 선택에서 설치 안내를 확인하세요.', 'providers'],
@@ -226,6 +234,7 @@
     ['cli_missing', '고른 경로의 CLI 를 찾지 못했습니다. 모델 선택 화면에서 설치 안내를 확인하세요.'],
     ['cmdline_too_long', '질문이 너무 길어 CLI 명령줄 한도를 넘었습니다. 질문을 줄여 다시 시도하세요.'],
     ['adapter_missing', '이 빌드에는 고른 경로의 연결 어댑터가 없습니다. 모델 선택 화면에서 다른 경로를 고르세요.'],
+    ['model_unresolved', '고른 모델 단계에 맞는 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 다시 받으세요.'],
     ['unsupported_capability', '고른 경로의 실행기가 아직 이 기능을 지원하지 않습니다.'],
     ['isolation_violation', '허용하지 않은 도구 사용이 감지되어 결과를 버렸습니다.'],
     ['transient_network', '네트워크 연결에 실패했습니다. 잠시 후 다시 질문하세요.'],
@@ -250,6 +259,17 @@
     if (!e) return '';
     const hit = REC_ERRORS.find(([k]) => k === e) || REC_ERRORS.find(([k]) => e.indexOf(k) >= 0);
     return hit ? hit[1] : `오류(${e})`;
+  }
+  // 오류 상세(디버깅용 짧은 코드): 질의 기록 timing.err_detail. `<종류>:<이름>` 한 줄이고 어댑터가 정리한 값이다(도구 이름·항목 형식뿐, 질문·인자 없음).
+  // 종류가 tool 이면 허용하지 않은 도구 이름, item 이면 허용하지 않은 항목 형식 이름이다. 모양이 맞지 않는 값은 보이지 않는다.
+  const DETAIL_RE = /^[a-z]{2,8}:[A-Za-z0-9._:?-]{1,64}$/;
+  const DETAIL_KIND = { tool: '위반 도구', item: '위반 항목' };
+  function errDetailText(detail) {
+    const d = str(detail);
+    if (!DETAIL_RE.test(d)) return '';
+    const i = d.indexOf(':');
+    const label = DETAIL_KIND[d.slice(0, i)];
+    return label ? `${label}: ${d.slice(i + 1)}` : `오류 상세: ${d}`;
   }
   const CANCEL_TEXT = {
     skipped: '중지했습니다. 조사를 시작하기 전이라 비용이 들지 않았습니다.',
@@ -311,6 +331,12 @@
     });
   }
   const turnRec = (t) => t.detail || t.sum || {};
+  // 질의 상세의 오류 상세 한 줄(없으면 ''). 요청 번호(qid)와 대화 번호(session)는 서버가 낸 값 그대로 보인다(새로 만들지 않는다)
+  const turnErrDetail = (t) => {
+    const tm = turnRec(t).timing;
+    return errDetailText(tm && typeof tm === 'object' ? tm.err_detail : '');
+  };
+  const COPY_TEXT = { copied: '복사됨', selected: '선택됨(Ctrl+C)' };
   const turnLines = (t) => {
     const rec = turnRec(t);
     return Array.isArray(rec.lines) && rec.lines.length ? rec.lines : arr(t.partLines);
@@ -349,6 +375,34 @@
       el.appendChild(k instanceof Node ? k : document.createTextNode(String(k)));
     }
     return el;
+  }
+  // 번호 복사: 클립보드에 쓰고, 안 되면 번호 글자를 선택해 두어 직접 복사하게 한다. 'copied' | 'selected'
+  async function copyText(text, srcEl) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return 'copied'; }
+    } catch (_) { /* 폴백으로 */ }
+    try {
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(srcEl);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      if (document.execCommand && document.execCommand('copy')) return 'copied';
+    } catch (_) { /* 선택된 채로 둔다 */ }
+    return 'selected';
+  }
+  // 번호 한 줄: 고정폭 번호(한 번 눌러 전체 선택) + 복사 버튼. 버튼 글자는 눌린 뒤 잠깐만 바뀐다(대화 열을 다시 그리지 않는다)
+  function idChip(label, value, extra) {
+    const code = h('code', { class: 'pg-idval', text: value, title: `${label}를 복사해 서비스 로그나 질의 기록에서 찾을 수 있습니다.` });
+    const btn = h('button', { type: 'button', class: 'btn btn-ghost btn-sm pg-copy', 'aria-label': `${label} 복사` , text: '복사' });
+    let timer = null;
+    btn.addEventListener('click', async () => {
+      const r = await copyText(value, code);
+      btn.textContent = COPY_TEXT[r] || COPY_TEXT.selected;
+      clearTimeout(timer);
+      timer = setTimeout(() => { btn.textContent = '복사'; }, 1800);
+    });
+    return h('span', { class: 'pg-id' }, h('span', { class: 'pg-idlabel', text: label }), code, btn, extra || null);
   }
   const POLL_MS = 2500;          // SSE 가 늦거나 끊겨도 진행 중 질문의 기록을 읽는 간격
   const REFRESH_MS = 20000;      // 경로·로컬 데이터 상태를 다시 읽는 간격
@@ -539,8 +593,10 @@
     e.model.addEventListener('change', () => { S.model = e.model.value === '' ? null : e.model.value; renderBar(); });
     e.fresh = h('button', { type: 'button', class: 'btn btn-ghost pg-new', on: { click: newChat } }, '새 대화');
     e.note = h('p', { class: 'pg-bar-note', id: 'pg-bar-note' });
+    e.sessVal = null;
+    e.sess = h('p', { class: 'pg-sess', hidden: true });
     return h('header', { class: 'pg-bar' },
-      h('div', { class: 'pg-bar-row' }, selectLabeled('경로', 'pg-route', e.route), selectLabeled('모델', 'pg-model', e.model), e.fresh), e.note);
+      h('div', { class: 'pg-bar-row' }, selectLabeled('경로', 'pg-route', e.route), selectLabeled('모델', 'pg-model', e.model), e.fresh), e.note, e.sess);
   }
   function renderBar() {
     const e = S.els;
@@ -550,7 +606,7 @@
     e.route.value = S.route;
     const c = S.route ? S.choices.find((x) => x.id === S.route) : null;
     if (c && c.models.length) {
-      e.model.replaceChildren(...c.models.map((m) => h('option', { value: m.id === null ? '' : m.id, text: `${m.label}${m.id ? `(${m.id})` : ''}` })));
+      e.model.replaceChildren(...c.models.map((m) => h('option', { value: m.id === null ? '' : m.id, text: `${m.label}${m.res ? ` · ${m.res}` : ''}` })));
       e.model.value = S.model === null ? '' : S.model;
       e.model.disabled = c.models.length < 2;
     } else {
@@ -564,6 +620,12 @@
     parts.push(CACHE_NOTE);
     e.note.textContent = parts.filter(Boolean).join(' ');
     e.fresh.disabled = !S.items.length && !S.session;
+    // 대화 번호(세션 코드): 바뀔 때만 다시 만든다(복사 버튼의 안내 글자와 글 선택이 주기적 새로고침에 지워지지 않게)
+    if (e.sessVal !== (S.session || null)) {
+      e.sessVal = S.session || null;
+      e.sess.replaceChildren(...(e.sessVal ? [idChip('대화 번호', e.sessVal)] : []));
+      e.sess.hidden = !e.sessVal;
+    }
   }
 
   // ------------------------------------------------------------------ 그리기: 대화 열
@@ -586,12 +648,19 @@
       const label = `${stageName(t.stage)}${p && p.label ? ` · ${p.label}` : ''}`;
       kids.push(h('p', { class: 'pg-typing', 'aria-hidden': 'true' }, h('span', { class: 'pg-dots' }, h('i'), h('i'), h('i')), h('span', { class: 'pg-typing-text', text: label })));
     }
+    const detail = turnErrDetail(t);
     if (stopped) kids.push(h('p', { class: 'pg-stopped', text: cancelText(t.cancel) }));
-    else if (t.status === 'error') kids.push(h('p', { class: 'pg-err', role: 'alert', text: recErrorText(t.err) || '답을 만들지 못했습니다.' }));
+    else if (t.status === 'error') {
+      kids.push(h('p', { class: 'pg-err', role: 'alert' }, recErrorText(t.err) || '답을 만들지 못했습니다.', t.err ? h('span', { class: 'pg-code', text: ` (${t.err})` }) : null));
+      if (detail) kids.push(h('p', { class: 'pg-detail', text: detail }));
+    }
     const foot = [];
+    // 오류 코드가 있는데 답은 나온 경우(확인된 사실로 답함 등): 코드와 상세를 작게 남긴다
+    if (!active && !stopped && t.status === 'done' && t.err) foot.push(h('span', { class: 'pg-code', title: recErrorText(t.err), text: `${t.err}${detail ? ` · ${detail}` : ''}` }));
     if (!active && !stopped && t.status === 'done' && noToolAnswer(t)) foot.push(h('span', { class: 'pg-lowconf', title: '도구를 쓰지 않고 만든 답입니다.', text: CONF_LOW }));
     if (!active && !stopped && num(rec.ms) !== null && t.status === 'done') foot.push(h('span', { class: 'pg-ms', text: fmtMs(rec.ms) }));
     if (foot.length) kids.push(h('p', { class: 'pg-foot' }, foot));
+    kids.push(h('p', { class: 'pg-idrow' }, idChip('요청 번호', t.qid, h('a', { class: 'pg-idlink', href: `/api/query/${encodeURIComponent(t.qid)}`, target: '_blank', rel: 'noopener', text: '기록' }))));
     return h('div', { class: 'pg-bubble pg-bubble-a', 'data-qid': t.qid }, kids);
   }
   function itemEl(item) {

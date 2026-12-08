@@ -586,7 +586,7 @@ class ProvidersViewTest(unittest.TestCase):
             self.assertEqual((oauth["selectable"], oauth["gate"]), (False, {"passed": False, "reason": "adapter_missing"}))
             self.assertEqual(oauth["status"]["message"], "이 빌드에는 Claude 구독 연결 어댑터가 없습니다")
             rev = m.prov_view()["rev"]
-            for path, body in (("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev}),
+            for path, body in (("/api/providers/select", {"route": "claude.oauth", "model": "light", "rev": rev}),
                                ("/api/providers/claude.oauth/login", {}), ("/api/providers/claude.oauth/check", {}), ("/api/providers/claude.oauth/logout", {})):
                 code, res = m.prov_post(path, body)
                 self.assertEqual((code, res["error"]), (409, "adapter_missing"), path)
@@ -602,15 +602,15 @@ class ProvidersViewTest(unittest.TestCase):
         m = self.mock
         m.prov_reset("first", {"adapter": ["1"]})
         rev = m.prov_view()["rev"]
-        code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev})
+        code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "light", "rev": rev})
         self.assertEqual((code, body["error"], body["group"]), (409, "notice_required", "notice"))
         self.assertEqual(m.prov_post("/api/providers/claude.oauth/ack", {"group": "notice", "version": "old"})[0], 422)
         self.assertEqual(m.prov_post("/api/providers/claude.oauth/ack", {"group": "notice", "version": body["version"]})[0], 200)
         rev = m.prov_view()["rev"]
-        self.assertEqual(m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev - 1})[1]["error"], "rev_conflict")
+        self.assertEqual(m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "light", "rev": rev - 1})[1]["error"], "rev_conflict")
         self.assertEqual(m.prov_post("/api/providers/select", {"route": "gemini.agy", "model": None, "rev": rev})[1]["error"], "not_eligible")   # 관문 전
         self.assertEqual(m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "nope", "rev": rev})[0], 422)
-        code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev})
+        code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "light", "rev": rev})
         self.assertEqual((code, body["selection"]["route"]), (200, "claude.oauth"))
         self.assertEqual(m.prov_view()["setup"], {"needed": True, "reason": "logged_out"})     # 로그인이 남았다
         code, body = m.prov_post("/api/providers/claude.cli/login", {})                  # claude 로그인은 웹(창 없는 자식)
@@ -1852,13 +1852,16 @@ class PlaygroundNodeTests(unittest.TestCase):
         self.assertEqual((r["escActive"], r["escIdle"], r["a"], r["shiftEsc"]), ("stop", "pass", "pass", "stop"))
 
     PROV = """
-          const prov = { selection: { route: 'claude.cli', model: 'haiku' }, ready: true, setup: { needed: false, reason: null }, routes: [
+          const prov = { selection: { route: 'claude.cli', model: 'default' }, ready: true, setup: { needed: false, reason: null }, routes: [
             { id: 'claude.oauth', label: 'Claude · 구독 로그인(OAuth)', selectable: true, status: { state: 'logged_in' }, gate: { passed: true, reason: null },
-              models: [{ id: 'claude-haiku-5-5', label: '빠름', default: true }, { id: 'claude-opus-5-5', label: '깊음', default: false }] },
+              models: [{ id: 'default', label: '기본', default: true }, { id: 'high', label: '하이', default: false }] },
             { id: 'claude.cli', label: 'Claude · 로컬 CLI', selectable: true, status: { state: 'logged_in', version: '2.1.3' }, gate: { passed: true, reason: null },
-              models: [{ id: 'haiku', label: '빠름', default: true }, { id: 'sonnet', label: '표준', default: false }] },
-            { id: 'gemini.agy', label: 'Gemini · agy', selectable: false, status: { state: 'unknown' }, gate: { passed: false, reason: 'not_eligible' }, models: [{ id: 'gemini-4-hydrogen-low', label: '빠름', default: true }, { id: 'gemini-4-hydrogen-xhigh', label: '최고 깊이', default: false }] },
-            { id: 'codex.cli', label: 'OpenAI · Codex', selectable: true, status: { state: 'logged_out' }, gate: { passed: false, reason: 'not_eligible' }, models: [{ id: null, label: 'CLI 기본', default: true }] },
+              models: [{ id: 'default', label: '기본', default: true }, { id: 'medium', label: '미디엄', default: false }] },
+            { id: 'gemini.agy', label: 'Gemini · agy', selectable: false, status: { state: 'unknown' }, gate: { passed: false, reason: 'not_eligible' },
+              models: [{ id: 'default', label: '기본', default: true, resolved: { model: null, label: null, source: 'default', stale: false } },
+                       { id: 'light', label: '라이트', default: false, resolved: { model: 'm-1', label: 'M One', source: 'live', stale: false } },
+                       { id: 'high', label: '하이', default: false, resolved: { model: null, label: null, source: 'fallback', stale: true } }] },
+            { id: 'codex.cli', label: 'OpenAI · Codex', selectable: true, status: { state: 'logged_out' }, gate: { passed: false, reason: 'not_eligible' }, models: [{ id: 'default', label: '기본', default: true }] },
             { id: 'x.none', label: '없는 어댑터', selectable: false, status: { state: 'unavailable' }, gate: { passed: false, reason: 'adapter_missing' }, models: [] },
             { id: 'x.out', label: '만료', selectable: false, status: { state: 'logged_in' }, gate: { passed: true, reason: null }, models: [] },
           ] };
@@ -1889,9 +1892,10 @@ class PlaygroundNodeTests(unittest.TestCase):
         self.assertTrue(r["out"].endswith("고를 수 없음"))
         self.assertIn("거부할 수 있습니다", r["warnCodex"])                                 # 고를 수 있어도 로그아웃이면 경고
         self.assertEqual((r["warnOk"], r["warnAgy"]), ("", ""))
-        self.assertEqual(r["models"], [{"id": "gemini-4-hydrogen-low", "label": "빠름", "def": True},
-                                       {"id": "gemini-4-hydrogen-xhigh", "label": "최고 깊이", "def": False}])
-        self.assertEqual((r["def"], r["defNull"]), ("haiku", None))
+        self.assertEqual(r["models"], [{"id": "default", "label": "기본", "def": True, "res": "제공자 기본"},
+                                       {"id": "light", "label": "라이트", "def": False, "res": "M One"},
+                                       {"id": "high", "label": "하이", "def": False, "res": "제공자 기본"}])         # 해석된 모델 이름(없으면 제공자 기본)
+        self.assertEqual((r["def"], r["defNull"]), ("default", "default"))
         # capabilities.connect 가 있으면 준비 여부와 사유가 덧붙지만, 고를 수 있는지는 여전히 selectable
         self.assertEqual(r["connNo"], "로그인됨 · 준비 안 됨: 고른 경로에 로그인하지 않았습니다.")
         self.assertIn("거부할 수 있습니다", r["connNoWarn"])
@@ -1904,28 +1908,28 @@ class PlaygroundNodeTests(unittest.TestCase):
     def test_route_selection_note_and_readiness(self):
         r = self._run(self.PROV + """
           return {
-            keep: routeSelection(ch, 'claude.cli', 'sonnet'), badModel: routeSelection(ch, 'claude.cli', 'nope'), noModel: routeSelection(ch, 'claude.oauth', null),
-            disabled: routeSelection(ch, 'gemini.agy', null), unknown: routeSelection(ch, 'nope', 'x'), empty: routeSelection(ch, '', 'sonnet'),
+            keep: routeSelection(ch, 'claude.cli', 'medium'), badModel: routeSelection(ch, 'claude.cli', 'nope'), noModel: routeSelection(ch, 'claude.oauth', null),
+            disabled: routeSelection(ch, 'gemini.agy', null), unknown: routeSelection(ch, 'nope', 'x'), empty: routeSelection(ch, '', 'medium'),
             ungated: routeSelection(ch, 'codex.cli', null),
             dflt: defaultRouteDetail(prov), none: defaultRouteDetail({ selection: { route: null } }), label: DEFAULT_ROUTE_LABEL,
-            noteDef: routeNote(ch, '', null, prov), noteNoProv: routeNote([], '', null, null), noteSel: routeNote(ch, 'claude.cli', 'sonnet', prov), noteNoModel: routeNote(ch, 'codex.cli', null, prov),
+            noteDef: routeNote(ch, '', null, prov), noteNoProv: routeNote([], '', null, null), noteSel: routeNote(ch, 'claude.cli', 'medium', prov), noteNoModel: routeNote(ch, 'codex.cli', 'default', prov),
             rConn: defaultReady(prov, { ready: false, setup: { reason: 'logged_out' } }), rProv: defaultReady(prov, null), rNone: defaultReady(null, null),
             rBadConn: defaultReady({ ready: false, setup: { reason: 'no_selection' } }, { routes: [] }),
             setup: setupText('logged_out'), setupUnk: setupText('zzz'), setupNone: setupText(undefined),
           };""")
-        self.assertEqual(r["keep"], {"route": "claude.cli", "model": "sonnet"})
-        self.assertEqual(r["badModel"], {"route": "claude.cli", "model": "haiku"})
-        self.assertEqual(r["noModel"], {"route": "claude.oauth", "model": "claude-haiku-5-5"})
+        self.assertEqual(r["keep"], {"route": "claude.cli", "model": "medium"})
+        self.assertEqual(r["badModel"], {"route": "claude.cli", "model": "default"})        # 목록에 없는 단계는 기본 단계로
+        self.assertEqual(r["noModel"], {"route": "claude.oauth", "model": "default"})
         for k in ("disabled", "unknown", "empty"):
             self.assertEqual(r[k], {"route": "", "model": None}, k)                        # 고를 수 없는 경로는 기본 경로로
-        self.assertEqual(r["ungated"], {"route": "codex.cli", "model": None})
-        self.assertEqual(r["dflt"], "Claude · 로컬 CLI · 빠름")
+        self.assertEqual(r["ungated"], {"route": "codex.cli", "model": "default"})
+        self.assertEqual(r["dflt"], "Claude · 로컬 CLI · 기본")
         self.assertEqual(r["none"], "설정에서 고른 경로가 없습니다")
         self.assertEqual(r["label"], "기본 경로(설정에서 고른 경로)")
-        self.assertEqual(r["noteDef"], "기본 경로로 보냅니다: Claude · 로컬 CLI · 빠름.")
+        self.assertEqual(r["noteDef"], "기본 경로로 보냅니다: Claude · 로컬 CLI · 기본.")
         self.assertEqual(r["noteNoProv"], "기본 경로로 보냅니다.")
-        self.assertEqual(r["noteSel"], "이 질문은 Claude · 로컬 CLI · 표준 경로로 보냅니다.")
-        self.assertEqual(r["noteNoModel"], "이 질문은 OpenAI · Codex · CLI 기본 경로로 보냅니다.")
+        self.assertEqual(r["noteSel"], "이 질문은 Claude · 로컬 CLI · 미디엄 경로로 보냅니다.")
+        self.assertEqual(r["noteNoModel"], "이 질문은 OpenAI · Codex · 기본 경로로 보냅니다.")
         self.assertEqual(r["rConn"], {"ready": False, "reason": "logged_out"})
         self.assertEqual(r["rProv"], {"ready": True, "reason": None})
         self.assertEqual(r["rNone"]["ready"], None)                                         # 모르면 막지 않는다

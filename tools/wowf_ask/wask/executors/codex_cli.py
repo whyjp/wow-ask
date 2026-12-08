@@ -40,8 +40,8 @@ import threading
 import time
 from pathlib import Path
 
-from wask.executors.base import (CANCEL_STALL_REASONS, WEB_FETCH, WEB_MCP_NAME, WEB_MCP_TOOL, WEB_SEARCH, Capabilities, ErrorInfo, McpServer,
-                                 RunResult, web_mcp_from)
+from wask.executors.base import (CANCEL_STALL_REASONS, ERR_DETAIL, WEB_FETCH, WEB_MCP_NAME, WEB_MCP_TOOL, WEB_SEARCH, Capabilities, ErrorInfo,
+                                 McpServer, RunResult, err_detail, web_mcp_from)
 from wask.executors.claude_cli import kill_tree
 
 # 질의 오류 분류 코드(connect/errors.py 와 같은 문자열. 이 패키지는 연결 계층을 import 하지 않으므로 시험이 같은 값인지 고정한다)
@@ -563,8 +563,11 @@ class CodexCliExecutor:
             timing["usage"] = usage
         return {"timing": timing, "estimate": {"cost_usd": None, "turns": turns, "usage": usage or {}}, "exit_code": exit_code}
 
-    def _error(self, kind: str, message: str, **kw) -> RunResult:
-        return RunResult("error", ErrorInfo(kind, message), self._extras(**kw))
+    def _error(self, kind: str, message: str, detail: str | None = None, **kw) -> RunResult:
+        res = RunResult("error", ErrorInfo(kind, message), self._extras(**kw))
+        if detail:
+            res.extras["timing"][ERR_DETAIL] = detail          # 디버깅용 짧은 코드(위반한 항목 형식 이름뿐)
+        return res
 
     # ---- 실행
     def run(self, req, emit, cancel) -> RunResult:
@@ -713,7 +716,7 @@ class CodexCliExecutor:
                         self.on_violation(E_ISOLATION_VIOLATION)
                     except Exception:
                         pass
-                return self._error("no_result", E_ISOLATION_VIOLATION, **common)
+                return self._error("no_result", E_ISOLATION_VIOLATION, err_detail("item", violated), **common)
             if final is not None:
                 return RunResult("completed", None, self._extras(**common))
             if cancel.cancelled:

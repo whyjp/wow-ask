@@ -292,6 +292,7 @@ service(agent_loop) ──> 질의 접수 시 SettingsStore 스냅샷 → regist
 | 항목 | 설계 |
 | --- | --- |
 | 오류 분류 | `auth_expired`(401, 로그인 만료), `rate_limited`(한도), `cli_missing`, `cli_incompatible`(버전 범위 밖), `isolation_violation`, `timeout`, `bad_output` |
+| 오류 상세 | 오류 분류 코드와 별개로 실패한 실행의 질의 기록 `timing.err_detail` 에 짧은 코드(`tool:<위반한 도구 이름>` 등, 최대 70자)를 싣는다. 도구 이름만이고 인자·경로·질문·모델 출력은 담지 않아 개인정보가 아니다(`docs/11` 30.2, `docs/privacy.md`) |
 | 서킷 브레이커 | 제공자 단위. `auth_expired`는 즉시 열고 `expired` 표시(자동 재시도 금지, 로그인이 필요). `rate_limited`는 쿨다운 후 반열림. 기존 `circuit.py`(wowdb용)의 상태 기계를 재사용한다 `[관찰: 파일 존재]` |
 | 폴백 | **다른 회사로 자동 폴백하지 않는다**(기본, `fallback.enabled=false`). 한 질의 한 회사 원칙과 고지 범위를 지키기 위해서다 `[결정 S7]`. 폴백이 켜지면 UI에서 그 회사도 고지·ack 대상이다. 폴백이 꺼진 상태의 실패는 기존 경로(확인된 사실 + `deep_timeout` 안내, `docs/11` 22.1)로 처리한다 |
 | 평가 게이트 | docs/21 6.2 수용 기준(오답 0%, 근거 95% 이상, 격리 위반 0 등)을 통과한 `(제공자, 모델, CLI 버전 범위)` 조합만 `eval.status=passed`. 결과는 `data/ask/provider_eval.json`에 기록하고 `GET /api/providers`가 읽는다 `[제안]`. 모델이나 CLI 주 버전이 바뀌면 `experimental`로 내린다 |

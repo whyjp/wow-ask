@@ -25,6 +25,7 @@ import wask.service as sv  # noqa: E402
 from wask.connect import claude_cli_auth, cli_locate, jobobj, routes, spawn, web_login  # noqa: E402
 from wask.connect.errors import ConnectError  # noqa: E402
 from wask.connect.runtime import ConnectRuntime  # noqa: E402
+from wask.connect.model_directory import ModelDirectory  # noqa: E402
 from wask.connect.status import RouteStatus, StatusCache  # noqa: E402
 
 TMP_ROOT = os.environ.get("WASK_TEST_TMP") or None
@@ -320,7 +321,7 @@ class RuntimeTest(unittest.TestCase):
 
     def runtime(self, scenario):
         a, ctx = make(scenario, extra=("--pidfile", str(Path(self.tmp) / "p.json")))
-        rt = ConnectRuntime(None, None, cache_route=sv.cache_route, environ=ctx.environ, auth_context=ctx)
+        rt = ConnectRuntime(None, None, cache_route=sv.cache_route, environ=ctx.environ, auth_context=ctx, model_dir=ModelDirectory(None))
         return rt, rt.auth("claude.cli")
 
     def card(self, rt):

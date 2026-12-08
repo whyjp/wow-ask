@@ -1052,6 +1052,7 @@ def profile_summary(p):
 #   install_after=<초>  설치 안 됨 경로가 그 초 뒤부터 `연결 확인` 에서 설치된 것으로 보인다(logged_out 이 된다). 기본은 끝내 설치 안 됨
 #   conflict=1  다음 select 가 rev_conflict   tiers=1  tiers_ignored   days=<n>  만료까지 일수
 import wask.connect.models as _cmodels  # noqa: E402
+import wask.connect.model_tiers as _ctiers  # noqa: E402
 import wask.connect.notices as _cnotices  # noqa: E402
 import wask.connect.routes as _croutes  # noqa: E402
 from wask.connect.runtime import route_web as _route_web  # noqa: E402
@@ -1135,6 +1136,24 @@ def prov_connect():
         return {"route": PROV["selection"]["route"], "ready": not setup["needed"], "reason": setup["reason"]}
 
 
+def _mock_resolve(route_id, tier):
+    """모의 단계 해석(실제는 제공자 목록으로 푼다). 별칭형은 그대로, 목록형은 예시 이름, 기본 단계는 제공자 기본.
+    모델이 필수인 경로(claude.oauth)는 어댑터가 없으면(상태 unavailable) 풀지 못한 것으로 둔다(unresolved)."""
+    rule = _ctiers.RULES.get(route_id)
+    if rule is None:
+        return _ctiers.Resolution(None, None, _ctiers.SRC_DEFAULT)
+    if rule.requires_model and PROV["status"][route_id]["state"] == "unavailable":
+        return _ctiers.Resolution(None, None, _ctiers.SRC_UNRESOLVED)
+    if tier == "default":
+        if not rule.default_tier:
+            return _ctiers.Resolution(None, None, _ctiers.SRC_DEFAULT)
+        tier = rule.default_tier
+    if rule.aliases:
+        al = rule.aliases[tier]
+        return _ctiers.Resolution(al, al, _ctiers.SRC_ALIAS)
+    return _ctiers.Resolution(f"mock-{route_id}-{tier}", f"예시 모델 ({tier})", _ctiers.SRC_LIVE)
+
+
 def prov_view():
     with PROV_LOCK:
         active = PROV["selection"]["route"]
@@ -1150,7 +1169,7 @@ def prov_view():
                 "selectable": _croutes.selectable(r) and not no_adapter, "badges": _croutes.badges(r, r.id == active),
                 "status": dict(PROV["status"][r.id]),
                 "gate": {"passed": gate_ok, "reason": "adapter_missing" if no_adapter else (None if gate_ok else "not_eligible")},
-                "models": _cmodels.view(r.id), "model": model,
+                "models": _cmodels.view(r.id, _mock_resolve), "model": model,
                 "login": {"kind": _croutes.login_kind(r), "in_progress": login_in},
                 "notice": None if nk is None else {"group": nk[0], "key": nk[1], "version": _cnotices.current(*nk)["version"],
                                                    "acked": PROV["acks"].get(f"{nk[0]}.{nk[1]}") == _cnotices.current(*nk)["version"]},
@@ -1303,10 +1322,12 @@ def prov_login_state(rid, lid):
 #   ld=<값>      capabilities.local_data: present(포함됨), absent(없음+사유), toggle(켜고 끄는 스위치), none(필드 없음, 기본)
 #   caps=404    capabilities 가 404(playground 가 없는 서비스)   local=0  로컬 DB 도구가 꺼진 상태
 #   notool=1    도구를 쓰지 않은 답   err=<코드>  답 대신 그 오류로 끝남   slow=<초>  실행 시간(기본 2.2)   fake=0  가짜 실행기가 아님
+#   viol=<이름>  err 로 끝난 질문의 질의 기록에 timing.err_detail=`tool:<이름>` 을 싣는다(예: err=isolation_violation&viol=run_command)
 import wask.playground as _pg  # noqa: E402
+from wask.executors.base import ERR_DETAIL as _ERR_DETAIL, err_detail as _err_detail  # noqa: E402
 
 PGM = {"lock": threading.RLock(), "sessions": {}, "n": {}, "times": [], "g6": True, "fail": "", "caps404": False, "connect": False, "ld": "none",
-       "local": True, "notool": False, "err": "", "slow": 2.2, "fake": True, "cancel": set(), "last": {}}
+       "local": True, "notool": False, "err": "", "viol": "", "slow": 2.2, "fake": True, "cancel": set(), "last": {}}
 PG_ROUTE_ERRORS = ("adapter_missing", "policy_blocked", "notice_required", "cli_missing", "cli_version_unsupported", "auth_required", "invalid", "setup_required", "route_unsupported")
 
 
@@ -1315,7 +1336,7 @@ def pg_reset(q=None):
     one = lambda k, d="": (q.get(k) or [d])[0]   # noqa: E731
     with PGM["lock"]:
         PGM.update(g6=one("g6", "1") != "0", fail=one("fail"), caps404=one("caps") == "404", connect=one("connect") == "1", ld=one("ld", "none"),
-                   local=one("local", "1") != "0", notool=one("notool") == "1", err=one("err"), slow=float(one("slow", "2.2")), fake=one("fake", "1") != "0")
+                   local=one("local", "1") != "0", notool=one("notool") == "1", err=one("err"), viol=one("viol"), slow=float(one("slow", "2.2")), fake=one("fake", "1") != "0")
 
 
 def _connect_view():
@@ -1378,6 +1399,7 @@ def _pg_gate(route, model):
     row = next((r for r in view["routes"] if r["id"] == route), None)
     if row is None:
         return _pg_route_error("invalid", route)
+    model = _cmodels.canonical(route, model)       # claude.cli 의 예전 별칭(haiku·sonnet·opus)도 단계로 받는다
     if model is not None and not any(m["id"] == model for m in row["models"]):
         return 409, {"error": "invalid", "message": "경로 지정 값이 올바르지 않습니다: options.model", "field": "options.model", "route": route}
     if row["gate"]["reason"] == "adapter_missing":
@@ -1535,6 +1557,8 @@ def pg_run(qid, qi, route_req, local_data=None):
              headline="가짜 한 줄 요약 {q:7777}" if ok else "", cost_usd=0.0, entities={"q:7777": REFS["entities"]["q:7777"]} if ok else {})
     r["stages"].append({"name": r["status"], "t": off()})
     r["timing"] = {"init_ms": 300, "ttft_ms": 900, "result_ms": r["ms"]}
+    if not ok and PGM["viol"] and _err_detail("tool", PGM["viol"]):     # 어댑터가 실패 결과에만 싣는 오류 상세(위반한 도구 이름)
+        r["timing"][_ERR_DETAIL] = _err_detail("tool", PGM["viol"])
     if PGM["notool"]:
         r["demoted"] = True
     MOCK.emit("answer", dict(r))

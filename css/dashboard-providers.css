@@ -77,6 +77,7 @@
 .pv-models { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 13.5px; }
 .pv-model-one { color: var(--muted); }
 .pv-model { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.pv-model-res { font-size: 12px; color: var(--muted); }
 .pv-model input { accent-color: var(--accent); margin: 0; }
 .pv-model input:focus-visible { outline: 2px dotted var(--focus); outline-offset: 2px; }
 .pv-ctl .btn:disabled, .pv-flow .btn:disabled, .pv-dlg-actions .btn:disabled, .pv-add-btn:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.5); }

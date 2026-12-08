@@ -42,9 +42,11 @@ import threading
 import time
 from pathlib import Path
 
-from wask.executors.base import (WEB_FETCH, WEB_MCP_NAME, WEB_MCP_TOOL, WEB_SEARCH, Capabilities, ErrorInfo, McpServer, RunResult,
-                                 web_mcp_from)
+from wask.executors.base import (ERR_DETAIL, WEB_FETCH, WEB_MCP_NAME, WEB_MCP_TOOL, WEB_SEARCH, Capabilities, ErrorInfo, McpServer,
+                                 RunResult, err_detail, web_mcp_from)
 from wask.executors.claude_cli import kill_tree
+
+_CREATE_NO_WINDOW = 0x08000000
 
 CLI = "agy"                                  # popen 의 argv[0]. 생성 래퍼가 찾은 실행 파일 경로로 바꾼다
 PRINT_TIMEOUT_S = 180                        # `--print-timeout`(서비스의 기본 질의 한도와 같다) [설계 판단]
@@ -453,9 +455,10 @@ class AgyCliExecutor:
         clock = self.clock
         t0 = clock()
         argv = prepare(req, run_dir, self.web_mcp)
+        kw = {"creationflags": _CREATE_NO_WINDOW} if os.name == "nt" else {}   # 콘솔 앱이라 플래그가 없으면 질의마다 창이 뜬다
         try:
             proc = self.popen(argv, cwd=run_dir, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              text=True, encoding="utf-8", errors="replace")
+                              text=True, encoding="utf-8", errors="replace", **kw)
         except FileNotFoundError as e:           # 생성 래퍼의 거부(SpawnRefused.code)나 실행 파일 없음
             code = getattr(e, "code", None)
             return RunResult("error", ErrorInfo("not_found", code if isinstance(code, str) and code else "cli_missing"))
@@ -538,6 +541,9 @@ class AgyCliExecutor:
         extras = _extras(first_out, init_ms, result_ms, _usage(result), _int(result.get("num_turns")) if result else parser.n_tools, code)
         if parser.violation is not None:
             self._outcome("isolation_violation")
+            detail = err_detail("tool", parser.violation)     # 디버깅용: 위반한 도구 이름만(인자·경로·질문 없음)
+            if detail:
+                extras["timing"][ERR_DETAIL] = detail
             return RunResult("error", ErrorInfo("no_result", "isolation_violation"), extras)
         if cancel.cancelled:
             return RunResult("cancelled", None, extras)

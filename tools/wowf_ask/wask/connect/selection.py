@@ -1,6 +1,6 @@
 """설정 `selection` 의 검증과 선택 적용(docs/36e 2.6).
 
-`selection = {"route": Route id | None, "models": {Route id: 모델 id | None}}`. 경로를 바꿨다가 돌아와도 고른 모델을 기억한다.
+`selection = {"route": Route id | None, "models": {Route id: 모델 단계 id}}`(단계는 `default`·`light`·`medium`·`high`). 경로를 바꿨다가 돌아와도 고른 모델을 기억한다.
 `normalize` 는 설정 저장소에 주입하는 검증기다(저장소는 connect 를 import 하지 않는다). 선택은 `POST /api/providers/select`
 한 길로만 바뀐다(A-30): `apply` 가 Gate 의 선택 시점 검사를 지난 뒤 `selection` 과 `default_provider` 를 한 번에 쓴다.
 """
@@ -36,15 +36,19 @@ def normalize(v) -> dict:
 
 
 def lenient(v) -> dict:
-    """파일에서 읽을 때: 모르는 값은 버리고 기본값으로(설정 파일 전체를 버리지 않는다)."""
-    try:
-        return normalize(v)
-    except SelectionInvalid:
-        if isinstance(v, dict) and isinstance(v.get("models"), dict):
-            keep = {r: m for r, m in v["models"].items() if routes.get(r) is not None and models.valid_model(r, m)}
-            route = v.get("route") if routes.get(v.get("route")) is not None else None
-            return {"route": route, "models": keep}
+    """파일에서 읽을 때: 모르는 값은 버리고 기본값으로(설정 파일 전체를 버리지 않는다). 예전 저장값(claude 별칭, `gemini-*`, codex 의 `None`)은
+    단계로 옮긴다(`models.migrate`). 옮길 수 없는 값은 그 Route 의 기억을 버려 기본 단계로 돌아간다."""
+    if not isinstance(v, dict) or not isinstance(v.get("models", {}), dict):
         return default()
+    keep = {}
+    for r, m in v.get("models", {}).items():
+        if routes.get(r) is None:
+            continue
+        mm = models.migrate(r, m)
+        if mm is not models.DROP:
+            keep[r] = mm
+    route = v.get("route") if routes.get(v.get("route")) is not None else None
+    return {"route": route, "models": keep}
 
 
 def current(settings_doc: dict | None) -> dict:
@@ -52,7 +56,7 @@ def current(settings_doc: dict | None) -> dict:
 
 
 def model_for(settings_doc: dict | None, route_id: str):
-    """그 Route 에 기억된 모델. 없으면 카탈로그 기본."""
+    """그 Route 에 기억된 모델 단계. 없으면 기본 단계."""
     sel = current(settings_doc)
     if route_id in sel["models"]:
         return sel["models"][route_id]
@@ -61,8 +65,9 @@ def model_for(settings_doc: dict | None, route_id: str):
 
 def apply(store, route_id, model, rev, disabled: frozenset = frozenset(), unavailable: frozenset = frozenset()) -> tuple:
     """선택을 저장한다. (새 문서, 바뀐 키). Gate 실패는 GateRejected, 저장소 오류(RevConflict 등)는 그대로 올린다.
-    model 이 None 이고 그 Route 카탈로그에 None 항목이 없으면 기억된 모델(없으면 기본)을 쓴다."""
+    model 이 None 이면 기억된 단계(없으면 기본)를 쓴다. 예전 별칭(claude.cli 의 haiku·sonnet·opus)은 단계로 옮겨 받는다."""
     doc = store.snapshot()
+    model = models.canonical(route_id, model)
     if model is None and not models.valid_model(route_id, None):
         model = model_for(doc, route_id) if routes.get(route_id) is not None else None
     g = gate.check_select(route_id, model, doc, disabled, unavailable)

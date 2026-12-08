@@ -18,6 +18,7 @@
 """
 from __future__ import annotations
 
+import re
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,6 +37,19 @@ CANCEL_ANSWERED = "accepted"       # 하네스가 답을 확정해 더 기다리
 CANCEL_STALLED = "stalled"         # 워치독이 멈춤을 판정했다
 CANCEL_HARD_CAP = "hard_cap"       # 하드 상한을 넘었다
 CANCEL_STALL_REASONS = (CANCEL_STALLED, CANCEL_HARD_CAP)
+
+# 오류 상세(디버깅용 짧은 코드). 실패 결과의 `extras["timing"]["err_detail"]` 에만 싣는다(질의 기록·상세의 `timing` 으로 올라간다).
+# 모양은 `<종류>:<이름>` 한 줄(`tool:` 허용 밖 도구 이름, `item:` 허용 밖 항목 형식). 인자·경로·질문·모델 출력은 담지 않는다.
+ERR_DETAIL = "err_detail"
+ERR_DETAIL_NAME_MAX = 64
+_DETAIL_BAD = re.compile(r"[^A-Za-z0-9._:\-]")
+
+
+def err_detail(kind: str, name) -> str | None:
+    """`<종류>:<이름>` 오류 상세. 이름은 `ERR_DETAIL_NAME_MAX` 자까지, 영숫자와 `._-:` 외 문자는 `?` 로 바꾼다. 문자열이 아니거나 비면 None."""
+    if not isinstance(name, str) or not name:
+        return None
+    return f"{kind}:{_DETAIL_BAD.sub('?', name[:ERR_DETAIL_NAME_MAX])}"
 
 
 @dataclass(frozen=True)

@@ -40,13 +40,13 @@ EVENT_RAW_MAX = RAW_CAP + RAW_CAP // 2   # 이벤트 하나에서 마스킹하�
 STR_RAW = 256                    # 이름·ID 류 문자열을 마스킹하기 전에 줄이는 길이(저장은 80자)
 EVENT = "pg_trace"
 NAME_MIN = 2                     # 이보다 짧은 사용자 이름은 가리지 않는다(낱말을 다 가리게 된다)
-ALWAYS_KEEP = ("result",)        # 이벤트 상한을 넘어도 남기는 종류(끝 신호)
+ALWAYS_KEEP = ("result", "failure")        # 이벤트 상한을 넘어도 남기는 종류(끝 신호)
 PATH_MASK = "<경로>"
 USER_MASK = "<사용자>"
 
 _NUM_KEYS = ("bytes", "ms", "pf_ms", "turns", "tools")
 _FLAG_KEYS = ("ok", "prefetch")
-_STR_KEYS = ("id", "name", "subtype", "model")
+_STR_KEYS = ("id", "name", "subtype", "model", "err_detail")
 _TEXT_KEYS = ("input", "body", "text")
 
 _DRIVE_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s\"'<>|*?]*")
@@ -299,7 +299,7 @@ class TraceStore:
     def _summary(self, qid: str, rec: dict) -> dict:
         """SSE·요약 보기의 모양. 입력·본문·텍스트 전체는 없다."""
         out = {"qid": qid, "seq": rec["seq"], "t": rec["t"], "type": rec["type"]}
-        for k in ("tier", "name", "ok", "bytes", "ms", "pf_ms", "prefetch", "subtype", "cost_usd", "turns", "model", "tools"):
+        for k in ("tier", "name", "ok", "bytes", "ms", "pf_ms", "prefetch", "subtype", "cost_usd", "turns", "model", "tools", "err_detail"):
             if k in rec:
                 out[k] = rec[k]
         head = self._head(rec)

@@ -143,7 +143,7 @@
 - `session` 이 없거나 `null` 이면 새 세션을 만든다. `intent` 는 `ask`·`hunt`·`growth`. `text` 는 `ask` 에서만 필수이고 200자까지(하네스 상한과 같다).
 - `ctx` 가 없거나 `null` 이거나 빈 객체면 ctx 없는 질의다(2.4). 보낸 `ctx` 의 값은 하네스 검증 규칙을 그대로 따른다(토큰 `^[A-Za-z_]{2,20}$`, 레벨 1~100). 메타는 `zone`, `subzone`, `xp`, `spec` 만 받는다(좌표·퀘스트·장비는 받지 않는다) `[설계 판단]` P-02.
 - `options.local_data`(boolean, 기본 `true`)는 이 서비스에 이미 있는 로컬 데이터(데이터 팩의 로컬 DB와 수집 기억, `wowlocal` 도구)를 이 질의에서 쓸지다. `false` 면 입구가 실행 함수 호출에서 `wowlocal` 설정(`local_mcp`)을 빼서 그 도구도, 그 서버가 필요한 사전 조회도 붙지 않고, 응답의 `tools` 에서 `wowlocal` 은 `active=false`(이유 "이 질문에서 로컬 데이터 사용을 껐습니다")다. 위키·웹 DB·웹 검색과 답 뒤처리(이름 링크, 근거 검증)는 그대로다. 답 캐시 서명에 도구 구성이 없으므로 `false` 인 질의는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다. 로컬 데이터가 없는 서비스에서는 `true`·`false` 모두 결과가 같다. boolean 이 아니면 400 `bad_query`(`field=options.local_data`) `[설계 판단]` P-32.
-- `options.route`(문자열, `routes` 매니페스트의 id)와 `options.model`(문자열, 그 경로 카탈로그의 모델 id)은 `null` 이거나 없으면 설정의 활성 선택으로 간다. `model` 만 있고 `route` 가 없으면 400 `bad_query`(`field=options.model`)다. 경로를 지정한 질의의 처리는 3.4.
+- `options.route`(문자열, `routes` 매니페스트의 id)와 `options.model`(문자열, 모델 **단계** id `default`·`light`·`medium`·`high`. `claude.cli` 는 예전 별칭 `haiku`·`sonnet`·`opus` 도 받아 단계로 옮긴다)은 `null` 이거나 없으면 설정의 활성 선택으로 간다. `model` 만 있고 `route` 가 없으면 400 `bad_query`(`field=options.model`)다. 경로를 지정한 질의의 처리는 3.4.
 
 응답 202: `{"qid": "PL0K7Q-001", "session": "PL0K7Q", "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": null, "tools": [...2.8 의 표...]}`. `ctx_label` 은 ctx 없는 질의에서 `null`, `ctx` 를 보낸 질의에서 "가정 캐릭터(게임 정보 아님): 종족 Human, 진영 Alliance, 직업 WARRIOR, 레벨 60" 꼴의 문장이다. 결과는 SSE 와 `GET /api/query/<qid>` 로 받는다. `status` 는 접수 직후 질의 기록의 상태다(`queued`, 답 캐시 적중이면 `done`) P-29.
 
@@ -244,13 +244,15 @@
 | 실행기 구간 | `tier_runs`(ms, 성공, 구조화 답 거부 수) |
 | 시간·토큰 | `timing`(초기화, 첫 출력, 결과 ms, MCP 기동, `usage` 의 입력·출력·캐시 토큰. 실제 실행기만, 가짜는 없음) |
 | 비용 | `cost_usd`, `cost_unknown`, `cost_estimated` |
+| 실패 상세 | `err`(오류 코드), `timing.err_detail`(실행기가 격리 위반 때 싣는 `tool:<위반한 도구 이름>`·`item:<항목 형식>`) |
 | 계획·근거 | `plan`(사전 조회 계획), `grounding`, `evidence_index`, `stall_events` |
 
 새로 더하는 것(G2):
 
 - **프롬프트 요약**(`playground_trace.prompt_summary`): 입구가 접수 때 `claude_runner.build_prompt(q)` 를 한 번 더 불러 길이·sha12·앞 400자(마스킹)를, `categories` 의 범주 판정 결과 이름을, `SYSTEM_PROMPT` sha12 와 붙은 도구 이름 목록을 남긴다. 사전 조회 블록은 러너 안에서 붙으므로 보이지 않고 `plan` 으로 대신한다 `[추정]`. 순수 함수 호출이라 앵커에 닿지 않는다.
 - **이벤트 tap**(`TraceStore.tap(qid, ask_fn)`): 입구가 접수 시점의 경로 스냅샷(`Job.route`)의 실행 함수를 감싼 사본을 그 질의의 `Job.route` 로 넣는다(`dataclasses.replace(route, ask_fn=...)`). 연결 계층이 있으면 실제로 실행되는 함수는 `svc.ask_fn` 이 아니라 `Resolved.ask_fn` 이므로 스냅샷에 붙여야 어느 쪽이든 닿는다. 래퍼는 `on_event` 를 받는 호출에서만 사본을 저장소에 넣고(마스킹 뒤) `pg_trace` 를 낸 뒤 원래 `on_event` 로 넘긴다. 없던 `on_event` 를 만들어 넣지 않고, 원래 `on_event` 가 던진 예외는 그대로 통과시키고, 저장소 쪽 오류는 질의에 영향을 주지 않는다. 애드온 질의는 `Job.route` 에 손대지 않으므로 트레이스가 없다. 래퍼는 원래 함수의 서명(`inspect.signature`)을 그대로 보여야 한다(`_accepts` 가 인자 이름으로 기능을 켠다) `[관찰]` P-25.
-- **트레이스 저장소**(`playground_trace.TraceStore`): 메모리 전용, 최근 30질의, 질의당 이벤트 500개(끝 신호 `result` 는 상한을 넘어도 남긴다), 이벤트 본문 필드(입력·본문·텍스트)마다 8KB, 질의당 본문 합계 1MiB. 알려진 필드만 옮기는 허용 목록이다. 디스크에 남기지 않는다 `[설계 판단]` P-08, P-26.
+- **실패 기록**(`playground._failure_noted`): 입구가 경로 스냅샷의 실행 함수를 한 번 더 감싸, 실패한 호출마다 서비스 로그 한 줄 `질의 실패 <qid> <오류 코드>[ <오류 상세>]` 과 트레이스 이벤트 `failure`(`subtype`=오류 코드, `err_detail`)를 남긴다. 서비스가 마무리 때 쓰는 `오류(<코드>) <qid>` 줄에는 상세가 없어서 같은 qid 로 한 줄을 더 두는 것이고, 이 줄은 질의 기록의 `log` 에도 같이 붙는다. 오류 상세는 `<소문자 종류>:<이름>` 모양(64자 이름, 영숫자와 `._-:?`)일 때만 올린다. 애드온 질의는 입구를 거치지 않으므로 이 줄이 없다. 결과는 그대로 돌려주고 기록 쪽 오류는 질의에 영향을 주지 않는다.
+- **트레이스 저장소**(`playground_trace.TraceStore`): 메모리 전용, 최근 30질의, 질의당 이벤트 500개(끝 신호 `result` 와 `failure` 는 상한을 넘어도 남긴다), 이벤트 본문 필드(입력·본문·텍스트)마다 8KB, 질의당 본문 합계 1MiB. 알려진 필드만 옮기는 허용 목록이다. 디스크에 남기지 않는다 `[설계 판단]` P-08, P-26.
 
 ### 3.2 원시 이벤트 보기와 마스킹
 
@@ -269,7 +271,7 @@
 ### 3.4 같은 질문을 다른 제공자로 다시 묻기 (선택)
 
 - 기록 상세에 "다른 제공자로 다시 묻기" 버튼. 같은 텍스트·컨텍스트로 새 질의를 만들고 `options.route`(경로 id)와 `options.model` 을 지정한다. 결과 두 개를 나란히 보인다(줄, 신뢰도, 시간, 비용, 도구 수).
-- 서비스의 `ask_fn` 은 하나이고 경로별 실행 함수는 연결 계층이 만든다 `[관찰]`. `wask/connect/runtime.py` 의 `ConnectRuntime.resolve(route=None, model=None) -> Resolved(route, model, cache_route, ask_fn, gate)` 를 입구가 부른다. 입구는 `options.route`(와 `options.model`)가 있으면 접수 때 `resolve(route, model)` 스냅샷을 한 번 잡아 `Job.route` 에 넣는다(`model` 이 없으면 그 경로의 선택·기본 모델). tap 래퍼는 그 스냅샷의 `Resolved.ask_fn(q, **kw)` 에 붙는다. 접수 뒤 선택·상태가 바뀌어도 그 질의는 그 경로·모델로 실행된다(P-24).
+- 서비스의 `ask_fn` 은 하나이고 경로별 실행 함수는 연결 계층이 만든다 `[관찰]`. `wask/connect/runtime.py` 의 `ConnectRuntime.resolve(route=None, model=None) -> Resolved(route, model, cache_route, ask_fn, gate)` 를 입구가 부른다. 입구는 `options.route`(와 `options.model`)가 있으면 접수 때 `resolve(route, model)` 스냅샷을 한 번 잡아 `Job.route` 에 넣는다(`model` 이 없으면 그 경로의 선택·기본 단계. 단계는 접수 때 제공자 목록으로 구체 모델이 되고 목록이 없으면 모델 인자 없이 실행한다, 36e 2.5). tap 래퍼는 그 스냅샷의 `Resolved.ask_fn(q, **kw)` 에 붙는다. 접수 뒤 선택·상태가 바뀌어도 그 질의는 그 경로·모델로 실행된다(P-24).
 - 거부는 세션·질의 ID·기록을 만들기 전에 끝난다. 순서: 요청 형식(400) → 멈춤·같은 세션 진행 중·대기 상한 → 첫 실행 가드(`ready=false` 면 409 `setup_required`, 지정 질의에도 같다) → 경로 해석과 매 추론 전 Gate. 코드 표:
 
 | 상태 | `error` | 뜻 |
@@ -278,8 +280,8 @@
 | 400 | `invalid`(`field=options.route`) | `routes` 매니페스트에 없는 경로 id |
 | 409 | `setup_required`(`reason`) | 활성 선택의 준비 상태가 거짓(36e `setup.reason`: `no_selection`, `logged_out`, `not_installed` 등) |
 | 409 | `route_unsupported` | 연결 계층이 없는 서비스(가짜 실행기·헤드리스)에서 경로를 지정했다 |
-| 409 | `invalid`(`field=options.model`, `route`) | 그 경로 카탈로그에 없는 모델 |
-| 409 | `adapter_missing`, `policy_blocked`, `cli_missing`, `cli_version_unsupported`, `auth_required`(`route`) | 매 추론 전 Gate 거부. 36e 2.3 의 분류 코드를 그대로 쓴다 |
+| 409 | `invalid`(`field=options.model`, `route`) | 그 경로의 단계 id 가 아닌 값 |
+| 409 | `adapter_missing`, `policy_blocked`, `cli_missing`, `cli_version_unsupported`, `auth_required`, `model_unresolved`(`route`) | 매 추론 전 Gate 거부. 36e 2.3 의 분류 코드를 그대로 쓴다 |
 | 409 | `notice_required`(`route`, `notice{group, key, version}`) | 고지 확인이 없거나 문안 버전이 낡았다(Gate 는 `policy_blocked` 와 고지 정보를 함께 주고 입구가 이렇게 말한다) |
 
 - `selectable=false`(관문 전) 경로도 이 지정으로는 쓸 수 있다(Gate 의 추론 전 검사는 `selectable` 을 보지 않는다, 36e A-17). 어댑터가 없는 경로는 어느 길로도 막힌다. 다른 경로로 폴백하지 않는다.
@@ -326,6 +328,8 @@
 └──────────────┴──────────────────────────────────┴──────────────────────────────┘
 ```
 
+- **요청 번호·대화 번호**: 답 말풍선 바닥에 요청 번호(서비스가 낸 질의 ID `PL0xxx-nnn`, 새로 만들지 않는다)를 작은 고정폭 글자로 보이고 `복사` 버튼과 `기록` 링크(`/api/query/<qid>`)를 둔다. 상단 바 아래에는 대화 번호(세션 코드)가 같은 모양으로 보인다(대화가 시작된 뒤). 복사는 클립보드에 쓰고, 안 되면 번호 글자를 선택해 두어 직접 복사하게 한다(`선택됨(Ctrl+C)`). 이 화면에는 이전 대화 목록과 내려받기가 없고, 대화 목록 API(`GET /api/playground/sessions`)가 `session`·`last_qid` 를 준다.
+- **오류 말풍선**: 오류 안내문 옆에 오류 코드(`isolation_violation` 등)를 작게 붙이고, 질의 기록에 오류 상세가 있으면 `위반 도구: <이름>`(`item:` 은 `위반 항목`)을 다음 줄에 보인다. 오류 코드가 있는데 답은 나온 질의(확인된 사실로 답함 등)는 바닥에 코드와 상세를 작게 남긴다. 화면 판단은 `playground.js` 의 순수 구간(`errDetailText`, `turnErrDetail`)이다.
 - 답 본문은 기존 질문 상세의 렌더 규칙(줄, 참조 토큰, 보고서 섹션)을 따른다. 재사용이 어려우면(4.2) 줄과 한 줄 요약만 그리고 "질문 상세에서 보기" 링크(`?view=report&qid=…`)로 넘긴다 `[설계 판단]` P-13.
 - 두 테마(얼라이언스·호드)와 라이트·다크에서 같은 배치. 모바일 폭은 검증하지 않는다.
 
@@ -435,6 +439,7 @@
 ### 6.3 FE 화면 시험
 - `test_dashboard` 확장: `playground.js` 의 순수 구간(요청 본문 조립, 컨텍스트 문장, 오류 문구 매핑, 접두 판정)을 node 로 실행하는 `@pure-start` 구간, CSP 규칙·용어집 검사 대상에 `playground.js` 추가.
 - playwright: `file:` 은 막히므로 로컬 http 서버로 연다. (가) `dev_mock.py` 의 가짜 API·SSE, (나) 실제 `--fake` 서비스(임시 데이터 폴더). 1280px, 두 테마 × 라이트·다크 스크린샷, 키보드만으로 보내기·취소·옵션 토글, 원시 이벤트 펼침, 토큰 거부(403 `bad_token`) 뒤 한 번 재시도.
+- `test_pgdebug.py`: 요청 번호·대화 번호·복사 버튼·오류 코드·오류 상세가 말풍선에 그려지는지(가짜 DOM 으로 `playground.js` 전체를 node 로 실행), 가짜 agy·codex 의 격리 위반 시나리오가 `timing.err_detail` 을 싣는지, 하네스(`claude_runner.ask`)·서비스 기록·`GET /api/query/<qid>`·영구 기록·서비스 로그·트레이스에 같은 값이 오르는지, 이름 정리(길이·글자)와 인자·경로가 새지 않는지.
 - 모바일 폭은 시험하지 않는다.
 
 ### 6.4 보안 부정 시험 (`test_playground_api.py`, 새 파일)
