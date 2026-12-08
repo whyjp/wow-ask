@@ -40,6 +40,8 @@ class FillReportTest(unittest.TestCase):
     def test_first_line_label_and_marker_stripped(self):
         self.assertEqual(ac.fill_report({}, ["[요약] 핵심 답"])["headline"], "핵심 답")
         self.assertEqual(ac.fill_report({}, ["· 핵심 답"])["headline"], "핵심 답")
+        rep = ac.fill_report({}, ["[요약] 핵심 답", "[A] 요점"])          # 첫 줄은 headline 이라 섹션으로 다시 쓰지 않는다
+        self.assertEqual(rep["sections"], [{"heading": "A", "items": ["요점"]}])
 
     def test_limits_and_token_safe_cut(self):
         long = "가" * 130 + " {q:12345} 끝"
