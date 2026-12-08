@@ -171,6 +171,18 @@ class ShapeExecutor:
         return RunResult(end="completed", extras={"timing": {}, "estimate": {"cost_usd": None, "turns": 1, "usage": {}}})
 
 
+class ShapePartialExecutor(ShapeExecutor):
+    """답 조각(partial)을 내는 가짜 실행기: 줄 먼저 쓰기 경로를 러너까지 거쳐 본다."""
+    caps = Capabilities(owns_tool_loop=False, structured="schema", partial=True, tool_events=True, web="none",
+                        hard_isolation=True, cost="tokens")
+
+    def run(self, req, emit, cancel):
+        import json
+        emit({"type": "mark", "name": "compose_start"})
+        emit({"type": "partial", "delta": json.dumps({"lines": GOLDEN_IN, "conf": "mid", "src": "x"}, ensure_ascii=False)})
+        return super().run(req, emit, cancel)
+
+
 def _no_popen(*a, **k):
     raise AssertionError("주입한 실행기가 있으면 Claude CLI 를 띄우지 않는다")
 
@@ -180,6 +192,12 @@ class RunnerWiringTest(unittest.TestCase):
         res = cr.ask({**Q, "text": "엘윈 숲에 공주 잡아 오라는 퀘 어디서 받아?"}, executor=ShapeExecutor(), popen=_no_popen,
                      runner=_no_popen, prefetch=False)
         self.assertEqual(res["lines"], GOLDEN_OUT)
+
+    def test_lines_first_through_runner(self):
+        got = []
+        cr.ask({**Q, "text": "엘윈 숲에 공주 잡아 오라는 퀘 어디서 받아?"}, executor=ShapePartialExecutor(), popen=_no_popen,
+               runner=_no_popen, prefetch=False, on_lines=lambda ls, c, s: got.append(ls))
+        self.assertEqual(got, [GOLDEN_OUT])
 
     def test_other_question_untouched(self):
         res = cr.ask({**Q, "text": "전사 방어도 올리는 법"}, executor=ShapeExecutor(), popen=_no_popen, runner=_no_popen, prefetch=False)
