@@ -1014,6 +1014,10 @@ class ViewRegistryNodeTests(unittest.TestCase):
         for frag in ("if (isLinked(r)) return null;", "const it = menuItems(r)[0];", "if (it.disabled) return null;", "text: it.label",
                      "disabled: !!P.busy[r.id]", "'data-fk': `login:${r.id}`", "on: { click: () => login(r) }"):
             self.assertIn(frag, lb, frag)
+        # 대화상자를 닫으면 연 컨트롤(예: 방향키로 고른 경로 라디오)로 포커스를 돌린다(연 뒤 다시 그려 원래 요소가 없어도 data-fk 로 찾는다)
+        dlg = pjs.split("function openDialog(build)", 1)[1].split("// @pure-start ackpolicy", 1)[0]
+        self.assertIn("const back = P.pendingFk || (ae && ae.getAttribute && ae.getAttribute('data-fk'));", dlg)
+        self.assertIn("if (back) P.pendingFk = back;", dlg)
         # 누른 버튼이 사라지거나 잠기면 같은 행의 `⋯` 로 포커스를 옮긴다
         self.assertIn("if (!el || el.disabled) {", render)
         css = (Path(__file__).resolve().parents[2] / "css" / "dashboard-providers.css").read_text(encoding="utf-8")
