@@ -425,6 +425,82 @@ class ClaudeCliRuntimeTest(unittest.TestCase):
         self.assertTrue(again["limit"]["held"])
 
 
+# ---------------------------------------------------------------- agy 사용량 새 모양(2026-12-09, 결제 뒤): 묶음 둘 × (주간, 5시간), 미사용 묶음의 리셋은 epoch 0
+def agy_usage(g_week=1.0, g_5h=1.0, c_week=1.0, c_5h=1.0, c_reset="1970-01-01T00:00:00Z", ids=False):
+    def b(bid, name, window, rem, reset):
+        out = {"name": name, "description": "", "window": window, "remaining_fraction": rem, "reset_time": reset}
+        if ids:
+            out["id"] = bid
+        return out
+    return json.dumps({"status": "SUCCESS", "conversation_id": "conv-secret", "response": "", "command": {"data": {"groups": [
+        {"name": "Gemini Models", "description": "x", "buckets": [b("gemini-weekly", "Weekly Limit Remaining", "weekly", g_week, "2026-12-15T17:42:31Z"),
+                                                                   b("gemini-5h", "Five Hour Limit Remaining", "five_hour", g_5h, "2026-12-08T22:42:31Z")]},
+        {"name": "Claude and GPT models", "description": "x", "buckets": [b("cg-weekly", "Weekly Limit Remaining", "weekly", c_week, c_reset),
+                                                                           b("cg-5h", "Five Hour Limit Remaining", "five_hour", c_5h, c_reset)]}]}}})
+
+
+class AgyUsageShapeTest(unittest.TestCase):
+    NOW = datetime(2026, 12, 8, 18, 0, tzinfo=timezone.utc).timestamp()
+
+    def entry(self, **kw):
+        return {"as_of": int(self.NOW) - 5, "source": "command", "windows": usage_sources.parse_agy_usage(agy_usage(**kw))}
+
+    def test_parse_four_buckets_with_epoch_zero_as_unknown(self):
+        for ids in (False, True):
+            ws = usage_sources.parse_agy_usage(agy_usage(ids=ids))
+            self.assertEqual(len(ws), 4, ids)
+            self.assertEqual(len({w["id"] for w in ws}), 4, ids)                       # 두 묶음의 같은 주기도 id 가 겹치지 않는다
+            self.assertEqual([w["scope"] for w in ws], ["gemini", "gemini", "claude_gpt", "claude_gpt"])
+            self.assertEqual([U.window_secs(w["id"]) for w in ws], [604800, 18000, 604800, 18000], [w["id"] for w in ws])
+            self.assertEqual([w["resets_at"] for w in ws][2:], [None, None])            # 1970-01-01 은 모름(음수 남은 시간·1970년 표시 없음)
+            self.assertEqual({w["used_pct"] for w in ws}, {0})
+            self.assertNotIn("conv-secret", json.dumps(ws))
+
+    def test_unknown_model_shows_every_group_and_binds_the_earliest_reset(self):
+        v = U.view("gemini.agy", self.entry(), now=self.NOW, model=None)
+        self.assertEqual(len(v["windows"]), 4)                                         # 기본 모델(계열 모름): 묶음을 접어 숨기지 않는다
+        self.assertEqual(v["binding"], [w["id"] for w in v["windows"] if w["scope"] == "gemini" and U.window_secs(w["id"]) == 18000][0])
+        self.assertFalse(U.at_limit(v))
+        vg = U.view("gemini.agy", self.entry(), now=self.NOW, model="Gemini 3 Pro")
+        self.assertEqual({w["scope"] for w in vg["windows"]}, {"gemini"})               # 계열을 알면 쓰지 않은 다른 묶음은 접는다(36h 3절)
+
+    def test_exhausted_windows(self):
+        fivehour = U.view("gemini.agy", self.entry(g_5h=0.0), now=self.NOW, model=None)
+        self.assertTrue(U.at_limit(fivehour))
+        self.assertEqual(U.window_secs(fivehour["binding"]), 18000)
+        weekly = U.view("gemini.agy", self.entry(g_week=0.0), now=self.NOW, model=None)
+        self.assertTrue(U.at_limit(weekly))
+        self.assertEqual(U.window_secs(weekly["binding"]), 604800)                      # 한도에 닿은 창이 리셋이 이른 창보다 앞선다
+        cg = self.entry(c_week=0.0)
+        self.assertTrue(U.at_limit(U.view("gemini.agy", cg, now=self.NOW, model=None)))           # 모르면 막힌 묶음을 보인다
+        vg = U.view("gemini.agy", cg, now=self.NOW, model="Gemini 3 Pro")
+        self.assertFalse(U.at_limit(vg))                                               # Gemini 모델에는 Claude·GPT 묶음 소진이 막대가 아니다
+        self.assertTrue(U.at_limit(U.view("gemini.agy", cg, now=self.NOW, model="Claude Sonnet")))
+        cgv = U.view("gemini.agy", cg, now=self.NOW, model=None)
+        self.assertEqual([w["resets_at"] for w in cgv["windows"] if w["id"] == cgv["binding"]], [None])   # 리셋 모름: "한도 도달" 만
+
+    def test_window_phrases_in_limit_errors(self):
+        lim = L.from_agy_result({"status": "ERROR", "error": "Five hour limit reached. Resets in 4h59m."}, NOW)
+        self.assertEqual((lim.reason, lim.resets_at), ("quota_exhausted", int(NOW) + 4 * 3600 + 59 * 60))
+        lim = L.from_agy_result({"status": "ERROR", "error": "Weekly quota exhausted for this model group. Resets in 160h."}, NOW)
+        self.assertEqual((lim.reason, lim.scope), ("quota_exhausted", "model_group"))
+        self.assertIsNone(L.from_agy_result({"status": "ERROR", "error": "Five Hour Limit Remaining"}, NOW))
+        self.assertIsNone(L.resets_from_text("resets at 1970-01-01T00:00:00Z", NOW))
+
+    def test_hold_follows_the_matching_group_when_the_model_is_unknown(self):
+        from test_connect import runtime
+        rt = runtime()
+        rt.usage.enabled = False
+        ws = usage_sources.parse_agy_usage(agy_usage(g_week=0.0))
+        rt.usage.store.replace("gemini.agy", ws, time.time())
+        week = [w for w in ws if w["scope"] == "gemini" and U.window_secs(w["id"]) == 604800][0]
+        rt._note_result("gemini.agy", {"ok": False, "error": "rate_limited",
+                                       "timing": {"limit": {"reason": "quota_exhausted", "resets_at": week["resets_at"] - 40, "scope": "personal"}}})
+        self.assertIsNotNone(rt.limit_hold.get("gemini.agy", None))                    # 기본 모델: 막힌 묶음이 있으면 막는다
+        self.assertIsNotNone(rt.limit_hold.get("gemini.agy", "gemini"))
+        self.assertIsNone(rt.limit_hold.get("gemini.agy", "claude_gpt"))               # 다른 묶음 모델은 막지 않는다
+
+
 # ---------------------------------------------------------------- 사용량
 class UsageLimitTest(unittest.TestCase):
     def store(self, clock):

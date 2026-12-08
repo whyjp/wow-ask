@@ -358,13 +358,13 @@ def parse_agy_usage(text) -> list:
         rem = _agy_remaining(b)
         pct = U.pct_int((1 - rem) * 100) if rem is not None and -0.01 <= rem <= 1.01 else None      # 남은 비율은 0~1 로 고정
         bid = _pick(b, "id", "bucketId", "bucket_id")
-        win = _agy_kind(b.get("window"), bid)
+        win = _agy_kind(b.get("window"), bid, _pick(b, "name", "displayName", "display_name"))     # 버킷 이름("Five Hour Limit Remaining")도 주기를 알려 준다 [관찰 2026-12-09]
         if len(buckets) == 1 and win:
             wid, label = win, None
         else:
-            wid = _slug(bid) or win or "bucket"
+            wid = _slug(bid) or _slug(f"{_agy_scope(gname) or gname or 'bucket'}-{win or len(out)}")      # id 가 없으면 묶음과 주기로(두 묶음의 주간이 같은 id 가 되지 않게)
             label = U.clean_label(f"{gname or ''} {U.WINDOW_LABELS.get(win, '')}".strip()) if gname else None
-        out.append({"id": wid, "used_pct": pct, "resets_at": _iso_epoch(_pick(b, "reset_time", "resetTime")),
+        out.append({"id": wid, "used_pct": pct, "resets_at": _iso_epoch(_pick(b, "reset_time", "resetTime")),      # 1970-01-01(epoch 0, 미사용 묶음) → None
                     "status": "full" if pct is not None and pct >= 100 else None, "scope": _agy_scope(gname),
                     **({"label": label} if label else {})})
     return out[:U.MAX_WINDOWS]

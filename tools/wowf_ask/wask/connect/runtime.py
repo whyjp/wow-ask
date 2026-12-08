@@ -517,6 +517,19 @@ class ConnectRuntime:
         except Exception:
             return None
 
+    def _limit_family(self, route_id: str, lim):
+        """모델 계열을 모를 때(agy 기본 모델): 한도의 리셋 시각과 맞는 사용량 창의 묶음(scope). 모르면 None(경로 전체를 막는다)."""
+        from wask import usage as _usage
+        try:
+            e = self.usage.store.get(route_id) or {}
+        except Exception:
+            return None
+        if not lim.resets_at:
+            return None
+        near = [w for w in e.get("windows") or [] if w.get("scope") and w.get("resets_at") and abs(w["resets_at"] - lim.resets_at) <= _usage.MATCH_RESET_S]
+        scopes = {w["scope"] for w in near}
+        return scopes.pop() if len(scopes) == 1 else None
+
     def _limit_refusal(self, route_id: str, model):
         """한도 차단 중이면 부르지 않고 돌려줄 결과(`limit.held` 참), 아니면 None. 차단 뒤에 받은 사용량 조회 값이 한도 아님을 보이면 풀고 None."""
         fam = self._family(route_id, model)
@@ -550,7 +563,7 @@ class ConnectRuntime:
             self.limit_hold.clear(route_id)
             self._clear_limit_status(route_id)
         if lim is not None and not held and lim.reason != limit_hold.limits.OVERLOADED:
-            self.limit_hold.note(route_id, self._family(route_id, model), lim)
+            self.limit_hold.note(route_id, self._family(route_id, model) or self._limit_family(route_id, lim), lim)
             now = self.clock()
             prev = self.status.get(route_id)
             if prev.state != "rate_limited":
