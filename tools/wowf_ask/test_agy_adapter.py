@@ -591,6 +591,220 @@ class ExecutorRunTest(unittest.TestCase):
         return d / "pids.json"
 
 
+HB_THREAD = "wask-agy-heartbeat"
+
+
+def heartbeat_threads():
+    return [t for t in threading.enumerate() if t.name == HB_THREAD]
+
+
+class Tap:
+    """emit 로 쓰는 기록기. 어느 스레드가 냈는지 남겨 하트비트 스레드가 낸 것(beats)과 줄을 읽다 나온 것을 가른다."""
+
+    def __init__(self, inner=None):
+        self.events, self.inner = [], inner
+
+    def __call__(self, ev):
+        self.events.append((ev["type"], threading.current_thread().name == HB_THREAD))
+        if self.inner is not None:
+            self.inner(ev)
+
+    @property
+    def types(self):
+        return [t for t, _ in self.events]
+
+    @property
+    def beats(self):
+        return sum(1 for t, hb in self.events if hb and t == "heartbeat")
+
+    def __len__(self):
+        return len(self.events)
+
+    @staticmethod
+    def chain(tap, emit):
+        tap.inner = emit
+        return tap
+
+
+class SilentGapTest(unittest.TestCase):
+    """agy 는 도구 호출 뒤 줄이 하나도 오지 않는 구간이 60~75초 이어져도 성공한다[관찰]. 하네스는 partial 이 없는 실행기의 모델 무이벤트 한도를 60초로 두므로,
+    실행기가 자식이 살아 있는 동안 heartbeat 를 낸다. 시험은 시계를 SCALE 배로 돌려(실제 1초가 60초) 실제로 오래 기다리지 않는다."""
+    SCALE = 60.0
+
+    def clock(self):
+        t0 = time.monotonic()
+        return lambda: (time.monotonic() - t0) * self.SCALE
+
+    def stream(self, scenario, heartbeat_s, timeout=180):
+        """하네스(ask_stream)까지 거쳐 실행한다. 반환: (결과, 실행기가 낸 정규 이벤트 목록)."""
+        rig = Rig(self, scenario)
+        seen = Tap()
+        ex = AgyCliExecutor(rig.auth.popen, heartbeat_s=heartbeat_s, kill_grace=1.0)
+        run = ex.run
+        ex.run = lambda req, emit, cancel: run(req, Tap.chain(seen, emit), cancel)
+        res = cr.ask_stream(GOOD, lambda _e: None, timeout=timeout, wowdb=False, prefetch=False, executor=ex, clock=self.clock(), watch_poll=0.02)
+        return res, seen
+
+    def test_the_interval_stays_far_below_the_harness_stall_limit_and_the_caps_are_untouched(self):
+        self.assertEqual(cr.NO_PARTIAL_MODEL_STALL_S, 60.0)
+        self.assertLessEqual(agy_cli.HEARTBEAT_S * 3, cr.NO_PARTIAL_MODEL_STALL_S)
+        self.assertEqual(AgyCliExecutor(lambda *a, **k: None).heartbeat_s, agy_cli.HEARTBEAT_S)
+        req = RunRequest(system="S", prompt="p", tools=(), mcp_servers=(), schema=SCHEMA, tier="deep")
+        _req, limits = cr.apply_caps(req, agy_cli.CAPS, None)
+        self.assertEqual(limits, {"model": cr.NO_PARTIAL_MODEL_STALL_S})                     # 하트비트는 한도 계산을 바꾸지 않는다
+
+    def test_a_silent_child_gets_heartbeats_while_it_lives(self):
+        rig = Rig(self, "silent_gap")
+        events = Tap()
+        res = AgyCliExecutor(rig.auth.popen, heartbeat_s=0.1).run(rig.req(), events, CancelToken())
+        self.assertEqual(res.end, "completed")
+        self.assertGreaterEqual(events.beats, 5, events.types)
+        self.assertEqual(events.types[-1], "final")                                          # 결과 뒤에는 하트비트가 없다
+
+    def test_no_heartbeat_thread_is_left_and_nothing_is_emitted_after_the_run(self):
+        rig = Rig(self, "silent_gap")
+        events = Tap()
+        AgyCliExecutor(rig.auth.popen, heartbeat_s=0.05).run(rig.req(), events, CancelToken())
+        n = len(events)
+        time.sleep(0.4)
+        self.assertEqual(len(events), n)
+        self.assertEqual(heartbeat_threads(), [])
+
+    def test_cancel_stops_the_heartbeats_and_the_thread(self):
+        rig = Rig(self, "silent_gap_long")
+        events, cancel, box = Tap(), CancelToken(), {}
+        ex = AgyCliExecutor(rig.auth.popen, heartbeat_s=0.05, kill_grace=1.0)
+        th = threading.Thread(target=lambda: box.update(res=ex.run(rig.req(), events, cancel)), daemon=True)
+        th.start()
+        self.assertTrue(wait_for(lambda: events.beats >= 2))
+        cancel.cancel("test")
+        th.join(20)
+        self.assertFalse(th.is_alive())
+        self.assertEqual(box["res"].end, "cancelled")
+        n = len(events)
+        time.sleep(0.3)
+        self.assertEqual(len(events), n)
+        self.assertEqual(heartbeat_threads(), [])
+
+    def test_an_emit_exception_still_cleans_up_the_thread_and_the_child(self):
+        rig = Rig(self, "silent_gap_long")
+        holder = []
+
+        def emit(ev):
+            if ev["type"] == "session":
+                raise RuntimeError("emit failed")
+        ex = AgyCliExecutor(rig.auth.popen, proc_holder=holder, heartbeat_s=30.0, kill_grace=1.0)    # 간격이 길어 stop() 만 스레드를 끝낼 수 있다
+        self.addCleanup(lambda: [p.kill() for p in holder if p.poll() is None])
+        with self.assertRaises(RuntimeError):
+            ex.run(rig.req(), emit, CancelToken())
+        self.assertIsNotNone(holder[0].poll())
+        self.assertEqual(heartbeat_threads(), [])
+
+    def test_the_thread_is_stopped_by_the_run_itself_not_by_the_interval(self):
+        rig = Rig(self, "silent_gap")
+        res = AgyCliExecutor(rig.auth.popen, heartbeat_s=30.0).run(rig.req(), lambda e: None, CancelToken())
+        self.assertEqual(res.end, "completed")
+        self.assertEqual(heartbeat_threads(), [])
+
+    def test_no_heartbeat_follows_the_final_event(self):
+        rig = Rig(self, "silent_gap")
+        events = Tap()
+
+        def emit(ev):
+            events(ev)
+            if ev["type"] == "final":
+                time.sleep(0.4)                      # 결과를 처리하는 동안 하트비트 스레드가 자물쇠를 기다린다
+        AgyCliExecutor(rig.auth.popen, heartbeat_s=0.05).run(rig.req(), emit, CancelToken())
+        self.assertEqual(events.types[-1], "final")
+
+    def test_the_heartbeat_unit_stops_when_the_child_ended_or_the_run_is_cancelled(self):
+        class Proc:
+            def __init__(self, code):
+                self.code = code
+
+            def poll(self):
+                return self.code
+        for name, proc, cancel in (("child ended", Proc(0), CancelToken()), ("cancelled", Proc(None), CancelToken())):
+            with self.subTest(name):
+                if name == "cancelled":
+                    cancel.cancel("test")
+                got = []
+                hb = agy_cli._Heartbeat(proc, got.append, cancel, 0.02)
+                hb.start()
+                time.sleep(0.2)
+                hb.stop()
+                self.assertEqual(got, [])
+        got = []
+        alive = agy_cli._Heartbeat(Proc(None), got.append, CancelToken(), 0.02)
+        alive.start()
+        wait_for(lambda: len(got) >= 3, 5)
+        alive.stop()
+        self.assertGreaterEqual(len(got), 3)
+        self.assertEqual({e["type"] for e in got}, {"heartbeat"})
+        n = len(got)
+        time.sleep(0.15)
+        self.assertEqual(len(got), n)
+        self.assertEqual(agy_cli._Heartbeat(Proc(None), got.append, CancelToken(), None).every, None)         # 간격이 없으면 스레드를 만들지 않는다
+        self.assertEqual(agy_cli._Heartbeat(Proc(None), got.append, CancelToken(), 0).every, None)
+
+    def test_a_failing_consumer_during_a_heartbeat_does_not_break_the_run(self):
+        rig = Rig(self, "silent_gap")
+        events = Tap()
+
+        def emit(ev):
+            events(ev)
+            if threading.current_thread().name == HB_THREAD:
+                raise RuntimeError("consumer failed")
+        res = AgyCliExecutor(rig.auth.popen, heartbeat_s=0.05).run(rig.req(), emit, CancelToken())
+        self.assertEqual((res.end, events.types[-1]), ("completed", "final"))
+        self.assertEqual(heartbeat_threads(), [])
+
+    def test_emits_from_the_two_threads_never_overlap(self):
+        rig = Rig(self, "silent_gap")
+        depth, worst, lock = [0], [0], threading.Lock()
+
+        def emit(ev):
+            with lock:
+                depth[0] += 1
+                worst[0] = max(worst[0], depth[0])
+            time.sleep(0.02)
+            with lock:
+                depth[0] -= 1
+        AgyCliExecutor(rig.auth.popen, heartbeat_s=0.01).run(rig.req(), emit, CancelToken())
+        self.assertEqual(worst[0], 1)                                                         # 수집기는 이벤트를 차례로 받는다
+
+    def test_a_long_silent_gap_does_not_stall_the_harness_with_heartbeats(self):
+        res, seen = self.stream("silent_gap", heartbeat_s=10.0 / self.SCALE)                  # 1.5초 = 90초: 한도 60초를 넘는다
+        self.assertTrue(res["ok"], res)
+        self.assertNotIn("stalled", res)
+        self.assertGreaterEqual(seen.beats, 3)
+
+    def test_without_heartbeats_the_same_gap_is_cut_as_a_model_stall(self):
+        res, seen = self.stream("silent_gap", heartbeat_s=None)                               # 하트비트가 없으면 같은 구간이 멈춤으로 끊긴다(회귀 방지)
+        self.assertFalse(res["ok"], res)
+        self.assertEqual((res["error"], res["stalled"]["phase"], res["stalled"]["limit_s"]), ("stalled", "model", cr.NO_PARTIAL_MODEL_STALL_S))
+        self.assertEqual(seen.beats, 0)
+
+    def test_the_hard_cap_still_ends_a_silent_child_that_keeps_sending_heartbeats(self):
+        res, seen = self.stream("silent_gap_long", heartbeat_s=10.0 / self.SCALE, timeout=120)   # 120초 = 실제 2초
+        self.assertFalse(res["ok"], res)
+        self.assertEqual((res["error"], res["stalled"]["phase"]), ("timeout", "hard_cap"))
+        self.assertGreaterEqual(seen.beats, 3)                                                # 하트비트는 계속 나갔다
+        self.assertEqual(heartbeat_threads(), [])
+
+    def test_heartbeats_do_not_reset_the_stage_limit_of_a_running_tool(self):
+        from wask.watchdog import Watchdog
+        now = [0.0]
+        wd = Watchdog({"_default": 25.0, "_model": 60.0}, hard_cap=180, clock=lambda: now[0])
+        wd.on_event({"type": "tool_start", "id": "t1", "name": "mcp__wowlocal__lookup", "batch": "m1"})
+        for t in range(10, 40, 10):
+            now[0] = float(t)
+            wd.on_event({"type": "heartbeat"})
+        now[0] = 40.0
+        st = wd.check()
+        self.assertEqual((st["phase"], st["tool"]), ("tool", "mcp__wowlocal__lookup"))
+
+
 class FakeSelfCheck(unittest.TestCase):
     """가짜 agy 가 실제 이름을 쓰지 않고 실제 CLI 를 대신 부르지 않는다."""
 

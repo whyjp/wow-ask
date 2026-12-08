@@ -123,7 +123,7 @@ class Executor(Protocol):
 | `text` | `text` | 실행기 | 진행 표시 |
 | `thinking` | 없음 | 실행기 | 워치독 시계 |
 | `partial` | `delta`(구조화 답 JSON 조각) | 실행기 | `PartialFields` → lines 선전달 |
-| `heartbeat` | 없음 | 실행기 | 워치독 시계 |
+| `heartbeat` | 없음 | 실행기 | 워치독 시계(모델 무이벤트 시계만 되돌린다. agy 는 줄이 없는 구간에도 자식이 살아 있는 동안 10초마다 낸다, 36b 6.3) |
 | `final` | `RunResult` 요약 | 실행기 | 결과 조립 |
 | `schema_reject` (추가) | `kind`, `input`(거부된 시도의 입력) | Claude 어댑터만 | 하네스의 `accept_rejected` 판정. 확정하면 `cancel` 로 CLI 의 재작성을 끊는다 |
 | `mark` (추가) | `name`(`spawn`, `first_output`, `compose_start`) | 실행기 | 파이프라인 화면의 시점 표시 |
@@ -221,7 +221,7 @@ docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남
 | 능력 | 값이 부족할 때 하네스가 하는 일 | 근거 |
 |---|---|---|
 | `web="none"` | 허용 목록에서 `WebSearch`/`WebFetch` 를 빼고, 시스템 프롬프트 **끝**에 `WEB_OFF_PROMPT` 를 붙인다. `WOWDB_DOWN_PROMPT`, `LOCAL_ONLY_PROMPT` 와 같은 자리다(968행) | docs/21 4.7, `[관찰 HN 6.3]` |
-| `partial=False` | lines 선전달을 끄고, 워치독의 모델 멈춤 한도를 25초에서 60초로 늘린다 | docs/21 4.6 |
+| `partial=False` | lines 선전달을 끄고, 워치독의 모델 멈춤 한도를 25초에서 60초로 늘린다. 줄 없는 구간이 한도보다 길 수 있는 실행기(agy)는 하트비트로 시계를 되돌린다 | docs/21 4.6, 36b 6.3 |
 | `tool_events=False` | 도구별 한도 대신 묶음 한도 하나, 진행 단계는 "자료 확인"만. 도구 수가 0으로 보여 conf 가 low 로 내려간다(안전한 방향) | docs/21 4.6, 4.7 |
 | `structured="text"` | 시스템 프롬프트 끝에 JSON 출력 규칙 접미, 추출 실패 시 1회 재시도 뒤 `bad_output` | docs/21 4.5 |
 | `hard_isolation=False` | 기본 제공자로 지정할 수 없다. 허용 밖 도구 이벤트가 오면 그 질의 결과를 버리고 경로를 차단한다 | docs/22 4.5 |
