@@ -1313,10 +1313,12 @@ def prov_login_state(rid, lid):
 #   ld=<값>      capabilities.local_data: present(포함됨), absent(없음+사유), toggle(켜고 끄는 스위치), none(필드 없음, 기본)
 #   caps=404    capabilities 가 404(playground 가 없는 서비스)   local=0  로컬 DB 도구가 꺼진 상태
 #   notool=1    도구를 쓰지 않은 답   err=<코드>  답 대신 그 오류로 끝남   slow=<초>  실행 시간(기본 2.2)   fake=0  가짜 실행기가 아님
+#   viol=<이름>  err 로 끝난 질문의 질의 기록에 timing.err_detail=`tool:<이름>` 을 싣는다(예: err=isolation_violation&viol=run_command)
 import wask.playground as _pg  # noqa: E402
+from wask.executors.base import ERR_DETAIL as _ERR_DETAIL, err_detail as _err_detail  # noqa: E402
 
 PGM = {"lock": threading.RLock(), "sessions": {}, "n": {}, "times": [], "g6": True, "fail": "", "caps404": False, "connect": False, "ld": "none",
-       "local": True, "notool": False, "err": "", "slow": 2.2, "fake": True, "cancel": set(), "last": {}}
+       "local": True, "notool": False, "err": "", "viol": "", "slow": 2.2, "fake": True, "cancel": set(), "last": {}}
 PG_ROUTE_ERRORS = ("adapter_missing", "policy_blocked", "notice_required", "cli_missing", "cli_version_unsupported", "auth_required", "invalid", "setup_required", "route_unsupported")
 
 
@@ -1325,7 +1327,7 @@ def pg_reset(q=None):
     one = lambda k, d="": (q.get(k) or [d])[0]   # noqa: E731
     with PGM["lock"]:
         PGM.update(g6=one("g6", "1") != "0", fail=one("fail"), caps404=one("caps") == "404", connect=one("connect") == "1", ld=one("ld", "none"),
-                   local=one("local", "1") != "0", notool=one("notool") == "1", err=one("err"), slow=float(one("slow", "2.2")), fake=one("fake", "1") != "0")
+                   local=one("local", "1") != "0", notool=one("notool") == "1", err=one("err"), viol=one("viol"), slow=float(one("slow", "2.2")), fake=one("fake", "1") != "0")
 
 
 def _connect_view():
@@ -1546,6 +1548,8 @@ def pg_run(qid, qi, route_req, local_data=None):
              headline="가짜 한 줄 요약 {q:7777}" if ok else "", cost_usd=0.0, entities={"q:7777": REFS["entities"]["q:7777"]} if ok else {})
     r["stages"].append({"name": r["status"], "t": off()})
     r["timing"] = {"init_ms": 300, "ttft_ms": 900, "result_ms": r["ms"]}
+    if not ok and PGM["viol"] and _err_detail("tool", PGM["viol"]):     # 어댑터가 실패 결과에만 싣는 오류 상세(위반한 도구 이름)
+        r["timing"][_ERR_DETAIL] = _err_detail("tool", PGM["viol"])
     if PGM["notool"]:
         r["demoted"] = True
     MOCK.emit("answer", dict(r))

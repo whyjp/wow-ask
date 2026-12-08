@@ -249,6 +249,17 @@
     const hit = REC_ERRORS.find(([k]) => k === e) || REC_ERRORS.find(([k]) => e.indexOf(k) >= 0);
     return hit ? hit[1] : `오류(${e})`;
   }
+  // 오류 상세(디버깅용 짧은 코드): 질의 기록 timing.err_detail. `<종류>:<이름>` 한 줄이고 어댑터가 정리한 값이다(도구 이름·항목 형식뿐, 질문·인자 없음).
+  // 종류가 tool 이면 허용하지 않은 도구 이름, item 이면 허용하지 않은 항목 형식 이름이다. 모양이 맞지 않는 값은 보이지 않는다.
+  const DETAIL_RE = /^[a-z]{2,8}:[A-Za-z0-9._:?-]{1,64}$/;
+  const DETAIL_KIND = { tool: '위반 도구', item: '위반 항목' };
+  function errDetailText(detail) {
+    const d = str(detail);
+    if (!DETAIL_RE.test(d)) return '';
+    const i = d.indexOf(':');
+    const label = DETAIL_KIND[d.slice(0, i)];
+    return label ? `${label}: ${d.slice(i + 1)}` : `오류 상세: ${d}`;
+  }
   const CANCEL_TEXT = {
     skipped: '중지했습니다. 조사를 시작하기 전이라 비용이 들지 않았습니다.',
     suppressed: '중지했습니다. 이미 시작한 조사는 끝날 때까지 돌고 결과는 보이지 않습니다.',
@@ -309,6 +320,12 @@
     });
   }
   const turnRec = (t) => t.detail || t.sum || {};
+  // 질의 상세의 오류 상세 한 줄(없으면 ''). 요청 번호(qid)와 대화 번호(session)는 서버가 낸 값 그대로 보인다(새로 만들지 않는다)
+  const turnErrDetail = (t) => {
+    const tm = turnRec(t).timing;
+    return errDetailText(tm && typeof tm === 'object' ? tm.err_detail : '');
+  };
+  const COPY_TEXT = { copied: '복사됨', selected: '선택됨(Ctrl+C)' };
   const turnLines = (t) => {
     const rec = turnRec(t);
     return Array.isArray(rec.lines) && rec.lines.length ? rec.lines : arr(t.partLines);
@@ -347,6 +364,34 @@
       el.appendChild(k instanceof Node ? k : document.createTextNode(String(k)));
     }
     return el;
+  }
+  // 번호 복사: 클립보드에 쓰고, 안 되면 번호 글자를 선택해 두어 직접 복사하게 한다. 'copied' | 'selected'
+  async function copyText(text, srcEl) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return 'copied'; }
+    } catch (_) { /* 폴백으로 */ }
+    try {
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(srcEl);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      if (document.execCommand && document.execCommand('copy')) return 'copied';
+    } catch (_) { /* 선택된 채로 둔다 */ }
+    return 'selected';
+  }
+  // 번호 한 줄: 고정폭 번호(한 번 눌러 전체 선택) + 복사 버튼. 버튼 글자는 눌린 뒤 잠깐만 바뀐다(대화 열을 다시 그리지 않는다)
+  function idChip(label, value, extra) {
+    const code = h('code', { class: 'pg-idval', text: value, title: `${label}를 복사해 서비스 로그나 질의 기록에서 찾을 수 있습니다.` });
+    const btn = h('button', { type: 'button', class: 'btn btn-ghost btn-sm pg-copy', 'aria-label': `${label} 복사` , text: '복사' });
+    let timer = null;
+    btn.addEventListener('click', async () => {
+      const r = await copyText(value, code);
+      btn.textContent = COPY_TEXT[r] || COPY_TEXT.selected;
+      clearTimeout(timer);
+      timer = setTimeout(() => { btn.textContent = '복사'; }, 1800);
+    });
+    return h('span', { class: 'pg-id' }, h('span', { class: 'pg-idlabel', text: label }), code, btn, extra || null);
   }
   const POLL_MS = 2500;          // SSE 가 늦거나 끊겨도 진행 중 질문의 기록을 읽는 간격
   const REFRESH_MS = 20000;      // 경로·로컬 데이터 상태를 다시 읽는 간격
@@ -537,8 +582,10 @@
     e.model.addEventListener('change', () => { S.model = e.model.value === '' ? null : e.model.value; renderBar(); });
     e.fresh = h('button', { type: 'button', class: 'btn btn-ghost pg-new', on: { click: newChat } }, '새 대화');
     e.note = h('p', { class: 'pg-bar-note', id: 'pg-bar-note' });
+    e.sessVal = null;
+    e.sess = h('p', { class: 'pg-sess', hidden: true });
     return h('header', { class: 'pg-bar' },
-      h('div', { class: 'pg-bar-row' }, selectLabeled('경로', 'pg-route', e.route), selectLabeled('모델', 'pg-model', e.model), e.fresh), e.note);
+      h('div', { class: 'pg-bar-row' }, selectLabeled('경로', 'pg-route', e.route), selectLabeled('모델', 'pg-model', e.model), e.fresh), e.note, e.sess);
   }
   function renderBar() {
     const e = S.els;
@@ -561,6 +608,12 @@
     parts.push(CACHE_NOTE);
     e.note.textContent = parts.filter(Boolean).join(' ');
     e.fresh.disabled = !S.items.length && !S.session;
+    // 대화 번호(세션 코드): 바뀔 때만 다시 만든다(복사 버튼의 안내 글자와 글 선택이 주기적 새로고침에 지워지지 않게)
+    if (e.sessVal !== (S.session || null)) {
+      e.sessVal = S.session || null;
+      e.sess.replaceChildren(...(e.sessVal ? [idChip('대화 번호', e.sessVal)] : []));
+      e.sess.hidden = !e.sessVal;
+    }
   }
 
   // ------------------------------------------------------------------ 그리기: 대화 열
@@ -583,12 +636,19 @@
       const label = `${stageName(t.stage)}${p && p.label ? ` · ${p.label}` : ''}`;
       kids.push(h('p', { class: 'pg-typing', 'aria-hidden': 'true' }, h('span', { class: 'pg-dots' }, h('i'), h('i'), h('i')), h('span', { class: 'pg-typing-text', text: label })));
     }
+    const detail = turnErrDetail(t);
     if (stopped) kids.push(h('p', { class: 'pg-stopped', text: cancelText(t.cancel) }));
-    else if (t.status === 'error') kids.push(h('p', { class: 'pg-err', role: 'alert', text: recErrorText(t.err) || '답을 만들지 못했습니다.' }));
+    else if (t.status === 'error') {
+      kids.push(h('p', { class: 'pg-err', role: 'alert' }, recErrorText(t.err) || '답을 만들지 못했습니다.', t.err ? h('span', { class: 'pg-code', text: ` (${t.err})` }) : null));
+      if (detail) kids.push(h('p', { class: 'pg-detail', text: detail }));
+    }
     const foot = [];
+    // 오류 코드가 있는데 답은 나온 경우(확인된 사실로 답함 등): 코드와 상세를 작게 남긴다
+    if (!active && !stopped && t.status === 'done' && t.err) foot.push(h('span', { class: 'pg-code', title: recErrorText(t.err), text: `${t.err}${detail ? ` · ${detail}` : ''}` }));
     if (!active && !stopped && t.status === 'done' && noToolAnswer(t)) foot.push(h('span', { class: 'pg-lowconf', title: '도구를 쓰지 않고 만든 답입니다.', text: CONF_LOW }));
     if (!active && !stopped && num(rec.ms) !== null && t.status === 'done') foot.push(h('span', { class: 'pg-ms', text: fmtMs(rec.ms) }));
     if (foot.length) kids.push(h('p', { class: 'pg-foot' }, foot));
+    kids.push(h('p', { class: 'pg-idrow' }, idChip('요청 번호', t.qid, h('a', { class: 'pg-idlink', href: `/api/query/${encodeURIComponent(t.qid)}`, target: '_blank', rel: 'noopener', text: '기록' }))));
     return h('div', { class: 'pg-bubble pg-bubble-a', 'data-qid': t.qid }, kids);
   }
   function itemEl(item) {

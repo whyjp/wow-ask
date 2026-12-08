@@ -68,7 +68,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - 그 아래 큰 제목은 모델이 붙인 보고서 제목(`report.title`, 없으면 의도 이름)이고, `headline` 은 진행 기록 아래 한 줄 요약이다. 제목이 질문과 공백·문장부호를 빼고 같으면 제목을 생략한다. `질문과 함께 전달된 정보` 접힘에는 맥락 문장(`context`)만 남는다.
 - 판단 로직은 `app.js` 의 `@pure-start question` 구간(`questionView`, `sameQuestion`)이고 `test_dashboard.py` 가 node 로 시험한다.
 
-질의 상세와 `queries.jsonl`의 `timing`에는 선택 키가 더 있을 수 있다(`docs/11` 30절): `init_ms`, `result_ms`, `first_out_ms`, `msg_start_ms`, `msgs`, `mcp`, `mcp_failed`, `boot_stalled`, `usage`, `host_cpu_pct`, `exit`. 화면은 모르는 키를 무시한다. `exit` 는 반환 뒤에 채워지는 중첩 dict 라서(`done=false` 인 동안은 값이 null), 같은 `qid` 가 `queries.jsonl` 에 두 줄 있으면 마지막 줄이 기준이다.
+질의 상세와 `queries.jsonl`의 `timing`에는 선택 키가 더 있을 수 있다(`docs/11` 30절): `init_ms`, `result_ms`, `first_out_ms`, `msg_start_ms`, `msgs`, `mcp`, `mcp_failed`, `boot_stalled`, `usage`, `host_cpu_pct`, `exit`, `err_detail`. 화면은 모르는 키를 무시한다. `exit` 는 반환 뒤에 채워지는 중첩 dict 라서(`done=false` 인 동안은 값이 null), 같은 `qid` 가 `queries.jsonl` 에 두 줄 있으면 마지막 줄이 기준이다. `err_detail` 은 실패한 실행에만 있는 짧은 오류 상세(`tool:<도구 이름>` 등, `docs/11` 30.2)이고, 오류 코드 `err`(예: `isolation_violation`)와 함께 읽는다. 질의 ID 하나로 질의 기록(`GET /api/query/<qid>`), 서비스 로그(`질의 실패 <qid> <오류 코드> <오류 상세>` 줄), playground 화면(말풍선의 요청 번호)을 오갈 수 있다.
 ### 2.3 SSE (`/api/stream`)
 `Content-Type: text/event-stream`, `Cache-Control: no-cache`. 연결 직후 최근 30건 요약을 `query` 이벤트로 보내고 `state`를 한 번 보낸다. 이후 실시간. 15초마다 `: keepalive` 주석 줄. 이벤트 `event:` 이름과 `data:`(JSON 한 줄):
 | event | data |

@@ -44,6 +44,17 @@ select.pg-select option:disabled { color: var(--muted); }
 .pg-stopped { margin: 0; color: var(--warn); }
 .pg-foot { display: flex; align-items: center; gap: 10px; margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 .pg-lowconf { color: var(--low); }
+.pg-code { font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.pg-detail { margin: 2px 0 0; font-size: 12.5px; color: var(--err); }
+
+/* 요청 번호·대화 번호: 작은 고정폭 글자와 복사 버튼(디버깅에서 로그·질의 기록과 맞추는 열쇠) */
+.pg-sess { margin: 0; }
+.pg-idrow { margin: 6px 0 0; }
+.pg-id { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: var(--muted); }
+.pg-idval { font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 11.5px; user-select: all; color: var(--ink); }
+.pg-copy { padding: 1px 8px; font-size: 11.5px; }
+.pg-copy:focus-visible, .pg-idlink:focus-visible { outline: 2px dotted var(--focus); outline-offset: 2px; }
+.pg-idlink { color: var(--muted); }
 .pg-link { text-decoration: none; }
 
 /* 답을 기다리는 중: 점 세 개와 진행 한 줄 */

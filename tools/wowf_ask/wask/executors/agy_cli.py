@@ -39,7 +39,7 @@ import threading
 import time
 from pathlib import Path
 
-from wask.executors.base import Capabilities, ErrorInfo, RunResult
+from wask.executors.base import ERR_DETAIL, Capabilities, ErrorInfo, RunResult, err_detail
 from wask.executors.claude_cli import kill_tree
 
 CLI = "agy"                                  # popen 의 argv[0]. 생성 래퍼가 찾은 실행 파일 경로로 바꾼다
@@ -496,6 +496,9 @@ class AgyCliExecutor:
         extras = _extras(first_out, init_ms, result_ms, _usage(result), _int(result.get("num_turns")) if result else parser.n_tools, code)
         if parser.violation is not None:
             self._outcome("isolation_violation")
+            detail = err_detail("tool", parser.violation)     # 디버깅용: 위반한 도구 이름만(인자·경로·질문 없음)
+            if detail:
+                extras["timing"][ERR_DETAIL] = detail
             return RunResult("error", ErrorInfo("no_result", "isolation_violation"), extras)
         if cancel.cancelled:
             return RunResult("cancelled", None, extras)
