@@ -31,12 +31,13 @@
 
   // @pure-start pgreq  (요청 본문과 키 동작)
   // 질문 본문 외의 값(캐릭터, 지역, 레벨 등)은 보내지 않는다. 기본 경로는 options 에 route·model 키를 넣지 않는다.
-  // 경로를 지정하면 route 와 model(모델 id 또는 null)을 함께 보낸다. local_data 는 서버가 toggle 을 켜 준 경우에만 보낸다.
+  // 경로를 지정하면 route 와 model(모델 id 또는 null)을 함께 보내고, 추론 깊이(effort)는 그 경로가 깊이를 고를 수 있을 때만 더한다. local_data 는 서버가 toggle 을 켜 준 경우에만 보낸다.
   function askOptions(o) {
     const out = {};
     if (typeof o.route === 'string' && o.route !== '') {
       out.route = o.route;
       out.model = typeof o.model === 'string' && o.model !== '' ? o.model : null;
+      if (typeof o.effort === 'string' && o.effort !== '') out.effort = o.effort;
     }
     if (o.localToggle === true) out.local_data = o.localOn !== false;
     return out;
@@ -97,6 +98,12 @@
     if (x.source === 'default' || x.source === 'fallback' || !x.model) return '제공자 기본';
     return str(x.label) || str(x.model);
   }
+  // 깊이 선택지: 서버가 준 efforts(그 경로가 지원하는 깊이만). 해석 상태가 fallback 이면 걸지 못해 기본으로 실행된다는 뜻이다.
+  function effortList(efforts) {
+    return arr(efforts).filter((e) => e && typeof e.id === 'string').map((e) => ({
+      id: e.id, label: str(e.label) || e.id, def: !!e.default, res: e.resolved && e.resolved.source === 'fallback' && !e.default ? '적용 안 됨' : '',
+    }));
+  }
   function modelList(models) {
     return arr(models).map((m) => ({ id: m && typeof m.id === 'string' ? m.id : null, label: str(m && m.label) || str(m && m.id) || '기본', def: !!(m && m.default), res: resolvedText(m && m.resolved) }));
   }
@@ -107,12 +114,12 @@
     const rows = arr(prov && prov.routes).filter((r) => r && typeof r.id === 'string');
     if (rows.length) {
       return rows.map((r) => ({
-        id: r.id, label: str(r.label) || r.id, enabled: r.selectable === true, reason: routeReason(r, crs[r.id]), warn: routeWarn(r, crs[r.id]), models: modelList(r.models),
+        id: r.id, label: str(r.label) || r.id, enabled: r.selectable === true, reason: routeReason(r, crs[r.id]), warn: routeWarn(r, crs[r.id]), models: modelList(r.models), efforts: effortList(r.efforts),
         web: crs[r.id] && typeof crs[r.id].web === 'boolean' ? crs[r.id].web : null,
       }));
     }
     return Object.values(crs).map((c) => ({
-      id: c.id, label: str(c.label) || c.id, enabled: c.ready === true, reason: c.ready === true ? '준비됨' : `준비 안 됨: ${reasonText(c.reason)}`, warn: '', models: [],
+      id: c.id, label: str(c.label) || c.id, enabled: c.ready === true, reason: c.ready === true ? '준비됨' : `준비 안 됨: ${reasonText(c.reason)}`, warn: '', models: [], efforts: [],
       web: typeof c.web === 'boolean' ? c.web : null,
     }));
   }
@@ -121,12 +128,17 @@
     return d ? d.id : null;
   }
   // 저장된 선택이 지금 목록에서 고를 수 있는 경로인지 확인한다. 아니면 기본 경로(빈 값)로 돌아간다.
-  function routeSelection(choices, route, model) {
-    if (!route) return { route: '', model: null };
+  function defaultEffort(choice) {
+    const d = choice.efforts.find((e) => e.def) || choice.efforts[0];
+    return d ? d.id : null;
+  }
+  function routeSelection(choices, route, model, effort) {
+    if (!route) return { route: '', model: null, effort: null };
     const c = choices.find((x) => x.id === route);
-    if (!c || !c.enabled) return { route: '', model: null };
+    if (!c || !c.enabled) return { route: '', model: null, effort: null };
     const ok = c.models.some((m) => m.id === model);
-    return { route: c.id, model: ok ? model : defaultModel(c) };
+    const eok = c.efforts.some((e) => e.id === effort);
+    return { route: c.id, model: ok ? model : defaultModel(c), effort: eok ? effort : defaultEffort(c) };
   }
   const DEFAULT_ROUTE_LABEL = '기본 경로(설정에서 고른 경로)';
   // 기본 경로가 지금 가리키는 곳(설정에서 고른 경로와 모델)
@@ -138,11 +150,12 @@
     return `${r ? str(r.label) : sel.route}${m ? ` · ${str(m.label)}` : ''}`;
   }
   // 경로·모델 선택 아래의 한 줄(고른 곳)
-  function routeNote(choices, route, model, prov) {
+  function routeNote(choices, route, model, prov, effort) {
     if (!route) return prov ? `기본 경로로 보냅니다: ${defaultRouteDetail(prov)}.` : '기본 경로로 보냅니다.';
     const c = choices.find((x) => x.id === route);
     const m = c ? c.models.find((x) => x.id === model) : null;
-    return `이 질문은 ${c ? c.label : route}${m ? ` · ${m.label}` : ''} 경로로 보냅니다.`;
+    const e = c && effort ? c.efforts.find((x) => x.id === effort) : null;
+    return `이 질문은 ${c ? c.label : route}${m ? ` · ${m.label}` : ''}${e && !e.def ? ` · 추론 ${e.label}` : ''} 경로로 보냅니다.`;
   }
   // 질문이 가는 경로(지정한 경로, 없으면 설정에서 고른 기본 경로)가 웹 검색을 못 쓰면 참. 서버가 알려 주지 않았으면(null) 거짓
   const WEB_OFF_NOTE = '이 경로는 웹 검색을 쓸 수 없습니다.';
@@ -419,7 +432,7 @@
   // ------------------------------------------------------------------ 상태
   const S = {
     els: {}, caps: null, capsStatus: 0, prov: null, provStatus: 0, choices: [],
-    route: '', model: null,                // 질문마다 고르는 경로(빈 값이 기본 경로)
+    route: '', model: null, effort: null,  // 질문마다 고르는 경로(빈 값이 기본 경로)와 모델 단계·추론 깊이
     localOn: true,                         // 서버가 toggle 을 켜 준 경우에만 쓰는 스위치 값
     session: null, items: [], nextId: 1, sending: false, announced: new Map(), logSig: '',
   };
@@ -450,8 +463,8 @@
   }
   function rebuildChoices() {
     S.choices = routeChoices(S.prov, connectOf());
-    const sel = routeSelection(S.choices, S.route, S.model);
-    S.route = sel.route; S.model = sel.model;
+    const sel = routeSelection(S.choices, S.route, S.model, S.effort);
+    S.route = sel.route; S.model = sel.model; S.effort = sel.effort;
   }
   async function refreshAll() {
     await Promise.all([loadCaps(), loadProviders()]);
@@ -484,7 +497,7 @@
     const text = str(S.els.text.value).trim();
     S.items = S.items.filter((i) => i.kind !== 'error');
     const local = localState();
-    const body = askBody({ text, session: S.session, route: S.route, model: S.model, localToggle: local.toggle && local.present, localOn: S.localOn });
+    const body = askBody({ text, session: S.session, route: S.route, model: S.model, effort: S.effort, localToggle: local.toggle && local.present, localOn: S.localOn });
     S.sending = true;
     renderAll();
     try {
@@ -586,18 +599,20 @@
     e.route = h('select', { id: 'pg-route', class: 'pg-select', 'aria-describedby': 'pg-bar-note' });
     e.model = h('select', { id: 'pg-model', class: 'pg-select', 'aria-describedby': 'pg-bar-note' });
     e.route.addEventListener('change', () => {
-      const sel = routeSelection(S.choices, e.route.value, null);
-      S.route = sel.route; S.model = sel.model;
+      const sel = routeSelection(S.choices, e.route.value, null, null);
+      S.route = sel.route; S.model = sel.model; S.effort = sel.effort;
       renderAll();
     });
     e.model.addEventListener('change', () => { S.model = e.model.value === '' ? null : e.model.value; renderBar(); });
+    e.effort = h('select', { id: 'pg-effort', class: 'pg-select', 'aria-describedby': 'pg-bar-note' });
+    e.effort.addEventListener('change', () => { S.effort = e.effort.value === '' ? null : e.effort.value; renderBar(); });
     e.usage = h('div', { class: 'pg-usage', hidden: true, 'aria-live': 'off' });
     e.fresh = h('button', { type: 'button', class: 'btn btn-ghost pg-new', on: { click: newChat } }, '새 대화');
     e.note = h('p', { class: 'pg-bar-note', id: 'pg-bar-note' });
     e.sessVal = null;
     e.sess = h('p', { class: 'pg-sess', hidden: true });
     return h('header', { class: 'pg-bar' },
-      h('div', { class: 'pg-bar-row' }, selectLabeled('경로', 'pg-route', e.route), selectLabeled('모델', 'pg-model', e.model), e.usage, e.fresh), e.note, e.sess);
+      h('div', { class: 'pg-bar-row' }, selectLabeled('경로', 'pg-route', e.route), selectLabeled('모델', 'pg-model', e.model), e.effortPick = selectLabeled('추론 깊이', 'pg-effort', e.effort), e.usage, e.fresh), e.note, e.sess);
   }
   // 선택한 경로(없으면 지금 쓰는 경로)의 구독 사용량 작은 막대. 값을 모르는 서비스·경로면 숨긴다
   function renderUsage() {
@@ -625,7 +640,13 @@
       e.model.replaceChildren(h('option', { value: '', text: c ? '모델 기본' : '설정에서 고른 모델' }));
       e.model.disabled = true;
     }
-    const parts = [routeNote(S.choices, S.route, S.model, S.prov)];
+    const hasEffort = !!(c && c.efforts.length > 1);                                           // 깊이를 고를 수 없는 경로(claude.oauth)는 화면에 두지 않는다
+    e.effortPick.hidden = !hasEffort;
+    if (hasEffort) {
+      e.effort.replaceChildren(...c.efforts.map((x) => h('option', { value: x.id, text: `${x.label}${x.res ? ` · ${x.res}` : ''}` })));
+      e.effort.value = S.effort === null ? defaultEffort(c) : S.effort;
+    }
+    const parts = [routeNote(S.choices, S.route, S.model, S.prov, S.effort)];
     if (c && c.warn) parts.push(c.warn);
     if (routeWebOff(S.choices, S.route, S.prov)) parts.push(WEB_OFF_NOTE);
     if (S.provStatus && !S.prov && !S.choices.length) parts.push('경로 목록을 읽지 못했습니다.');

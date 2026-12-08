@@ -149,6 +149,7 @@
     adding: false,         // `+ 추가` 팝오버가 열려 있는가
     addq: '',              // 팝오버 검색어(다시 그려도 유지)
     pick: {},              // route id -> 화면에서 고른 모델 id(저장 전)
+    pickEffort: {},        // route id -> 화면에서 고른 추론 깊이 id(저장 전)
     busy: {},              // route id -> 진행 중인 동작 이름
     notes: {},             // route id -> {text, kind}
     flow: {},              // route id -> 로그인 흐름 {kind: terminal|manual|browser|web, url?, ...}
@@ -309,6 +310,13 @@
     const want = Object.prototype.hasOwnProperty.call(P.pick, r.id) ? P.pick[r.id] : r.model;
     return models.some((m) => m.id === want) ? want : ((models.find((m) => m.default) || models[0] || {}).id ?? null);
   }
+  // 추론 깊이: 그 경로가 내는 깊이 목록이 있을 때만 의미가 있다(없으면 null). 고른 값이 목록에 없으면 기본.
+  function pickedEffort(r) {
+    const efforts = arr(r.efforts);
+    if (!efforts.length) return null;
+    const want = Object.prototype.hasOwnProperty.call(P.pickEffort, r.id) ? P.pickEffort[r.id] : r.effort;
+    return efforts.some((e) => e.id === want) ? want : ((efforts.find((e) => e.default) || efforts[0] || {}).id ?? null);
+  }
   async function act(r, name, fn) {
     if (P.busy[r.id]) return;
     const ae = document.activeElement;
@@ -321,21 +329,24 @@
     render();
   }
 
-  async function useRoute(r, modelOverride) {
+  async function useRoute(r, modelOverride, effortOverride) {
     await act(r, 'select', async () => {
       if (needsAck(r, 'select') && !(await ensureAck(r))) return;
       const cur = routeById(r.id) || r;
       const model = modelOverride !== undefined ? modelOverride : pickedModel(cur);
-      let res = await jpost('/api/providers/select', { route: r.id, model, rev: P.data.rev });
+      const effort = effortOverride !== undefined ? effortOverride : pickedEffort(cur);
+      const body = (rev) => (effort === null ? { route: r.id, model, rev } : { route: r.id, model, effort, rev });      // 깊이를 못 고르는 경로는 본문이 그대로다
+      let res = await jpost('/api/providers/select', body(P.data.rev));
       if (res.status === 409 && res.body && res.body.error === 'notice_required') {
         await load(true);
         const again = routeById(r.id);
         if (again && again.notice) again.notice.acked = false;
         if (!(await ensureAck(again || r))) return;
-        res = await jpost('/api/providers/select', { route: r.id, model, rev: P.data.rev });
+        res = await jpost('/api/providers/select', body(P.data.rev));
       }
       if (res.ok) {
         delete P.pick[r.id];
+        delete P.pickEffort[r.id];
         note(r.id, '이 경로를 사용하도록 저장했습니다.', 'ok');
         P.last = '경로 선택 성공';
       } else {
@@ -494,6 +505,11 @@
     const active = P.data.selection && P.data.selection.route === r.id;
     if (active && id !== (P.data.selection.model ?? null)) useRoute(r, id); else render();
   }
+  function chooseEffort(r, id) {
+    P.pickEffort[r.id] = id;
+    const active = P.data.selection && P.data.selection.route === r.id;
+    if (active && id !== (P.data.selection.effort ?? null)) useRoute(r, undefined, id); else render();
+  }
 
   // ------------------------------------------------------------------ 행 목록과 추가·메뉴
   // @pure-start rows  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM·전역 상태를 쓰지 않는다)
@@ -637,6 +653,37 @@
     if (x.source === 'unresolved') parts.push('고른 단계의 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 받으세요. 그 전에는 질문이 거부됩니다.');
     if (x.stale) parts.push('모델 목록을 새로 받지 못했습니다.');
     return parts.join(' ');
+  }
+  // 추론 깊이 한 줄(작은 글씨): 고른 깊이를 이 모델에서 걸 수 없으면 알려 준다
+  function effortText(e) {
+    const x = e && e.resolved;
+    return x && x.source === 'fallback' && !e.default ? '적용 안 됨' : '';
+  }
+  function effortNote(r) {
+    const cur = pickedEffort(r);
+    const e = arr(r.efforts).find((x) => x && x.id === cur);
+    const x = e && e.resolved;
+    if (!x || typeof x !== 'object') return '';
+    const parts = [];
+    if (x.source === 'fallback' && !e.default) parts.push('고른 추론 깊이를 이 모델에서 쓸 수 없어 기본 깊이로 실행됩니다.');
+    if (x.stale && x.source !== 'default') parts.push('모델 목록을 새로 받지 못했습니다.');
+    return parts.join(' ');
+  }
+  function effortRow(r) {
+    const efforts = arr(r.efforts);
+    if (efforts.length < 2) return null;
+    const cur = pickedEffort(r);
+    const name = `pv-effort-${r.id}`;
+    const disabled = !!P.busy[r.id] || isUnavailable(r);
+    return h('div', { class: 'pv-models pv-efforts', role: 'radiogroup', 'aria-label': `${r.label} 추론 깊이` },
+      h('span', { class: 'pv-model-cap', text: '추론 깊이' }),
+      efforts.map((e, i) => {
+        const id = `${name}-${i}`;
+        return h('label', { class: 'pv-model', for: id },
+          h('input', { type: 'radio', id, name, value: String(i), checked: e.id === cur, disabled, 'data-fk': `effort:${r.id}:${i}`, on: { change: () => chooseEffort(r, e.id) } }),
+          h('span', { text: e.label }),
+          effortText(e) ? h('span', { class: 'pv-model-res', text: effortText(e) }) : null);
+      }));
   }
   function modelRow(r) {
     const models = arr(r.models);
@@ -795,7 +842,7 @@
     const st = (r.status && r.status.state) || 'unknown';
     const blocked = isUnavailable(r) || !r.selectable || (r.gate && r.gate.passed === false) || st === 'policy_blocked';
     const needAck = !!(r.notice && !r.notice.acked);   // 활성 경로여도 안내 문안이 바뀌어 다시 확인이 필요하면 이 단추가 그 길이다
-    const same = active && !needAck && (P.data.selection.model ?? null) === pickedModel(r);
+    const same = active && !needAck && (P.data.selection.model ?? null) === pickedModel(r) && (pickedEffort(r) === null || (P.data.selection.effort ?? null) === pickedEffort(r));
     return h('button', { type: 'button', class: 'pv-use', 'aria-pressed': String(active), 'aria-label': `${r.label} 질문에 사용`, disabled: !!P.busy[r.id] || blocked,
       title: active ? '지금 질문에 쓰는 경로입니다' : (isUnavailable(r) ? '이 빌드에서는 쓸 수 없는 경로입니다' : (blocked ? (gateLine(r) || '지금 고를 수 없는 경로입니다') : '이 경로를 질문에 사용')),
       'data-fk': `use:${r.id}`, text: active ? '◉' : '○', on: { click: () => { if (!same) useRoute(r); } } });
@@ -825,10 +872,12 @@
           CHECK_COST[r.id] && connectable ? h('p', { class: 'pv-cost', text: CHECK_COST[r.id] }) : null,
           gl ? h('p', { class: 'pv-gate', text: gl }) : null,
           modelNote(r) ? h('p', { class: 'pv-env', text: modelNote(r) }) : null,
+          effortNote(r) ? h('p', { class: 'pv-env', text: effortNote(r) }) : null,
           arr(r.status && r.status.env_keys).length ? h('p', { class: 'pv-env' }, rich(`환경 변수 ${arr(r.status.env_keys).map((k) => `\`${str(k)}\``).join(', ')} 가 있어 실행 때 뺍니다.`)) : null,
           P.data.tiers_ignored && active ? h('p', { class: 'pv-gate', text: '고급 설정의 tier 별 지정은 아직 반영하지 않습니다.' }) : null),
         h('div', { class: 'pv-ctl' },
           modelRow(r),
+          effortRow(r),
           noticeButton(r),
           connectable ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: r.id === 'gemini.agy' ? '연결 확인(호출 1회)' : '연결 확인', disabled: !!P.busy[r.id] || isUnavailable(r), 'data-fk': `check:${r.id}`, on: { click: () => check(r) } }) : null,
           menuEl(r))),
@@ -926,7 +975,7 @@
   // ------------------------------------------------------------------ 그리기
   function render(quiet) {
     if (!P.root) return;
-    const sig = JSON.stringify([P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.adding, P.addq, P.pick, P.last, P.install, P.pinned, P.fromSetup, P.usage && [P.usage.routes, Math.floor((P.usage.now || 0) / 60)]]);
+    const sig = JSON.stringify([P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.adding, P.addq, P.pick, P.pickEffort, P.last, P.install, P.pinned, P.fromSetup, P.usage && [P.usage.routes, Math.floor((P.usage.now || 0) / 60)]]);
     if (quiet && sig === P.sig) return;
     P.sig = sig;
     const ae = document.activeElement;

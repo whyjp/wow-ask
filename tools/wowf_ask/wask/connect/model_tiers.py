@@ -8,10 +8,15 @@
 - 별칭형(`claude.cli`): 단계 → 별칭 고정 표. 조회하지 않는다(CLI 가 별칭을 최신 모델로 푼다).
 - 목록형(`codex.cli`, `gemini.agy`): 목록 명령 출력에서 id 를 읽고 `ID_RE` 로 (버전, 묶음 이름)을 뽑는다. 묶음 이름은 `GROUP_TIERS` 표로 단계에 대응하고,
   같은 단계에 대응하는 항목 중 버전이 가장 높은 것을 고른다(같으면 목록에서 먼저 나온 것). 표에 없는 묶음, 파싱 못 하는 줄, 숨김 항목은 무시한다.
-  codex 의 묶음은 계열(luna·sol·astra), agy 의 묶음은 추론 강도(low·medium·high)다.
+  codex 의 묶음은 계열(luna·sol·astra), agy 의 묶음은 계열(모델 크기)이고 id 접미사는 추론 깊이다(아래 두 축).
 - API 목록형(`claude.oauth`): Anthropic Models API(`GET /v1/models`)가 준 JSON 에서 id·display_name·created_at 을 읽는다. 계열(haiku·sonnet·opus)이 단계에 대응하고
   같은 계열 중 `created_at` 이 가장 늦은 것(둘 다 없으면 id 의 버전 숫자가 가장 높은 것)을 고른다. 목록 요청 자체는 이 모듈 밖이다(인증 공급자의 `list_models`).
   Messages API 는 모델 인자가 필수라(`requires_model`) 해석하지 못하면 "인자 없이 실행"이 불가능하다: 결과 종류는 `unresolved` 이고 런타임이 질의를 `model_unresolved` 로 거부한다.
+
+**두 축**(docs/36e 2.5): ① 모델 단계(크기) `default·light·medium·high` ② 추론 깊이 `default·low·medium·high·xhigh`. 둘은 독립이다.
+깊이를 거는 방법은 Route 마다 다르다(`Rule.effort_mode`): `param`(실행 인자로 넘긴다: codex `-c model_reasoning_effort`), `suffix`(모델 id 의
+접미사가 깊이다: agy `gemini-<버전>-<계열>-<깊이>`. 이때 크기는 **계열**로 가른다), 없음(`claude.oauth`: 깊이 축을 내지 않는다). 깊이가 `default` 면
+아무것도 덮어쓰지 않는다(제공자 기본).
 
 계열→단계 표의 갱신: 제공자가 새 계열을 내면 `GROUP_TIERS` 에 한 줄을 더한다. 새 버전은 표를 고치지 않아도 자동으로 고른다.
 """
@@ -35,6 +40,11 @@ SRC_FALLBACK = "fallback"      # 해석하지 못해 모델 인자 없이 실행
 SRC_DEFAULT = "default"        # 기본 단계: 제공자 기본(모델 인자 없음)
 SRC_UNRESOLVED = "unresolved"  # 모델 인자가 필수인 Route(claude.oauth)에서 해석하지 못했다(실행하지 않는다)
 
+# 추론 깊이(두 번째 축)
+EFFORT_DEFAULT = "default"
+EFFORTS = ("default", "low", "medium", "high", "xhigh")
+EFFORT_LABELS = {"default": "기본", "low": "낮음", "medium": "중간", "high": "높음", "xhigh": "최고"}
+
 LIST_MAX = 400                 # 목록에서 읽는 항목 수 상한
 ID_MAX = 128
 
@@ -45,6 +55,7 @@ class Entry:
     id: str
     label: str
     created: float | None = None
+    levels: tuple | None = None        # 그 모델이 지원하는 추론 깊이(codex `supported_reasoning_levels`). None 이면 목록이 알려 주지 않았다
 
 
 @dataclass(frozen=True)
@@ -59,6 +70,16 @@ class Resolution:
 
 
 @dataclass(frozen=True)
+class EffortResolution:
+    value: str | None          # 실제로 건 깊이(실행 인자 또는 모델 id 접미사). 덮어쓰지 않으면 None(suffix 형은 고른 모델 id 의 접미사)
+    source: str                # default(덮어쓰지 않음) | alias(고정 목록으로 건다) | live | cache(받은 목록으로 확인해 건다) | fallback(요청했지만 걸 수 없어 덮어쓰지 않는다)
+    stale: bool = False
+
+    def view(self) -> dict:
+        return {"value": self.value, "source": self.source, "stale": self.stale}
+
+
+@dataclass(frozen=True)
 class Rule:
     aliases: dict = field(default_factory=dict)         # 단계 → 별칭(제공자가 최신으로 해석)
     list_args: tuple = ()                               # 목록 명령 인자(읽기 전용 명령)
@@ -70,6 +91,10 @@ class Rule:
     group_tiers: dict = field(default_factory=dict)     # 묶음 이름 → 단계
     service_default: bool = False                       # 기본 단계가 서비스 `--model` 값을 쓰는가
     legacy: dict = field(default_factory=dict)          # 예전 저장값의 낱말 → 단계(부분 문자열)
+    effort_mode: str = ""                               # 추론 깊이를 거는 방법: "param" | "suffix"(모델 id 접미사) | ""(깊이 축 없음)
+    efforts: tuple = ()                                 # 이 Route 가 낼 수 있는 깊이(default 제외, EFFORTS 의 부분집합)
+    default_effort: str | None = None                   # suffix 형에서 크기를 골랐는데 깊이가 default 일 때 쓰는 접미사
+    sole_group_all_tiers: bool = False                  # 목록에 계열이 하나뿐이면 모든 단계가 그 계열로 풀린다(크기를 가를 수 없다)
 
 
 _VER = r"(?P<ver>\d+(?:\.\d+)*)"
@@ -79,10 +104,15 @@ RULES: dict = {
                        legacy={"haiku": LIGHT, "sonnet": MEDIUM, "opus": HIGH}),
     # `codex debug models`(읽기 전용): visibility 가 list 인 항목. 계열 luna 가벼움, sol 보통, astra 높음. terra 는 어느 단계에도 넣지 않는다.
     "codex.cli": Rule(list_args=("debug", "models"), parser="codex", id_re=re.compile(rf"^gpt-{_VER}-(?P<group>[a-z][a-z0-9]*)$"),
-                      group_tiers={"luna": LIGHT, "sol": MEDIUM, "astra": HIGH}),
-    # `agy models`(읽기 전용): `<id>\t<표시명>` 줄. 추론 강도 low·medium·high 가 단계. xhigh 는 어느 단계에도 넣지 않는다(이 줄을 지우거나 고쳐 바꾼다).
-    "gemini.agy": Rule(list_args=("models",), parser="agy", id_re=re.compile(rf"^gemini-{_VER}-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*?-(?P<group>[a-z]+)$"),
-                       group_tiers={"low": LIGHT, "medium": MEDIUM, "high": HIGH}),
+                      group_tiers={"luna": LIGHT, "sol": MEDIUM, "astra": HIGH},
+                      # 깊이: `-c model_reasoning_effort="<값>"`. 허용 값은 고른 모델의 supported_reasoning_levels(codex 가 max·ultra 도 주지만 두 번째 축은 xhigh 까지만 낸다)
+                      effort_mode="param", efforts=("low", "medium", "high", "xhigh")),
+    # `agy models`(읽기 전용): `<id>\t<표시명>` 줄. id `gemini-<버전>-<계열>-<깊이>`: 계열이 모델 크기이고 접미사(low·medium·high·xhigh)가 추론 깊이다.
+    # 계열→단계 표(group_tiers)는 비어 있다: 지금 계열이 하나뿐이라 모든 단계가 그 계열로 풀리고(sole_group_all_tiers), 계열이 둘 이상이 되면
+    # 이 표에 "계열 이름": 단계 를 더한다(표에 없는 계열은 풀지 않는다 = 제공자 기본). 크기를 고르고 깊이가 default 면 접미사 medium 을 쓴다.
+    "gemini.agy": Rule(list_args=("models",), parser="agy",
+                       id_re=re.compile(rf"^gemini-{_VER}-(?P<group>[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*?)-(?P<effort>[a-z]+)$"),
+                       group_tiers={}, sole_group_all_tiers=True, effort_mode="suffix", efforts=("low", "medium", "high", "xhigh"), default_effort="medium"),
     # Anthropic Models API(`GET /v1/models`): `{"data":[{id, display_name, created_at}]}`. id 는 `claude-<계열>-<버전>[-<날짜>]` 또는 `claude-<버전>-<계열>[-<날짜>]`
     # (날짜는 8자리 숫자, 버전은 `4`·`4-5` 처럼 `-` 로 잇는다). haiku 가벼움, sonnet 보통, opus 높음. 표에 없는 계열(fable 등)은 어느 단계에도 넣지 않는다.
     # Messages API 는 모델이 필수라 기본 단계도 라이트 단계를 따른다(예전 기본이 가장 작은 계열이었다). 해석하지 못하면 실행하지 않는다.
@@ -108,16 +138,32 @@ def valid_tier(value) -> bool:
 
 
 # ---------- 목록 읽기(출력 문자열 → Entry 목록) ----------
-def describe(route_id: str, model_id: str) -> tuple | None:
-    """모델 id 에서 (버전 튜플, 묶음 이름). 모양이 다르면 None. 버전은 숫자 비교(6.2 > 6.1 > 6)."""
+def _match(route_id: str, model_id):
     rule = RULES.get(route_id)
     if rule is None or rule.id_re is None or not isinstance(model_id, str):
         return None
     for pat in (rule.id_re if isinstance(rule.id_re, tuple) else (rule.id_re,)):
         m = pat.match(model_id)
         if m is not None:
-            return tuple(int(x) for x in re.split(r"[.-]", m.group("ver"))), m.group("group")
+            return m
     return None
+
+
+def describe(route_id: str, model_id: str) -> tuple | None:
+    """모델 id 에서 (버전 튜플, 묶음 이름). 모양이 다르면 None. 버전은 숫자 비교(6.2 > 6.1 > 6). 묶음은 모델 크기를 가르는 이름(계열)이다."""
+    m = _match(route_id, model_id)
+    if m is None:
+        return None
+    return tuple(int(x) for x in re.split(r"[.-]", m.group("ver"))), m.group("group")
+
+
+def effort_of(route_id: str, model_id) -> str | None:
+    """suffix 형 Route 의 모델 id 에 든 추론 깊이(접미사). 그 Route 의 깊이 목록 밖 접미사나 다른 모양은 None."""
+    rule, m = RULES.get(route_id), _match(route_id, model_id)
+    if rule is None or m is None or rule.effort_mode != "suffix" or "effort" not in m.re.groupindex:
+        return None
+    e = m.group("effort")
+    return e if e in rule.efforts else None
 
 
 def _clean(s, limit=ID_MAX) -> str:
@@ -147,8 +193,20 @@ def parse_codex(text) -> tuple | None:
         if not isinstance(slug, str) or not slug or len(slug) > ID_MAX or not slug.isascii() or not slug.isprintable() or " " in slug:
             continue
         name = it.get("display_name")
-        out.append(Entry(slug, _clean(name) if isinstance(name, str) and name.strip() else slug))
+        out.append(Entry(slug, _clean(name) if isinstance(name, str) and name.strip() else slug, None, _levels(it.get("supported_reasoning_levels"))))
     return tuple(out) or None
+
+
+def _levels(v) -> tuple | None:
+    """`supported_reasoning_levels`(`[{"effort": "low", …}, …]` 또는 문자열 목록) → 깊이 이름 튜플. 읽지 못하면 None(모른다)."""
+    if not isinstance(v, list):
+        return None
+    out = []
+    for x in v[:16]:
+        e = x.get("effort") if isinstance(x, dict) else x
+        if isinstance(e, str) and e.isascii() and e.isidentifier() and e not in out:
+            out.append(e)
+    return tuple(out)
 
 
 def parse_agy(text) -> tuple | None:
@@ -229,11 +287,52 @@ def _newer(ver, e, cur_ver, cur) -> bool:
     return ver > cur_ver
 
 
-def pick(route_id: str, entries) -> dict:
-    """단계 → Entry. 같은 단계에 대응하는 항목 중 가장 최신(`_newer`), 같으면 목록에서 먼저 나온 것. 대응하지 못한 단계는 키가 없다."""
+def _groups(route_id: str, entries) -> dict:
+    """계열 → [(버전, 깊이 접미사 또는 None, Entry)]. id 모양이 맞는 항목만."""
+    out: dict = {}
+    for e in entries or ():
+        d = describe(route_id, getattr(e, "id", None))
+        if d is not None:
+            out.setdefault(d[1], []).append((d[0], effort_of(route_id, e.id), e))
+    return out
+
+
+def _group_for(rule: Rule, groups: dict, tier: str) -> str | None:
+    """단계가 가리키는 계열. 계열이 하나뿐이고 규칙이 허용하면 모든 단계(기본 포함)가 그 계열이다. 아니면 표(`group_tiers`)로, 표에 없으면 None."""
+    if rule.sole_group_all_tiers and len(groups) == 1:
+        return next(iter(groups))
+    if tier == DEFAULT:
+        return None
+    cands = [g for g in groups if rule.group_tiers.get(g) == tier]
+    return max(cands, key=lambda g: max(v for v, _x, _e in groups[g])) if cands else None
+
+
+def pick_suffix(route_id: str, entries, tier: str, effort: str = EFFORT_DEFAULT):
+    """suffix 형 Route(agy): 단계가 가리키는 계열에서 깊이 접미사가 맞는 항목 중 가장 최신. 깊이가 default 면 `default_effort`. 없으면 None."""
+    rule = RULES.get(route_id)
+    if rule is None or rule.effort_mode != "suffix":
+        return None
+    groups = _groups(route_id, entries)
+    fam = _group_for(rule, groups, tier)
+    if fam is None:
+        return None
+    want = effort if effort != EFFORT_DEFAULT else rule.default_effort
+    best = None
+    for ver, eff, e in groups[fam]:
+        if eff == want and (best is None or _newer(ver, e, best[0], best[1])):
+            best = (ver, e)
+    return best[1] if best else None
+
+
+def pick(route_id: str, entries, effort: str = EFFORT_DEFAULT) -> dict:
+    """단계(light·medium·high) → Entry. 같은 단계에 대응하는 항목 중 가장 최신(`_newer`), 같으면 목록에서 먼저 나온 것. 대응하지 못한 단계는 키가 없다.
+    suffix 형(agy)은 단계가 가리키는 계열 안에서 깊이 `effort`(default 면 `default_effort`)의 접미사를 가진 항목이다."""
     rule = RULES.get(route_id)
     if rule is None:
         return {}
+    if rule.effort_mode == "suffix":
+        got = {t: pick_suffix(route_id, entries, t, effort) for t in (LIGHT, MEDIUM, HIGH)}
+        return {t: e for t, e in got.items() if e is not None}
     best: dict = {}
     for e in entries or ():
         d = describe(route_id, getattr(e, "id", None))
@@ -249,36 +348,86 @@ def pick(route_id: str, entries) -> dict:
     return {t: e for t, (_v, e) in best.items()}
 
 
-def resolve_static(route_id: str, tier: str, entries=None, service_default: str | None = None) -> tuple:
-    """(모델, 표시 이름, 종류). 종류: default | alias | listed | fallback. 목록의 신선도(live/cache)는 호출자가 정한다.
+def allowed_levels(route_id: str, entries, model_id) -> frozenset:
+    """param 형 목록 Route(codex)에서 깊이로 걸 수 있는 값. 고른 모델이 있으면 그 모델의 `levels`, 없으면(기본 단계·해석 못 함) 목록 전체가 공통으로 지원하는 값.
+    목록이 깊이를 알려 주지 않았으면 빈 집합(덮어쓰지 않는다)."""
+    rule = RULES.get(route_id)
+    if rule is None:
+        return frozenset()
+    es = tuple(entries or ())
+    if model_id:
+        e = next((x for x in es if getattr(x, "id", None) == model_id), None)
+        lv = getattr(e, "levels", None)
+        return frozenset(lv) & frozenset(rule.efforts) if lv is not None else frozenset()
+    if not es or any(getattr(x, "levels", None) is None for x in es):
+        return frozenset()
+    common = frozenset.intersection(*[frozenset(x.levels) for x in es])
+    return common & frozenset(rule.efforts)
+
+
+def resolve_pair(route_id: str, tier: str, effort: str = EFFORT_DEFAULT, entries=None, service_default: str | None = None) -> tuple:
+    """(모델, 표시 이름, 종류, 깊이 값, 깊이 종류). 모델 종류: default | alias | listed | fallback | unresolved. 목록의 신선도(live/cache)는 호출자가 정한다.
+    깊이 종류: `default`(덮어쓰지 않음) | `applied`(깊이 값을 건다) | `fallback`(요청했지만 걸 수 없어 덮어쓰지 않는다).
 
     - 기본 단계: `default_tier` 가 있는 Route 는 그 단계를 따른다. 서비스 기본이 있는 Route 는 그 값(별칭), 아니면 모델 없음(제공자 기본).
-    - 별칭형: 고정 별칭. 목록형: `pick`. 모르는 단계·Route 는 fallback(`requires_model` Route 는 unresolved)."""
+    - 별칭형: 고정 별칭. 목록형: `pick`. 모르는 단계·Route 는 fallback(`requires_model` Route 는 unresolved).
+    - 깊이: `param` 형은 모델과 따로 건다(목록 Route 는 고른 모델이 지원하는 값만, 고정 Route 는 규칙의 값). `suffix` 형은 모델 id 의 접미사로 고른다
+      (그래서 크기와 깊이가 함께 모델을 정한다; 크기가 default 이고 깊이도 default 면 모델 인자를 붙이지 않는다). 깊이 축이 없는 Route 는 요청해도 fallback."""
     rule = RULES.get(route_id)
+    ask = effort if effort in EFFORTS and effort != EFFORT_DEFAULT else None
     if rule is None or tier not in TIERS:
-        return None, None, SRC_FALLBACK
+        return None, None, SRC_FALLBACK, None, "fallback" if ask else "default"
     miss = SRC_UNRESOLVED if rule.requires_model else SRC_FALLBACK
+    unsupported = ask is not None and ask not in rule.efforts
+    ask_ok = None if unsupported else ask
+    bad = "fallback" if ask else "default"
+    if rule.effort_mode == "suffix":
+        if tier == DEFAULT and ask_ok is None and not rule.default_tier:
+            return None, None, SRC_DEFAULT, None, bad
+        e = pick_suffix(route_id, entries, tier, ask_ok or EFFORT_DEFAULT) if rule.list_args else None
+        if e is None:
+            return None, None, miss, None, bad
+        if ask_ok:
+            return e.id, e.label, "listed", ask_ok, "applied"
+        return e.id, e.label, "listed", effort_of(route_id, e.id), bad
+    t = tier
+    model = label = None
+    kind = miss
     if tier == DEFAULT:
         if rule.default_tier:
-            tier = rule.default_tier
+            t = rule.default_tier
+        elif rule.service_default and service_default:
+            model, label, kind = service_default, service_default, SRC_ALIAS
+            t = None
         else:
-            if rule.service_default and service_default:
-                return service_default, service_default, SRC_ALIAS
-            return None, None, SRC_DEFAULT
-    alias = rule.aliases.get(tier)
-    if alias:
-        return alias, alias, SRC_ALIAS
+            model, label, kind = None, None, SRC_DEFAULT
+            t = None
+    if t is not None:
+        alias = rule.aliases.get(t)
+        if alias:
+            model, label, kind = alias, alias, SRC_ALIAS
+        elif rule.list_args:
+            e = pick(route_id, entries).get(t)
+            if e is not None:
+                model, label, kind = e.id, e.label, "listed"
+    if ask_ok is None:
+        return model, label, kind, None, bad
     if rule.list_args:
-        e = pick(route_id, entries).get(tier)
-        if e is not None:
-            return e.id, e.label, "listed"
-    return None, None, miss
+        ok = ask_ok in allowed_levels(route_id, entries, model)
+    else:
+        ok = True
+    return (model, label, kind, ask_ok, "applied") if ok else (model, label, kind, None, "fallback")
+
+
+def resolve_static(route_id: str, tier: str, entries=None, service_default: str | None = None) -> tuple:
+    """(모델, 표시 이름, 종류): 깊이를 걸지 않은(default) `resolve_pair` 의 앞 셋."""
+    return resolve_pair(route_id, tier, EFFORT_DEFAULT, entries, service_default)[:3]
 
 
 # ---------- 예전 저장값 → 단계 ----------
 def legacy_tier(route_id: str, value) -> str | None:
     """예전에 저장된 모델 값을 단계로 옮긴다. 단계 id 는 그대로, 옮길 수 없으면 None(버리고 기본으로).
-    claude 별칭·`claude-*` 는 낱말(haiku·sonnet·opus)로, `gemini-*` 는 추론 강도로(규칙 표의 묶음 대응을 따른다), codex 의 `None` 은 기본 단계로 본다."""
+    claude 별칭·`claude-*` 는 낱말(haiku·sonnet·opus)로, `gemini-*` 는 크기 기본(깊이는 접미사 `legacy_effort`)으로, codex 의 `None` 은 기본 단계로 본다."""
     rule = RULES.get(route_id)
     if rule is None:
         return None
@@ -294,8 +443,13 @@ def legacy_tier(route_id: str, value) -> str | None:
             return tier
     d = describe(route_id, value)
     if d is not None:
-        return rule.group_tiers.get(d[1])
+        return DEFAULT if rule.effort_mode == "suffix" else rule.group_tiers.get(d[1])     # 접미사가 깊이인 Route 의 예전 모델 id 는 크기를 기본으로(깊이는 legacy_effort)
     return None
+
+
+def legacy_effort(route_id: str, value) -> str | None:
+    """예전에 저장된 모델 id 에 든 깊이(suffix 형 Route 의 접미사: 예전 `gemini-4-hydrogen-high` → `high`). 없으면 None."""
+    return effort_of(route_id, value) if isinstance(value, str) else None
 
 
 def exact_alias_tier(route_id: str, value) -> str | None:

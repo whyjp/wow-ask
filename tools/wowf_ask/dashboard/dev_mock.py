@@ -1135,7 +1135,7 @@ def prov_reset(scenario="first", q=None):
     adapter = one("adapter", "1" if scenario in ("oauth", "allok") else "0") == "1"
     st = {"claude.oauth": _pst("logged_out" if adapter else "unavailable"), "claude.cli": _pst("logged_in", "2.1.332", days),
           "gemini.agy": _pst("unknown", checked=False), "codex.cli": _pst("not_installed")}
-    sel, acks = {"route": None, "models": {}}, {}
+    sel, acks = {"route": None, "models": {}, "efforts": {}}, {}
     if scenario == "ready":
         sel["route"] = "claude.cli"
     elif scenario == "oauth":
@@ -1206,6 +1206,15 @@ def _mock_resolve(route_id, tier):
     return _ctiers.Resolution(f"mock-{route_id}-{tier}", f"예시 모델 ({tier})", _ctiers.SRC_LIVE)
 
 
+def _mock_effort_resolve(route_id, tier, effort):
+    """모의 깊이 해석. 기본이면 덮어쓰지 않고, 그 외는 건다. codex 라이트(luna)는 최고를 지원하지 않는 것으로 흉내 낸다(적용 안 됨 표시)."""
+    if effort == "default":
+        return _ctiers.EffortResolution(None, "default")
+    if route_id == "codex.cli" and tier == "light" and effort == "xhigh":
+        return _ctiers.EffortResolution(None, _ctiers.SRC_FALLBACK)
+    return _ctiers.EffortResolution(effort, _ctiers.SRC_LIVE)
+
+
 def prov_view():
     with PROV_LOCK:
         active = PROV["selection"]["route"]
@@ -1213,6 +1222,7 @@ def prov_view():
         for r in _croutes.ROUTES:
             nk = _cnotices.notice_key(r)
             model = PROV["selection"]["models"].get(r.id, _cmodels.default_model(r.id))
+            effort = PROV["selection"].get("efforts", {}).get(r.id, "default")
             login_in = PROV["status"][r.id]["state"] == "logging_in"
             no_adapter = PROV["status"][r.id]["state"] == "unavailable"
             gate_ok = _croutes.gate_passed(r.id) and not no_adapter
@@ -1222,13 +1232,15 @@ def prov_view():
                 "status": dict(PROV["status"][r.id]),
                 "gate": {"passed": gate_ok, "reason": "adapter_missing" if no_adapter else (None if gate_ok else "not_eligible")},
                 "models": _cmodels.view(r.id, _mock_resolve), "model": model,
+                "efforts": _cmodels.effort_view(r.id, lambda rid, e, _m=model: _mock_effort_resolve(rid, _m, e)), "effort": effort,
                 "login": {"kind": _croutes.login_kind(r), "in_progress": login_in},
                 "notice": None if nk is None else {"group": nk[0], "key": nk[1], "version": _cnotices.current(*nk)["version"],
                                                    "acked": PROV["acks"].get(f"{nk[0]}.{nk[1]}") == _cnotices.current(*nk)["version"]},
             })
         setup = _prov_setup()
         sel_model = PROV["selection"]["models"].get(active, _cmodels.default_model(active)) if active else None
-        return {"schema": 1, "rev": PROV["rev"], "selection": {"route": active, "model": sel_model}, "ready": not setup["needed"],
+        sel_effort = PROV["selection"].get("efforts", {}).get(active, "default") if active else None
+        return {"schema": 1, "rev": PROV["rev"], "selection": {"route": active, "model": sel_model, "effort": sel_effort}, "ready": not setup["needed"],
                 "setup": setup, "routes": out, "notices": _cnotices.view(), "tiers_ignored": PROV["tiers"]}
 
 
@@ -1255,13 +1267,18 @@ def prov_post(path, body):
                 return _perr("not_eligible", "이 경로는 아직 고를 수 없습니다.", 409)
             if not any(m.id == body.get("model") for m in _cmodels.models_for(r.id)):
                 return _perr("invalid", "모델이 맞지 않습니다.", 422)
+            if body.get("effort") is not None and not (isinstance(body["effort"], str) and _cmodels.valid_effort(r.id, body["effort"])):
+                return _perr("invalid", "추론 깊이가 맞지 않습니다.", 422)
             nk = _cnotices.notice_key(r)
             if nk is not None and PROV["acks"].get(f"{nk[0]}.{nk[1]}") != _cnotices.current(*nk)["version"]:
                 return _perr("notice_required", "안내 확인이 필요합니다.", 409, route=r.id, group=nk[0], version=_cnotices.current(*nk)["version"])
             PROV["selection"]["route"] = r.id
             PROV["selection"]["models"][r.id] = body.get("model")
+            if body.get("effort") is not None:
+                PROV["selection"].setdefault("efforts", {})[r.id] = body["effort"]
             PROV["rev"] += 1
-            return 200, {"schema": 1, "selection": {"route": r.id, "model": body.get("model")}, "rev": PROV["rev"]}
+            return 200, {"schema": 1, "selection": {"route": r.id, "model": body.get("model"),
+                                                    "effort": PROV["selection"].get("efforts", {}).get(r.id, "default")}, "rev": PROV["rev"]}
         m = re.fullmatch(r"/api/providers/([a-z]+\.[a-z]+)/(check|login|logout|ack)", path)
         if m:
             r, act = _croutes.get(m[1]), m[2]
@@ -1498,11 +1515,18 @@ def pg_ask(req):
             if not isinstance(raw_opts.get("route"), str) or not isinstance(raw_opts, dict):
                 raise _pg.PlaygroundError("bad_query", "options.route")
             route_req = (raw_opts["route"], raw_opts.get("model"))
-            raw_opts = {k: v for k, v in raw_opts.items() if k not in ("route", "model")}
+            ef = raw_opts.get("effort")
+            if ef is not None and not isinstance(ef, str):
+                raise _pg.PlaygroundError("bad_query", "options.effort")
+            if isinstance(ef, str) and not _cmodels.valid_effort(raw_opts["route"], ef) and _croutes.get(raw_opts["route"]) is not None:
+                return 409, {"error": "invalid", "message": "경로 지정 값이 올바르지 않습니다: options.effort", "field": "options.effort", "route": raw_opts["route"]}, {}
+            raw_opts = {k: v for k, v in raw_opts.items() if k not in ("route", "model", "effort")}
         elif PGM["g6"] and isinstance(raw_opts, dict):
             if raw_opts.get("model") is not None:          # 모델은 경로와 함께만 받는다
                 raise _pg.PlaygroundError("bad_query", "options.model")
-            raw_opts = {k: v for k, v in raw_opts.items() if k not in ("route", "model")}
+            if raw_opts.get("effort") is not None:         # 깊이도 경로와 함께만
+                raise _pg.PlaygroundError("bad_query", "options.effort")
+            raw_opts = {k: v for k, v in raw_opts.items() if k not in ("route", "model", "effort")}
         if not PGM["g6"] and isinstance(raw_opts, dict) and (raw_opts.get("route") is not None or raw_opts.get("model") is not None):
             raise _pg.PlaygroundError("bad_query", "options.route")          # 경로 지정을 모르는 옛 서비스 흉내(`g6=0`)
         _pg.Entrance._options({**req, "options": raw_opts})       # 실제 입구와 같은 검증
