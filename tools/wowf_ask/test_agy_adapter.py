@@ -1193,6 +1193,7 @@ class LoginTest(unittest.TestCase):
         rig = self.rig()
         lid = rig.auth.login()["login_id"]
         self.assertEqual(rig.auth.login_code(lid, self.GOOD), {"state": "exchanging"})
+        self.assertTrue(rig.auth._flow.proc.stdin.closed)                  # 코드는 한 번만 넘기고 바로 닫는다
         self.assertEqual(self.wait_state(rig.auth, lid, ("succeeded", "failed"))["state"], "succeeded")
         self.assertEqual(rig.cache.get(ROUTE).state, "logged_in")
         self.assertFalse(rig.auth.in_progress())
