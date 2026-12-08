@@ -185,7 +185,8 @@ def build_auth_context(paths=None, settings=None, clock=None, environ=None, *, l
         v = cp.get("claude") if isinstance(cp, dict) else None
         return v if isinstance(v, str) else None       # 설정 파일의 경로는 문자열만(인자 목록은 시험이 생성자로만 준다)
 
-    loc = locator or cli_locate.CliLocator(cli_locate.CLAUDE, environ=env, custom=custom)
+    from wask.connect import claude_fetch      # 사용자 설치본이 없을 때 받은 공식 claude(docs/36g 5.3)
+    loc = locator or cli_locate.CliLocator(cli_locate.CLAUDE, environ=env, custom=custom, fetched=claude_fetch.locate_current)
     sp = spawner or ChildSpawner(loc, environ=env)
     term = terminal_fn or (lambda argv, display=None: terminal.open_terminal(argv, display, environ=env))
     return AuthContext(paths=paths, settings=settings, clock=clock or time.time, environ=env, locate=loc, spawn=sp, terminal=term)

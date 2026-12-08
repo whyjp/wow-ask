@@ -4,6 +4,8 @@
   (문서의 "마지막" 순서는 PATH 의 다른 CLI 가 지정한 경로를 가리는 문제가 있다. 36e 10절 A-41). 값은 경로 문자열이거나
   argv 앞부분 목록(시험이 `[python, 가짜 CLI, --scenario, 이름]` 을 가리킨다)이다.
 - 버전: 최소 미만은 `version_unsupported`(실행 전 차단), 시험한 최고 초과는 경고만(`above_tested`)이고 실행한다. 저장하는 값은 숫자와 점뿐이다.
+- 받은 공식 claude(`claude_fetch`, docs/36g 5.3)는 사용자 설치본 다음이다: PATH·알려진 위치의 `.exe` → 받은 것(`fetched`) → 래퍼.
+  사용자가 직접 설치한 claude 가 늘 먼저이고, 래퍼(.cmd)만 있는 PC 도 받은 `.exe` 로 질의할 수 있다.
 - 질의 경로는 `.exe` 만 실행한다(`Located.query_ok`). npm 설치의 `claude.cmd`·`.bat`·확장자 없는 이름은 cmd.exe 를 거치므로 프롬프트의 `&` 가
   명령이 되고 줄바꿈에서 잘리며 8191자를 넘으면 실패한다. 그래서 찾기는 `.exe` 를 먼저 찾고(PATH → 알려진 위치), 없을 때만 래퍼를 찾아
   "지원하지 않는 설치"로 돌려준다(상태·터미널은 인자가 상수라 쓸 수 있고, 질의만 spawn 이 거부한다).
@@ -119,7 +121,7 @@ def version_str(v) -> str | None:
 @dataclass(frozen=True)
 class Located:
     argv: tuple         # 실행 파일과 그 앞 인자(예: ("C:\\...\\claude.exe",))
-    source: str         # "custom" | "path" | "known"
+    source: str         # "custom" | "path" | "known" | "fetched"
 
     @property
     def query_ok(self) -> bool:
@@ -143,8 +145,9 @@ class Inspect:
 
 
 class CliLocator:
-    def __init__(self, spec: CliSpec = CLAUDE, *, environ=None, custom=None, which=shutil.which, is_file=os.path.isfile):
+    def __init__(self, spec: CliSpec = CLAUDE, *, environ=None, custom=None, which=shutil.which, is_file=os.path.isfile, fetched=None):
         self.spec = spec
+        self._fetched = fetched         # (environ) -> 받은 claude.exe 경로 | None. 없으면 받은 것을 찾지 않는다
         self.environ = os.environ if environ is None else environ
         self._custom = custom           # 값 또는 호출 가능(설정을 그때그때 읽을 때)
         self._which = which
@@ -177,7 +180,10 @@ class CliLocator:
                 p = os.path.join(d, name + ".exe")
                 if self._is_file(p):
                     return Located((p,), "known")
-        for name in self.spec.exe_names:                        # 2) .exe 가 없을 때만 래퍼(.cmd·.bat·확장자 없음): 상태·터미널용, 질의는 거부된다
+        got = self._fetched(self.environ) if self._fetched is not None else None
+        if got:                                                 # 2) 받은 공식 claude(사용자 설치본 .exe 가 없을 때)
+            return Located((str(got),), "fetched")
+        for name in self.spec.exe_names:                        # 3) .exe 가 없을 때만 래퍼(.cmd·.bat·확장자 없음): 상태·터미널용, 질의는 거부된다
             hit = self._which(name, path=path)
             if hit:
                 return Located((str(hit),), "path")

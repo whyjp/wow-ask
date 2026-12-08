@@ -68,7 +68,7 @@ class ChildEnvTest(unittest.TestCase):
                 "GOOGLE_API_KEY": "x", "CLAUDE_CODE_USE_BEDROCK": "1", "AWS_BEARER_TOKEN_BEDROCK": "x",
                 "CODEX_HOME": "h", "CLAUDE_CONFIG_DIR": "c", "MCP_TOOL_TIMEOUT": "18000"}
         ce = child_env.build(base, cli="claude")
-        self.assertEqual(set(ce.env), {"PATH", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "MCP_TOOL_TIMEOUT"})
+        self.assertEqual(set(ce.env), {"PATH", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "MCP_TOOL_TIMEOUT", "DISABLE_AUTOUPDATER"})   # claude 고정 값(자동 갱신 끔)
         self.assertEqual(ce.env["MCP_TOOL_TIMEOUT"], "18000")          # claude_env() 가 더한 값은 남는다
         self.assertIn("anthropic_api_key", ce.stripped)
         self.assertIn("CODEX_API_KEY".lower(), [n.lower() for n in ce.stripped])
@@ -92,7 +92,7 @@ class ChildEnvTest(unittest.TestCase):
         self.assertIn("FOO", child_env.build(base, cli="claude").env)                 # 허용 목록은 켜지 않았다
         self.assertFalse(any(child_env.ALLOWLIST_VERIFIED.values()))
         on = child_env.build(base, cli="claude", allowlist=True).env
-        self.assertEqual(set(on), {"PATH", "CLAUDE_CONFIG_DIR"})
+        self.assertEqual(set(on), {"PATH", "CLAUDE_CONFIG_DIR", "DISABLE_AUTOUPDATER"})
         ce = child_env.build({"PROGRAMFILES(X86)": "y", "ANTHROPIC_API_KEY": "x"}, allowlist=True)
         self.assertEqual(set(ce.env), {"PROGRAMFILES(X86)"})
 
@@ -450,9 +450,9 @@ class SpawnTest(unittest.TestCase):
         (c0, k0), (c1, k1), (c2, k2), (c3, k3) = seen
         self.assertEqual(c0, [sys.executable, "--x", "-p", "hi"])
         self.assertEqual(k0["cwd"], "c")
-        self.assertEqual(k0["env"], {"A": "1", "MCP_TOOL_TIMEOUT": "18000"})
+        self.assertEqual(k0["env"], {"A": "1", "MCP_TOOL_TIMEOUT": "18000", "DISABLE_AUTOUPDATER": "1"})
         self.assertEqual(c1, [sys.executable, "-p"])
-        self.assertEqual(k1["env"], {"PATH": "p"})          # env 를 주지 않으면 서비스 환경에서 뺀다
+        self.assertEqual(k1["env"], {"PATH": "p", "DISABLE_AUTOUPDATER": "1"})          # env 를 주지 않으면 서비스 환경에서 뺀다
         self.assertEqual(c2, ["other", "claude"])
         self.assertEqual(c3, "python -c pass")
         for _, kw in seen:
@@ -527,7 +527,7 @@ class SpawnTest(unittest.TestCase):
         kw = seen[0]
         self.assertEqual(kw["creationflags"], jobobj.CREATE_NO_WINDOW)
         self.assertEqual(kw["stdin"], subprocess.DEVNULL)
-        self.assertEqual(kw["env"], {"PATH": "p"})
+        self.assertEqual(kw["env"], {"PATH": "p", "DISABLE_AUTOUPDATER": "1"})
 
 
 @unittest.skipUnless(WIN, "Job Object 는 Windows 전용")
@@ -655,7 +655,7 @@ class TerminalTest(unittest.TestCase):
         self.assertEqual(shown, "claude auth login")
         cmd, kw = calls[0]
         self.assertEqual(cmd, ["C:\\wt.exe", "cmd.exe", "/d", "/k", self.EXE, "auth", "login"])
-        self.assertEqual(kw["env"], {"PATH": "p"})
+        self.assertEqual(kw["env"], {"PATH": "p", "DISABLE_AUTOUPDATER": "1"})     # claude 터미널도 자동 갱신을 끈다
         self.assertTrue(kw["creationflags"] & jobobj.CREATE_BREAKAWAY_FROM_JOB)
 
     @unittest.skipUnless(WIN, "Windows 전용")

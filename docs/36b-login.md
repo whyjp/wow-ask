@@ -105,7 +105,7 @@ class Route:
 
 | 시점 | 검사 | 실패 시 |
 |---|---|---|
-| 선택 | Route 가 매니페스트에 있는가, 이 빌드에 어댑터가 있는가, 차단 스위치, 활성 경로로 고를 수 있는가(`selectable`, 관문), 모델이 카탈로그에 있는가, 고지 확인과 문안 버전(36e 2.4) | `invalid`, `adapter_missing`, `policy_blocked`, `not_eligible`, `notice_required` |
+| 선택 | Route 가 매니페스트에 있는가, 이 빌드에 어댑터가 있는가, 차단 스위치, 매니페스트가 활성 경로 선택을 허용하는가(`selectable`), 모델이 카탈로그에 있는가, 고지 확인과 문안 버전(36e 2.4) | `invalid`, `adapter_missing`, `policy_blocked`, `not_eligible`, `notice_required` |
 | 로그인 전 | Route 가 켜져 있는가(차단 스위치, 정책별 동의 기록과 문안 버전). CLI 경로면 설치와 최소 버전. 환경에 다른 인증 변수가 있는가 | `policy_blocked`, `cli_missing`, `cli_version_unsupported` |
 | 토큰 교환 전(oauth 만) | 콜백의 `state`, 경로, 일회성. 교환 주소가 `Bind.token_url` 인가. redirect URI 가 요청 때와 같은가 | 교환하지 않고 폐기, vault 에 쓰지 않음 |
 | 매 추론 전 | Route 가 여전히 켜져 있는가. 동의 문안 버전. 인증 상태. 등급이 요구하는 능력(36a 6절). oauth 면 추론 주소가 `Bind.inference_origins` 안인가 | 실행하지 않고 오류 분류를 돌려줌(8절) |

@@ -1,8 +1,8 @@
-"""docs/privacy.md 의 경로별 표와 영문 요약이 연결 계층의 현재 상태(routes.ROUTES·ADAPTERS·GATE)와 맞는지 고정한다.
+"""docs/privacy.md 의 경로별 표와 영문 요약이 연결 계층의 현재 상태(routes.ROUTES·ADAPTERS)와 맞는지 고정한다.
 
 - Route 마다 경로 표에 `<route id>` 로 시작하는 행이 하나 있고, 목적지 제공자 칸이 Route.provider 와 맞는다.
 - 어댑터가 없는 Route(adapter_missing)의 행만 "질문이 나가지 않습니다" 를 담는다. 어댑터가 있는 Route 의 행은 "질문이 나갑니다" 를 담는다.
-- 유료 관문 기록이 없는 Route(gate_recorded=False)의 행은 개발 스위치 이름(routes.DEV_UNGATED_ENV)을 적는다.
+- 어느 행도 유료 관문이나 개발 스위치(`WASK_DEV_UNGATED`)를 적지 않는다(그런 장치가 코드에 없다).
 - 영문 요약도 Route id 를 모두 적고, 어댑터 없는 Route 는 "no question is sent" 문장과 함께 적는다.
 """
 import re
@@ -54,12 +54,12 @@ class PrivacyRoutesTest(unittest.TestCase):
                 self.assertIn("질문이 나갑니다", row, r.id)
                 self.assertNotIn("나가지 않습니다", row, r.id)
 
-    def test_ungated_routes_name_the_dev_switch(self):
+    def test_no_paid_gate_switch_is_mentioned(self):
         for r in routes.ROUTES:
             row = " ".join(self.rows[r.id][0])
-            if routes.adapter_missing(r.id):
-                continue
-            self.assertEqual(routes.DEV_UNGATED_ENV in row, not routes.gate_recorded(r.id), r.id)
+            self.assertNotIn("WASK_DEV_UNGATED", row, r.id)
+            self.assertNotIn("관문", row, r.id)
+        self.assertNotIn("WASK_DEV_UNGATED", self.en)
 
     def test_english_summary_names_every_route(self):
         for r in routes.ROUTES:

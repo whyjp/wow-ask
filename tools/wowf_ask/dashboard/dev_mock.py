@@ -1110,7 +1110,7 @@ def usage_view():
 # 실제 서비스의 /api/providers* 와 같은 모양을 준다. Route·모델·안내 문안은 wask.connect 의 상수를 그대로 쓴다(화면 문구가 서비스와 같아진다).
 # 시나리오는 GET /api/__mock/providers?s=<이름>&... 로 바꾼다(이 경로는 목업에만 있다). 쓰기는 메모리 상태만 바꾼다. 실제 로그인·호출은 없다.
 #   s=first      선택 없음(처음 실행): claude.cli 로그인됨, oauth 로그아웃, agy 확인 안 됨, codex 설치 안 됨
-#   s=ready      claude.cli 선택됨·준비됨    s=oauth    claude.oauth 선택됨·로그인됨    s=allok  네 경로 모두 로그인됨(codex·agy 는 관문 전)
+#   s=ready      claude.cli 선택됨·준비됨    s=oauth    claude.oauth 선택됨·로그인됨    s=allok  네 경로 모두 로그인됨
 #   s=404        /api/providers 가 404(오래된 서비스. 가드는 건너뛰어야 한다)
 #   set=<route>:<state>[,...]  경로 상태를 덮어쓴다(state 는 status.state 값)   env=<route>:<KEY>[,...]  환경 변수 이름 표시
 #   receive=paste|loopback  oauth 로그인 받기 방식(agy 는 늘 paste)   hold=1  로그인 진행 상태를 끝내지 않는다   termfail=1  터미널 열기 실패(501)
@@ -1120,11 +1120,14 @@ def usage_view():
 #   agy 승인 코드: `bad` 는 받은 뒤 실패(invalid_code), `tokenfail` 은 실패(token_exchange_failed), 그 밖은 성공
 #   urlkind=http  url 을 http 주소로 준다(화면은 링크로 쓰지 않아야 한다)
 #   install_after=<초>  설치 안 됨 경로가 그 초 뒤부터 `연결 확인` 에서 설치된 것으로 보인다(logged_out 이 된다). 기본은 끝내 설치 안 됨
+#   fetch=ok|slow|fail|cancel_only  공식 claude 받기(claude.cli 가 설치 안 됨일 때 버튼): ok 4초에 완료(행이 logged_out 으로), slow 60초,
+#                fail 절반에서 hash_mismatch. 기본은 ok. 예: ?s=first&set=claude.cli:not_installed&fetch=fail
 #   conflict=1  다음 select 가 rev_conflict   tiers=1  tiers_ignored   days=<n>  만료까지 일수
 import wask.connect.models as _cmodels  # noqa: E402
 import wask.connect.model_tiers as _ctiers  # noqa: E402
 import wask.connect.notices as _cnotices  # noqa: E402
 import wask.connect.routes as _croutes  # noqa: E402
+import wask.connect.claude_fetch as _cfetch  # noqa: E402
 from wask.connect.runtime import route_web as _route_web  # noqa: E402
 
 PROV_LOCK = threading.RLock()
@@ -1185,7 +1188,8 @@ def prov_reset(scenario="first", q=None):
                  "receive": one("receive", "loopback"), "hold": one("hold") == "1", "termfail": one("termfail") == "1",
                  "conflict": one("conflict") == "1", "tiers": one("tiers") == "1", "logins": {},
                  "url": one("url") == "1", "urlkind": one("urlkind", "https"), "agyurl": one("agyurl", "1") != "0",
-                 "install_after": float(one("install_after", "-1")), "t0": time.time()})
+                 "install_after": float(one("install_after", "-1")), "t0": time.time(),
+                 "fetch_mode": one("fetch", "ok"), "fetch_job": None})
 
 
 def _prov_setup():
@@ -1247,12 +1251,12 @@ def prov_view():
             effort = PROV["selection"].get("efforts", {}).get(r.id, "default")
             login_in = PROV["status"][r.id]["state"] == "logging_in"
             no_adapter = PROV["status"][r.id]["state"] == "unavailable"
-            gate_ok = _croutes.gate_passed(r.id) and not no_adapter
+            gate_reason = "adapter_missing" if no_adapter else (None if _croutes.selectable(r) else "not_eligible")
             out.append({
                 "id": r.id, "provider": r.provider, "label": r.label, "auth": r.auth, "policy": r.policy,
-                "selectable": _croutes.selectable(r) and not no_adapter, "badges": _croutes.badges(r, r.id == active),
+                "selectable": gate_reason is None and _croutes.linked(PROV["status"][r.id]["state"]), "badges": _croutes.badges(r, r.id == active),
                 "status": dict(PROV["status"][r.id]),
-                "gate": {"passed": gate_ok, "reason": "adapter_missing" if no_adapter else (None if gate_ok else "not_eligible")},
+                "gate": {"passed": gate_reason is None, "reason": gate_reason},
                 "models": _cmodels.view(r.id, _mock_resolve), "model": model,
                 "efforts": _cmodels.effort_view(r.id, lambda rid, e, _m=model: _mock_effort_resolve(rid, _m, e)), "effort": effort,
                 "login": {"kind": _croutes.login_kind(r), "in_progress": login_in},
@@ -1270,9 +1274,73 @@ def _perr(code, message, status, **extra):
     return status, {"schema": 1, "error": code, "message": message, **extra}
 
 
+FETCH_BASE = "/api/providers/claude.cli/install"
+_FETCH_REL = _cfetch.release_for("win32-x64")
+
+
+def _fetch_tick():
+    """목업 받기 작업의 시간 경과(실제 내려받기 없음). 끝나면 claude.cli 를 logged_out 으로 바꾼다."""
+    j = PROV.get("fetch_job")
+    if not j or j["state"] not in ("running", "verifying"):
+        return j
+    secs = {"ok": 4.0, "slow": 60.0, "fail": 4.0}.get(PROV["fetch_mode"], 4.0)
+    frac = min(1.0, (time.time() - j["_t0"]) / secs)
+    j["received"] = int(j["total"] * frac)
+    if PROV["fetch_mode"] == "fail" and frac >= 0.5:
+        j.update(state="failed", reason="hash_mismatch", message="받은 파일의 해시가 공식 값과 달라 버렸습니다.")
+    elif frac >= 1.0 and time.time() - j["_t0"] >= secs + 1.0:
+        j["state"] = "done"
+        PROV["status"]["claude.cli"] = _pst("logged_out", _FETCH_REL.version)
+    elif frac >= 1.0:
+        j["state"] = "verifying"
+    return j
+
+
+def _fetch_view(j):
+    return {k: v for k, v in j.items() if not k.startswith("_")} if j else None
+
+
+def fetch_info():
+    with PROV_LOCK:
+        return {"schema": 1, "supported": True, "version": _FETCH_REL.version, "platform": "win32-x64", "size": _FETCH_REL.size,
+                "fetched": None, "job": _fetch_view(_fetch_tick())}
+
+
+def fetch_get(jid):
+    with PROV_LOCK:
+        j = _fetch_tick()
+        if not j or j["id"] != jid:
+            return _perr("not_found", "받기 작업을 찾을 수 없습니다.", 404)
+        return 200, {"schema": 1, **_fetch_view(j)}
+
+
+def fetch_post(path, body):
+    j = _fetch_tick()
+    if path == FETCH_BASE:
+        if set(body) - {"consent", "version"} or not isinstance(body.get("version"), str):
+            return _perr("invalid", "요청 값이 올바르지 않습니다.", 422)
+        if body.get("consent") is not True:
+            return _perr("consent_required", "Anthropic 에서 직접 받는다는 안내에 동의해야 받을 수 있습니다.", 422)
+        if body["version"] != _FETCH_REL.version:
+            return _perr("version_mismatch", "받을 버전이 바뀌었습니다. 화면을 다시 읽어 주세요.", 409)
+        if j and j["state"] in ("running", "verifying"):
+            return _perr("install_in_progress", "이미 받는 중입니다.", 409)
+        j = {"id": "%016x" % random.getrandbits(64), "state": "running", "version": _FETCH_REL.version, "received": 0, "total": _FETCH_REL.size, "_t0": time.time()}
+        PROV["fetch_job"] = j
+        return 202, {"schema": 1, **_fetch_view(j)}
+    m = re.fullmatch(re.escape(FETCH_BASE) + r"/([0-9a-f]{16})/cancel", path)
+    if not m or not j or j["id"] != m[1]:
+        return _perr("not_found", "받기 작업을 찾을 수 없습니다.", 404)
+    if j["state"] in ("running", "verifying"):
+        j.update(state="cancelled", reason="cancelled", message="받기를 취소했습니다.")
+    return 200, {"schema": 1, **_fetch_view(j)}
+
+
 def prov_post(path, body):
     """(상태, 본문). 실제 API 와 같은 코드·상태를 낸다."""
     with PROV_LOCK:
+        if path == FETCH_BASE or path.startswith(FETCH_BASE + "/"):
+            return fetch_post(path, body)
         if path == "/api/providers/select":
             r = _croutes.get(body.get("route"))
             if r is None or not isinstance(body.get("rev"), int):
@@ -1505,8 +1573,6 @@ def _pg_gate(route, model):
         return 409, {"error": "invalid", "message": "경로 지정 값이 올바르지 않습니다: options.model", "field": "options.model", "route": route}
     if row["gate"]["reason"] == "adapter_missing":
         return _pg_route_error("adapter_missing", route)
-    if not row["selectable"]:
-        return _pg_route_error("policy_blocked", route)
     if row["notice"] and not row["notice"]["acked"]:
         return _pg_route_error("notice_required", route, row["notice"])
     code = {"logged_out": "auth_required", "expired": "auth_required", "not_installed": "cli_missing", "version_unsupported": "cli_version_unsupported"}.get(row["status"]["state"])
@@ -1877,6 +1943,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "not found"}, 404) if USAGE["scenario"] == "404" else self._json(usage_view())
         if p == "/api/providers":
             return self._json(prov_view()) if prov_enabled() else self._json({"error": "not found"}, 404)
+        if p == FETCH_BASE and prov_enabled():
+            return self._json(fetch_info())
+        m = re.fullmatch(re.escape(FETCH_BASE) + r"/([0-9a-f]{16})", p)
+        if m and prov_enabled():
+            code, out = fetch_get(m[1])
+            return self._json(out, code)
         m = re.fullmatch(r"/api/providers/([a-z]+\.[a-z]+)/login/([A-Za-z0-9_-]{8,64})", p)
         if m and prov_enabled():
             code, out = prov_login_state(m[1], m[2])
