@@ -1198,5 +1198,51 @@ class EffortRuntimeTest(unittest.TestCase):
         self.assertEqual((r.model, r.effort_resolution["value"], r.effort_resolution["source"]), (None, None, "fallback"))
         self.assertRegex(r.cache_route, r"\|~default$")
 
+# ---------------------------------------------------------------- claude.cli 깊이 배선(실행기·러너). 깊이 인자가 없는 판에서는 건너뛴다
+def _claude_effort_wired() -> bool:
+    import wask.claude_runner as cr
+    return "effort" in inspect.signature(cr.ask_stream).parameters
+
+
+@unittest.skipUnless(_claude_effort_wired(), "claude 추론 깊이 인자가 없는 판")
+class ClaudeEffortWiringTest(unittest.TestCase):
+    def test_the_cli_executor_builds_its_argv_with_its_own_depth(self):
+        from wask.executors import claude_cli as cc
+        seen = []
+
+        def spy(req, **kw):
+            seen.append(kw)
+            return ["claude"]
+
+        def no_popen(*a, **k):
+            raise FileNotFoundError()
+        req = RunRequest(system="S", prompt="P", tools=(), mcp_servers=(), schema=None, model="haiku", tier="deep")
+        with unittest.mock.patch.object(cc, "build_argv", spy):
+            for eff in (None, "high"):
+                try:
+                    cc.ClaudeCliExecutor(popen=no_popen, effort=eff).run(req, lambda e: None, unittest.mock.Mock(is_set=lambda: False, cancelled=False))
+                except Exception:
+                    pass
+        self.assertEqual([kw.get("effort") for kw in seen], [None, "high"])
+        self.assertTrue(all(kw.get("stream") is True for kw in seen))
+
+    def test_the_runner_creates_the_cli_executor_with_the_depth(self):
+        import wask.claude_runner as cr
+
+        class Stop(Exception):
+            pass
+        made = []
+
+        def fake_executor(*a, **kw):
+            made.append(kw.get("effort", "absent"))
+            raise Stop()
+        with unittest.mock.patch.object(cr._claude_cli, "ClaudeCliExecutor", fake_executor), \
+                unittest.mock.patch.object(cr, "prompt_with_prefetch", lambda *a, **k: ("p", None)), unittest.mock.patch.object(cr, "cache_key", lambda q: "k"):
+            for eff in (None, "xhigh"):
+                with self.assertRaises(Stop):
+                    cr.ask_stream({"text": "q"}, lambda e: None, tier="fast", **({"effort": eff} if eff else {}))
+        self.assertEqual(made, [None, "xhigh"])
+
+
 if __name__ == "__main__":
     unittest.main()
