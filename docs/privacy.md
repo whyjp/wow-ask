@@ -1,7 +1,7 @@
 # 데이터 흐름과 개인정보
 
 와스크는 개발자가 운영하는 서버를 두지 않고, 개발자나 분석·광고 서버로 데이터를 보내지 않습니다(계정, 텔레메트리, 분석 없음).
-질문을 처리하려고 내 PC의 Claude(구독 로그인)가 질문과 캐릭터 정보 일부를 Anthropic으로 보내고, 웹 조회 때 검색어가 외부로 나갑니다.
+질문을 처리하려고 모델 선택 화면에서 고른 경로의 프로그램(내 PC의 `claude`, `codex`, `agy`)이 내 로그인으로 질문과 캐릭터 정보 일부를 그 제공자(Anthropic, OpenAI, Google)로 보내고, 웹 조회 때 검색어가 외부로 나갑니다.
 캐릭터 상태와 기억은 내 PC에만 저장됩니다.
 
 이 문서는 위 문장의 근거입니다.
@@ -26,7 +26,19 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
 
 ### 이 빌드에서 질문이 나가는 경로
 
-질문은 모델 선택 화면에서 고른 경로로 나갑니다. 이 빌드에서 질문이 실제로 연결되는 경로는 위 표의 첫 행(내 PC의 `claude -p`)뿐입니다 `[관찰]` `wask/connect/routes.py` `ADAPTERS`. 구독 로그인(OAuth) 경로의 토큰 보관과 Anthropic 직접 호출, OpenAI(Codex)와 Google(`agy`) 경로는 이 빌드에 어댑터가 없어 선택하거나 로그인할 수 없고 질문이 나가지 않습니다. 이 경로들이 들어가면 이 표에 행을 더합니다(목적지, 보내는 내용, 토큰을 둘 위치 포함).
+질문은 모델 선택 화면에서 고른 경로(또는 playground에서 지정한 경로)로 나갑니다. 한 질의는 한 경로, 한 제공자로만 나갑니다.
+어느 경로든 보내는 내용은 같습니다: 위 표 첫 행의 질문, 호칭과 말투, 위치·상태 메타, 대화 기억(최근 턴과 요지), 그리고 모델이 도구로 읽은 결과(`player_state`의 저장 상태, 로컬 DB, 위키, wowdb, 게임 API 조회 결과)입니다.
+경로마다 다른 것은 목적지, 로그인 단위, 프롬프트를 넘기는 방법, 웹 도구입니다 `[관찰]` `wask/connect/routes.py` `ROUTES`·`ADAPTERS`·`GATE`, `wask/executors/`.
+
+| 경로 | 목적지 제공자 | 로그인과 계정 단위 | 프롬프트를 넘기는 방법 | 웹 도구 | 이 빌드의 상태 |
+|---|---|---|---|---|---|
+| `claude.cli` | Anthropic | 내 PC의 `claude` 프로그램에 로그인한 내 Claude 구독. 토큰은 `claude`가 보관하고 와스크는 읽지 않습니다 | 시스템 프롬프트와 질문을 `claude -p` 명령줄 인자로 | 검색과 페이지 열람 모두 Claude의 `WebSearch`, `WebFetch`(Anthropic 쪽에서 실행) | 기본 경로. 질문이 나갑니다 |
+| `codex.cli` | OpenAI | 내 PC의 `codex` 프로그램에 로그인한 내 ChatGPT 계정. 토큰은 `codex`가 보관하고 와스크는 읽지 않습니다 | 질문은 표준 입력, 시스템 프롬프트는 작업 폴더 밖 임시 파일(실행이 끝나면 지웁니다) | 검색은 OpenAI 내장 검색, 페이지 열람은 내 PC의 `wowweb` 서버가 그 주소에 직접 접속 | 어댑터가 있고 질문이 나갑니다. 유료 관문 기록이 없어 활성 경로로는 개발 스위치(`WASK_DEV_UNGATED`)를 켤 때만 고를 수 있고, playground의 경로 지정으로는 로그인돼 있으면 고를 수 있습니다 |
+| `gemini.agy` | Google | 내 PC의 `agy` 프로그램에 로그인한 내 Google 계정. 토큰은 `agy`가 보관하고 와스크는 읽지 않습니다. 모델 선택 화면의 연결 확인은 가장 짧은 `agy -p` 요청을 한 번 Google로 보냅니다 | 시스템 프롬프트와 질문을 합쳐 `agy -p` 명령줄 인자로 | 검색은 `agy` 내장 검색(`search_web`), 페이지 열람은 내 PC의 `wowweb` 서버가 그 주소에 직접 접속 | 어댑터가 있고 질문이 나갑니다. 유료 관문 기록이 없어 활성 경로로는 개발 스위치(`WASK_DEV_UNGATED`)를 켤 때만 고를 수 있고, playground의 경로 지정으로는 로그인돼 있으면 고를 수 있습니다 |
+| `claude.oauth` | Anthropic | 해당 없음 | 해당 없음 | 해당 없음 | 이 빌드에 어댑터가 없어 선택, 로그인, 질의 세 시점 모두 거부되고 질문이 나가지 않습니다 |
+
+`wowweb`의 페이지 열람은 공인 주소의 http·https만 열고 질의당 4회, 본문 20KB까지입니다. 쿠키·인증 헤더를 보내지 않습니다(`wask/wowweb_mcp.py`).
+`codex`와 `agy` 프로그램 자체의 통신(로그인, 업데이트, 텔레메트리)과 각 제공자의 보관·학습 정책은 와스크 코드 밖이라 확인하지 못했습니다 `[미검증]`.
 
 ## 2. 없는 것
 
@@ -62,7 +74,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
 - 위치·상태 메타를 끄는 옵션이 없고 항상 보냅니다.
 - 웹 검색은 끌 수 없고, 질문 내용이 검색어에 섞일 수 있습니다.
 - `--no-icon-fetch`는 wago.tools 아이콘만 막고 azeroth.wiki 아이콘 요청은 막지 못합니다.
-- 질문은 `claude` 프로그램에 명령줄 인자로 전달됩니다. 같은 PC의 다른 프로세스가 프로세스 목록에서 볼 수 있습니다. 명령줄이 Windows 한도(32,767자)를 넘기는 질문은 보내지 않고 `cmdline_too_long` 으로 끝냅니다.
+- `claude.cli`와 `gemini.agy` 경로는 질문을 `claude`, `agy` 프로그램에 명령줄 인자로 전달합니다(`agy`는 시스템 프롬프트도 함께). 같은 PC의 다른 프로세스가 프로세스 목록에서 볼 수 있습니다. 명령줄이 Windows 한도(32,767자)를 넘기는 질문은 보내지 않고 `cmdline_too_long` 으로 끝냅니다. `codex.cli` 경로는 질문을 표준 입력으로 전달합니다.
 - 대시보드 읽기 API에는 인증이 없습니다. `127.0.0.1`에 열려 있어 같은 PC의 프로세스는 읽을 수 있습니다.
 - `claude`가 작업 폴더 경로(Windows 사용자 이름 포함)를 모델에 전달하는지는 확인하지 못했습니다 `[미검증]`.
 
@@ -73,7 +85,8 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
 ## Summary in English
 
 Wask has no developer-run server and sends no data to the developer or to third-party analytics or advertising servers (no accounts, telemetry or analytics).
-To answer a question, the `claude` program on your PC (using your own subscription login) sends the question and part of your character state to Anthropic, and web lookups send search terms outside. In this build only that local `claude` route is connected to questions; the OAuth, Codex and `agy` routes have no adapter yet, so nothing is sent through them, and they will be added to the table when they ship.
+To answer a question, the program of the route you pick on your PC (`claude`, `codex` or `agy`, each using your own login) sends the question and part of your character state to that provider (Anthropic, OpenAI or Google), and web lookups send search terms outside. One question goes through one route and one provider only, and every route sends the same content: the question, persona name and tone, location and state metadata, conversation memory, and the results of the tools the model calls (saved state, local DB, wiki, wowdb and game API lookups).
+Routes in this build: `claude.cli` (Anthropic, the default; question and system prompt on the `claude -p` command line); `codex.cli` (OpenAI, your ChatGPT login; question on standard input) and `gemini.agy` (Google, your Google login; question and system prompt on the `agy -p` command line), which send questions but have no paid-gate record yet, so they can be the active route only with the developer switch `WASK_DEV_UNGATED` and can otherwise be picked per question in the playground; `claude.oauth` has no adapter in this build, so selection, login and queries are all refused and no question is sent through it. On `codex.cli` and `gemini.agy`, web search runs on the provider's built-in search and page reading runs on your PC through the `wowweb` server.
 Character state and memory stay on your PC.
 
 The table in section 1 lists the outside destinations found by code search: Anthropic, web search and page reading by the model, azeroth.wiki, wowf.io, wago.tools (dashboard icons) and GitHub or wago.tools (only when you build the local DB or the game API list, request addresses only).

@@ -8,7 +8,10 @@
   (`prefetch._server` 와 같은 생성 방식. `prefetch.py` 는 epoch 재료라 고치지 않고 여기에 둔다). 모르는 모듈·인자·환경 변수가 있으면 stdio.
 - 서버마다 잠금 하나로 호출을 차례로 돈다(stdio 서버가 한 번에 한 호출을 처리하는 것과 같다. `LocalServer` 는 호출마다 인스턴스 상태를 쓴다).
   wowdb 프록시는 stdio 에서도 호출마다 스레드라 잠그지 않는다.
-- 호출 한도: 스레드로 부르고 한도가 지나면 도구 오류 본문을 돌려준다(그 스레드는 끝날 때까지 남는다. daemon).
+- 호출 한도: 스레드로 부르고 한도(잠금 대기 포함)가 지나면 도구 오류 본문을 돌려준다. 한도 안에 실행을 시작하지 못한 호출은 버려서
+  나중에 잠금을 얻어도 실행하지 않는다(`TIMEOUT_NOT_RUN`). 이미 실행 중이던 호출은 끝날 때까지 스레드가 남고(daemon) 결과를 모른다고 알린다(`TIMEOUT_RUNNING`).
+- 도구 인자: 객체만 넘긴다. 없음(None)은 빈 객체, JSON 문자열은 풀어 객체일 때만 쓰고, 그 밖은 실행하지 않고 도구 오류 본문(`loop.tool_args`).
+- stdio 자식은 Windows 에서 창 없이 띄운다(`stdio_popen_kw`).
 - `--wowf-io-cache` 는 인스턴스 속성으로 준다(클래스 속성을 바꾸면 같은 프로세스의 사전 조회 서버에도 번진다).
 - stdio 자식은 runtime 이 준 popen(B2 의 자식 환경·Job Object 래퍼)이 있을 때만 띄운다. 없으면 그 서버는 붙지 않는다.
   자식 환경은 허용 목록(`CHILD_ENV_KEYS`, `WOWF_` 접두)과 설정의 env 만이다(서비스 환경의 인증 변수를 물려주지 않는다).
@@ -25,7 +28,7 @@ import threading
 from pathlib import Path
 
 from wask.executors.base import McpServer
-from wask.executors.loop import ToolDef
+from wask.executors.loop import ToolDef, tool_args
 
 TOOL_TIMEOUT_S = 18.0
 TOOL_RESULT_MAX_CHARS = 60000
@@ -35,6 +38,10 @@ CHILD_ENV_KEYS = ("SYSTEMROOT", "WINDIR", "PATH", "PATHEXT", "COMSPEC", "TEMP", 
 INIT_TIMEOUT_S = 15.0
 _INPROC_ENV_OK = {"PYTHONPATH"}     # 자식의 모듈 경로(프로세스 안에서는 이미 import 할 수 있다)
 _PROTOCOL = "2024-11-05"
+LOCK_POLL_S = 0.05                  # 잠금을 기다리는 호출이 버림 표지를 확인하는 간격
+TIMEOUT_NOT_RUN = "도구 응답 시간 초과({t:g}초): 같은 서버의 앞 호출이 끝나지 않아 이 호출은 실행하지 않았다."
+TIMEOUT_RUNNING = "도구 응답 시간 초과({t:g}초): 실행은 시작됐고 결과를 알 수 없다. 쓰기 도구라면 다시 부르기 전에 상태를 확인한다."
+_CREATE_NO_WINDOW = 0x08000000      # Windows 에서 stdio 자식이 콘솔 창을 만들지 않게
 
 
 class _Parser(argparse.ArgumentParser):
@@ -119,6 +126,12 @@ def child_env(srv: McpServer, environ=None) -> dict:
     return env
 
 
+def stdio_popen_kw(os_name: str | None = None) -> dict:
+    """stdio 자식에만 더하는 생성 인자. Windows 는 창 없이(`CREATE_NO_WINDOW`), 그 밖은 없음(POSIX Popen 은 0 이 아닌 creationflags 를 거부한다).
+    spawn 래퍼는 creationflags 를 건드리지 않으므로 이 호출 쪽에서 넘긴다(다른 경로의 생성 동작은 그대로)."""
+    return {"creationflags": _CREATE_NO_WINDOW} if (os_name or os.name) == "nt" else {}
+
+
 def _texts(result: dict) -> str:
     return "".join(str(x.get("text", "")) for x in (result.get("content") or []) if isinstance(x, dict))
 
@@ -149,17 +162,27 @@ class _InProc:
         return not res.get("isError"), _texts(res)
 
     def call(self, tool: str, args: dict, timeout: float):
+        """한도는 잠금 대기를 포함한다. 한도 안에 실행을 시작하지 못한 호출은 버림 표지를 세워 나중에 잠금을 얻어도 실행하지 않는다
+        (시간 초과로 보고한 쓰기·게임 도구가 뒤늦게 실행되지 않게). 표지 확인과 '실행 시작' 표시는 같은 잠금 안에서 한다."""
         box: dict = {}
+        state = {"v": "waiting"}                 # waiting → running(실행 시작) | abandoned(시간 초과로 보고, 실행하지 않음)
+        st_lock = threading.Lock()
+        abandoned = threading.Event()
 
         def run():
-            locked = self.lock is None or self.lock.acquire(timeout=timeout)
-            if not locked:
-                box["res"] = (False, f"도구 응답 시간 초과({timeout:g}초).")
-                return
+            if self.lock is not None:
+                while not self.lock.acquire(timeout=LOCK_POLL_S):
+                    if abandoned.is_set():       # 기다리던 호출이 버려졌다: 잠금을 잡지 않고 끝낸다
+                        return
             try:
-                box["res"] = self._call_now(tool, args)
-            except Exception as e:
-                box["res"] = (False, f"도구 내부 오류({type(e).__name__}).")
+                with st_lock:
+                    if state["v"] == "abandoned":
+                        return
+                    state["v"] = "running"
+                try:
+                    box["res"] = self._call_now(tool, args)
+                except Exception as e:
+                    box["res"] = (False, f"도구 내부 오류({type(e).__name__}).")
             finally:
                 if self.lock is not None:
                     self.lock.release()
@@ -167,9 +190,16 @@ class _InProc:
         t = threading.Thread(target=run, daemon=True, name=f"wask-tool-{self.name}")
         t.start()
         t.join(timeout)
-        if t.is_alive() or "res" not in box:
-            return False, f"도구 응답 시간 초과({timeout:g}초)."
-        return box["res"]
+        with st_lock:
+            if "res" in box:
+                return box["res"]
+            started = state["v"] == "running"
+            if not started:
+                state["v"] = "abandoned"
+                abandoned.set()
+        if started:
+            return False, TIMEOUT_RUNNING.format(t=timeout)
+        return False, TIMEOUT_NOT_RUN.format(t=timeout)
 
     def close(self):
         pass
@@ -183,7 +213,7 @@ class _Stdio:
         self.name = name
         env = child_env(srv)
         self.proc = popen([srv.command, *srv.args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                          env=env)
+                          env=env, **stdio_popen_kw())
         self.cond = threading.Condition()
         self.resp: dict = {}
         self.next_id = 1
@@ -313,7 +343,10 @@ class ToolHost:
         if r is None:
             return False, "허용되지 않은 도구입니다."
         be, tool = r
-        ok, body = be.call(tool, args if isinstance(args, dict) else {}, float(timeout or TOOL_TIMEOUT_S))
+        args, err = tool_args(args)
+        if err is not None:
+            return False, err
+        ok, body = be.call(tool, args, float(timeout or TOOL_TIMEOUT_S))
         body = body if isinstance(body, str) else str(body or "")
         if len(body) > TOOL_RESULT_MAX_CHARS:
             body = body[:TOOL_RESULT_MAX_CHARS] + TRUNC_MARK
