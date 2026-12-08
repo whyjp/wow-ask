@@ -1226,7 +1226,7 @@ class SelectionRefusedTest(unittest.TestCase):
         self.assertFalse(routes.selectable(r))
         self.assertIn(routes.BADGE_UNVERIFIED, routes.badges(r, False))
         self.assertFalse(r.hard_isolation)
-        self.assertEqual((r.auth, r.provider, r.notice, r.cache_id), ("cli_owned", "google", "transfer", "gemini_agy"))
+        self.assertEqual((r.auth, r.provider, r.notice, r.cache_id), ("cli_web", "google", "transfer", "gemini_agy"))
 
     def test_select_is_refused_and_an_active_selection_does_not_run(self):
         tmp = tempfile.mkdtemp(dir=TMP_ROOT)

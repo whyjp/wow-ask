@@ -64,7 +64,7 @@ Route 는 제공자 이름이 아니라 **인증 방식 + 실행기 + 사용 자
 | Route ID | 제공자 | 인증 | 실행기(36a) | 과금 | 정책 | 배포물 |
 |---|---|---|---|---|---|---|
 | `claude.cli` | Anthropic | `cli_owned`(`claude auth login`) | `ClaudeCliExecutor`(`claude -p` stream-json) | 구독 한도 차감 `[인용 LG A2]` | `default` | 포함, 기본 켜짐 |
-| `codex.cli` | OpenAI | `cli_owned`(`codex login`) | `CodexCliExecutor`(`codex exec --json`) | 구독 | `default` + 평가 게이트 | 포함 |
+| `codex.cli` | OpenAI | `cli_web`(`codex login`, 브라우저 OAuth) | `CodexCliExecutor`(`codex exec --json`) | 구독 | `default` + 평가 게이트 | 포함 |
 | `gemini.agy` | Google | `cli_owned`(`agy` 첫 실행) | `AgyCliExecutor`(`agy -p` stream-json) | 구독(주간·5시간 한도) | `default` + 평가 게이트 | 포함 |
 | `openai.siwc` | OpenAI | `oauth_pkce`(SIWC 동적 등록) | `LoopExecutor` + Responses | 구독, 앱별 주간 한도 | `experimental` | C16(기본 꺼짐) |
 | `claude.oauth` | Anthropic | `oauth_pkce` | `LoopExecutor` + Messages | 구독 | `experimental`(`selectable=True`, 36e A-02·A-08) | **포함, 고를 수 있는 선택지**(결정 10: C18·C19·C32 i, 2026-12-08 지시). 이 빌드에는 어댑터가 없어 `unavailable`(`adapter_missing`) |
@@ -142,6 +142,7 @@ oauth_pkce (UD 8절 그대로):
 | 설치 | **우리가 설치 스크립트를 대신 실행하지 않는다.** 공식 설치 명령을 복사용으로 보여 주고 공식 문서를 가리킨다 | 앱이 공식 설치 스크립트를 대신 실행해도 된다는 문구가 없다(확인 불가) `[인용 LG D3-c]`. CLI 를 동봉하지도 않는다(docs/22 I5) |
 | 버전 검사 | `<cli> --version`. 경로마다 최소 버전과 "시험한 최고 버전"을 둔다. 최소 미만은 차단, 최고 초과는 경고만 하고 실행한다 | CLI 가 스스로 갱신되므로 위쪽을 막으면 사용자가 계속 막힌다 `[설계 판단]` |
 | 로그인 | 화면의 `터미널에서 로그인` 버튼이 새 터미널 창(`wt`, 없으면 `cmd`)에서 벤더 로그인 명령을 실행한다. 우리 프로세스는 그 창의 입출력에 연결하지 않는다 | 코드 붙여넣기 단계가 있어도 터미널 안에서 끝난다. 기기 코드와 주소를 우리 프로세스가 보지 않으므로 중계 로직과 I7 의 대상 자체가 없어진다 `[설계 판단]` |
+| Codex 로그인 | `codex.cli` 는 터미널 창을 열지 않는다. `codex login`(브라우저 OAuth)을 창 없는 자식 프로세스(`CREATE_NO_WINDOW`, `stdin=DEVNULL`)로 실행하고, CLI 가 출력한 https 인증 주소만 형식을 검증해 로그인 응답의 `url` 로 FE 에 넘긴다(브라우저는 CLI 가 연다. 와스크는 다시 열지 않는다). 토큰은 CLI 가 보관하고 와스크는 만지지 않는다. 끝남은 자식 종료 코드 0 과 `codex login status` 한 번이 로그인됨인 것으로 판정하고(성공이면 상태 캐시도 그 값으로 쓴다), 취소와 시간 초과는 자식 트리를 끝낸다. 정상 종료 뒤에는 정리하지 않아 CLI 가 연 브라우저를 닫지 않는다 | 사용자 지시(2026-12-08): codex·agy 로그인은 웹 OAuth. 창 없이 실행했을 때 CLI 가 브라우저를 실제로 여는지와 주소 출력 형식은 `[미검증]` |
 | 기기 코드 중계 | 만들지 않는다(docs/22 S5 의 "Codex·Grok 은 기기 코드 중계"를 대체) | Codex `--device-auth` 는 베타이고 계정 설정이 필요하다 `[인용]`. 세 제공자를 같은 방식으로 다루는 편이 단순하다 `[설계 판단]` |
 | 상태 확인 | 화면을 열 때는 캐시만 읽고, `연결 확인` 버튼이 상태 명령을 즉시 실행한다(제공자당 10초에 1회) | docs/22 4.3 유지 |
 | 읽는 필드 | 허용 목록만 파싱하고 나머지 출력은 즉시 버린다(이메일, 조직, 등급 등) | docs/22 I3 유지 |
@@ -180,7 +181,7 @@ oauth_pkce (UD 8절 그대로):
 - 방식 강제: 설정 키 `forced_login_method`(chatgpt/api)가 있다 `[인용 LG B]`. 실행 때 `-c` 로 줄 수 있는지는 관문에서 확인한다 `[미검증]`.
 - 실행(docs/21 5.1 처방 + 새 사실): `codex exec --json --output-schema <파일> --ephemeral -s read-only -C <빈 폴더> --skip-git-repo-check`, MCP 는 호출마다 `-c mcp_servers.<이름>={…}` 와 `tool_timeout_sec=18`, 시스템 프롬프트는 `-c model_instructions_file=<임시 파일>`, 웹 검색은 `web_search="disabled"`, 셸은 `features.shell_tool=false`.
 - 유료 관문(docs/21 8.1 의 2a, 사용자 승인 뒤 1~3회): MCP 호출이 호출마다 `mcp_tool_call` 이벤트로 오는가, 결과 본문이 오는가, `--output-schema` 가 우리 스키마 변환본을 받는가, `model_instructions_file` 이 exec 에서 먹는가, `features.shell_tool=false` 일 때 `command_execution` 이 0인가. 하나라도 실패하면 어댑터를 만들지 않고 결과를 기록한다.
-- 격리: 셸이 꺼지는 것이 확인되기 전에는 `hard_isolation=False` 다. 기본 제공자로 지정할 수 없고, `command_execution`·`file_change` 이벤트가 오면 그 질의 결과를 버리고 Route 를 차단한다(docs/22 4.5).
+- 격리: 셸이 꺼지는 것이 확인되기 전에는 `hard_isolation=False` 다. 기본 제공자로 지정할 수 없고, 허용한 항목 형식(`agent_message`·`reasoning`·`mcp_tool_call`·`todo_list`·`error`) 밖의 이벤트(`command_execution`·`file_change` 포함, 대소문자 무시)나 허용 목록에 없는 MCP 도구 이름이 오면 그 질의 결과를 버리고 Route 를 차단한다(docs/22 4.5).
 - 약관(필자 해석): 자동화에는 API 키를 권하고 ChatGPT 인증 CI 는 "advanced option" 이라고 적는다. CLI 를 서브프로세스로 부르는 것을 금지하는 문구는 찾지 못했다. ToU 의 "Automatically or programmatically extract data or Output" 금지가 이 사용에 닿는지는 판단하지 않는다.
 
 ### 6.3 Gemini (`gemini.agy`)

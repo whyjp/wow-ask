@@ -1,15 +1,515 @@
-"""Codex CLI 실행기(docs/36e 4.3, 36b 6.2). 허용 밖 도구 이벤트는 isolation_violation. 경로 서명 재료.
+"""Codex CLI 실행기(docs/36e 4.3, 36b 6.2): `codex exec --json` 의 JSONL 이벤트를 정규 이벤트로 바꾼다. 경로 서명 재료(ROUTE_SIG_FILES).
 
-채우는 묶음: B5. 실행기 계약은 `wask.executors.base.Executor`(이 패키지는 연결 계층·하네스를 import 하지 않는다).
-runtime 은 `CodexCliExecutor.for_runtime(rt, *, route, model, proc_holder)` 로 실행기를 만들고 `claude_runner.ask(executor=…)` 에 넘긴다.
-새 실행기는 `RunResult.extras` 에 `timing`(dict)과 `estimate`(cost_usd, turns, usage)를 채운다.
+하네스 모듈과 연결 계층을 import 하지 않는다(실행기 경계, test_executor_boundary). runtime 은 `CodexCliExecutor.for_runtime(rt, *, route, model, proc_holder)` 로
+실행기를 만들고 `claude_runner.ask(executor=…)` 에 넘긴다. `for_runtime` 이 runtime 에서 받는 것(덕 타이핑): `rt.auth(route.id)` 의 `spawner`(프로세스 생성 래퍼:
+자식 환경 정리, Job Object, 실행 파일 찾기)·`locator`·`block(reason)`·`blocked`·`blocked_status()`, `rt.status.set(...)`. 없으면 NotImplementedError(runtime 이 unsupported_capability 로 끝낸다).
+
+실행(36b 6.2): `codex exec --json --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules -s read-only -C <빈 작업 폴더> [--output-schema <파일>] [-m <모델>]`
+`-c model_instructions_file=<임시 파일> -c web_search="disabled" -c features.shell_tool=false -c approval_policy="never"` 와 MCP 서버마다
+`-c mcp_servers.<이름>={command=…, args=[…], env={…}, enabled_tools=[…], startup_timeout_sec=…, tool_timeout_sec=…}`. 프롬프트는 stdin 으로 준다(`-`, Windows 명령줄 한도를 피한다).
+시스템 프롬프트(`RunRequest.system`)는 바이트 그대로 임시 파일에 쓴다. 스키마(`RunRequest.schema`)는 바꾸지 않고 그대로 쓴다(Codex 가 받는지는 관문에서 확인한다 `[미검증]`).
+임시 파일은 작업 폴더 밖 임시 폴더에 있고 프로세스가 끝난 뒤 지운다. 인자 값은 TOML 로 인코딩한다(`toml_str`, 시험이 tomllib 로 되읽는다).
+
+이벤트 대응(docs/results/providers/event-mapping.md 3.2, 모두 `[미검증]`: 실제 출력은 보지 못했다):
+- `thread.started` → session, `turn.started` → heartbeat, `item.*` 의 `mcp_tool_call` → tool_start/tool_end(이름 `mcp__<서버>__<도구>`, 같은 모델 턴의 연속 호출은 한 batch),
+  `reasoning` → thinking, `agent_message` → heartbeat(답 본문은 `final` 에서만 나간다), `turn.completed` → final(usage 는 토큰만, USD 없음), `turn.failed` → 분류된 final.
+- 격리 위반: 허용 목록(`ALLOWED_ITEMS`: agent_message·reasoning·mcp_tool_call·todo_list·error) 밖의 항목 형식(대소문자는 무시한다. `item.*` 이벤트면 started·updated·completed·failed·cancelled 어느 것이든),
+  또는 허용 목록(`RunRequest.tools`) 밖 MCP 도구 호출(이름은 정확히 일치해야 한다). 즉시 프로세스 트리를 끊고, `final` 을
+  **내지 않고**(이후에 `turn.completed` 가 와도 읽지 않는다), 결과를 버리고, `RunResult("error", ErrorInfo("no_result", "isolation_violation"))` 로 끝낸 뒤 공급자를 차단한다.
+  위반 항목의 명령·출력·경로는 읽지도 남기지도 않는다(형식 이름만).
+- 종료 이벤트 없이 끝나면 `no result (exit N)`(stderr 는 분류에만 쓰고 메시지에 싣지 않는다). 오류 문자열은 질의 오류 분류 코드 그대로 낸다(`cli_missing`, `auth_required`,
+  `rate_limited` 등: 하네스 결과의 error 가 분류 이름이면 `errors.classify` 가 그대로 받는다).
+RunResult.extras: timing(RunInstr 와 같은 키), estimate(cost_usd 는 늘 None: 토큰만 준다, turns, usage), exit_code.
 """
 from __future__ import annotations
 
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
 
+from wask.executors.base import CANCEL_STALL_REASONS, Capabilities, ErrorInfo, RunResult
+from wask.executors.claude_cli import kill_tree
+
+# 질의 오류 분류 코드(connect/errors.py 와 같은 문자열. 이 패키지는 연결 계층을 import 하지 않으므로 시험이 같은 값인지 고정한다)
+E_CLI_MISSING = "cli_missing"
+E_AUTH_REQUIRED = "auth_required"
+E_RATE_LIMITED = "rate_limited"
+E_TRANSIENT_NETWORK = "transient_network"
+E_ISOLATION_VIOLATION = "isolation_violation"
+E_UNSUPPORTED = "unsupported_capability"
+SPAWN_REFUSALS = ("cli_missing", "cli_unsupported_install", "cmdline_too_long")
+
+MCP_STARTUP_S = 20                  # stdio 서버 기동 한도(Codex 기본 10초는 로컬 DB 서버가 처음 뜰 때 빠듯할 수 있다 `[설계 판단]`)
+TOOL_TIMEOUT_S = 18                 # Claude 경로의 MCP_TOOL_TIMEOUT_MS(18000)와 같은 값
+REAP_GRACE_S = 3.0                  # 출력이 끝난 뒤 프로세스가 스스로 끝나기를 기다리는 한도. 넘으면 트리 종료
+KILL_WAIT_S = 5.0
+STDERR_KEEP = 8192
+_CREATE_NO_WINDOW = 0x08000000
+
+# 허용 항목 형식(36b 6.2 와 event-mapping 3.2). 여기 없는 형식은 모두 격리 위반이다(command_execution·file_change·web_search·collab_tool_call 과 앞으로 생길 도구 형식 포함)
+ALLOWED_ITEMS = frozenset({"agent_message", "reasoning", "mcp_tool_call", "todo_list", "error"})
+_ITEM_DONE = frozenset({"item.completed", "item.failed", "item.cancelled"})
+_NAME_OK = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+_BARE_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+# ---------------------------------------------------------------- TOML 인코딩(`-c key=value` 의 값은 TOML 로 읽힌다)
+def toml_str(s) -> str:
+    """TOML 기본 문자열. `"`·`\\`·제어 문자·DEL 을 이스케이프하고 나머지(한글 포함)는 그대로 둔다. 짝 없는 서로게이트는 U+FFFD 로 바꾼다."""
+    out = ['"']
+    for ch in str(s):
+        o = ord(ch)
+        if ch == '"':
+            out.append('\\"')
+        elif ch == "\\":
+            out.append("\\\\")
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\t":
+            out.append("\\t")
+        elif ch == "\r":
+            out.append("\\r")
+        elif o < 0x20 or o == 0x7F:
+            out.append("\\u%04X" % o)
+        elif 0xD800 <= o <= 0xDFFF:
+            out.append("\\uFFFD")
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
+def toml_key(k) -> str:
+    k = str(k)
+    return k if _BARE_KEY.match(k) else toml_str(k)
+
+
+def toml_value(v) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        return repr(v)
+    if isinstance(v, (list, tuple)):
+        return "[" + ", ".join(toml_value(x) for x in v) + "]"
+    if isinstance(v, dict):
+        return "{" + ", ".join(f"{toml_key(k)}={toml_value(x)}" for k, x in v.items()) + "}"
+    return toml_str(v)
+
+
+def allowed_tools_by_server(req) -> dict:
+    """`req.tools` 의 `mcp__<서버>__<도구>` 를 서버별 도구 이름 목록으로(서버는 `req.mcp_servers` 의 이름, 순서 유지)."""
+    out: dict = {}
+    for t in req.tools:
+        if not isinstance(t, str) or not t.startswith("mcp__"):
+            continue
+        for s in req.mcp_servers:
+            pre = f"mcp__{s.name}__"
+            if t.startswith(pre) and len(t) > len(pre):
+                out.setdefault(s.name, []).append(t[len(pre):])
+                break
+    return out
+
+
+def mcp_overrides(req) -> list:
+    """허용 도구가 있는 MCP 서버마다 `-c mcp_servers.<이름>={…}` 인자 쌍. 서버 이름이 안전하지 않으면 ValueError."""
+    allowed = allowed_tools_by_server(req)
+    tool_timeout = req.tool_timeout_s if isinstance(req.tool_timeout_s, (int, float)) and req.tool_timeout_s > 0 else TOOL_TIMEOUT_S
+    tool_timeout = int(tool_timeout) if float(tool_timeout).is_integer() else float(tool_timeout)
+    out = []
+    for s in req.mcp_servers:
+        if s.name not in allowed:
+            continue
+        if not _NAME_OK.match(s.name):
+            raise ValueError("server name")
+        if s.url and not s.command:
+            table = {"url": s.url}
+        else:
+            table = {"command": str(s.command), "args": [str(a) for a in s.args]}
+            if s.env:
+                table["env"] = {str(k): str(v) for k, v in s.env}
+        table.update(enabled_tools=allowed[s.name], startup_timeout_sec=MCP_STARTUP_S, tool_timeout_sec=tool_timeout)
+        out += ["-c", f"mcp_servers.{s.name}={toml_value(table)}"]
+    return out
+
+
+def build_argv(req, *, workdir, instructions_path=None, schema_path=None) -> list:
+    """RunRequest → argv. 프롬프트는 stdin(`-`)이라 인자에 없다."""
+    cmd = ["codex", "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
+           "-s", "read-only", "-C", str(workdir)]
+    if schema_path is not None:
+        cmd += ["--output-schema", str(schema_path)]
+    if req.model:
+        cmd += ["-m", str(req.model)]
+    if instructions_path is not None:
+        cmd += ["-c", f"model_instructions_file={toml_str(instructions_path)}"]
+    cmd += ["-c", 'web_search="disabled"', "-c", "features.shell_tool=false", "-c", 'approval_policy="never"']
+    cmd += mcp_overrides(req)
+    cmd.append("-")
+    return cmd
+
+
+# ---------------------------------------------------------------- 원시 이벤트 → 정규 이벤트
+def _int(v) -> int:
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+
+
+def normalize_usage(u) -> dict | None:
+    """`turn.completed.usage` → timing·estimate 의 사용량(Claude 쪽 키 이름). `input_tokens` 가 캐시 읽기를 포함하는지는 확인하지 못했다 `[미검증]`."""
+    if not isinstance(u, dict):
+        return None
+    return {"input_tokens": _int(u.get("input_tokens")), "output_tokens": _int(u.get("output_tokens")),
+            "cache_creation_input_tokens": _int(u.get("cache_write_input_tokens")),
+            "cache_read_input_tokens": _int(u.get("cached_input_tokens")), "reasoning_tokens": _int(u.get("reasoning_output_tokens"))}
+
+
+def classify_message(msg) -> str:
+    """`turn.failed` 의 메시지·종료 뒤 stderr 에서 분류만 뽑는다(문구 원문은 남기지 않는다). 문구는 확인하지 못했다 `[미검증]`. 모르면 `turn_failed`."""
+    low = str(msg or "")[:2000].lower()
+    if any(k in low for k in ("usage limit", "rate limit", "rate_limit", "too many requests", "quota", "429")):
+        return E_RATE_LIMITED
+    if any(k in low for k in ("not logged in", "log in", "login", "sign in", "unauthorized", "401", "authentication", "token expired")):
+        return E_AUTH_REQUIRED
+    if any(k in low for k in ("network", "connection", "timed out", "timeout", "stream disconnected", "dns", "502", "503")):
+        return E_TRANSIENT_NETWORK
+    return "turn_failed"
+
+
+def _result_body(item: dict) -> str:
+    err = item.get("error")
+    if isinstance(err, dict) and err.get("message"):
+        return str(err["message"])
+    res = item.get("result")
+    if isinstance(res, dict):
+        content = res.get("content")
+        if isinstance(content, list):
+            text = "".join(str(c.get("text", "")) for c in content if isinstance(c, dict) and c.get("type") in (None, "text"))
+            if text:
+                return text
+        if res.get("structured_content") is not None:
+            try:
+                return json.dumps(res["structured_content"], ensure_ascii=False)
+            except (TypeError, ValueError):
+                return ""
+    return ""
+
+
+class EventParser:
+    """원시 줄(dict) 하나를 정규 이벤트 목록으로. 상태: 시작한 도구 id, batch 번호, 마지막 agent_message, 종료 이벤트, 위반 종류.
+    위반(`violation` 이 설정됨)이면 그 줄에서 이벤트를 내지 않는다. 금지 항목의 내용 필드(명령, 출력, 변경 경로)는 읽지 않는다."""
+
+    def __init__(self, allowed_tools, model=None, n_tools: int = 0):
+        self.allowed = frozenset(allowed_tools)
+        self.model, self.n_tools = model, n_tools
+        self.started: set = set()
+        self.batches = 0
+        self._new_batch = True
+        self.last_message: str | None = None
+        self.usage: dict | None = None
+        self.completed = False
+        self.failed: str | None = None       # turn.failed 의 분류(`classify_message`)
+        self.violation: str | None = None    # 위반 종류(항목 형식 이름 또는 tool_outside_allowlist)
+        self.init_seen = False
+
+    def feed(self, ev) -> list:
+        if not isinstance(ev, dict):
+            return [{"type": "heartbeat"}]
+        t = ev.get("type")
+        t = t.strip().lower() if isinstance(t, str) else t
+        if t == "thread.started":
+            self.init_seen = True
+            return [{"type": "session", "model": self.model, "n_tools": self.n_tools}]
+        if t == "turn.started":
+            self._new_batch = True
+            return [{"type": "heartbeat"}]
+        if isinstance(t, str) and t.startswith("item."):
+            return self._item(t, ev.get("item"))
+        if t == "turn.completed":
+            self.usage = normalize_usage(ev.get("usage"))
+            self.completed = True
+            return []
+        if t == "turn.failed":
+            err = ev.get("error")
+            self.failed = classify_message(err.get("message") if isinstance(err, dict) else None)
+            return []
+        return [{"type": "heartbeat"}]       # error(재연결 안내 등)와 알 수 없는 줄은 출력이 왔다는 사실만
+
+    def _item(self, phase: str, item) -> list:
+        it = item if isinstance(item, dict) else {}
+        kind = it.get("type")
+        kind = kind.strip().lower() if isinstance(kind, str) else None
+        if kind not in ALLOWED_ITEMS:
+            self.violation = kind if kind is not None and _NAME_OK.match(kind) else "unknown_item"
+            return []
+        if kind == "mcp_tool_call":
+            server, tool = it.get("server"), it.get("tool")
+            name = f"mcp__{server}__{tool}" if isinstance(server, str) and isinstance(tool, str) else ""
+            if name not in self.allowed:
+                self.violation = "tool_outside_allowlist"
+                return []
+            tid = str(it.get("id") or name)
+            out = []
+            if tid not in self.started:
+                self.started.add(tid)
+                if self._new_batch:
+                    self.batches += 1
+                    self._new_batch = False
+                out.append({"type": "tool_start", "id": tid, "name": name, "input": it.get("arguments"), "batch": self.batches,
+                            "answer": False})
+            if phase in _ITEM_DONE:
+                ok = it.get("status") == "completed" and not it.get("error")
+                out.append({"type": "tool_end", "id": tid, "name": name, "ok": bool(ok), "body": _result_body(it), "body_kind": "full",
+                            "answer": False})
+            return out
+        if kind == "agent_message":
+            self._new_batch = True
+            if phase == "item.completed" and isinstance(it.get("text"), str):
+                self.last_message = it["text"]
+            return [{"type": "heartbeat"}]
+        if kind == "reasoning":
+            self._new_batch = True
+            return [{"type": "thinking"}]
+        return [{"type": "heartbeat"}]       # todo_list, error
+
+
+def final_event(parser: EventParser, schema, ms: int) -> dict:
+    """종료 이벤트(turn.completed 또는 turn.failed)를 받은 파서 → 정규 final. 비용은 늘 None(토큰만)."""
+    base = {"type": "final", "cost_usd": None, "ms": ms, "turns": parser.batches + 1}
+    if parser.failed is not None:
+        return {**base, "is_error": True, "subtype": parser.failed, "data": None, "text": None}
+    text = parser.last_message
+    if schema is not None:
+        try:
+            data = json.loads(text) if isinstance(text, str) else None
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            return {**base, "is_error": True, "subtype": "bad_output", "data": None, "text": None}
+        return {**base, "is_error": False, "subtype": "success", "data": data, "text": None}
+    return {**base, "is_error": False, "subtype": "success", "data": None, "text": text or ""}
+
+
+def _kill(proc) -> None:
+    try:
+        proc.kill()                 # runtime 이 주는 프로세스는 JobPopen: job 전체(손자 포함)를 끝낸다
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------- 실행기
 class CodexCliExecutor:
+    """`codex exec --json` 을 띄워 JSONL 을 정규 이벤트로 내보낸다. 도구 루프는 CLI 가 돈다.
+
+    popen: 프로세스 생성 함수(runtime 이 `CodexSpawner.popen`: 자식 환경에서 인증 변수 제거, Job Object). take_refusal: 생성 거부 사유를 읽는 함수.
+    blocked: 차단 사유를 돌려주는 함수(차단이면 프로세스를 만들지 않는다). on_violation(reason): 격리 위반 때 불린다(공급자를 차단한다)."""
     route_id = "codex_cli"
+    caps = Capabilities(owns_tool_loop=True, structured="schema", partial=False, tool_events=True, web="none",
+                        hard_isolation=False, cost="tokens")
+
+    def __init__(self, popen=subprocess.Popen, *, clock=None, model: str | None = None, proc_holder: list | None = None,
+                 take_refusal=None, blocked=None, on_violation=None, tmp_root=None, reap_grace: float | None = None):
+        self.popen = popen
+        self.clock = clock or time.monotonic
+        self.model = model
+        self.proc_holder = proc_holder
+        self.take_refusal = take_refusal
+        self.blocked = blocked
+        self.on_violation = on_violation
+        self.tmp_root = tmp_root
+        self.reap_grace = REAP_GRACE_S if reap_grace is None else reap_grace
 
     @classmethod
     def for_runtime(cls, rt, *, route, model, proc_holder=None):
-        raise NotImplementedError
+        try:
+            auth = rt.auth(route.id)
+        except Exception:
+            auth = None
+        sp, loc = getattr(auth, "spawner", None), getattr(auth, "locator", None)
+        if auth is None or sp is None or loc is None or not callable(getattr(auth, "block", None)):
+            raise NotImplementedError("codex spawner unavailable")
+
+        def on_violation(reason):
+            auth.block(reason)
+            try:
+                rt.status.set(route.id, auth.blocked_status())
+            except Exception:
+                pass
+        return cls(popen=sp.popen, model=model, proc_holder=proc_holder, take_refusal=getattr(sp, "take_refusal", None),
+                   blocked=lambda: auth.blocked, on_violation=on_violation)
+
+    # ---- 결과 조립
+    @staticmethod
+    def _extras(*, init_ms=None, result_ms=None, first_out_ms=None, usage=None, turns=0, exit_code=None, stderr_len=0, boot_stalled=False,
+                killed=False) -> dict:
+        timing = {"init_ms": init_ms, "result_ms": result_ms, "first_out_ms": first_out_ms, "msg_start_ms": [], "msgs": turns, "mcp": [],
+                  "mcp_failed": 0, "boot_stalled": bool(boot_stalled), "stderr_len": stderr_len,
+                  "exit": {"code": exit_code if isinstance(exit_code, int) else None, "killed": bool(killed)}}
+        if usage is not None:
+            timing["usage"] = usage
+        return {"timing": timing, "estimate": {"cost_usd": None, "turns": turns, "usage": usage or {}}, "exit_code": exit_code}
+
+    def _error(self, kind: str, message: str, **kw) -> RunResult:
+        return RunResult("error", ErrorInfo(kind, message), self._extras(**kw))
+
+    # ---- 실행
+    def run(self, req, emit, cancel) -> RunResult:
+        if self.blocked is not None and self.blocked():     # 격리 위반으로 차단됐다: 프로세스를 만들지 않는다
+            return self._error("no_result", E_ISOLATION_VIOLATION)
+        tmp = tempfile.mkdtemp(prefix="wask-codex-", dir=self.tmp_root)
+        try:
+            return self._run(req, emit, cancel, Path(tmp))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def _run(self, req, emit, cancel, tmp: Path) -> RunResult:
+        clock = self.clock
+        t0 = clock()
+        instr = schema = None
+        try:
+            if req.system:
+                instr = tmp / "instructions.md"
+                instr.write_bytes(req.system.encode("utf-8"))
+            if req.schema is not None:
+                schema = tmp / "schema.json"
+                schema.write_text(json.dumps(req.schema, ensure_ascii=False), encoding="utf-8")
+            workdir = req.workdir
+            if workdir is None:
+                workdir = tmp / "work"
+                workdir.mkdir()
+            argv = build_argv(req, workdir=workdir, instructions_path=instr, schema_path=schema)
+        except (ValueError, OSError):
+            return self._error("no_result", E_UNSUPPORTED)
+        kw = {"creationflags": _CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+        try:
+            proc = self.popen(argv, cwd=str(workdir), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, encoding="utf-8", errors="replace", **kw)
+        except FileNotFoundError as e:
+            code = None
+            if callable(self.take_refusal):
+                try:
+                    code = self.take_refusal()
+                except Exception:
+                    code = None
+            code = code or getattr(e, "code", None)
+            return self._error("not_found", code if code in SPAWN_REFUSALS else E_CLI_MISSING)
+        except OSError:
+            return self._error("no_result", "no result (spawn failed)")
+        try:        # 어떤 예외로 끝나도 자식 프로세스는 남기지 않는다
+            if self.proc_holder is not None:
+                self.proc_holder.append(proc)
+            cancel.on_cancel(lambda _reason: _kill(proc))
+            prompt = req.prompt.encode("utf-8")
+
+            def feed_stdin():
+                try:
+                    w = getattr(proc.stdin, "buffer", proc.stdin)      # 텍스트 모드의 줄바꿈 변환(\n → \r\n)을 피한다
+                    w.write(prompt)
+                    w.flush()
+                except (OSError, ValueError):
+                    pass
+                finally:
+                    try:
+                        proc.stdin.close()
+                    except (OSError, ValueError):
+                        pass
+
+            err_box = {"keep": [], "n": 0}
+
+            def drain_err():
+                try:
+                    while True:
+                        chunk = proc.stderr.read(4096)
+                        if not chunk:
+                            break
+                        err_box["n"] += len(chunk)
+                        if sum(map(len, err_box["keep"])) < STDERR_KEEP:
+                            err_box["keep"].append(chunk)
+                except Exception:
+                    pass
+            t_in = threading.Thread(target=feed_stdin, daemon=True, name="wask-codex-stdin")
+            t_err = threading.Thread(target=drain_err, daemon=True, name="wask-codex-stderr")
+            t_in.start()
+            t_err.start()
+
+            tools = [t for t in req.tools if isinstance(t, str)]
+            parser = EventParser({t for t in tools if t.startswith("mcp__")}, model=req.model or self.model, n_tools=len(tools))
+            emit({"type": "mark", "name": "spawn"})
+            first_ms = init_ms = result_ms = None
+            seen_output = False
+            final = None
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                if not seen_output:
+                    seen_output = True
+                    first_ms = int((clock() - t0) * 1000)
+                    emit({"type": "mark", "name": "first_output"})
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    ev = None
+                evs = parser.feed(ev)
+                if parser.violation:
+                    break
+                if parser.init_seen and init_ms is None:
+                    init_ms = int((clock() - t0) * 1000)
+                for cev in evs:
+                    emit(cev)
+                if cancel.cancelled:
+                    break
+                if parser.completed or parser.failed is not None:
+                    result_ms = int((clock() - t0) * 1000)
+                    final = final_event(parser, req.schema, result_ms)
+                    emit(final)
+                    break
+            violated = parser.violation
+            killed = bool(violated or cancel.cancelled)
+            if killed:
+                _kill(proc)
+            try:
+                rc = proc.wait(timeout=KILL_WAIT_S if killed else self.reap_grace)
+            except subprocess.TimeoutExpired:
+                kill_tree(proc)
+                killed = True
+                try:
+                    rc = proc.wait(timeout=KILL_WAIT_S)
+                except subprocess.TimeoutExpired:
+                    rc = None
+            t_err.join(2.0)
+            if not t_err.is_alive():          # 읽기가 끝난 뒤에만 핸들을 닫는다(읽는 중에 닫으면 막힐 수 있다)
+                for st in (proc.stdout, proc.stderr):
+                    try:
+                        st.close()
+                    except Exception:
+                        pass
+            stderr_text = "".join(err_box["keep"])
+            common = dict(init_ms=init_ms, result_ms=result_ms, first_out_ms=first_ms, usage=parser.usage,
+                          turns=parser.batches + 1 if final is not None else 0, exit_code=rc, stderr_len=err_box["n"], killed=killed,
+                          boot_stalled=bool(cancel.reason in CANCEL_STALL_REASONS and init_ms is None))
+            if violated:
+                if self.on_violation is not None:
+                    try:
+                        self.on_violation(E_ISOLATION_VIOLATION)
+                    except Exception:
+                        pass
+                return self._error("no_result", E_ISOLATION_VIOLATION, **common)
+            if final is not None:
+                return RunResult("completed", None, self._extras(**common))
+            if cancel.cancelled:
+                return RunResult("cancelled", None, self._extras(**common))
+            kind = classify_message(stderr_text)
+            if kind in (E_AUTH_REQUIRED, E_RATE_LIMITED, E_TRANSIENT_NETWORK):
+                return self._error("no_result", kind, **common)
+            return self._error("no_result", f"no result (exit {rc})", **common)
+        except BaseException:
+            _kill(proc)
+            kill_tree(proc)
+            raise

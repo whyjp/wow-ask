@@ -341,6 +341,7 @@ class RuntimeTest(unittest.TestCase):
         st = store(self.tmp)
         st.set_ack("transfer", "openai", notices.current("transfer", "openai")["version"])
         rt = runtime(st)
+        rt._auth["codex.cli"] = BaseAuth(rt.ctx)      # 프로세스 생성 래퍼가 없는 공급자: 실행기를 만들 수 없는 경로
         res = rt.resolve("codex.cli").ask_fn({"intent": "ask"}, on_event=lambda _e: None)
         self.assertEqual((res["ok"], res["error_kind"]), (False, "unsupported_capability"))
 

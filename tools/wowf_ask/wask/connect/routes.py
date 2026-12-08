@@ -20,7 +20,7 @@ class Route:
     id: str                 # "claude.cli"
     provider: str           # "anthropic" | "openai" | "google". 고지와 "한 질의 한 회사" 의 단위
     label: str              # 카드 제목
-    auth: str               # "cli_owned" | "oauth_pkce"
+    auth: str               # "cli_owned"(터미널 로그인) | "cli_web"(CLI 가 브라우저 OAuth 를 수행) | "oauth_pkce"
     auth_impl: str          # 인증 공급자 "wask.connect.claude_cli_auth:ClaudeCliAuth"
     executor_impl: str      # 실행기 "wask.executors.claude_cli:ClaudeCliExecutor"
     cache_id: str           # 답 캐시 경로 id. 새 경로는 runtime 이 해시 8자를 붙인다
@@ -40,11 +40,11 @@ ROUTES: tuple = (
           auth_impl="wask.connect.claude_cli_auth:ClaudeCliAuth", executor_impl="wask.executors.claude_cli:ClaudeCliExecutor",
           cache_id="claude_cli", policy="default", selectable=True, settings_provider="claude", notice=None,
           hard_isolation=True),
-    Route(id="gemini.agy", provider="google", label="Gemini · agy", auth="cli_owned",
+    Route(id="gemini.agy", provider="google", label="Gemini · agy", auth="cli_web",
           auth_impl="wask.connect.agy_auth:AgyAuth", executor_impl="wask.executors.agy_cli:AgyCliExecutor",
           cache_id="gemini_agy", policy="default", selectable=True, settings_provider="gemini", notice="transfer",
           hard_isolation=False),
-    Route(id="codex.cli", provider="openai", label="OpenAI · Codex", auth="cli_owned",
+    Route(id="codex.cli", provider="openai", label="OpenAI · Codex", auth="cli_web",
           auth_impl="wask.connect.codex_auth:CodexAuth", executor_impl="wask.executors.codex_cli:CodexCliExecutor",
           cache_id="codex_cli", policy="default", selectable=True, settings_provider="codex", notice="transfer",
           hard_isolation=False),
@@ -113,8 +113,5 @@ def badges(route: Route, active: bool) -> list:
     return out
 
 
-WEB_LOGIN_ROUTES = ("gemini.agy",)      # CLI 가 소유한 인증이지만 창 없는 자식 프로세스로 브라우저 OAuth 를 하는 Route(login 이 kind=browser 를 낸다)
-
-
 def login_kind(route: Route) -> str:
-    return "browser" if route.auth == "oauth_pkce" or route.id in WEB_LOGIN_ROUTES else "terminal"
+    return "browser" if route.auth in ("oauth_pkce", "cli_web") else "terminal"
