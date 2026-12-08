@@ -698,19 +698,32 @@ class UninstallFailureTest(SBase):
         super().setUp()
         self.assertEqual(self.install()[0], 0)
 
-    def test_a_read_only_shortcut_does_not_stop_the_others(self):
+    def block_removal(self):
+        """바탕화면 바로가기를 지우지 못하게 하고 푸는 함수를 돌려준다. Windows 는 파일의 읽기 전용 속성이 막고,
+        POSIX 는 파일 속성으로는 막히지 않아 담은 폴더의 쓰기 권한을 뺀다."""
         import stat
-        os.chmod(self.desk_lnk, stat.S_IREAD)
-        self.addCleanup(lambda: self.desk_lnk.exists() and os.chmod(self.desk_lnk, stat.S_IWRITE | stat.S_IREAD))
+        if os.name == "nt":
+            target, blocked, normal = self.desk_lnk, stat.S_IREAD, stat.S_IWRITE | stat.S_IREAD
+        else:
+            if os.geteuid() == 0:
+                self.skipTest("root 는 폴더 쓰기 권한과 상관없이 지운다")
+            target, blocked, normal = self.desktop, stat.S_IRUSR | stat.S_IXUSR, stat.S_IRWXU
+        os.chmod(target, blocked)
+        unblock = lambda: target.exists() and os.chmod(target, normal)       # noqa: E731
+        self.addCleanup(unblock)
+        return unblock
+
+    def test_a_shortcut_that_cannot_be_removed_does_not_stop_the_others(self):
+        unblock = self.block_removal()
         rc, out = self.uninstall()
         self.assertEqual(rc, 1, out)
-        self.assertTrue(self.desk_lnk.is_file())                                         # 읽기 전용 속성은 풀지 않는다
+        self.assertTrue(self.desk_lnk.is_file())                                         # 막은 속성·권한은 풀지 않는다
         self.assertFalse(self.prog_lnk.exists())                                         # 나머지는 계속 지웠다
         self.assertTrue(self.ico.is_file())                                              # 남은 바로가기가 쓰는 아이콘은 둔다
         self.assertEqual([x["kind"] for x in self.sc_record()["files"]], ["desktop"])    # 지우지 못한 것만 기록에 남는다
         self.assertIn("기록에 남긴 것 1개: 지우지 못한 것 1개, 건드리지 않은 것 0개", out)
         self.assertEqual(self.names(), [])
-        os.chmod(self.desk_lnk, stat.S_IWRITE | stat.S_IREAD)                            # 사용자가 속성을 풀면 다시 실행해 끝낼 수 있다
+        unblock()                                                                        # 사용자가 속성·권한을 풀면 다시 실행해 끝낼 수 있다
         rc, out = self.uninstall()
         self.assertEqual(rc, 0, out)
         self.assertFalse(self.desk_lnk.exists() or self.ico.exists())
@@ -718,6 +731,12 @@ class UninstallFailureTest(SBase):
 
 
 class PowerShellInvocationTest(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "Windows 가 아닌 OS 의 거절")
+    def test_off_windows_it_refuses_before_running_anything(self):
+        with self.assertRaises(sc.ShortcutError):
+            REAL_PS("folders", run=lambda *a, **k: self.fail("Windows 가 아닌데 PowerShell 을 실행하려 했습니다"))
+
+    @unittest.skipUnless(os.name == "nt", "PowerShell 명령 줄은 Windows 에서만 만든다")
     def test_the_command_line_is_minimal_and_has_no_bypass_options(self):
         seen = {}
 
@@ -743,6 +762,7 @@ class PowerShellInvocationTest(unittest.TestCase):
         self.assertEqual(kw["timeout"], sc.PS_TIMEOUT)
 
 
+@unittest.skipUnless(os.name == "nt", "Windows PowerShell 이 없는 Windows 의 경우(macOS 바로가기는 PowerShell 을 쓰지 않는다)")
 class PowerShellMissingTest(SBase):
     def setUp(self):
         super().setUp()

@@ -463,11 +463,12 @@ class GameRootTest(Base):
 
     def test_accepts_the_addons_folder_itself_and_checks_the_name(self):
         self.assertEqual(al.find_addons(str(self.addons), None, {}), self.addons)
-        self.assertTrue(al.is_addons_path(r"X:\Game\Interface\AddOns"))
-        self.assertTrue(al.is_addons_path(r"X:\Game\interface\addons"))
-        self.assertFalse(al.is_addons_path(r"X:\Game\Interface\Other"))
-        self.assertFalse(al.is_addons_path(r"X:\Game\AddOns"))
-        self.assertFalse(al.is_addons_path(r"AddOns"))
+        game = self.root / "Game"                                                              # 이 OS 의 경로 구분자로 쓴 문자열
+        self.assertTrue(al.is_addons_path(str(game / "Interface" / "AddOns")))
+        self.assertTrue(al.is_addons_path(str(game / "interface" / "addons")))
+        self.assertFalse(al.is_addons_path(str(game / "Interface" / "Other")))
+        self.assertFalse(al.is_addons_path(str(game / "AddOns")))
+        self.assertFalse(al.is_addons_path("AddOns"))
         (self.root / "g2" / "Interface").mkdir(parents=True)
         with self.assertRaises(al.LinkError):
             al.find_addons(str(self.root / "g2"), None, {})                                   # Interface 는 있으나 AddOns 가 없다

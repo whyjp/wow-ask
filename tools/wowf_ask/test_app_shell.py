@@ -191,6 +191,7 @@ class WebView2Test(unittest.TestCase):
         webview2.runtime_version(); webview2.dotnet_ok(); webview2.find_msedge()
         self.assertIsNone(webview2.read_registry(webview2.HKLM, r"SOFTWARE\wask-test-no-such-key", "pv"))
 
+    @unittest.skipUnless(WIN, "Windows 경로 조합(ProgramFiles 아래 msedge.exe). macOS 의 찾기는 test_host.AppBrowserTest")
     def test_msedge_lookup_order(self):
         ap = (webview2.HKLM, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe", None)
         exists = lambda p: p in ("C:\\ap\\msedge.exe", "C:\\pf\\Microsoft\\Edge\\Application\\msedge.exe")      # noqa: E731
@@ -987,12 +988,12 @@ class RunTest(TmpCase):
         self.assertFalse(p.app_info_file.exists())
 
     def test_webview2_missing_falls_back_to_edge(self):
-        """수용 기준 (2): WebView2 없음을 흉내 낸 조회에서 폴백으로 간다(진짜 open_window, 가짜 레지스트리)."""
+        """수용 기준 (2): WebView2 없음을 흉내 낸 조회에서 폴백으로 간다(진짜 open_window, 가짜 레지스트리, WebView2 를 확인하는 Windows 호스트)."""
         wv = FakeWebview()
         p = self.paths()
 
         def real_window(url, **k):
-            return app_window.open_window(url, webview=wv, reg=fake_reg(DOTNET_ONLY), bounds=BOUNDS, **k)
+            return app_window.open_window(url, webview=wv, reg=fake_reg(DOTNET_ONLY), bounds=BOUNDS, host=WIN_HOST, **k)
         rc, _ = self.run_app(self.deps(open_webview=real_window), p)
         self.assertEqual(rc, 0)
         self.assertEqual(self.kinds(), ["acquire", "service", "edge", "release"])
