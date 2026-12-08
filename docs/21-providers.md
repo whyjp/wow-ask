@@ -111,7 +111,7 @@ Codex·Grok CLI·xAI API 어댑터(`codex.py`, `grok_cli.py`, `xai_api.py`)와 �
 
 - `schema_dialect`별 변환기 `to_dialect(schema)`:
   - `claude`: 그대로.
-  - `openai_strict`(Codex `--output-schema` `[미검증: strict 여부]`): 모든 속성을 `required`로 올리고 선택 필드(`src`, `report`, `sources`, `rq`, 내부 선택 필드)를 `["<type>", "null"]` 유니온으로 바꾼다. 미지원 키워드가 400을 내면 `maxLength/maxItems`를 지우고 서버 후처리(`clamp_lines`, `clean_report`, `clean_sources`, `rq` 120자 자르기)에 맡긴다. 파싱 후 `null` 필드를 지운다.
+  - `openai_strict`(Codex `--output-schema`, strict 이다 `[관찰 0.172]`): 모든 속성을 `required`로 올리고 선택 필드(`src`, `report`, `sources`, `rq`, 내부 선택 필드)를 `["<type>", "null"]` 유니온으로 바꾼다. `maxLength/maxItems`는 받는다 `[관찰]`. 받는지 확인하지 못한 키워드는 지우고 서버 후처리(`clamp_lines`, `clean_report`, `clean_sources`, `rq` 120자 자르기)에 맡긴다. 파싱 후 `null` 필드를 지운다.
   - `xai`: `text.format` json_schema. 빈 `enum`, 배열형 `items` 금지만 확인(현재 스키마는 해당 없음).
   - `none`: 시스템 프롬프트 끝에 "JSON 한 개만 출력" 규칙과 스키마 요약을 붙이고, 최종 텍스트에서 첫 `{`…균형 `}`를 추출해 `jsonschema` 없이 지금의 `parse_output` 정리 함수로 검증. 실패하면 **1회 재시도**(같은 세션 후속 질문 또는 salvage tier로 "아래 답을 스키마 JSON으로만 다시 써라"). 그래도 실패면 `{"ok": False, "error": "bad_output"}` → 서비스 기존 폴백(확인된 사실).
 - 결과 해석은 공통 `parse_structured(data, tier)`(설계안. 지금은 `claude_runner.parse_output`)로 통일한다.

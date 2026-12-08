@@ -7,6 +7,8 @@
 
 - `--record`: 받은 환경 변수의 **이름**, 인자 전체, stdin 바이트, `model_instructions_file`·`--output-schema` 파일의 내용, 작업 폴더를 JSON 으로 쓴다.
 - 상태 출력과 금지 항목에는 일부러 이메일 모양 문자열과 사용자 폴더 경로를 넣는다(연결 계층·실행기가 읽지도 남기지도 않아야 한다).
+- `--output-schema` 파일은 실제 Codex(OpenAI 엄격 구조화 출력)처럼 검사한다: 모든 object 에 `additionalProperties:false`, `required` 가 `properties` 키 전부, 모든 노드에 `type`.
+  어기면 실제 Codex 와 같은 모양의 `turn.failed`(`invalid_json_schema`)를 내고 종료 코드 1 로 끝난다(시나리오에 `"strict_check": false` 이면 건너뛴다).
 - `exec` 시나리오는 `events`(JSONL 줄 목록)를 차례로 내고, `after` 로 끝을 정한다: `exit`(종료 코드 `exit_code`), `hang`(끝나지 않는다), `grandchild`(손자를 띄우고 멈춘다).
 """
 import json
@@ -85,6 +87,28 @@ def login_flow(spec, record, pidfile):
     return 0 if after == "wait_ok" else 1
 
 
+def strict_violation(node, path="schema"):
+    """엄격 규칙을 어긴 첫 노드의 사유(없으면 None)."""
+    if not isinstance(node, dict) or "type" not in node:
+        return f"'{path}.type' is required"
+    types = node["type"] if isinstance(node["type"], list) else [node["type"]]
+    if "object" in types:
+        props = node.get("properties")
+        if node.get("additionalProperties") is not False:
+            return f"'{path}.additionalProperties' is required to be supplied and to be false when strict is true."
+        if not isinstance(props, dict) or sorted(node.get("required") or []) != sorted(props):
+            return f"'{path}.required' is required to be supplied and to be an array including every key in properties."
+        for k, v in props.items():
+            bad = strict_violation(v, f"{path}.properties.{k}")
+            if bad:
+                return bad
+    if "array" in types:
+        bad = strict_violation(node.get("items"), f"{path}.items")
+        if bad:
+            return bad
+    return None
+
+
 def main(argv):
     name = take(argv, "--scenario") or "default"
     record = take(argv, "--record")
@@ -119,6 +143,16 @@ def main(argv):
                 "stdin_hex_has_cr": b"\r" in stdin, "instructions": read_file(ipath) if ipath else None,
                 "instructions_exists_at_run": bool(ipath and Path(ipath).exists()), "schema": read_file(spath) if spath else None,
                 "cwd": os.getcwd(), "cwd_listing": sorted(os.listdir(os.getcwd()))}), encoding="utf-8")
+        schema_arg = (values_of(argv, "--output-schema") or [None])[0]
+        if schema_arg and spec.get("strict_check", True):
+            bad = strict_violation(json.loads(read_file(schema_arg)))
+            if bad:
+                msg = json.dumps({"error": {"message": "Invalid schema for response_format 'codex_output_schema': " + bad,
+                                            "type": "invalid_request_error", "param": "text.format.schema", "code": "invalid_json_schema"}, "status": 400})
+                print(json.dumps({"type": "thread.started", "thread_id": "t1"}), flush=True)
+                print(json.dumps({"type": "turn.started"}), flush=True)
+                print(json.dumps({"type": "turn.failed", "error": {"message": msg}}), flush=True)
+                return 1
         if spec.get("stderr"):
             sys.stderr.write(spec["stderr"] + "\n")
             sys.stderr.flush()
