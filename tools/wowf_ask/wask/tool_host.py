@@ -1,4 +1,4 @@
-"""도구 호스트(docs/36e 3.6): MCP 서버 5개를 프로세스 안에서 디스패치하고, 프로세스 안 생성이 확인되지 않은 서버만 stdio 자식으로 부른다(A-20). 경로 서명 재료.
+"""도구 호스트(docs/36e 3.6, 36g 5.2-4): MCP 서버 6개(웹 문서 읽기 wowweb 포함)를 프로세스 안에서 디스패치하고, 프로세스 안 생성이 확인되지 않은 서버만 stdio 자식으로 부른다(A-20). 경로 서명 재료.
 
 실행기 밖 모듈이다. runtime 이 `build(servers, spawn=…)` 로 만들어 `LoopExecutor` 에 주입한다(실행기는 이 모듈을 import 하지 않는다).
 
@@ -95,8 +95,15 @@ def _make_proxy(argv):
     return m.ProxyServer(a.url, a.timeout)
 
 
+def _make_web(argv):
+    """wowweb(웹 문서 읽기): `main()` 과 같은 생성(차단 규칙·호출 상한·프록시 환경). 인자는 받지 않는다. 한 실행(질의)마다 새 객체라 호출 상한도 질의 단위다."""
+    _parse(argv)
+    m = importlib.import_module("wask.wowweb_mcp")
+    return m.WebServer(m.WebFetcher(proxy=m.proxy_from_env(os.environ)))
+
+
 FACTORIES = {"local_mcp": _make_local, "wiki_mcp": _make_wiki, "state_mcp": _make_state, "game_mcp": _make_game,
-             "wowdb_proxy_mcp": _make_proxy}
+             "wowdb_proxy_mcp": _make_proxy, "wowweb_mcp": _make_web}
 
 
 def make_in_process(srv: McpServer):

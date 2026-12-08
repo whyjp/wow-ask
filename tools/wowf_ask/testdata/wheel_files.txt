@@ -57,6 +57,7 @@ wask/executors/base.py
 wask/executors/claude_cli.py
 wask/executors/codex_cli.py
 wask/executors/loop.py
+wask/executors/openai_responses.py
 wask/file_log.py
 wask/game_mcp.py
 wask/grounding.py
