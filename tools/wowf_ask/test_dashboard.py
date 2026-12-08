@@ -1754,7 +1754,7 @@ class PlaygroundViewTest(unittest.TestCase):
         caps = m.pg_caps()
         self.assertEqual(caps["local_data"], {"present": True, "reason": "", "toggle": True})
         self.assertEqual(set(caps["connect"]), {"ready", "setup", "routes"})
-        self.assertEqual(set(caps["connect"]["routes"][0]), {"id", "label", "ready", "reason"})
+        self.assertEqual(set(caps["connect"]["routes"][0]), {"id", "label", "ready", "reason", "web"})
         m.pg_reset({"ld": ["absent"]})
         self.assertEqual(m.pg_caps()["local_data"]["present"], False)
         self.assertTrue(m.pg_caps()["local_data"]["reason"])
@@ -1810,6 +1810,33 @@ class PlaygroundNodeTests(unittest.TestCase):
         self.assertEqual((r["lt"], r["lf"]), ({"local_data": True}, {"local_data": False}))
         self.assertEqual((r["lo"], r["lu"]), ({}, {}))
         self.assertEqual(r["both"], {"route": "claude.cli", "model": "haiku", "local_data": False})
+
+    def test_web_off_note_follows_the_route_flag_from_the_server(self):
+        """connect.routes[].web 가 false 인 경로(지정한 경로, 없으면 기본 경로)에서만 웹 검색 불가 한 줄을 보인다. 서버가 안 알려 주면(null) 말하지 않는다."""
+        r = self._run(self.PROV + """
+          const conn = (web) => ({ ready: true, setup: { needed: false, reason: null }, routes: [
+            { id: 'claude.cli', label: 'c', ready: true, reason: null, web: web.cli }, { id: 'claude.oauth', label: 'o', ready: true, reason: null, web: web.oauth },
+            { id: 'codex.cli', label: 'x', ready: true, reason: null, web: web.codex }] });
+          const mk = (web) => routeChoices(prov, conn(web));
+          const on = mk({ cli: true, oauth: false, codex: true });
+          const unknown = routeChoices(prov, { ready: true, routes: [{ id: 'claude.oauth', label: 'o', ready: true, reason: null }] });
+          const only = routeChoices(null, { ready: true, routes: [{ id: 'claude.oauth', label: 'o', ready: true, reason: null, web: false }, { id: 'claude.cli', label: 'c', ready: true, reason: null, web: true }] });
+          return {
+            flags: on.map((c) => [c.id, c.web]).filter((x) => ['claude.cli', 'claude.oauth', 'codex.cli', 'gemini.agy'].indexOf(x[0]) >= 0),
+            chosenOff: routeWebOff(on, 'claude.oauth', prov), chosenOn: routeWebOff(on, 'claude.cli', prov),
+            defaultOn: routeWebOff(on, '', prov),
+            defaultOff: routeWebOff(on, '', Object.assign({}, prov, { selection: { route: 'claude.oauth', model: null } })),
+            noSelection: routeWebOff(on, '', Object.assign({}, prov, { selection: { route: null } })), noProv: routeWebOff(on, '', null),
+            unknownOauth: routeWebOff(unknown, 'claude.oauth', prov), unknownMissing: routeWebOff(unknown, 'nope', prov),
+            onlyOff: routeWebOff(only, 'claude.oauth', null), onlyOn: routeWebOff(only, 'claude.cli', null),
+            note: WEB_OFF_NOTE,
+          };""")
+        self.assertEqual(r["flags"], [["claude.oauth", False], ["claude.cli", True], ["gemini.agy", None], ["codex.cli", True]])
+        self.assertEqual((r["chosenOff"], r["chosenOn"]), (True, False))
+        self.assertEqual((r["defaultOn"], r["defaultOff"], r["noSelection"], r["noProv"]), (False, True, False, False))
+        self.assertEqual((r["unknownOauth"], r["unknownMissing"]), (False, False))
+        self.assertEqual((r["onlyOff"], r["onlyOn"]), (True, False))
+        self.assertEqual(r["note"], "이 경로는 웹 검색을 쓸 수 없습니다.")
 
     def test_key_actions(self):
         r = self._run("""

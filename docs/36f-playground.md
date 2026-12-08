@@ -284,7 +284,7 @@
 
 - `selectable=false`(관문 전) 경로도 이 지정으로는 쓸 수 있다(Gate 의 추론 전 검사는 `selectable` 을 보지 않는다, 36e A-17). 어댑터가 없는 경로는 어느 길로도 막힌다. 다른 경로로 폴백하지 않는다.
 - 경로 id 가 매니페스트에 있는 ask 는 감사 로그의 `provider` 자리에 그 id 가 남는다(모델·질문·질의 ID 는 받는 자리가 없다). 트레이스 항목의 `prompt` 에 `route`·`model`·`pinned`, 서비스 로그의 접수 줄에 `경로 <id>|<모델>` 이 남는다.
-- `GET /api/playground/capabilities` 의 `connect` 는 연결 계층이 없으면 `null`, 있으면 `{ready, setup{needed, reason}, routes[{id, label, ready, reason}]}` 이다. `ready`·`setup` 은 `GET /api/providers` 의 같은 이름과 같은 계산(`ConnectRuntime.readiness()`)이고, `routes[].ready` 는 그 경로를 지정한 질의가 지금 매 추론 전 Gate 를 지나는지, `reason` 은 실패 코드(위 표의 Gate 거부 코드)다.
+- `GET /api/playground/capabilities` 의 `connect` 는 연결 계층이 없으면 `null`, 있으면 `{ready, setup{needed, reason}, routes[{id, label, ready, reason, web}]}` 이다. `ready`·`setup` 은 `GET /api/providers` 의 같은 이름과 같은 계산(`ConnectRuntime.readiness()`)이고, `routes[].ready` 는 그 경로를 지정한 질의가 지금 매 추론 전 Gate 를 지나는지, `reason` 은 실패 코드(위 표의 Gate 거부 코드), `web` 은 그 경로의 실행기가 웹 검색·페이지 읽기를 제공하는지(`caps.web=="client"` 에서 파생한 boolean, 36a 6.1)다. 질문 화면은 질의가 가는 경로(지정한 경로, 없으면 설정에서 고른 기본 경로)의 `web` 이 `false` 면 "이 경로는 웹 검색을 쓸 수 없습니다." 한 줄을 보이고, 서버가 알려 주지 않으면 말하지 않는다.
 - 경로를 지정한 질의는 옵션과 무관하게 답 캐시를 읽지도 쓰지도 않는다(서비스의 `cache_route` 는 하나이고, 36e 도 playground 답을 캐시에 쓰지 않기를 권한다) `[설계 판단]` P-17.
 - 36e B1 병합 전에는 버튼을 숨긴다.
 

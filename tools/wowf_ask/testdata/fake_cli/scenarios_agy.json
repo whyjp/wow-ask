@@ -31,5 +31,7 @@
   "check_slow": {"mode": "slow"},
   "version_low": {"version": "0.9.0"},
   "version_high": {"version": "9.0.0"},
-  "version_garbage": {"version": "no number here"}
+  "version_garbage": {"version": "no number here"},
+  "agy_web_ok": {"mode": "web_ok"},
+  "agy_web_fetch_only": {"mode": "web_fetch_only"}
 }

@@ -58,8 +58,8 @@ DEFAULT_ROUTE = "claude.cli"        # 선택이 없을 때 질의 경로(현행 
 ROUTE_SIG_FILES: dict = {
     "claude.oauth": ("wask/executors/loop.py", "wask/executors/anthropic_messages.py", "wask/tool_host.py",
                      "wask/connect/oauth/adapters.py"),
-    "codex.cli": ("wask/executors/codex_cli.py",),
-    "gemini.agy": ("wask/executors/agy_cli.py",),
+    "codex.cli": ("wask/executors/codex_cli.py", "wask/wowweb_mcp.py"),
+    "gemini.agy": ("wask/executors/agy_cli.py", "wask/wowweb_mcp.py"),
 }
 
 # 유료 관문 통과 기록(36e 4.4). 관문이 필요한 Route 만 키로 둔다. 값 None 은 "확인 전". 통과하면 {"versions": "a..b", "date": "YYYY-MM-DD"}.

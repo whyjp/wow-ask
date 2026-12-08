@@ -289,7 +289,7 @@ class PureFunctionTest(unittest.TestCase):
 
     def test_capabilities(self):
         c = agy_cli.CAPS
-        self.assertEqual((c.owns_tool_loop, c.structured, c.web, c.hard_isolation), (True, "schema", "none", False))
+        self.assertEqual((c.owns_tool_loop, c.structured, c.web, c.hard_isolation), (True, "schema", "client", False))
         self.assertEqual(AgyCliExecutor.route_id, routes.get(ROUTE).cache_id)
 
 

@@ -557,6 +557,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 |---|---|---|---|
 | `wask/connect/__init__.py` | 패키지 표시 | B1 | 제외 |
 | `wask/connect/routes.py` | Route 매니페스트, `ROUTE_SIG_FILES`, `GATE` | B1(행 넷), B5·B6(`GATE` 자기 행) | 제외 |
+| `wask/wowweb_mcp.py` | 웹 문서 읽기 MCP 서버(`web_fetch`, 36a 6.2) | 웹 도구 | codex·agy 경로 서명 재료(전역 epoch 제외) |
 | `wask/connect/models.py` | 모델 카탈로그 | B1 | 제외(모델 id 는 서명에 들어간다) |
 | `wask/connect/gate.py` | Policy Gate 순수 함수 | B1 | 제외 |
 | `wask/connect/errors.py` | 오류 분류 상수와 매핑 | B1 | 제외 |
