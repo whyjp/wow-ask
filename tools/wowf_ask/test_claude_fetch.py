@@ -70,7 +70,10 @@ class FakeServer:
                 if rng and mode == "r416":
                     return self._plain(416)
                 start = 0
-                if rng and mode not in ("ignore_range",):
+                if rng and mode == "wrong_range":           # 206 인데 요청한 곳이 아닌 처음부터 준다
+                    self.send_response(206)
+                    self.send_header("Content-Range", f"bytes 0-{len(body) - 1}/{len(body)}")
+                elif rng and mode not in ("ignore_range",):
                     start = int(rng.split("=")[1].split("-")[0])
                     self.send_response(206)
                     self.send_header("Content-Range", f"bytes {start}-{len(body) - 1}/{len(body)}")
@@ -198,7 +201,11 @@ class FetchTest(Base):
 
     def test_too_long_aborts_as_soon_as_over_size(self):
         SERVER.mode = "too_long"
-        self.assertFails("size_mismatch", self.fetcher())
+        seen = []
+        with self.assertRaises(cf.FetchError) as cm:
+            self.fetcher().run(None, lambda got, total: seen.append(got))
+        self.assertEqual(cm.exception.code, "size_mismatch")
+        self.assertLessEqual(max(seen), REL.size)               # 크기를 넘는 순간 멈춘다(넘은 바이트를 쓰지 않는다)
         self.assertFalse(list(self.root.glob("*.part")))
         self.assertIsNone(cf.current_exe(self.root))
 
@@ -225,6 +232,14 @@ class FetchTest(Base):
         exe = self.fetcher().run()
         self.assertEqual(exe.read_bytes(), PAYLOAD)
         self.assertEqual(SERVER.requests[0][1], "bytes=1000-")
+
+    def test_206_with_wrong_start_restarts_from_zero(self):
+        self.root.mkdir(parents=True)
+        (self.root / f"{SHA}.part").write_bytes(PAYLOAD[:1000])
+        SERVER.mode = "wrong_range"
+        exe = self.fetcher().run()
+        self.assertEqual(exe.read_bytes(), PAYLOAD)
+        self.assertEqual([r[1] for r in SERVER.requests], ["bytes=1000-", None])
 
     def test_416_restarts_once_from_zero(self):
         self.root.mkdir(parents=True)

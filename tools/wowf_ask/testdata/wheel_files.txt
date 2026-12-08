@@ -23,11 +23,13 @@ wask/connect/api.py
 wask/connect/auth_url.py
 wask/connect/child_env.py
 wask/connect/claude_cli_auth.py
+wask/connect/claude_fetch.py
 wask/connect/claude_oauth_auth.py
 wask/connect/cli_locate.py
 wask/connect/codex_auth.py
 wask/connect/errors.py
 wask/connect/gate.py
+wask/connect/install_api.py
 wask/connect/jobobj.py
 wask/connect/limit_hold.py
 wask/connect/model_directory.py

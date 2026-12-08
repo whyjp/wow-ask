@@ -421,6 +421,8 @@ EPOCH_EXCLUDED = {
     "wask/connect/api.py": "연결 계층(docs/36e) /api/providers* 처리(대시보드). 답 경로가 import 하지 않는다",
     "wask/connect/auth_url.py": "연결 계층(docs/36e) CLI 가 출력한 인증 주소의 검증·선택(claude·codex 웹 로그인 공용). 로그인 응답의 표시용 주소만 다루고 답의 내용을 만들지 않는다",
     "wask/connect/cli_locate.py": "연결 계층(docs/36e) CLI 찾기·버전. 실행 여부만 정한다",
+    "wask/connect/claude_fetch.py": "연결 계층(docs/36g 5.3) 공식 claude 받기·검증·설치. 실행 파일 위치만 정하고 답의 내용을 만들지 않는다",
+    "wask/connect/install_api.py": "연결 계층(docs/36g 5.3) /api/providers/claude.cli/install* 처리(대시보드). 답 경로가 import 하지 않는다",
     "wask/connect/child_env.py": "연결 계층(docs/36e) 자식 프로세스 환경(인증 변수 제거). 답의 내용을 만들지 않는다",
     "wask/connect/jobobj.py": "연결 계층(docs/36e) Job Object(프로세스 정리)",
     "wask/connect/spawn.py": "연결 계층(docs/36e) 프로세스 생성 래퍼(환경·Job Object). argv 와 출력 해석은 바꾸지 않는다",
