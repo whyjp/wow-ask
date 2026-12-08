@@ -121,6 +121,7 @@
 .pv-loose .pv-note { min-height: 0; }
 
 .pv-install { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.pv-install-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .pv-install-text { margin: 0; font-size: 13px; color: var(--muted); }
 
 .pv-flow { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px dashed var(--gold-dim); border-radius: var(--radius-s); background: var(--surface); }
