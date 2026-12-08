@@ -1247,6 +1247,8 @@ class ProfileOptionTest(LocalBase):
         self.assertEqual((fs["active"], fs["reason"]), (False, pg.PROFILE_PICK))
         r, _ = self.run_one(self.prof_req())
         self.assertEqual(self.entrance.tracer.get(r["qid"])["prompt"]["profile"], PID[:6])
+        # 트레이스(메모리, 이 PC 화면)는 모델이 받은 프롬프트 앞부분을 그대로 보인다: 상태 목차 줄이 들어 있다(docs/36f 2.11)
+        self.assertIn("[저장된 플레이어 정보]", self.entrance.tracer.get(r["qid"])["prompt"]["head"])
         self.assertIn("wowfstate", self.entrance.tracer.get(r["qid"])["prompt"]["tools"])
         r, _ = self.run_one()
         self.assertIsNone(self.entrance.tracer.get(r["qid"])["prompt"]["profile"])

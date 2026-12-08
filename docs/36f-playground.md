@@ -16,7 +16,7 @@
 2. **슬롯 쓰기는 래퍼로 막는다.** 쓰기 지점이 다섯 곳이고 그중 `_on_lines` 는 답 캐시 epoch 재료(`EPOCH_SERVICE_NAMES`)라 고칠 수 없다. `svc.slots` 를 playground 질의 ID 의 쓰기만 버리는 래퍼로 바꾼다(2.7).
 3. **playground 는 질의-답변 채팅이고 게임 상태를 흉내 내지 않는다.** `ctx` 를 보내지 않으면 입구는 가정 캐릭터도 게임 메타도 만들지 않는다. 하네스(`validate_query`·`build_prompt`)가 종족·진영·직업·레벨을 필수로 받고 `[캐릭터]` 줄을 항상 만든다 `[관찰]`. 둘 다 epoch 재료 파일(`claude_runner.py`)에 있어 고치지 않고, ctx 없는 질의에는 자리표시자(`Unknown`·`Unknown`·`Unknown`·60)를 넣는다. 하네스 안에서 줄 자체를 없애는 변경은 epoch 영향 평가를 붙인 별도 묶음(G4b)이다(2.4).
 4. **도구 다섯 가운데 게임 데이터 없이 도는 것은 셋(wowdb, wowlocal, wowwiki)이다.** wowfstate 는 상단의 "사용자 정보"에서 적재된 프로필을 고른 질의에만 붙고(2.11), wowgame 은 playground 에서 항상 끈다(게임이 없으면 호출마다 15초 대기) `[추정]`(1.3).
-5. **답 캐시 앵커는 그대로다.** 변경은 새 파일 중심이고 `service.py` 는 `EPOCH_EXCLUDED` 한 줄과 `_serve` 서너 줄뿐이다. `EPOCH_FILES`, `EPOCH_SERVICE_NAMES` 의 본문, `CACHE_SCHEMA` 를 건드리지 않는다. 기준 값은 통합 브랜치 `a6a47b6` 에서 본문 해시 `5cda3634d7f72b34`, epoch `8260843b4b69` 이다. epoch 는 36e B1 의 실행기 주입 커밋이 정한 값이고(`docs/11` 45절 릴리스 메모), 36c 에 적힌 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7` 의 값이다 `[관찰]`(5.3).
+5. **답 캐시 앵커는 그대로다.** 변경은 새 파일 중심이고 `service.py` 는 `EPOCH_EXCLUDED` 한 줄, `_serve` 서너 줄, `on_q` 에서 뽑은 `bind_profile`(2.11), `DETAIL_KEYS` 의 `profile` 한 줄이다. `EPOCH_FILES`, `EPOCH_SERVICE_NAMES` 의 본문, `CACHE_SCHEMA` 를 건드리지 않는다. 기준 값은 통합 브랜치 `a6a47b6` 에서 본문 해시 `5cda3634d7f72b34`, epoch `8260843b4b69` 이다. epoch 는 36e B1 의 실행기 주입 커밋이 정한 값이고(`docs/11` 45절 릴리스 메모), 36c 에 적힌 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7` 의 값이다 `[관찰]`(5.3).
 6. **취소는 지금 "시작 전 취소"와 "결과 억제"만 된다.** 단일 실행 경로는 `proc_holder` 를 넘기지 않아 실행 중인 `claude` 를 끝낼 수 없다 `[관찰]`. 실제 종료는 별도 묶음(G5)이다(3.5).
 7. **후속 질문은 하네스 변경 없이 된다.** 검증된 `history`(최근 4턴)를 입구가 채우면 프롬프트에 `[이전 대화]` 블록이 붙는다 `[관찰]`. 맥락 의존 질의의 캐시 생략은 하네스가 아니라 `on_q` 의 규칙이라 입구가 같은 판정을 따라 한다(2.1, 3.6).
 8. 작업 묶음은 G1(입구), G2(HTTP·SSE·트레이스), G3(FE 뷰), G4a·G4b(데이터 부재 내성), G5(실행 중 취소), G6(36e 연동)이다(7절). 선행은 P5a 병합이다.
@@ -124,7 +124,7 @@
 
 하지 않는 일: `HeartBeat` 생성, `rpc.open`(wowgame), `_win_by_qid` 설정(창 크기가 기본값으로 남아 `_finish` 의 `err="slots"` 추정이 일어나지 않는다 `[관찰]`), `last_frame_t`·`seen`·`stats["frames"]`·`sessions` 갱신.
 
-입구는 `AskService` 의 비공개 멤버(`_new_record`, `_nocache`, `_jobs_cv`, `_finish`, `_apply_local`)를 부른다. `on_q` 에서 공용 함수(`_admit`)를 뽑아내는 리팩터링이 더 깔끔하지만 `service.py` 의 큰 구역을 바꾸고 P5a·36e 와 겹칠 위험이 커서 첫 구현은 부르기만 한다 `[설계 판단]` P-06. 비공개 멤버 이름이 바뀌면 `test_playground` 가 실패하도록 시험으로 고정한다.
+입구는 `AskService` 의 비공개 멤버(`_new_record`, `_nocache`, `_jobs_cv`, `_finish`, `_apply_local`)를 부른다. `on_q` 의 캐시·큐 구역(`_admit`)은 뽑지 않고 같은 순서를 따라 한다(`service.py` 의 큰 구역을 바꾸면 P5a·36e 와 겹칠 위험이 크다) `[설계 판단]` P-06. 프로필 싣기만 `on_q` 에서 `AskService.bind_profile` 로 뽑아 둘이 같이 부른다(2.11). 비공개 멤버 이름이 바뀌면 `test_playground` 가 실패하도록 시험으로 고정한다.
 
 **헤드리스 입구**: 같은 `Entrance` 를 쓰는 `python -X utf8 -m wask.playground ask "질문" [--fake] [--ctx race=Orc,...] [--json]` 를 둔다. 대시보드·브라우저 없이 서비스 객체를 만들어 한 건을 처리하고 기록(detail)을 JSON 으로 낸다. 시험과 bench 쪽 비교(6.6)에 쓴다 `[설계 판단]` P-18.
 
@@ -243,7 +243,7 @@
 - 목록은 기존 `GET /api/profiles`(`[{pid, pid4, updated, cats}]`)를 쓴다. 프로필 파일에는 종족·진영·직업·레벨·지역·캐릭터 이름이 없다(카테고리 레코드, 메모, 요청뿐) `[관찰]` `profiles.py`. 그래서 화면의 목록 항목은 `프로필 <id 앞 6자리> · 정보 <저장된 카테고리 수>종 · 갱신 <얼마 전>` 이고, 질의의 캐릭터 자리는 2.4 의 규칙(ctx 없음이면 자리표시자)을 그대로 따른다.
 - 서버 처리(`Entrance._bind_profile`): 애드온 질의(`on_q`)에서 뽑은 `AskService.bind_profile(qid, pid, qi, sv=None, mcp_link=None)` 을 같이 부른다. 저장 상태 목차를 `qi["state_index"]` 에 넣어 프롬프트에 `[저장된 플레이어 정보]` 줄이 붙고, 프로필 파일이 있으면 wowfstate 설정을 이 질의에 둔다. 입구는 세션의 `sid_pid` 를 그 프로필로 두어 작업 스레드의 wowlocal `--profile`(진행 대조, 읽기 전용)과 답 후처리(퀘스트 로그·장비 링크)가 애드온 질의와 같은 프로필을 본다. 같은 세션에서 사용자 정보 없이 보낸 질의는 `sid_pid` 를 지운다.
 - 애드온 질의와 다른 점 둘 `[설계 판단]`: (1) 갱신 요청(want, `sv`)은 계산하지 않는다. 받을 애드온이 없고, 계산이 프로필에 요청 표시(`mark_wanted`)와 에이전트 요청 파일 소비(`take_wants_file`)를 남긴다. (2) wowfstate 는 질의별 프로필 사본(`<프로필 폴더의 부모>/playground-profiles/<qid>/<pid>.json`, 같은 `ProfileLink.state_mcp`)에 띄운다. 모델이 `remember`·`forget_note`·`request_state` 를 부르면 사본에만 쓰여, 실제 프로필의 메모와 다음 애드온 질의의 갱신 요청이 바뀌지 않는다. 사본은 질의의 쓰기 차단이 풀릴 때(2.7 의 유예 뒤) 지우고, 서비스 시작 때 남은 사본 폴더를 비운다.
-- 기록·응답·로그·트레이스에는 사용 여부와 id 앞 6자리만 남긴다(기록 `profile: {"used": true, "id6": "…"}`, 응답 `profile`, 로그 `프로필 <6자리>`, 트레이스 요약 `profile`). 상태 값(목차 문장, 레코드)은 넣지 않는다. 감사 로그에는 받는 자리가 없다.
+- 기록·응답·로그에는 사용 여부와 id 앞 6자리만 남긴다(기록 `profile: {"used": true, "id6": "…"}`, 응답 `profile`, 로그 `프로필 <6자리>`). 상태 값(목차 문장, 레코드)은 넣지 않는다. 감사 로그에는 받는 자리가 없다. 트레이스(3.1, 메모리 전용, 이 PC 의 화면)는 요약에 `profile`(6자리)을 두고, 모델이 받은 그대로를 보이므로 프롬프트 앞부분의 `[저장된 플레이어 정보]` 줄과 `player_state` 도구 결과가 같은 마스킹(3.2)을 지나 보인다.
 - 답 캐시: 프로필을 실은 질의는 읽지도 쓰지도 않는다(2.5).
 - 화면: 상단 바의 `사용자 정보` 선택(기본 `없음`)은 `capabilities.profile.available` 이 참일 때만 보인다. 고르면 바 아래에 "사용자 정보: 프로필 <6자리>의 저장 상태(목차와 모델이 도구로 읽는 항목)를 질문에 싣습니다. 이 정보가 고른 경로의 제공자(<Anthropic|OpenAI|Google>)로 전달됩니다."가 보인다. 제공자는 지정한 경로(없으면 설정에서 고른 기본 경로)의 앞 이름(`claude`·`codex`·`gemini`)으로 정하고, 모르면 셋을 모두 적는다(`docs/privacy.md` 의 경로별 목적지). 서버가 `profile_not_found`·`profile_unavailable` 로 거절하면 목록과 capabilities 를 다시 읽는다.
 - 대응 시험: `test_playground.ProfileOptionTest`(실림·같은 메서드·해제·거절·기록·사본 격리·캐시·capabilities·트레이스·`state_mcp` 를 받지 않는 실행기), `test_playground_api.ProfileApiTest`, `test_dashboard.PlaygroundNodeTests.test_profile_choice_body_and_note`, `test_dashboard.PlaygroundViewTest.test_mock_profile_option_follows_the_real_entrance`. 로컬 DB 토글 두 상태의 실행기 요청 차이(허용 도구의 `OPTIONAL_LOCAL_TOOLS`, MCP 설정)는 `test_playground.LocalToggleRequestTest`.
@@ -275,7 +275,7 @@
 ### 3.2 원시 이벤트 보기와 마스킹
 
 - `GET /api/playground/trace/<qid>` 는 요약을, `?raw=1` 은 도구 입력·결과 본문·모델 텍스트 전체(마스킹 뒤, 필드당 8KB)를 준다. 요약 보기의 이벤트는 SSE 의 `pg_trace` 와 같은 모양이고 텍스트는 앞 240자뿐이다. 화면은 기본으로 접어 둔다 `[설계 판단]` P-19, P-30.
-- 표시 전 마스킹(서버에서, 저장소에 넣을 때 한 번, 자르기보다 먼저): `secret_mask.mask_secrets`(토큰·Bearer·키=값 비밀, 규칙은 `wask/secret_mask.py` 하나이고 `file_log` 가 같은 이름으로 다시 내보낸다 `[관찰]`) → UNC·드라이브·`/home`·`/Users` 경로를 `<경로>` 로(드라이브 뒤 `Users` 폴더 아래 이름에 공백이 든 경로는 이름(낱말 셋까지) 뒤 첫 구분자까지 한 덩어리) → 환경 변수의 사용자 이름(`USERNAME`, `USER`)과 홈 폴더 이름이 나오면 `<사용자>` 로. 캐릭터명은 playground 에 프로필이 없어 들어오지 않는다 `[추정]`. 이벤트의 이름·ID 문자열도 같은 마스킹을 지난다(마스킹 전 256자로 줄이고 저장은 80자).
+- 표시 전 마스킹(서버에서, 저장소에 넣을 때 한 번, 자르기보다 먼저): `secret_mask.mask_secrets`(토큰·Bearer·키=값 비밀, 규칙은 `wask/secret_mask.py` 하나이고 `file_log` 가 같은 이름으로 다시 내보낸다 `[관찰]`) → UNC·드라이브·`/home`·`/Users` 경로를 `<경로>` 로(드라이브 뒤 `Users` 폴더 아래 이름에 공백이 든 경로는 이름(낱말 셋까지) 뒤 첫 구분자까지 한 덩어리) → 환경 변수의 사용자 이름(`USERNAME`, `USER`)과 홈 폴더 이름이 나오면 `<사용자>` 로. 캐릭터명은 들어오지 않는다: 질의에 캐릭터 이름 자리가 없고, 사용자 정보로 고른 프로필 파일에도 이름이 없다 `[관찰]` `profiles.py`. 이벤트의 이름·ID 문자열도 같은 마스킹을 지난다(마스킹 전 256자로 줄이고 저장은 80자).
 - 긴 입력: 비밀 값 정규식은 입력이 길면 시간이 제곱으로 늘어난다. 마스킹 전에 필드마다 8KB, 이벤트 하나에서 12KB 까지만 줄이고(마지막 공백에서 끊어 잘린 토큰이 남지 않게 한다), 마스킹은 저장소 잠금 밖에서 하며 `MASK_INPUT_MAX`(1024자) 조각으로 나눠 가린다. 조각은 공백·구분 글자 바로 뒤에서 나누고 비밀 이름 직후에서는 나누지 않으며, 비밀 이름 뒤에 연 따옴표 값이 조각 끝에서 닫히지 않으면 다음 조각의 닫는 따옴표까지 가린다. 구분 글자 없이 이어진 긴 덩어리는 조각째 가린다 P-28.
 - 시험: 비밀 모양·경로·사용자 이름을 넣은 가짜 이벤트가 API 응답과 SSE 어디에도 원문으로 나오지 않는지(6.4).
 
@@ -419,6 +419,8 @@
 | `wask/dashboard_server.py`(P5a·36e B1 위) | `API_EXTENSIONS` | B1 이 둔 확장 목록(`API_EXTENSIONS`)에 playground 모듈 한 줄을 더한다(G2). 모듈은 `write_route(path, method) -> (action, kind, max_body, rate_rule) \| None`(4튜플, `rate_rule` 은 `None` 또는 `(횟수, 초, 속도 키)`)으로 `/api/playground/ask`·`/cancel` 의 POST 를 돌려주고, `handle(handler, method, path, body, req_id) -> bool` 로 처리한다. 속도 키는 Route 별로 세는 키이며 playground 는 `playground_ask` 키 한도 6/60초를 이 세 번째 값으로 준다. `methods_for(path)`·`available(server)` 는 없어도 되는 선택 함수이고, 확장 모듈이 없거나 `available` 이 거짓이면 감사 전에 404 다. `_write()` 가 W1~W7 판정을 끝낸 뒤에만 `handle` 을 부르고 이미 읽은 본문을 넘긴다. 판정 거부는 `_deny` 가, 처리 결과의 감사는 `handler.finish_write` 가 남긴다. GET(`capabilities`, `sessions`, `trace`)은 `do_GET` 의 기존 분기 뒤에서 같은 목록으로 넘어온다(36e 6.1) | 1 | 재료 아님(`EPOCH_EXCLUDED`) |
 | 같은 파일 | `/api/stream` | 고치지 않는다(버스 이벤트를 이름과 상관없이 흘린다 `[관찰]`) | 0 | |
 | `testdata/wheel_files.txt` | 목록 | `wask/playground.py` 한 줄(G1), `wask/resources/css/dashboard-playground.css` 한 줄(G3, CSS 는 파일마다 적는다) | 2 | |
+| `wask/service.py` | `on_q`, `bind_profile`, `DETAIL_KEYS` | 프로필 싣기를 `bind_profile` 로 뽑아 `on_q` 와 입구가 같이 부른다(애드온 동작 같음), 상세 키 `profile` | 25 | `on_q`·`bind_profile`·`DETAIL_KEYS` 는 `EPOCH_SERVICE_NAMES` 밖이다 `[관찰]` 본문 해시 불변 |
+| `wask/qhistory.py` | `PERSIST_KEYS` | `profile`(`{used, id6}`) | 1 | 재료 아님 |
 | `tools/wowf_ask/dashboard/*`, `css/` | 4.3 | | 4.3 | 재료 아님 |
 
 `on_q`, `_work`, `_finish`, `_on_lines`, `DeepProgress` 는 G1~G3 에서 고치지 않는다. G4a 는 `_note_slot_errors`·`state`·시작 로그만, G5 는 `_work` 한 구역만 고친다.
