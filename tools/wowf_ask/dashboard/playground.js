@@ -591,12 +591,24 @@
       renderAll();
     });
     e.model.addEventListener('change', () => { S.model = e.model.value === '' ? null : e.model.value; renderBar(); });
+    e.usage = h('div', { class: 'pg-usage', hidden: true, 'aria-live': 'off' });
     e.fresh = h('button', { type: 'button', class: 'btn btn-ghost pg-new', on: { click: newChat } }, '새 대화');
     e.note = h('p', { class: 'pg-bar-note', id: 'pg-bar-note' });
     e.sessVal = null;
     e.sess = h('p', { class: 'pg-sess', hidden: true });
     return h('header', { class: 'pg-bar' },
-      h('div', { class: 'pg-bar-row' }, selectLabeled('경로', 'pg-route', e.route), selectLabeled('모델', 'pg-model', e.model), e.fresh), e.note, e.sess);
+      h('div', { class: 'pg-bar-row' }, selectLabeled('경로', 'pg-route', e.route), selectLabeled('모델', 'pg-model', e.model), e.usage, e.fresh), e.note, e.sess);
+  }
+  // 선택한 경로(없으면 지금 쓰는 경로)의 구독 사용량 작은 막대. 값을 모르는 서비스·경로면 숨긴다
+  function renderUsage() {
+    const e = S.els;
+    const U = window.WaskUsage;
+    const v = U && e.usage ? U.pick(S.route || U.activeId()) : null;
+    const sig = v ? JSON.stringify([v, Math.floor(U.nowSec() / 60)]) : '';
+    if (e.usageSig === sig) return;
+    e.usageSig = sig;
+    e.usage.replaceChildren(...(v ? [U.lineEl(v)] : []));
+    e.usage.hidden = !v;
   }
   function renderBar() {
     const e = S.els;
@@ -620,6 +632,7 @@
     parts.push(CACHE_NOTE);
     e.note.textContent = parts.filter(Boolean).join(' ');
     e.fresh.disabled = !S.items.length && !S.session;
+    renderUsage();
     // 대화 번호(세션 코드): 바뀔 때만 다시 만든다(복사 버튼의 안내 글자와 글 선택이 주기적 새로고침에 지워지지 않게)
     if (e.sessVal !== (S.session || null)) {
       e.sessVal = S.session || null;
@@ -769,6 +782,7 @@
   window.WaskDash.registerView('playground', (body) => {
     build(body);
     renderAll();
+    if (window.WaskUsage) window.WaskUsage.subscribe(() => renderUsage());
     for (const name of ['query', 'stage', 'progress', 'part', 'answer']) window.WaskDash.onSse(name, onEvent(name));
     refreshAll();
     S.els.text.focus();

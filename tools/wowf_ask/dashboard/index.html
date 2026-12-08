@@ -13,8 +13,10 @@
 <link rel="stylesheet" href="/static/dashboard.css">
 <link rel="stylesheet" href="/static/dashboard-providers.css">
 <link rel="stylesheet" href="/static/dashboard-playground.css">
+<link rel="stylesheet" href="/static/dashboard-usage.css">
 <link rel="stylesheet" href="/static/faction-horde.css">
 <script src="/static/app.js" defer blocking="render"></script>
+<script src="/static/usage.js" defer></script>
 <script src="/static/providers.js" defer></script>
 <script src="/static/playground.js" defer></script>
 </head>
@@ -29,6 +31,7 @@
   <div class="status" id="status" aria-live="polite">
     <span class="badge badge-off" id="conn">연결 중</span>
     <span class="badge" id="game">게임 확인 중</span>
+    <span class="meta us-top" id="usage-line" hidden></span>
     <span class="meta" id="running">진행 중 0건</span>
     <span class="meta clock" id="clock">--:--:--</span>
     <div class="theme-ctl">

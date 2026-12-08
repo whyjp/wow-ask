@@ -25,6 +25,7 @@ import wask.wask_paths as wask_paths
 import wask.write_guard as write_guard
 import wask.connect.api as connect_api
 import wask.playground_api as playground_api
+import wask.usage_api as usage_api
 from wask.audit_log import code_of, new_req_id
 from wask.settings_store import Invalid, RevConflict, SaveFailed
 
@@ -50,7 +51,7 @@ SETTINGS_BODY_MAX = write_guard.BODY_MAX
 # 을 낸다(`rate_rule` 은 None 또는 `(횟수, 초[, 속도 키])`). 선택: `methods_for(path)`(Allow 헤더의 쓰기 메서드), `reads(path)`(False 면 Allow 에 GET 을 넣지 않는다), `available(server)`(아니면 404). 쓰기는 W1~W7 판정을 모두 지난 뒤에만
 # `handle` 이 불리고(본문은 이미 읽어 넘긴다), 모듈은 `handler.finish_write(...)` 로 감사와 응답을 함께 끝낸다. 읽기(GET)는 기존 분기 뒤에 부른다.
 # 새 확장은 이 목록에 한 줄을 더한다.
-API_EXTENSIONS = [connect_api, playground_api]
+API_EXTENSIONS = [connect_api, playground_api, usage_api]
 WRITE_ROUTES = {
     "/api/persona": {"PUT": ("persona_put", "json", PERSONA_BODY_MAX), "DELETE": ("persona_delete", "none", 0)},
     "/api/settings": {"PUT": ("settings_put", "json", SETTINGS_BODY_MAX)},

@@ -143,6 +143,7 @@
   const P = {
     root: null, grid: null, banner: null, foot: null, dialogHost: null,
     data: null, loadErr: '', loading: true, sig: '',
+    usage: null,           // GET /api/usage 응답(usage.js 가 20초마다 갱신). 없으면 사용량 블록을 그리지 않는다
     menu: null,            // `⋯` 메뉴가 열린 경로 id
     pinned: {},            // route id -> true. 이 화면에서 로그인을 시작했거나 설치 안 됨으로 거절된 경로(상태가 확인 안 됨·설치 안 됨이어도 행으로 남는다)
     adding: false,         // `+ 추가` 팝오버가 열려 있는가
@@ -800,6 +801,12 @@
       title: active ? '지금 질문에 쓰는 경로입니다' : (isUnavailable(r) ? '이 빌드에서는 쓸 수 없는 경로입니다' : (blocked ? (gateLine(r) || '지금 고를 수 없는 경로입니다') : '이 경로를 질문에 사용')),
       'data-fk': `use:${r.id}`, text: active ? '◉' : '○', on: { click: () => { if (!same) useRoute(r); } } });
   }
+  // 구독 사용량 블록(usage.js 의 window.WaskUsage). 사용량을 모르는 서비스(404)나 usage.js 가 없으면 아무것도 그리지 않는다
+  function usageBlock(r) {
+    const U = window.WaskUsage;
+    const v = U && P.usage ? U.pick(r.id) : null;
+    return v ? U.blockEl(v) : null;
+  }
   function row(r) {
     const active = activeId() === r.id;
     const n = P.notes[r.id];
@@ -826,6 +833,7 @@
           noticeButton(r),
           connectable ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: r.id === 'gemini.agy' ? '연결 확인(호출 1회)' : '연결 확인', disabled: !!P.busy[r.id] || isUnavailable(r), 'data-fk': `check:${r.id}`, on: { click: () => check(r) } }) : null,
           menuEl(r))),
+      usageBlock(r),
       installBox(r),
       flowBox(r),
       h('p', { class: `pv-note${n && n.kind ? ` pv-note-${n.kind}` : ''}`, role: 'status', 'aria-live': 'polite' }, n ? rich(n.text) : (P.busy[r.id] ? '처리 중…' : '')));
@@ -919,7 +927,7 @@
   // ------------------------------------------------------------------ 그리기
   function render(quiet) {
     if (!P.root) return;
-    const sig = JSON.stringify([P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.adding, P.addq, P.pick, P.last, P.install, P.pinned, P.fromSetup]);
+    const sig = JSON.stringify([P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.adding, P.addq, P.pick, P.last, P.install, P.pinned, P.fromSetup, P.usage && [P.usage.routes, Math.floor((P.usage.now || 0) / 60)]]);
     if (quiet && sig === P.sig) return;
     P.sig = sig;
     const ae = document.activeElement;
@@ -980,6 +988,7 @@
     P.root.addEventListener('focusin', () => { if (!P.rendering) P.pendingFk = null; });   // 사용자가 다른 곳으로 옮겼으면 포커스를 되돌리지 않는다
     render();
     load();
+    if (window.WaskUsage) window.WaskUsage.subscribe((data) => { P.usage = data; if (document.body.contains(P.root)) render(true); });
     // 서비스가 알려 주는 준비 상태가 바뀌면(다른 창에서 선택·로그인) 다시 읽는다
     let lastConnect = null;
     window.WaskDash.onSse('state', (st) => {

@@ -34,6 +34,7 @@ Query\Collect.lua
 UI\Kit.lua
 UI\Drag.lua
 UI\Window.lua
+UI\Usage.lua
 UI\Wrap.lua
 UI\Bubbles.lua
 UI\Refs.lua

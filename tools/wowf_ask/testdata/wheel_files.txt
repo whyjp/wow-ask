@@ -112,6 +112,7 @@ wask/resources/css/assets/tex-leather.svg
 wask/resources/css/assets/tex-parchment.svg
 wask/resources/css/dashboard-playground.css
 wask/resources/css/dashboard-providers.css
+wask/resources/css/dashboard-usage.css
 wask/resources/css/dashboard.css
 wask/resources/css/faction-horde.css
 wask/resources/css/fonts.css
@@ -172,6 +173,9 @@ wask/thread_policy.py
 wask/tool_host.py
 wask/tray.py
 wask/tray_app.py
+wask/usage.py
+wask/usage_api.py
+wask/usage_sources.py
 wask/wask_paths.py
 wask/watchdog.py
 wask/webview2.py
