@@ -20,7 +20,7 @@
 .pv-banner-ok { border-color: var(--high); background: var(--high-bg); color: var(--high); }
 .pv-lead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; font-size: 13.5px; color: var(--muted); }
 
-/* 연결된 경로 목록: 행마다 사용 선택, 아이콘, 이름·상태, 모델, `⋯` 메뉴. 아래에 `+ 추가` */
+/* 구독 경로 목록: 모든 경로가 행이다. 행마다 질문에 쓸 경로 라디오(연동 전에는 꺼짐), 아이콘, 이름·상태, 모델, 로그인·연결 확인, `⋯` 메뉴 */
 .pv-main { display: flex; flex-direction: column; gap: 10px; }
 .pv-main > .empty { margin: 0; }
 .pv-sec { margin: 0; font: 800 15px/1.3 var(--font-title); color: var(--title); text-shadow: var(--text-shadow); }
@@ -29,14 +29,10 @@
 .pv-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
 .pv-row:first-child { border-top: 0; }
 .pv-row.pv-active { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
-.pv-row-main { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
-.pv-use {
-  width: 26px; height: 26px; padding: 0; font: 18px/1 var(--font); color: var(--gold); background: transparent; border: 1px solid transparent; border-radius: var(--radius-s); cursor: pointer;
-}
-.pv-use[aria-pressed="true"] { color: var(--accent); }
-.pv-use:hover:not(:disabled) { border-color: var(--gold-dim); background: var(--sel-bg); }
+.pv-row-main { display: grid; grid-template-columns: auto auto minmax(240px, 1fr) fit-content(60%); align-items: center; gap: 12px; }   /* 모델·깊이 라디오가 길어도 이름·상태 칸이 눌리지 않게 조작 칸 폭을 줄 폭의 60% 로 막는다 */
+.pv-use { width: 18px; height: 18px; margin: 0 4px; accent-color: var(--accent); cursor: pointer; }
 .pv-use:disabled { opacity: 0.4; cursor: not-allowed; }
-.pv-use:focus-visible, .pv-more:focus-visible, .pv-mi:focus-visible, .pv-ai:focus-visible, .pv-add-q:focus-visible, .pv-flow-url a:focus-visible { outline: 2px dotted var(--focus); outline-offset: 2px; }
+.pv-use:focus-visible, .pv-more:focus-visible, .pv-mi:focus-visible, .pv-flow-url a:focus-visible { outline: 2px dotted var(--focus); outline-offset: 2px; }
 .pv-ic {
   display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex: none; font: 800 17px/1 var(--font-title);
   color: var(--gold-hi); background: var(--surface); border: 1px solid var(--gold-dim); border-radius: var(--radius-m);
@@ -46,7 +42,6 @@
 .pv-ic-openai { color: var(--high); }
 .pv-ic-logo { background: #fff; }
 .pv-ic-img { display: block; width: 20px; height: 20px; }
-.pv-ai .pv-ic-img { width: 18px; height: 18px; }
 .pv-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pv-id p { margin: 0; }
 .pv-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -71,9 +66,10 @@
 .pv-env, .pv-cost { font-size: 13px; color: var(--muted); }
 .pv-gate { padding: 4px 8px; font-size: 13px; border-left: 3px solid var(--warn-line); background: var(--warn-bg); color: var(--warn); }
 .pv-desc { font-size: 13px; color: var(--muted); }
-.pv-row code, .pv-banner code, .pv-dlg-body code, .pv-loose code { font-family: var(--font-mono); font-size: 12.5px; padding: 0 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-s); }
+.pv-why { font-size: 13px; color: var(--warn); }
+.pv-row code, .pv-banner code, .pv-dlg-body code { font-family: var(--font-mono); font-size: 12.5px; padding: 0 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-s); }
 
-.pv-ctl { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.pv-ctl { min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .pv-models { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 13.5px; }
 .pv-model-one { color: var(--muted); }
 .pv-model { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
@@ -82,10 +78,10 @@
 .pv-model-cap { font-size: 12px; color: var(--muted); }
 .pv-model input { accent-color: var(--accent); margin: 0; }
 .pv-model input:focus-visible { outline: 2px dotted var(--focus); outline-offset: 2px; }
-.pv-ctl .btn:disabled, .pv-flow .btn:disabled, .pv-dlg-actions .btn:disabled, .pv-add-btn:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.5); }
+.pv-ctl .btn:disabled, .pv-flow .btn:disabled, .pv-dlg-actions .btn:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.5); }
 
-/* `⋯` 메뉴와 `+ 추가` 팝오버 */
-.pv-menu, .pv-add { position: relative; display: inline-block; }
+/* `⋯` 메뉴 */
+.pv-menu { position: relative; display: inline-block; }
 .pv-more {
   width: 30px; height: 28px; padding: 0; font: 800 18px/1 var(--font); color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: var(--radius-s); cursor: pointer;
 }
@@ -104,28 +100,6 @@
 .pv-mi-danger { color: var(--err); }
 .pv-mi-ic { width: 16px; text-align: center; }
 .pv-mi-note { width: 220px; margin: 0 0 4px; padding: 0 10px 4px 34px; font-size: 12px; line-height: 1.4; color: var(--muted); }
-.pv-add-btn { align-self: flex-start; }
-.pv-add-pop { top: calc(100% + 6px); left: 0; width: 320px; max-height: 360px; gap: 4px; }
-.pv-add-search { padding: 2px 2px 4px; }
-.pv-add-q {
-  width: 100%; padding: 6px 8px; font: 14px/1.4 var(--font); color: var(--ink); background: var(--surface-2); border: 1px solid var(--gold-dim); border-radius: var(--radius-s);
-}
-.pv-add-sec { margin: 4px 6px 2px; font: 800 13px/1.4 var(--font-title); color: var(--head-ink); }
-.pv-add-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
-.pv-add-empty { padding: 8px 10px; font-size: 13.5px; color: var(--muted); }
-.pv-ai {
-  display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; font: 700 14px/1.4 var(--font); color: var(--ink); text-align: left;
-  background: transparent; border: 0; border-radius: var(--radius-s); cursor: pointer;
-}
-.pv-ai:hover, .pv-ai:focus-visible { background: var(--sel-bg); }
-.pv-ai .pv-ic { width: 28px; height: 28px; font-size: 14px; }
-.pv-ai-text { display: flex; flex-direction: column; min-width: 0; }
-.pv-ai-hint { font-weight: 400; font-size: 12.5px; color: var(--muted); }
-.pv-ai-off { opacity: 0.55; cursor: not-allowed; }
-.pv-ai-off:hover { background: transparent; }
-.pv-loose { display: flex; flex-direction: column; gap: 2px; }
-.pv-loose:empty { display: none; }
-.pv-loose .pv-note { min-height: 0; }
 
 .pv-install { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .pv-install-btns { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -145,7 +119,7 @@
 }
 .pv-code-input:focus-visible { outline: 2px dotted var(--focus); outline-offset: 1px; }
 
-.pv-ctl .btn:focus-visible, .pv-flow .btn:focus-visible, .pv-install .btn:focus-visible, .pv-top .btn:focus-visible, .pv-dlg-actions .btn:focus-visible, .pv-add-btn:focus-visible { outline: 2px dotted var(--focus); outline-offset: 2px; }
+.pv-ctl .btn:focus-visible, .pv-flow .btn:focus-visible, .pv-install .btn:focus-visible, .pv-top .btn:focus-visible, .pv-dlg-actions .btn:focus-visible { outline: 2px dotted var(--focus); outline-offset: 2px; }
 .pv-note { margin: 0; min-height: 20px; font-size: 13px; color: var(--muted); }
 .pv-note:empty { display: none; }
 .pv-note-ok { color: var(--high); }
