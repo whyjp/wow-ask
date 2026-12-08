@@ -8,12 +8,14 @@
 - `capabilities(svc)`: 지금 붙을 도구와 이유.
 - `python -m wask.playground ask "질문" [--fake] [--ctx race=Orc,...] [--json]`: 브라우저 없이 한 건을 처리한다.
 
-HTTP·SSE·트레이스는 이 모듈의 범위가 아니다(묶음 G2). 답 캐시 재료가 아니다(`service.EPOCH_EXCLUDED`).
+트레이스(`playground_trace.TraceStore`)는 입구가 질의의 `Job.route` 에 tap 을 넣어 모은다. HTTP·SSE 처리는 `wask.playground_api`(묶음 G2)다.
+답 캐시 재료가 아니다(`service.EPOCH_EXCLUDED`).
 """
 from __future__ import annotations
 
 import argparse
 import collections
+import dataclasses
 import json
 import re
 import secrets
@@ -23,10 +25,12 @@ import time
 from pathlib import Path
 
 import wask.claude_runner as claude_runner
+from wask.playground_trace import TraceStore, prompt_summary
 
 PREFIX = "PL0"                                   # 애드온 질의 ID 알파벳에는 0 과 L 이 없어 애드온이 이 접두를 만들 수 없다
 CODE_ALPHABET = "23456789ACDEFGHJKMNPQRTWXY"     # 애드온 Chat/MsgId.lua 의 MSGID_ALPHABET 과 같다
 SESSION_RE = re.compile(r"^" + PREFIX + "[" + CODE_ALPHABET + r"]{3}\Z")
+QID_RE = re.compile(r"^" + PREFIX + "[" + CODE_ALPHABET + r"]{3}-[0-9]{3,}\Z")   # 입구가 내는 질의 ID 의 모양
 SLOT = 0                                         # 입구가 주는 슬롯 번호. 애드온 경로는 1~256 만 받는다
 SID_PREFIX = "pg:"                               # 기록의 세션 값. 애드온 세션과 섞이지 않고 프로필이 붙지 않는다
 TEXT_MAX = claude_runner.MAX_TEXT_CHARS
@@ -51,7 +55,7 @@ USES = ("_new_record", "_finish", "_nocache", "_jobs_cv", "jobs", "lock", "giveu
         "store", "cache", "cache_route", "cache_epoch", "cache_misses", "costs", "daily_usd", "paused", "persona",
         "names", "_apply_local", "_log_quests", "_link_sources", "_drop_ko_missing", "stats", "current", "slots",
         "local", "local_mcp", "wiki_mcp", "wowdb_cb", "lexicon", "_pass_wowdb", "_pass_local", "_pass_wiki",
-        "last_frame_t", "_say", "ask_fn", "deep_timeout", "start", "stop")
+        "last_frame_t", "_say", "ask_fn", "deep_timeout", "start", "stop", "_snapshot_route", "bus")
 
 MESSAGES = {
     "bad_query": "질문 형식이 올바르지 않습니다: {field}",
@@ -164,8 +168,8 @@ def ctx_label(q: dict, sv) -> str:
 class Entrance:
     """playground 질의의 입구. 스레드 안전(HTTP 처리 스레드 여럿이 불러도 된다). 잠금 순서는 입구 잠금 → `svc.lock` 하나뿐이다."""
 
-    def __init__(self, svc, gate: SlotGate):
-        self.svc, self.gate = svc, gate
+    def __init__(self, svc, gate: SlotGate, tracer: "TraceStore | None" = None):
+        self.svc, self.gate, self.tracer = svc, gate, tracer
         self.sv = _service_module(svc)
         self._lock = threading.RLock()
         self._sessions: collections.OrderedDict = collections.OrderedDict()
@@ -400,10 +404,11 @@ class Entrance:
             (q["intent"] == "ask" and bool(q.get("state_index")))
         if ctx_dep or not opts["cache_write"]:
             svc._nocache.add(qid)       # _work 의 cache.put 이 이 집합을 본다
+        route = self._route(qid, q)     # 접수 시점의 경로 스냅샷(`on_q` 와 같다). 실행기 호출에 tap 이 붙는다
         hit = None
         read = not ctx_dep and opts["cache_read"]
         if read:
-            hit = svc.cache.get(key, sig=sv.answer_sig(svc.cache_route, q), epoch=svc.cache_epoch)
+            hit = svc.cache.get(key, sig=sv.answer_sig(route.cache_route, q), epoch=svc.cache_epoch)
         has_text = "text" in q
         if hit:
             svc.stats["cache_hit"] += 1
@@ -425,8 +430,23 @@ class Entrance:
                         has_text=has_text)
             return
         with svc._jobs_cv:
-            svc.jobs.put(sv.Job(qid, sid, q, key, SLOT, t_recv))
+            svc.jobs.put(sv.Job(qid, sid, q, key, SLOT, t_recv, route=route))
             svc._jobs_cv.notify()
+
+    def _route(self, qid: str, q: dict):
+        """경로 스냅샷. 트레이스 저장소가 있으면 항목을 만들고(프롬프트 요약 포함) 실행기 호출에 tap 을 붙인 사본을 돌려준다.
+        경로의 실행 함수는 연결 계층이 있으면 `Resolved.ask_fn`, 없으면 `svc.ask_fn` 이라 `Job.route` 로 잡아야 어느 쪽이든 닿는다."""
+        route = self.svc._snapshot_route()
+        tr = self.tracer
+        if tr is None:
+            return route
+        try:
+            tools = [t["name"] for t in capabilities(self.svc)["tools"] if t["active"]]
+            summary = prompt_summary(q, tools, tr.user_re)
+        except Exception:               # 요약 실패가 질의를 막지 않는다
+            summary = None
+        tr.begin(qid, summary)
+        return dataclasses.replace(route, ask_fn=tr.tap(qid, route.ask_fn))
 
     # ---------- 취소 ----------
     def cancel(self, qid: str) -> dict:
@@ -537,7 +557,8 @@ def install(svc) -> Entrance:
         return pg
     gate = svc.slots if isinstance(svc.slots, SlotGate) else SlotGate(svc.slots)
     svc.slots = gate
-    pg = Entrance(svc, gate)
+    bus = getattr(svc, "bus", None)
+    pg = Entrance(svc, gate, tracer=TraceStore(bus.publish if bus is not None else None))
     svc.playground = pg
     return pg
 
