@@ -29,7 +29,10 @@ CATALOG: dict = {
         ModelEntry("opus", "깊음", "deep"),
     ),
     "gemini.agy": (
-        ModelEntry(None, "CLI 기본", "cli_default", True),             # 관문에서 목록을 정한다 [미검증]
+        ModelEntry("gemini-4-hydrogen-low", "빠름", "fast", True),      # `agy models` 의 네 모델(1.5.26 [관찰]). 모델 지정은 `--model <id>`
+        ModelEntry("gemini-4-hydrogen-medium", "표준", "standard"),
+        ModelEntry("gemini-4-hydrogen-high", "깊음", "deep"),
+        ModelEntry("gemini-4-hydrogen-xhigh", "최고 깊이", "deep"),   # 등급 라벨은 깊음과 같고(deep) 화면 라벨만 다르다
     ),
     "codex.cli": (
         ModelEntry(None, "CLI 기본", "cli_default", True),             # 관문에서 목록을 정한다 [미검증]

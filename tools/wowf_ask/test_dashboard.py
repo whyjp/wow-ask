@@ -1830,7 +1830,7 @@ class PlaygroundNodeTests(unittest.TestCase):
               models: [{ id: 'claude-haiku-5-5', label: '빠름', default: true }, { id: 'claude-opus-5-5', label: '깊음', default: false }] },
             { id: 'claude.cli', label: 'Claude · 로컬 CLI', selectable: true, status: { state: 'logged_in', version: '2.1.3' }, gate: { passed: true, reason: null },
               models: [{ id: 'haiku', label: '빠름', default: true }, { id: 'sonnet', label: '표준', default: false }] },
-            { id: 'gemini.agy', label: 'Gemini · agy', selectable: false, status: { state: 'unknown' }, gate: { passed: false, reason: 'not_eligible' }, models: [{ id: null, label: 'CLI 기본', default: true }] },
+            { id: 'gemini.agy', label: 'Gemini · agy', selectable: false, status: { state: 'unknown' }, gate: { passed: false, reason: 'not_eligible' }, models: [{ id: 'gemini-4-hydrogen-low', label: '빠름', default: true }, { id: 'gemini-4-hydrogen-xhigh', label: '최고 깊이', default: false }] },
             { id: 'codex.cli', label: 'OpenAI · Codex', selectable: true, status: { state: 'logged_out' }, gate: { passed: false, reason: 'not_eligible' }, models: [{ id: null, label: 'CLI 기본', default: true }] },
             { id: 'x.none', label: '없는 어댑터', selectable: false, status: { state: 'unavailable' }, gate: { passed: false, reason: 'adapter_missing' }, models: [] },
             { id: 'x.out', label: '만료', selectable: false, status: { state: 'logged_in' }, gate: { passed: true, reason: null }, models: [] },
@@ -1862,7 +1862,8 @@ class PlaygroundNodeTests(unittest.TestCase):
         self.assertTrue(r["out"].endswith("고를 수 없음"))
         self.assertIn("거부할 수 있습니다", r["warnCodex"])                                 # 고를 수 있어도 로그아웃이면 경고
         self.assertEqual((r["warnOk"], r["warnAgy"]), ("", ""))
-        self.assertEqual(r["models"], [{"id": None, "label": "CLI 기본", "def": True}])
+        self.assertEqual(r["models"], [{"id": "gemini-4-hydrogen-low", "label": "빠름", "def": True},
+                                       {"id": "gemini-4-hydrogen-xhigh", "label": "최고 깊이", "def": False}])
         self.assertEqual((r["def"], r["defNull"]), ("haiku", None))
         # capabilities.connect 가 있으면 준비 여부와 사유가 덧붙지만, 고를 수 있는지는 여전히 selectable
         self.assertEqual(r["connNo"], "로그인됨 · 준비 안 됨: 고른 경로에 로그인하지 않았습니다.")

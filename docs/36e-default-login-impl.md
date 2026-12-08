@@ -182,7 +182,10 @@ class Route:
 | `claude.oauth` | `standard` | 표준 | `claude-sonnet-5-5` | |
 | `claude.oauth` | `deep` | 깊음 | `claude-opus-5-5` | |
 | `codex.cli` | `cli_default` | CLI 기본 모델 | `None`(`--model` 을 주지 않는다) | 예. 관문에서 목록을 정한다 `[미검증]` |
-| `gemini.agy` | `cli_default` | CLI 기본 모델 | `None` | 예. 관문에서 정한다 `[미검증]` |
+| `gemini.agy` | `fast` | 빠름 | `gemini-4-hydrogen-low` | 예 |
+| `gemini.agy` | `standard` | 표준 | `gemini-4-hydrogen-medium` | |
+| `gemini.agy` | `deep` | 깊음 | `gemini-4-hydrogen-high` | |
+| `gemini.agy` | `deep` | 최고 깊이 | `gemini-4-hydrogen-xhigh` | 깊음과 같은 등급, 화면 라벨만 다르다 |
 
 - 등급(`빠름/표준/깊음`)은 모델을 고르는 화면 라벨이다. 하네스의 tier(`deep`, `fast`, `salvage`, `verify`)와 다른 축이다. 지금처럼 **고른 모델 하나를 서비스가 부르는 모든 tier(deep, fast, salvage)에 쓴다**(현행 동작과 같다, A-10. verify 는 서비스가 부르지 않는다, A-35). P5a 설정의 `tiers`(tier 별 제공자·모델)는 이 문서의 화면이 쓰지 않는다. `tiers` 가 비어 있지 않으면 runtime 은 무시하고 활성 행에 "고급 설정의 tier 별 지정은 아직 반영하지 않습니다"를 보인다(A-10).
 - `claude-*-5-5` 세 id 가 구독 OAuth 토큰으로 Messages 에서 쓸 수 있는지는 `[미검증]`(아침 시험 항목). 단가는 `executors/claude_cli.PRICE_PER_MTOK` 에 이미 있다 `[관찰 claude_cli.py:430]`.
@@ -414,7 +417,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 
 **이 빌드의 상태**: 두 경로 모두 인증 공급자(`codex_auth.py`, `agy_auth.py`)와 실행기(`codex_cli.py`, `agy_cli.py`)가 구현돼 있고 가짜 CLI(`testdata/fake_cli/fake_codex.py`, `fake_agy.py`)로 시험한다. `codex.cli` 의 로그인은 웹 OAuth 이고 `Route.auth` 는 `cli_web` 이다(`claude.cli` 와 공용 흐름 `wask/connect/web_login.py` 를 쓴다). `gemini.agy` 의 로그인은 터미널 방식이고 `Route.auth` 는 `cli_owned` 이다(아래). 인증 주소 검증·선택은 공통 모듈 `wask/connect/auth_url.py` 가 한다(아래). 창 없는 실행 때의 브라우저 동작과 출력 형식은 `[미검증]` 이다.
 
-- 실행 인자, 상태 확인, 격리 판정은 36b 6.2·6.3 그대로다. 어댑터는 문서에 적힌 이벤트 형식으로 만든 **가짜 CLI** 로 시험한다.
+- 실행 인자, 상태 확인, 격리 판정은 36b 6.2·6.3 그대로다. `codex.cli` 어댑터는 문서에 적힌 이벤트 형식으로 만든 **가짜 CLI** 로 시험하고, `gemini.agy` 어댑터의 인자·이벤트 모양·도구 연결은 실제 agy 1.5.26 에서 확인한 값이다(36b 6.3).
 - `codex.cli` 의 구조화 출력: 실행기가 하네스 스키마를 OpenAI 엄격 구조화 출력 규칙으로 변환해 `--output-schema` 파일에 쓰고(`to_strict`), 응답의 널을 원래 스키마 기준으로 지워 검증한다(`strip_nulls`, `conforms`). 변환할 수 없는 스키마는 `schema_unsupported` 로 시작을 거부하고, Codex 가 스키마를 거부하면(`turn.failed`) `invalid_json_schema` 로 분류한다(`turn_failed` 와 구별). 규칙·표·관찰은 36b 6.2.
 - `codex.cli`: 상태 `codex login status`(종료 코드와 "ChatGPT" 여부만, 파싱 실패는 `unknown`). 로그인 `codex login`(웹 OAuth: 창 없는 자식 프로세스, 응답 `{kind:"browser", login_id, receive:"loopback", expires_at, url}`, `login_state`·`login_cancel` 로 끝남·취소). 로그인 호출은 락 안에서 흐름 자리를 먼저 잡아 동시에 불려도 프로세스는 하나다(나머지는 409 `login_in_progress`). 인증 주소는 공통 검증·선택 규칙(아래 `auth_url.py`)을 따른다. 성공은 종료 코드 0 과 상태 명령 한 번의 `logged_in` 이고, 이때 상태 캐시도 그 값으로 쓴다(카드가 바로 `로그인됨`). 설치가 `.cmd`·`.bat` 이면 409 `cli_unsupported_install`. 실행기는 허용한 항목 형식(`agent_message`·`reasoning`·`mcp_tool_call`·`todo_list`·`error`) 밖의 이벤트(대소문자 무시, `item.failed`·`item.cancelled` 포함)나 허용 목록에 없는 MCP 도구 이름(정확히 일치해야 한다)이 오면 결과를 버리고 `isolation_violation` 으로 Route 를 차단한다.
 - `gemini.agy`: 상태 명령이 없어 `unknown` 으로 시작하고 질의 결과로 갱신한다(`agy --help` 1.5.26 의 하위 명령은 `acp`·`agent(s)`·`changelog`·`conversations`·`help`·`install`·`mcp`·`mic-serve`·`models`·`plugin(s)`·`remote-control`·`update`·`usage` 이고 `auth`·상태 명령은 없다 `[관찰]`). `연결 확인` 은 가장 짧은 `agy -p` 한 번이고 버튼에 "모델 호출 1회가 한도에서 차감됩니다"를 적는다(C13). **로그인은 터미널 방식이다**(`Route.auth=cli_owned`, `login_kind=terminal`): agy 에는 로그인 하위 명령이 없고 인자 없는 대화형 `agy` 를 실행했을 때만 로그인이 열린다 `[관찰 agy --help]`. 그래서 `POST /api/providers/gemini.agy/login` 은 새 터미널 창에서 인자 없는 `agy` 를 열고 202 `{kind:"terminal", command:"agy"}` 를 준다. 와스크는 그 창의 입출력을 읽지 않고 모델도 호출하지 않는다. 열 수 없으면 501 `terminal_unavailable`, 설치 안 됨은 409 `not_installed` 다. 상태 명령이 없어 `logging_in` 상태를 두지 않고(풀어 줄 폴링이 없어 카드가 멈춘다) 터미널을 연 뒤 60초 동안 카드의 `login.in_progress` 가 참이며 같은 창을 또 열지 않는다. 사용자가 창에서 로그인을 마치고 `연결 확인`(모델 호출 1회)을 누르면 상태가 정해진다. 화면 안내는 "열린 터미널 창의 agy 에서 안내에 따라 로그인한 뒤 `연결 확인`을 누르세요"다. **로그아웃은 지원하지 않는다**: 하위 명령이 없고 대화형 안의 `/logout` 슬래시 명령뿐이라 서버는 501 `not_implemented` 를 주고, 화면은 `연결 해제` 를 "agy 를 실행해 /logout 을 입력하세요" 사유 문구와 함께 꺼서 보인다. `agy` 가 도구 루프를 소유하는 실행에만 쓰고, 이 Route 의 salvage 단발 호출은 끈다(Q3 권고, A-18). 허용 밖 도구 이벤트는 Codex 와 같다.
@@ -465,7 +468,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | |         로그인됨 · 만료 41일 전 · v2.1.3xx                                             | |
 | |         이 PC 에 설치된 Claude Code CLI 를 실행합니다.                                 | |
 | +--------------------------------------------------------------------------------------+ |
-| | ( ) [G] Gemini · agy [확인 전]         CLI 기본 [전송 안내 보기] [연결 확인(호출 1회)] [⋯] | |
+| | ( ) [G] Gemini · agy [확인 전]         빠름 [전송 안내 보기] [연결 확인(호출 1회)] [⋯] | |
 | |         로그인됨 · v0.9.1 / 연결 확인은 모델 호출 1회가 한도에서 차감됩니다.            | |
 | +--------------------------------------------------------------------------------------+ |
 | [+ 추가]  (누르면 검색 칸과 "구독" 구분 아래 아직 연결되지 않은 경로)                       |
@@ -827,7 +830,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | B3b Messages 전송·`ToolLoop`·도구 호스트 | 구현됨 | 모의 Messages 서버(`testdata/mock_messages.py`)로 시험. 인증 공급자가 없어 실제 질의에는 연결되지 않는다 |
 | B4 FE·가드·트레이 | 구현됨 | 모델 선택 보기, `guardSetup`, `모델 선택…` 메뉴, 상태 줄 |
 | B5 Codex | 구현됨 | 웹 OAuth 로그인(창 없는 자식 프로세스, 인증 주소 `url`, `login_state`·취소), 성공 뒤 상태 캐시 기록, 로그아웃은 터미널 `codex logout`, 실행기(허용 항목 형식 밖 이벤트는 `isolation_violation`), 가짜 codex(`testdata/fake_cli/fake_codex.py`). 관문 전이라 활성 경로로 고를 수 없다 |
-| B6 `agy` | 구현됨 | 웹 OAuth 로그인(B5 와 같은 흐름), 상태는 `unknown` 으로 시작하고 질의·`연결 확인`(모델 호출 1회)이 정한다, 로그아웃 501 `not_implemented`, salvage 단발 호출 거절, 가짜 agy(`testdata/fake_cli/fake_agy.py`). 관문 전이라 활성 경로로 고를 수 없다 |
+| B6 `agy` | 구현됨 | 실행기는 실제 agy 1.5.26 의 인자·이벤트 모양에 맞고 도구(MCP)는 실행 폴더의 워크스페이스 플러그인으로 붙인다(36b 6.3). 웹 OAuth 로그인(B5 와 같은 흐름), 상태는 `unknown` 으로 시작하고 질의·`연결 확인`(모델 호출 1회)이 정한다, 로그아웃 501 `not_implemented`, salvage 단발 호출 거절, 가짜 agy(`testdata/fake_cli/fake_agy.py`). 관문 전이라 활성 경로로 고를 수 없다 |
 | B7 다른 앱 자격 증명 읽기 | 없음 | |
 | B8 문서 개정 | 반영됨 | 1.3절 표의 문서 |
 

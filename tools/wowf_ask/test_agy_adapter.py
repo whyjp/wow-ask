@@ -123,9 +123,12 @@ class PureFunctionTest(unittest.TestCase):
     def test_argv_golden(self):
         req = RunRequest(system="SYS", prompt="Q", tools=(LOOKUP,), mcp_servers=(McpServer("wowlocal", command="py", args=("a",)),),
                          schema={"type": "object"}, model="m", tier="deep")
-        self.assertEqual(agy_cli.argv_for(req, mcp_path="M", settings_path="S"),
-                         ["agy", "-p", "[시스템 지침]\nSYS\n\n[요청]\nQ", "--output-format", "stream-json", "--json-schema", '{"type": "object"}',
-                          "--print-timeout", "180s", "--sandbox", "--settings", "S", "--mcp-config", "M", "--model", "m"])
+        argv = agy_cli.argv_for(req, settings_path="S")
+        self.assertEqual(argv, ["agy", "-p", f"[시스템 지침]\nSYS\n\n{agy_cli.MCP_NOTE}\n\n[요청]\nQ", "--output-format", "stream-json",
+                                "--json-schema", '{"type": "object"}', "--print-timeout", "180s", "--sandbox", "--settings", "S", "--model", "m"])
+        self.assertNotIn("--mcp-config", argv, "agy 1.5.26 에는 --mcp-config 가 없다(미정의 플래그는 exit 2)")
+        plain = RunRequest(system="SYS", prompt="Q", model=None)          # 도구가 없으면 대응 문구를 붙이지 않는다
+        self.assertEqual(agy_cli.compose_prompt(plain), "[시스템 지침]\nSYS\n\n[요청]\nQ")
         bare = RunRequest(system="", prompt="Q", model=None)
         self.assertEqual(agy_cli.argv_for(bare), ["agy", "-p", "Q", "--output-format", "stream-json", "--print-timeout", "180s", "--sandbox"])
 
@@ -139,24 +142,103 @@ class PureFunctionTest(unittest.TestCase):
             argv = agy_cli.check_argv(d)
             self.assertEqual(argv[:6], ["agy", "-p", agy_cli.CHECK_PROMPT, "--output-format", "json", "--print-timeout"])
             self.assertIn("--sandbox", argv)
+            self.assertEqual(argv[argv.index("--print-timeout") + 1], "60s")
             self.assertEqual(json.loads(Path(argv[argv.index("--settings") + 1]).read_text(encoding="utf-8")),
                              {"permissions": {"deny": ["command(*)"]}})
 
-    def test_allowed_names_need_the_server_prefix(self):
+    def test_allowed_names_are_the_canonical_names_as_given(self):
         a = agy_cli.allowed_names((LOOKUP, "WebSearch"))
-        for ok in (LOOKUP, "wowlocal__lookup", "wowlocal.lookup", "wowlocal/lookup", "wowlocal:lookup", "WebSearch"):
-            self.assertIn(ok, a)
-        for bad in ("lookup", "run_command", "wowother.lookup", ""):
+        self.assertEqual(a, frozenset({LOOKUP, "WebSearch"}))
+        for bad in ("lookup", "run_command", "wowlocal__lookup", "wowlocal.lookup", "call_mcp_tool", ""):
             self.assertNotIn(bad, a)
 
+    def test_allow_rules_are_exact_per_tool_with_the_plugin_prefix(self):
+        tools = (LOOKUP, "mcp__wowdb__search", LOOKUP, "WebSearch", "mcp__bad name__x", "mcp__wowdb__a)b", "mcp__wowdb")
+        self.assertEqual(agy_cli.allow_rules(tools), ["mcp(wask_wowlocal/lookup)", "mcp(wask_wowdb/search)"])
+        self.assertEqual(agy_cli.settings_doc(()), {"permissions": {"deny": ["command(*)"]}})
+        doc = agy_cli.settings_doc((LOOKUP,))
+        self.assertEqual(doc, {"permissions": {"deny": ["command(*)"], "allow": ["mcp(wask_wowlocal/lookup)"]}})
+        self.assertEqual(agy_cli.PERMISSIONS, {"permissions": {"deny": ["command(*)"]}})           # 상수는 호출 사이에 바뀌지 않는다
+        for rule in agy_cli.allow_rules(("mcp__x__y",)):
+            self.assertNotIn("*", rule)
+
+    def test_plugin_config_has_only_the_allowed_keys(self):
+        servers = (McpServer("wowdb", command="py", args=("a", 1), env=(("K", "v"),)), McpServer("remote", url="https://example.invalid/mcp"),
+                   McpServer("bad name", command="x"))
+        doc = agy_cli.mcp_servers_doc(servers)
+        self.assertEqual(doc, {"mcpServers": {"wowdb": {"command": "py", "args": ["a", "1"], "env": {"K": "v"}},
+                                              "remote": {"url": "https://example.invalid/mcp"}}})
+        self.assertEqual(list(doc["mcpServers"]), ["wowdb", "remote"])
+        self.assertNotIn("type", json.dumps(doc), "agy 설정에 확인하지 않은 type 키를 쓰지 않는다")
+
     def test_step_tool_identity(self):
-        self.assertEqual(agy_cli.step_tool({"tool": "x"}), "x")
-        self.assertEqual(agy_cli.step_tool({"tool_name": "y"}), "y")
-        self.assertEqual(agy_cli.step_tool({"tool": {"name": "z"}}), "z")
-        self.assertEqual(agy_cli.step_tool({"type": "run_command"}), "run_command")
-        self.assertEqual(agy_cli.step_tool({"kind": "Bash"}), "Bash")
-        for plain in ({"type": "thinking"}, {"type": "model_response"}, {}, None, "x", {"tool": 5}):
+        def mcp(server, tool_name):
+            return {"step_type": "tool", "tool_name": "call_mcp_tool",
+                    "tool_info": {"name": "call_mcp_tool", "parameters": {"ServerName": server, "ToolName": tool_name}}}
+        self.assertEqual(agy_cli.step_tool(mcp("wask_wowlocal", "lookup")), LOOKUP)
+        self.assertEqual(agy_cli.step_tool(mcp("wask_wow_db", "a__b")), "mcp__wow_db__a__b")
+        self.assertNotEqual(agy_cli.step_tool(mcp("wowlocal", "lookup")), LOOKUP)          # 사용자 전역 서버는 같은 이름이어도 우리 도구가 아니다
+        self.assertEqual(agy_cli.step_tool(mcp("wask_", "lookup")), "agy_mcp:wask_/lookup")
+        for bare in ({"step_type": "tool", "tool_name": "call_mcp_tool"},
+                     {"step_type": "tool", "tool_name": "call_mcp_tool", "tool_info": {"parameters": {"ServerName": "wask_x"}}},
+                     {"step_type": "tool", "tool_info": {"name": "call_mcp_tool", "parameters": {"ToolName": "t"}}}):
+            self.assertEqual(agy_cli.step_tool(bare), "call_mcp_tool", bare)
+        self.assertEqual(agy_cli.step_tool({"step_type": "tool", "tool_name": "run_command"}), "run_command")
+        self.assertEqual(agy_cli.step_tool({"tool_info": {"name": "search_web"}}), "search_web")
+        self.assertEqual(agy_cli.step_tool({"step_type": "tool"}), "tool")                  # 이름 없는 도구 단계는 허용 밖 이름이다
+        for plain in ({"step_type": "agent_response"}, {"step_type": "error_message"}, {"step_type": "finish"}, {}, None, "x", {"tool_name": 5}):
             self.assertIsNone(agy_cli.step_tool(plain), plain)
+
+    def test_schema_read_is_narrow(self):
+        def rd(path, name="read_file"):
+            return {"step_type": "tool", "tool_name": name, "tool_info": {"name": name, "parameters": {"Path": path}}}
+        good = "C:\\Users\\u\\.gemini\\antigravity-cli\\mcp\\wask_wowlocal\\lookup.json"
+        srv = frozenset({"wowlocal"})
+        self.assertTrue(agy_cli.schema_read_ok(rd(good), srv))
+        self.assertTrue(agy_cli.schema_read_ok(rd(good.replace("\\", "/")), srv))
+        self.assertTrue(agy_cli.schema_read_ok(rd(good, "view_file"), srv))
+        for bad in (good.replace("wask_wowlocal", "wask_wowother"), good.replace("wask_wowlocal", "wowlocal"),
+                    good.replace("antigravity-cli", "other"), good.replace(".json", ".txt"), good.replace("lookup.json", "..\\..\\x.json"),
+                    "C:\\Users\\u\\.gemini\\settings.json", "mcp\\wask_wowlocal\\lookup.json", "",
+                    "C:\\Users\\u\\..\\v\\.gemini\\antigravity-cli\\mcp\\wask_wowlocal\\lookup.json"):     # 앞쪽 어디에든 `..` 이 있으면 거절
+            self.assertFalse(agy_cli.schema_read_ok(rd(bad), srv), bad)
+        self.assertFalse(agy_cli.schema_read_ok(rd(good, "write_to_file"), srv))
+        self.assertFalse(agy_cli.schema_read_ok(rd(good, "run_command"), srv))
+        self.assertFalse(agy_cli.schema_read_ok(rd(good), frozenset()))
+        self.assertFalse(agy_cli.schema_read_ok({"tool_name": "read_file", "tool_info": {"parameters": {}}}, srv))
+
+    def test_event_shape_is_the_real_one(self):
+        ev = {"event": "step_update", "step_update": {"step_index": 4, "state": "ACTIVE", "step_type": "agent_response"}}
+        self.assertEqual((agy_cli.event_kind(ev), agy_cli.event_payload(ev)["step_index"]), ("step_update", 4))
+        res = {"event": "result", "result": {"status": "SUCCESS", "response": "x"}}
+        self.assertEqual(agy_cli.event_payload(res), {"status": "SUCCESS", "response": "x"})
+        self.assertEqual(agy_cli.event_payload({"type": "result", "status": "success"}), {"type": "result", "status": "success"})   # 평평한 줄도 읽는다
+        for junk in (None, 5, "x", [1], {}):
+            self.assertIsNone(agy_cli.event_kind(junk))
+        self.assertIsNone(agy_cli.event_payload("x"))
+
+    def test_parser_maps_the_real_lines_and_tolerates_the_state_spelling(self):
+        def su(**kw):
+            return {"event": "step_update", "step_update": {"conversation_id": "c", "step_index": 7, "step_type": "tool", "tool_name": "call_mcp_tool", **kw}}
+        info = {"name": "call_mcp_tool", "parameters": {"Arguments": {"q": "x"}, "ServerName": "wask_wowlocal", "ToolName": "lookup"}}
+        pr = agy_cli.RawEventParser(agy_cli.allowed_names((LOOKUP,)))
+        self.assertEqual(pr.feed({"event": "init", "init": {"model": "m", "tools": []}}), [{"type": "session", "model": "m", "n_tools": 0}])
+        self.assertEqual(pr.feed({"event": "init", "init": {"tools": []}})[0]["model"], None)
+        self.assertEqual(pr.feed({"event": "step_update", "step_update": {"step_index": 1, "state": "DONE", "step_type": "agent_response"}}),
+                         [{"type": "heartbeat"}])
+        for other in ("error_message", "finish", "user_input"):
+            self.assertEqual(pr.feed({"event": "step_update", "step_update": {"step_index": 2, "state": "DONE", "step_type": other}}), [{"type": "heartbeat"}])
+        (start,) = pr.feed(su(state="active", tool_info=info))
+        self.assertEqual((start["type"], start["id"], start["name"], start["input"]), ("tool_start", "7", LOOKUP, {"q": "x"}))
+        (end,) = pr.feed(su(state="Done", tool_info={**info, "output": "pong"}))
+        self.assertEqual((end["type"], end["ok"], end["body"]), ("tool_end", True, "pong"))
+        self.assertEqual(pr.feed(su(state="DONE", tool_info={**info, "output": "again"})), [{"type": "heartbeat"}])      # 끝난 단계는 한 번만
+        self.assertEqual((pr.violation, pr.n_tools), (None, 1))
+        for junk in (None, 5, "x", [], {}, {"event": "unknown"}, {"event": "step_update"}, {"event": "step_update", "step_update": 5}):
+            self.assertEqual(pr.feed(junk), [{"type": "heartbeat"}], junk)
+        self.assertIsNone(pr.violation)
+        pr.feed(su(step_index=8, state="ACTIVE", tool_name="run_command", tool_info={"name": "run_command"}))
+        self.assertEqual(pr.violation, "run_command")
 
     def test_result_state_table(self):
         ok = {"status": "success", "response": "hi"}
@@ -164,7 +246,9 @@ class PureFunctionTest(unittest.TestCase):
                 ({**ok, "error": "boom"}, "error"), ({"status": "failed"}, "error"), ({"status": "success"}, "error"),
                 ({"status": "success", "response": "  "}, "error"), ({"status": "success", "structured_output": {}}, "error"),
                 ({"status": 1, "response": "x"}, "error"), ({"status": "error", "error": "Authentication required"}, "auth"),
-                ({"status": "x", "error": {"code": "auth_required"}}, "auth"), (None, "error"), ("x", "error")]
+                ({"status": "x", "error": {"code": "auth_required"}}, "auth"), (None, "error"), ("x", "error"),
+                ({"status": "ERROR", "response": "", "error": "print timeout after 30s with the turn still in progress"}, "error"),
+                ({"status": "SUCCESS", "response": "", "denied_actions": [{"action": "mcp"}]}, "error")]
         for doc, want in rows:
             self.assertEqual(agy_cli.result_state(doc), want, doc)
         self.assertEqual(agy_cli.result_state(None, "agy: authentication required"), "auth")
@@ -183,6 +267,14 @@ class PureFunctionTest(unittest.TestCase):
         e = agy_cli.final_fields({"status": "success", "response": ""})
         self.assertEqual((e["is_error"], e["subtype"]), (True, "empty_result"))
         self.assertTrue(agy_cli.final_fields({"status": "failed", "error": "x"})["is_error"])
+        d = agy_cli.final_fields({"status": "SUCCESS", "response": "", "denied_actions": [{"action": "mcp"}]})      # 허용 규칙이 없어 자동 거부된 결과
+        self.assertEqual((d["is_error"], d["subtype"]), (True, "permission_denied"))
+
+    def test_usage_reads_the_real_field_names(self):
+        u = agy_cli._usage({"usage": {"input_tokens": 9, "output_tokens": 2, "thinking_tokens": 4, "cache_read_tokens": 6, "total_tokens": 15}})
+        self.assertEqual(u, {"input_tokens": 9, "output_tokens": 2, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 6})
+        self.assertEqual(agy_cli._usage({"usage": {"cache_read_input_tokens": 3}})["cache_read_input_tokens"], 3)
+        self.assertEqual(agy_cli._usage(None), {k: 0 for k in agy_cli.USAGE_KEYS})
 
     def test_numeric_conversion_never_raises(self):
         for v in (float("nan"), float("inf"), float("-inf"), True, "7", None, [1]):
@@ -205,7 +297,7 @@ class ExecutorRunTest(unittest.TestCase):
     def test_ok_run_maps_events_and_results(self):
         rig = Rig(self, "ok_tool")
         out = []
-        res, ev = rig.run(tools=(LOOKUP,), outcomes=out)
+        res, ev = rig.run(tools=(LOOKUP,), mcp=(McpServer("wowlocal", command="py"),), outcomes=out)
         self.assertEqual(res.end, "completed")
         self.assertIsNone(res.error)
         self.assertEqual(out, ["ok"])
@@ -215,14 +307,18 @@ class ExecutorRunTest(unittest.TestCase):
             self.assertIn(need, t)
         start = next(e for e in ev if e["type"] == "tool_start")
         end = next(e for e in ev if e["type"] == "tool_end")
-        self.assertEqual((start["name"], start["id"], start["answer"], start["batch"]), (LOOKUP, "t1", False, 1))
-        self.assertEqual((end["ok"], end["body"], end["body_kind"]), (True, "found: x", "full"))
+        self.assertEqual((start["name"], start["id"], start["answer"], start["batch"]), (LOOKUP, "3", False, 1))
+        self.assertEqual((end["ok"], end["body"], end["body_kind"], end["id"]), (True, "found: x", "full", "3"))
+        self.assertEqual(sum(1 for e in ev if e["type"] == "tool_start"), 1, "스키마 파일 읽기가 도구 이벤트로 나갔다")
         final = next(e for e in ev if e["type"] == "final")
         self.assertEqual((final["is_error"], final["data"]["lines"], final["turns"]), (False, ["가짜 agy 답"], 2))
         self.assertEqual(sum(1 for e in ev if e["type"] == "final"), 1)
         self.assertEqual(set(res.extras), {"timing", "estimate", "exit_code"})
         self.assertEqual(res.extras["estimate"]["usage"]["input_tokens"], 11)
         self.assertEqual(res.extras["timing"]["usage"]["output_tokens"], 7)
+        self.assertEqual(res.extras["timing"]["usage"]["cache_read_input_tokens"], 5)       # agy 의 필드 이름은 cache_read_tokens 다
+        self.assertIsNotNone(res.extras["timing"]["init_ms"])                                  # init 줄을 읽었다
+        self.assertIsNotNone(res.extras["timing"]["result_ms"])
 
     def test_run_uses_a_fresh_empty_folder_and_the_safety_flags(self):
         rig = Rig(self, "ok", env={**os.environ, "ANTHROPIC_API_KEY": SENTINEL, "GEMINI_API_KEY": SENTINEL, "OPENAI_API_KEY": SENTINEL})
@@ -234,13 +330,17 @@ class ExecutorRunTest(unittest.TestCase):
         (row,) = rig.rows("p")
         self.assertNotEqual(Path(row["cwd"]).resolve(), shared.resolve())
         self.assertEqual(list(shared.iterdir()), [])
-        self.assertEqual(sorted(row["cwd_files"]), ["mcp.json", "settings.json"])
-        self.assertEqual(row["settings"], {"permissions": {"deny": ["command(*)"]}})
+        self.assertEqual(sorted(row["cwd_files"]), [".agents", "settings.json"])
+        self.assertEqual(row["plugin_files"], ["mcp_config.json", "plugin.json"])
+        self.assertEqual(row["plugin_json"], {"name": "wask"})
+        self.assertEqual(row["mcp_config"], {"mcpServers": {"wowlocal": {"command": "py", "args": ["a"]}}})
+        self.assertEqual(row["settings"], {"permissions": {"deny": ["command(*)"], "allow": ["mcp(wask_wowlocal/lookup)"]}})
         self.assertEqual(row["mcp_servers"], ["wowlocal"])
         self.assertEqual(row["output_format"], "stream-json")
         self.assertEqual(row["model"], "gem-x")
-        for flag in ("--sandbox", "--print-timeout", "--json-schema", "--settings", "--mcp-config"):
+        for flag in ("--sandbox", "--print-timeout", "--json-schema", "--settings"):
             self.assertIn(flag, row["flags"])
+        self.assertNotIn("--mcp-config", row["flags"])
         names = {n.upper() for n in row["env_names"]}
         for bad in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"):
             self.assertNotIn(bad, names)
@@ -296,9 +396,10 @@ class ExecutorRunTest(unittest.TestCase):
         rig.run()
         (row,) = rig.rows("p")
         self.assertEqual(row["cwd_files"], ["settings.json"])
+        self.assertEqual(row["plugin_files"], [])
         self.assertNotIn("--model", row["flags"])
         self.assertIsNone(row["model"])
-        self.assertNotIn("--mcp-config", row["flags"])
+        self.assertEqual(row["settings"], {"permissions": {"deny": ["command(*)"]}})
 
     def test_auth_failure_in_the_result_emits_no_final_and_is_classified(self):
         for scenario in ("auth_fail", "auth_fail_stderr"):
@@ -313,17 +414,69 @@ class ExecutorRunTest(unittest.TestCase):
                 self.assertIn(errors.AUTH_REQUIRED, errors.SALVAGE_SKIP)
 
     def test_every_disallowed_tool_step_discards_the_result_and_kills_the_process(self):
-        for scenario in ("agy_shell", "agy_shell_type", "agy_web", "agy_unlisted_tool"):
+        for scenario in ("agy_shell", "agy_shell_type", "agy_web", "agy_unlisted_tool", "agy_unprefixed_server", "agy_bare_mcp", "agy_resources",
+                         "agy_read_other", "agy_read_other_server", "agy_read_dotdot"):
             with self.subTest(scenario):
                 rig = Rig(self, scenario)
                 out = []
-                res, ev = rig.run(tools=(LOOKUP,), outcomes=out)
+                res, ev = rig.run(tools=(LOOKUP,), mcp=(McpServer("wowlocal", command="py"),), outcomes=out)
                 self.assertEqual((res.end, res.error.message), ("error", "isolation_violation"))
                 self.assertNotIn("final", types(ev), "버려야 할 결과가 하네스에 나갔다")
                 self.assertNotIn("tool_start", types(ev), "허용 밖 도구가 이벤트로 나갔다")
                 self.assertEqual(out, ["isolation_violation"])
                 self.assertEqual(errors.classify({"ok": False, "error": res.error.message}), errors.ISOLATION_VIOLATION)
                 self.assertEqual(set(res.extras), {"timing", "estimate", "exit_code"})
+
+    def test_the_schema_file_read_alone_is_not_a_violation_and_not_a_tool(self):
+        rig = Rig(self, "schema_read")
+        res, ev = rig.run(tools=(LOOKUP,), mcp=(McpServer("wowlocal", command="py"),))
+        self.assertEqual((res.end, res.error), ("completed", None))
+        self.assertNotIn("tool_start", types(ev))
+        self.assertIn("final", types(ev))
+        rig = Rig(self, "schema_read")                                   # 허용 서버가 없으면 같은 읽기도 허용하지 않는다
+        res, _ = rig.run(tools=(), mcp=())
+        self.assertEqual(res.error.message, "isolation_violation")
+
+    def test_a_tool_error_is_reported_as_a_failed_tool_end_and_the_run_goes_on(self):
+        rig = Rig(self, "mcp_tool_error")
+        res, ev = rig.run(tools=(LOOKUP,), mcp=(McpServer("wowlocal", command="py"),))
+        self.assertEqual(res.end, "completed")
+        end = next(e for e in ev if e["type"] == "tool_end")
+        self.assertEqual((end["ok"], end["name"]), (False, LOOKUP))
+        self.assertIn("boom", end["body"])
+
+    def test_a_tool_outside_the_request_is_a_violation_even_when_its_server_is_attached(self):
+        rig = Rig(self, "ok_tool")
+        out = []
+        res, ev = rig.run(tools=(), mcp=(McpServer("wowlocal", command="py"),), outcomes=out)
+        self.assertEqual(res.error.message, "isolation_violation")        # 허용 목록에 없는 도구를 부르려 했다
+        rig = Rig(self, "ok_tool")
+        res, ev = rig.run(tools=("mcp__wowlocal__other",), mcp=(McpServer("wowlocal", command="py"),))
+        self.assertEqual(res.error.message, "isolation_violation")        # 이 호출의 allow 규칙에 없는 도구
+
+    def test_the_tool_is_denied_by_agy_when_the_settings_lack_its_rule(self):
+        """가짜 agy 는 allow 규칙이 없으면 실제 agy 처럼 자동 거부한다: 어댑터가 규칙을 쓰지 않으면 이 시험이 깨진다."""
+        rig = Rig(self, "ok_tool")
+        with mock.patch.object(agy_cli, "allow_rules", return_value=[]):
+            out = []
+            res, ev = rig.run(tools=(LOOKUP,), mcp=(McpServer("wowlocal", command="py"),), outcomes=out)
+        self.assertEqual(res.end, "completed")
+        final = next(e for e in ev if e["type"] == "final")
+        self.assertEqual((final["is_error"], final["subtype"]), (True, "permission_denied"))
+        self.assertEqual(out, [])
+        self.assertTrue([e for e in ev if e["type"] == "tool_end" and not e["ok"]])
+
+    def test_without_the_plugin_file_the_server_is_not_ready(self):
+        rig = Rig(self, "ok_tool")
+        res, ev = rig.run(tools=(LOOKUP,), mcp=())                        # 서버 설정 없이 도구를 부르려 하면 가짜가 "not ready" 로 응답한다
+        end = next(e for e in ev if e["type"] == "tool_end")
+        self.assertFalse(end["ok"])
+        self.assertIn("not ready", end["body"])
+
+    def test_the_fake_rejects_flags_real_agy_does_not_define(self):
+        r = subprocess.run([sys.executable, str(FAKE_AGY), "-p", "x", "--mcp-config", "m.json"], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("flags provided but not defined", r.stderr)
 
     def test_a_listed_tool_with_a_bare_name_is_a_violation(self):
         rig = Rig(self, "ok_tool")
@@ -349,7 +502,7 @@ class ExecutorRunTest(unittest.TestCase):
         rig = Rig(self, "failed_result")
         res, ev = rig.run()
         final = next(e for e in ev if e["type"] == "final")
-        self.assertEqual((res.end, final["is_error"], final["subtype"]), ("completed", True, "failed"))
+        self.assertEqual((res.end, final["is_error"], final["subtype"]), ("completed", True, "error"))
         rig = Rig(self, "no_result_exit0")
         res, ev = rig.run()
         self.assertEqual((res.end, res.error.kind, res.error.message), ("error", "no_result", "no result (exit 0)"))
@@ -357,7 +510,7 @@ class ExecutorRunTest(unittest.TestCase):
 
     def test_garbage_lines_become_heartbeats(self):
         rig = Rig(self, "garbage_lines")
-        res, ev = rig.run(tools=(LOOKUP,))
+        res, ev = rig.run(tools=(LOOKUP,), mcp=(McpServer("wowlocal", command="py"),))
         self.assertEqual(res.end, "completed")
         self.assertGreaterEqual(types(ev).count("heartbeat"), 3)
 
@@ -834,6 +987,20 @@ class RuntimeWiringTest(unittest.TestCase):
         self.assertEqual(rt.status.get(ROUTE).state, "logged_in")
         self.assertEqual(len(rig.rows("p")), 1)
 
+    def test_the_harness_request_reaches_agy_with_the_default_model_the_plugin_and_exact_allow_rules(self):
+        rig, rt = self.rt("ok")
+        res = rt.resolve(ROUTE).ask_fn(GOOD, wowdb=True, timeout=60)
+        self.assertTrue(res["ok"], res)
+        (row,) = rig.rows("p")
+        self.assertEqual(row["model"], "gemini-4-hydrogen-low")                           # 선택에 모델이 없으면 카탈로그 기본
+        self.assertIn("wowdb", row["mcp_servers"])
+        allow = row["settings"]["permissions"]["allow"]
+        self.assertIn("mcp(wask_wowdb/search)", allow)
+        self.assertTrue(all(r.startswith("mcp(wask_") and "*" not in r for r in allow), allow)
+        self.assertEqual(row["settings"]["permissions"]["deny"], ["command(*)"])
+        self.assertNotIn("--mcp-config", row["flags"])
+        self.assertEqual(sorted(row["plugin_files"]), ["mcp_config.json", "plugin.json"])
+
     def test_query_auth_failure_is_classified_and_blocks_the_next_query_at_the_gate(self):
         rig, rt = self.rt("auth_fail")
         res = rt.resolve(ROUTE).ask_fn(GOOD, wowdb=False, timeout=60)
@@ -915,6 +1082,46 @@ class RuntimeWiringTest(unittest.TestCase):
 
 def connect_skip_salvage(res):
     return errors.skip_salvage(res)
+
+
+class ModelCatalogTest(unittest.TestCase):
+    """`agy models` 의 네 모델(1.5.26 관찰)이 카탈로그이고 기본은 low 다. 모델 id 는 `--model` 로 그대로 넘어가고 답 캐시 서명에 들어간다."""
+    IDS = ["gemini-4-hydrogen-low", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh"]
+
+    def test_catalog_lists_the_four_models_with_the_tier_labels(self):
+        from wask.connect import models
+        v = models.view(ROUTE)
+        self.assertEqual([m["id"] for m in v], self.IDS)
+        self.assertEqual([m["label"] for m in v], ["빠름", "표준", "깊음", "최고 깊이"])
+        self.assertEqual([m["class"] for m in v], ["fast", "standard", "deep", "deep"])
+        self.assertEqual([m["default"] for m in v], [True, False, False, False])
+        self.assertEqual(models.default_model(ROUTE), "gemini-4-hydrogen-low")
+        for i in self.IDS:
+            self.assertTrue(models.valid_model(ROUTE, i))
+        for bad in (None, "", "gemini-4-hydrogen", "gemini-4-hydrogen-max", "no-such-model"):
+            self.assertFalse(models.valid_model(ROUTE, bad), bad)
+
+    def test_a_stored_cli_default_selection_falls_back_to_the_default_model(self):
+        lenient = selection.lenient({"route": ROUTE, "models": {ROUTE: None, "claude.cli": "sonnet"}})
+        self.assertEqual(lenient["models"], {"claude.cli": "sonnet"})                  # 옛 선택(모델 없음)은 버린다
+        self.assertEqual(selection.model_for({"selection": {"route": ROUTE, "models": {ROUTE: None}}}, ROUTE), "gemini-4-hydrogen-low")
+        with self.assertRaises(selection.SelectionInvalid):
+            selection.normalize({"route": ROUTE, "models": {ROUTE: None}})
+        self.assertEqual(selection.normalize({"route": ROUTE, "models": {ROUTE: self.IDS[3]}})["models"], {ROUTE: self.IDS[3]})
+
+    def test_the_cache_signature_differs_per_model(self):
+        sigs = {sv.cache_route("gemini_agy", m) for m in self.IDS}
+        self.assertEqual(len(sigs), 4)
+
+    def test_the_model_id_reaches_agy_as_the_model_flag(self):
+        for model in self.IDS:
+            with self.subTest(model):
+                rig = Rig(self, "ok")
+                res, ev = rig.run(model=model)
+                self.assertEqual(res.end, "completed")
+                (row,) = rig.rows("p")
+                self.assertEqual(row["model"], model)
+                self.assertEqual(next(e for e in ev if e["type"] == "session")["model"], model)
 
 
 class SelectionRefusedTest(unittest.TestCase):

@@ -10,15 +10,19 @@
   `agy` 는 도구 루프를 소유하는 실행(deep·fast)에만 쓴다.
 - **작업 폴더는 실행마다 새 빈 폴더**다(`req.workdir` 를 쓰지 않는다: 그 폴더는 claude 가 쓰는 곳이라, 자동 승인 모드의 agy 가 거기에
   `.claude/settings.json` 이나 `.mcp.json` 을 쓰면 다음 `claude -p` 가 실행한다). 프로세스가 끝나면 지운다.
-- **격리는 허용 목록으로 본다.** 도구 이벤트의 이름이 `req.tools`(서버 이름을 붙인 몇 가지 꼴 포함)에 없으면 허용 밖이다. 허용 밖이면 프로세스를 끊고
+- **격리는 허용 목록으로 본다.** 도구 이벤트의 이름(MCP 호출은 `mcp__<서버>__<도구>` 로 바꾼 이름)이 `req.tools` 에 없으면 허용 밖이다. 허용 밖이면 프로세스를 끊고
   결과를 버리고(`final` 을 내지 않는다) `isolation_violation` 으로 끝낸다. `-p` 는 승인할 수 없는 셸 요청을 soft-deny 한 뒤 종료 코드 0 으로 끝내므로
   **종료 코드로 성공을 판단하지 않는다**: `result` 이벤트의 `status` 와 내용으로 판단한다.
 - 오류 분류는 `ErrorInfo.message` 에 분류 이름을 그대로 둔다(`auth_required`, `isolation_violation`, 스폰 거부 사유). `claude_runner` 가 그 문자열을
   결과의 `error` 로 내고 `connect.errors.classify` 가 분류로 바꾼다.
 
-**[미검증] 아래는 문서에 적힌 이벤트·플래그를 기준으로 한 값이고 실제 `agy` 로 확인하지 않았다(유료 관문, GATE 가 None 인 동안 활성 경로로 고를 수 없다).**
-`FLAG_*` 상수, `step_update` 이벤트의 모양(`step.id`, `step.status`, `step.tool`, `step.output`), 시스템 프롬프트를 요청 앞에 붙이는 방식,
-`OK_STATUSES` 가 한 곳에 모여 있다. 관문에서 실제 값을 확인하면 이 표만 고친다.
+**[관찰] agy 1.5.26 으로 확인한 것(2026-12-08)**: `--mcp-config` 플래그는 없다(미정의 플래그는 exit 2). 호출마다 도구(MCP)를 붙이는 방법은 실행 폴더의
+`.agents/plugins/wask/{plugin.json,mcp_config.json}`(워크스페이스 플러그인)이고 서버는 `wask_<이름>` 으로 붙는다. headless 는 허용 규칙이 없는 도구 요청을 자동 거부하므로
+`--settings` 의 `permissions.allow` 에 `mcp(wask_<서버>/<도구>)` 를 정확히 적는다. stream-json 줄은 `{"event": init|step_update|result, "<event>": {...}}` 꼴이다.
+MCP 호출은 `tool_name: call_mcp_tool`, `parameters.ServerName`·`ToolName` 으로 온다. 모델은 도구를 부르기 전에 agy 가 사용자 홈 아래에 쓴 도구 스키마 파일을 `read_file` 로 읽는다
+(그 파일만 허용한다: `schema_read_ok`).
+**[미검증]** `permissions.deny` 규칙과 `--sandbox` 가 셸 실행을 실제로 막는지(셸 실행을 시도하는 시험은 하지 않았다), 인증이 끊겼을 때의 오류 문구, 사용자 전역 설정(hooks·전역 MCP)이
+호출에 같이 적용되는 것(환경 변수로 막는 방법은 확인하지 못했다), 긴 무출력 구간(도구 호출 사이 수십 초)이 하네스의 멈춤 판정에 걸리는지.
 """
 from __future__ import annotations
 
@@ -33,74 +37,129 @@ import time
 from pathlib import Path
 
 from wask.executors.base import Capabilities, ErrorInfo, RunResult
-from wask.executors.claude_cli import kill_tree, mcp_config_json
+from wask.executors.claude_cli import kill_tree
 
 CLI = "agy"                                  # popen 의 argv[0]. 생성 래퍼가 찾은 실행 파일 경로로 바꾼다
 PRINT_TIMEOUT_S = 180                        # `--print-timeout`(서비스의 기본 질의 한도와 같다) [설계 판단]
-CHECK_PRINT_TIMEOUT_S = 30                   # 연결 확인 호출의 한도
+CHECK_PRINT_TIMEOUT_S = 60                   # 연결 확인 호출의 한도 [관찰: 30초에 한 번 시간 초과, 60초에는 성공]
 CHECK_PROMPT = "OK 라고만 답해."              # 가장 짧은 모델 호출(연결 확인 한 번, C13) [설계 판단]
 SINGLE_SHOT_TIERS = ("salvage", "verify", "judge")   # 도구 없는 단발 호출 등급: 이 경로에서는 만들지 않는다
 KILL_GRACE_S = 3.0
 STDERR_KEEP = 4096                           # 오류 문구 판정용으로 stderr 끝부분만 메모리에 둔다(어디에도 남기지 않는다)
 
-# ---- [미검증] 플래그(문서에 이름이 확인된 것은 -p, --output-format, --json-schema, --print-timeout, --sandbox) ----
+# ---- 플래그·설정 [관찰 agy 1.5.26] ----
 FLAG_SCHEMA = "--json-schema"
 FLAG_SANDBOX = "--sandbox"
-FLAG_MODEL = "--model"                       # [미검증] 모델 지정 플래그. 모델이 None(CLI 기본)이면 붙이지 않는다
-FLAG_MCP = "--mcp-config"                    # [미검증] 호출마다 MCP 서버를 주는 방법
-FLAG_SETTINGS = "--settings"                 # [미검증] permissions.deny 규칙을 주는 방법
-PERMISSIONS = {"permissions": {"deny": ["command(*)"]}}      # 36b 6.3: 셸 명령 거부 규칙
+FLAG_MODEL = "--model"                       # 모델이 None(CLI 기본)이면 붙이지 않는다
+FLAG_SETTINGS = "--settings"                 # 세션 전용 settings 객체(JSON 문자열 또는 파일 경로). 모르는 키는 `unknown setting` 으로 거부된다
+PERMISSIONS = {"permissions": {"deny": ["command(*)"]}}      # 36b 6.3: 셸 명령 거부 규칙 [미검증: 실제로 막는지]
+PLUGIN_NAME = "wask"                         # 실행 폴더의 워크스페이스 플러그인 이름. 이 이름이 서버 이름 앞에 붙는다(`wask_<서버>`)
+SERVER_PREFIX = PLUGIN_NAME + "_"
+PLUGIN_DIR = (".agents", "plugins", PLUGIN_NAME)
+SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")      # 허용 규칙·서버 이름에 쓸 수 있는 글자(규칙 문자열에 괄호·슬래시가 섞이지 않게)
+MCP_TOOL = "call_mcp_tool"                   # MCP 호출 단계의 도구 이름. 서버·도구는 parameters.ServerName·ToolName
+SCHEMA_READ_TOOLS = frozenset({"read_file", "view_file"})
 
-# ---- [미검증] 결과·이벤트 해석 ----
+# ---- 결과·이벤트 해석 [관찰] ----
 OK_STATUSES = frozenset({"success", "succeeded", "completed", "ok", "done"})
-AUTH_RE = re.compile(r"authentication required|auth_required|unauthenticated", re.I)   # 36b 8절: `authentication required`
+AUTH_RE = re.compile(r"authentication required|auth_required|unauthenticated|print mode: auth error", re.I)   # 36b 8절 + 바이너리 문구 [미검증: 실제 문구]
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
-# 도구 이름 필드 없이 `type` 만으로 도구 단계임을 알 수 있는 값(셸·파일·브라우저·웹). 허용 목록에 없으면 허용 밖이다.
-TOOL_STEP_TYPES = frozenset({"run_command", "command", "command_execution", "shell", "bash", "terminal", "file_edit", "file_write",
-                             "file_change", "write_file", "edit_file", "read_file", "file_read", "list_dir", "browser",
-                             "web_search", "web_fetch", "search_web", "read_url"})
-DONE_STATUSES = frozenset({"completed", "complete", "done", "success", "succeeded", "failed", "error", "denied", "cancelled"})
-FAIL_STATUSES = frozenset({"failed", "error", "denied", "cancelled"})
+USAGE_ALIASES = {"cache_read_input_tokens": "cache_read_tokens"}     # agy 의 필드 이름
+DONE_STATES = frozenset({"DONE", "COMPLETED", "COMPLETE", "SUCCESS", "SUCCEEDED", "ERROR", "FAILED", "DENIED", "CANCELLED"})
+FAIL_STATES = frozenset({"ERROR", "FAILED", "DENIED", "CANCELLED"})
 
-CAPS = Capabilities(owns_tool_loop=True, structured="schema", partial=False, tool_events=False, web="none",
-                    hard_isolation=False, cost="tokens")        # 36a 6절 표(관문 전 예상값 [미검증])
+CAPS = Capabilities(owns_tool_loop=True, structured="schema", partial=False, tool_events=True, web="none",
+                    hard_isolation=False, cost="tokens")        # 36a 6절 표. 도구 단계는 호출마다 이벤트로 온다 [관찰]
 
 
 # ---------------------------------------------------------------- 실행 인자
+MCP_NOTE = ("도구는 MCP 서버 `wask_<서버>` 의 도구다. 위에서 `mcp__<서버>__<도구>` 로 적힌 이름은 서버 `wask_<서버>`, 도구 `<도구>` 를 뜻한다. "
+            "도구를 부를 때 그 서버·도구 이름을 쓴다.")
+
+
 def compose_prompt(req) -> str:
-    """시스템 프롬프트를 지정하는 방법을 확인하지 못했으므로 요청 앞에 붙인다 [미검증, 설계 판단]. 시스템 프롬프트 바이트는 바꾸지 않는다."""
-    return f"[시스템 지침]\n{req.system}\n\n[요청]\n{req.prompt}" if req.system else req.prompt
+    """시스템 프롬프트를 지정하는 플래그가 없으므로 요청 앞에 붙인다 [설계 판단]. 시스템 프롬프트 바이트는 바꾸지 않는다.
+    도구가 붙는 호출에는 도구 이름 대응 한 줄을 덧붙인다(agy 는 서버 이름에 `wask_` 를 붙여 보인다)."""
+    sysmsg = f"{req.system}\n\n{MCP_NOTE}" if req.system and req.mcp_servers else req.system
+    return f"[시스템 지침]\n{sysmsg}\n\n[요청]\n{req.prompt}" if req.system else req.prompt
 
 
-def argv_for(req, *, mcp_path: str | None = None, settings_path: str | None = None, print_timeout: int = PRINT_TIMEOUT_S) -> list:
-    """RunRequest → argv(순수 함수, 골든 시험 대상). 파일 경로는 `prepare` 가 만든 것을 받는다."""
+def argv_for(req, *, settings_path: str | None = None, print_timeout: int = PRINT_TIMEOUT_S) -> list:
+    """RunRequest → argv(순수 함수, 골든 시험 대상). 파일 경로는 `prepare` 가 만든 것을 받는다. 도구(MCP) 설정은 인자가 아니라 실행 폴더 안 파일이다."""
     cmd = [CLI, "-p", compose_prompt(req), "--output-format", "stream-json"]
     if req.schema is not None:
         cmd += [FLAG_SCHEMA, json.dumps(req.schema, ensure_ascii=False)]
     cmd += ["--print-timeout", f"{int(print_timeout)}s", FLAG_SANDBOX]
     if settings_path:
         cmd += [FLAG_SETTINGS, settings_path]
-    if mcp_path:
-        cmd += [FLAG_MCP, mcp_path]
     if req.model:
         cmd += [FLAG_MODEL, str(req.model)]
     return cmd
 
 
-def write_settings(run_dir: str | os.PathLike) -> str:
+def split_tool(name) -> tuple | None:
+    """`mcp__<서버>__<도구>` → (서버, 도구). 이름 규칙에 맞지 않으면 None."""
+    parts = str(name).split("__", 2)
+    if len(parts) == 3 and parts[0] == "mcp" and SAFE_NAME.fullmatch(parts[1]) and SAFE_NAME.fullmatch(parts[2]):
+        return parts[1], parts[2]
+    return None
+
+
+def allow_rules(tools) -> list:
+    """허용 도구 → `permissions.allow` 규칙(도구마다 정확히 하나, 순서 유지). 내장 도구와 이름 규칙에 맞지 않는 항목은 규칙을 만들지 않는다(자동 거부)."""
+    out = []
+    for t in tools or ():
+        st = split_tool(t)
+        if st:
+            rule = f"mcp({SERVER_PREFIX}{st[0]}/{st[1]})"
+            if rule not in out:
+                out.append(rule)
+    return out
+
+
+def settings_doc(tools=()) -> dict:
+    doc = {"permissions": {"deny": list(PERMISSIONS["permissions"]["deny"])}}
+    allow = allow_rules(tools)
+    if allow:
+        doc["permissions"]["allow"] = allow
+    return doc
+
+
+def write_settings(run_dir: str | os.PathLike, tools=()) -> str:
     p = Path(run_dir) / "settings.json"
-    p.write_text(json.dumps(PERMISSIONS), encoding="utf-8")
+    p.write_text(json.dumps(settings_doc(tools)), encoding="utf-8")
     return str(p)
 
 
+def mcp_servers_doc(servers) -> dict:
+    """McpServer 목록 → 플러그인 `mcp_config.json`(허용 키만: command, args, env, url). 서버 순서 유지. 이름 규칙에 맞지 않는 서버는 뺀다."""
+    out = {}
+    for s in servers or ():
+        if not SAFE_NAME.fullmatch(str(s.name)):
+            continue
+        if s.url and not s.command:
+            out[s.name] = {"url": s.url}
+        else:
+            ent = {"command": str(s.command), "args": [str(a) for a in s.args]}
+            if s.env:
+                ent["env"] = {str(k): str(v) for k, v in s.env}
+            out[s.name] = ent
+    return {"mcpServers": out}
+
+
+def write_plugin(run_dir: str | os.PathLike, servers) -> Path:
+    d = Path(run_dir).joinpath(*PLUGIN_DIR)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "plugin.json").write_text(json.dumps({"name": PLUGIN_NAME}), encoding="utf-8")
+    (d / "mcp_config.json").write_text(json.dumps(mcp_servers_doc(servers), ensure_ascii=False), encoding="utf-8")
+    return d
+
+
 def prepare(req, run_dir: str | os.PathLike) -> list:
-    """실행 폴더에 설정·MCP 설정 파일을 쓰고 argv 를 만든다."""
-    mcp_path = None
+    """실행 폴더에 설정·플러그인(MCP) 파일을 쓰고 argv 를 만든다."""
     if req.mcp_servers:
-        p = Path(run_dir) / "mcp.json"
-        p.write_text(mcp_config_json(req.mcp_servers), encoding="utf-8")
-        mcp_path = str(p)
-    return argv_for(req, mcp_path=mcp_path, settings_path=write_settings(run_dir))
+        write_plugin(run_dir, req.mcp_servers)
+    return argv_for(req, settings_path=write_settings(run_dir, req.tools))
 
 
 def check_argv(run_dir: str | os.PathLike) -> list:
@@ -165,7 +224,7 @@ def final_fields(ev: dict) -> dict:
     is_error = result_state(ev) != "ok"
     subtype = st or "error"
     if is_error and not ev.get("error") and st in OK_STATUSES:
-        subtype = "empty_result"
+        subtype = "permission_denied" if ev.get("denied_actions") else "empty_result"   # 허용 규칙이 없는 도구 요청은 자동 거부되고 응답이 비어 온다
     dur = ev.get("duration_seconds")
     return {"type": "final", "is_error": is_error, "subtype": subtype, "data": so if isinstance(so, dict) else None,
             "text": resp if isinstance(resp, str) else None, "cost_usd": None,
@@ -176,39 +235,68 @@ def final_fields(ev: dict) -> dict:
 def _usage(ev) -> dict:
     u = ev.get("usage") if isinstance(ev, dict) else None
     u = u if isinstance(u, dict) else {}
-    return {k: _int(u.get(k)) for k in USAGE_KEYS}
+    return {k: _int(u.get(k, u.get(USAGE_ALIASES.get(k)))) for k in USAGE_KEYS}
 
 
 # ---------------------------------------------------------------- 정규 이벤트
 def allowed_names(tools) -> frozenset:
-    """허용 도구 이름 집합. `mcp__<서버>__<도구>` 는 서버 이름을 붙인 몇 가지 꼴(`서버__도구`, `서버.도구`, `서버/도구`, `서버:도구`)도 허용한다 [미검증].
-    맨 도구 이름(서버 없이)은 허용하지 않는다(내장 도구와 이름이 겹칠 수 있다)."""
-    out = set()
-    for t in tools or ():
-        t = str(t)
-        out.add(t)
-        parts = t.split("__", 2)
-        if t.startswith("mcp__") and len(parts) == 3 and parts[1] and parts[2]:
-            srv, tool = parts[1], parts[2]
-            out |= {f"{srv}__{tool}", f"{srv}.{tool}", f"{srv}/{tool}", f"{srv}:{tool}"}
-    return frozenset(out)
+    """허용 도구 이름 집합. 이름은 `mcp__<서버>__<도구>`(정규 꼴) 그대로다. 파서는 agy 의 `call_mcp_tool` 호출을 이 꼴로 바꿔 비교한다."""
+    return frozenset(str(t) for t in tools or ())
 
 
-def step_tool(step) -> str | None:
-    """단계가 도구 호출이면 그 이름. 도구 이름 필드(`tool`, `tool_name`)가 있으면 그것, 없으면 `type`·`kind` 가 도구 단계 값일 때 그 값."""
-    if not isinstance(step, dict):
+def event_payload(ev) -> dict | None:
+    """원시 줄 → (종류, 내용)의 내용. `{"event": "step_update", "step_update": {...}}` 는 안쪽 dict, 없으면 줄 자체를 쓴다."""
+    if not isinstance(ev, dict):
         return None
-    for k in ("tool", "tool_name"):
-        v = step.get(k)
-        if isinstance(v, dict):
-            v = v.get("name")
-        if isinstance(v, str) and v:
-            return v
-    for k in ("type", "kind"):
-        v = step.get(k)
-        if isinstance(v, str) and v.lower() in TOOL_STEP_TYPES:
-            return v
-    return None
+    inner = ev.get(event_kind(ev))
+    return inner if isinstance(inner, dict) else ev
+
+
+def event_kind(ev) -> str | None:
+    if not isinstance(ev, dict):
+        return None
+    k = ev.get("event", ev.get("type"))
+    return k if isinstance(k, str) else None
+
+
+def step_tool(su) -> str | None:
+    """단계가 도구 호출이면 정규 이름, 아니면 None. MCP 호출(`call_mcp_tool`)은 서버가 `wask_` 로 시작하면 `mcp__<서버>__<도구>`, 아니면 허용 밖 이름
+    (`agy_mcp:<서버>/<도구>`), 서버·도구를 읽을 수 없으면 `call_mcp_tool` 그대로다. 도구 이름이 없는 `tool` 단계는 `tool` 이다(허용 밖)."""
+    if not isinstance(su, dict):
+        return None
+    info = su.get("tool_info") if isinstance(su.get("tool_info"), dict) else {}
+    name = su.get("tool_name")
+    if not (isinstance(name, str) and name):
+        name = info.get("name")
+    if not (isinstance(name, str) and name):
+        return "tool" if su.get("step_type") == "tool" else None
+    if name == MCP_TOOL:
+        params = info.get("parameters") if isinstance(info.get("parameters"), dict) else {}
+        srv, tool = params.get("ServerName"), params.get("ToolName")
+        if isinstance(srv, str) and isinstance(tool, str) and srv and tool:
+            if srv.startswith(SERVER_PREFIX) and len(srv) > len(SERVER_PREFIX):
+                return f"mcp__{srv[len(SERVER_PREFIX):]}__{tool}"
+            return f"agy_mcp:{srv}/{tool}"
+    return name
+
+
+def schema_read_ok(su, servers) -> bool:
+    """agy 가 MCP 도구를 부르기 전에 읽는 도구 스키마 파일인가. 읽기 도구이고 경로가 `<..>/.gemini/antigravity-cli/mcp/wask_<허용 서버>/<파일>.json`
+    꼴이며 `..` 이 없을 때만 참이다. 다른 파일을 읽는 것은 허용하지 않는다."""
+    info = su.get("tool_info") if isinstance(su.get("tool_info"), dict) else {}
+    name = su.get("tool_name") if isinstance(su.get("tool_name"), str) else info.get("name")
+    if name not in SCHEMA_READ_TOOLS:
+        return False
+    params = info.get("parameters") if isinstance(info.get("parameters"), dict) else {}
+    path = next((params[k] for k in ("Path", "path", "AbsolutePath", "file_path") if isinstance(params.get(k), str)), None)
+    if not path:
+        return False
+    seg = path.replace("\\", "/").split("/")
+    if ".." in seg or len(seg) < 6 or not seg[-1].lower().endswith(".json"):
+        return False
+    srv = seg[-2]
+    return ([x.lower() for x in seg[-5:-2]] == [".gemini", "antigravity-cli", "mcp"] and srv.startswith(SERVER_PREFIX)
+            and srv[len(SERVER_PREFIX):] in servers)
 
 
 class RawEventParser:
@@ -217,6 +305,7 @@ class RawEventParser:
 
     def __init__(self, allow=frozenset()):
         self.allow = frozenset(allow)
+        self.servers = frozenset(st[0] for st in (split_tool(t) for t in self.allow) if st)   # 허용 서버(스키마 파일 읽기 판정용)
         self.violation: str | None = None
         self.n_tools = 0
         self._started: dict = {}        # 단계 id → 도구 이름
@@ -224,35 +313,37 @@ class RawEventParser:
         self._nb = 0
 
     def feed(self, ev) -> list:
-        if not isinstance(ev, dict):
-            return [{"type": "heartbeat"}]
-        t = ev.get("type")
-        if t == "init":
-            return [{"type": "session", "model": ev.get("model") if isinstance(ev.get("model"), str) else None, "n_tools": 0}]
-        if t == "step_update":
-            return self._step(ev.get("step") if isinstance(ev.get("step"), dict) else ev) or [{"type": "heartbeat"}]
+        kind, body = event_kind(ev), event_payload(ev)
+        if kind == "init":
+            return [{"type": "session", "model": body.get("model") if isinstance(body.get("model"), str) else None, "n_tools": 0}]
+        if kind == "step_update":
+            return self._step(body) or [{"type": "heartbeat"}]
         return [{"type": "heartbeat"}]
 
-    def _step(self, step: dict) -> list:
-        name = step_tool(step)
+    def _step(self, su: dict) -> list:
+        name = step_tool(su)
         if name is None:
             return []
+        if schema_read_ok(su, self.servers):
+            return []                  # agy 가 스스로 하는 도구 스키마 읽기: 증거도 도구 수도 아니다
         if name not in self.allow:
             self.violation = name[:64]
             return []
-        sid = str(step.get("id") or step.get("step_id") or f"s{len(self._started) + 1}")
-        status = str(step.get("status") or "").lower()
+        sid = str(su.get("step_index") if su.get("step_index") is not None else f"s{len(self._started) + 1}")
+        state = str(su.get("state") or "").upper()
+        info = su.get("tool_info") if isinstance(su.get("tool_info"), dict) else {}
         out = []
         if sid not in self._started:
             self._started[sid] = name
             self._nb += 1
             self.n_tools += 1
-            out.append({"type": "tool_start", "id": sid, "name": name, "input": step.get("input"), "batch": self._nb, "answer": False})
-        if status in DONE_STATUSES and sid not in self._ended:
+            params = info.get("parameters") if isinstance(info.get("parameters"), dict) else {}
+            out.append({"type": "tool_start", "id": sid, "name": name, "input": params.get("Arguments", params), "batch": self._nb, "answer": False})
+        if state in DONE_STATES and sid not in self._ended:
             self._ended.add(sid)
-            body = step.get("output") if "output" in step else step.get("result")
+            body = info["output"] if "output" in info else info.get("error")
             body = body if isinstance(body, str) else (json.dumps(body, ensure_ascii=False) if body is not None else None)
-            out.append({"type": "tool_end", "id": sid, "name": name, "ok": status not in FAIL_STATUSES, "body": body,
+            out.append({"type": "tool_end", "id": sid, "name": name, "ok": state not in FAIL_STATES, "body": body,
                         "body_kind": "full" if body is not None else "none", "answer": False})
         return out
 
@@ -360,12 +451,13 @@ class AgyCliExecutor:
             if not isinstance(ev, dict):
                 emit({"type": "heartbeat"})      # 깨진 줄도 출력이 왔다는 사실(멈춤 판정 시계)은 남긴다
                 continue
-            if ev.get("type") == "result":
-                result, result_ms = ev, ms
-                if result_state(ev) == "ok":
-                    emit(final_fields(ev))
+            kind = event_kind(ev)
+            if kind == "result":
+                result, result_ms = event_payload(ev), ms
+                if result_state(result) == "ok":
+                    emit(final_fields(result))
                 break
-            if ev.get("type") == "init" and init_ms is None:
+            if kind == "init" and init_ms is None:
                 init_ms = ms
             evs = parser.feed(ev)
             if parser.violation is not None:     # 허용 밖 도구: 이 줄의 이벤트와 결과를 버리고 프로세스를 끊는다
