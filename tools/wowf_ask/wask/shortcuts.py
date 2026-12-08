@@ -1,9 +1,10 @@
-"""바탕화면·시작 메뉴 바로가기(`.lnk`)와 아이콘(`.ico`)의 계획, 만들기, 제거, 점검(docs/36c 8절). `wask install`, `wask uninstall`, `wask doctor` 가 쓴다. Windows 전용.
+"""바탕화면·시작 메뉴 바로가기와 아이콘(`.ico`)의 계획, 만들기, 제거, 점검(docs/36c 8절). `wask install`, `wask uninstall`, `wask doctor` 가 쓴다.
+Windows 는 바탕화면과 시작 메뉴의 `.lnk`, macOS 는 바탕화면의 `와스크.command` 하나다(`launcher` 가 OS 로 한 번 고른다. 기록 모양과 제거 규칙은 같다).
 
 이 모듈은 계산과 파일 동작만 하고 출력하지 않는다(문구는 cli.py). **서비스 실행 경로(`wask serve`, 감사 훅이 걸리는 경로)는 이 모듈을 가져오지 않는다.**
-자식 프로세스(PowerShell)는 이 모듈의 `_ps` 한 곳에서만, 설치·제거 명령이 부를 때만 띄운다(`subprocess` 는 그 안에서 늦게 가져온다).
+자식 프로세스(PowerShell)는 이 모듈의 `_ps` 한 곳에서만, 설치·제거 명령이 부를 때만 띄운다(`subprocess` 는 그 안에서 늦게 가져온다). macOS 쪽은 자식 프로세스 없이 파일만 읽고 쓴다.
 
-규칙 `[설계 판단]`:
+규칙 `[설계 판단]`(Windows `.lnk`. macOS `.command` 는 `CommandLauncher` 에 적는다):
 - `.lnk` 는 PowerShell `WScript.Shell` COM 으로 만든다(새 의존 없음). 바탕화면과 시작 메뉴 프로그램 폴더는 셸 API(`[Environment]::GetFolderPath`)로 얻는다
   (OneDrive 로 옮겨진 바탕화면 대비). 대상은 `waskw.exe`(`wask.exe` 와 같은 폴더), 작업 폴더는 사용자 데이터 폴더, 아이콘은 사용자 데이터 폴더로 복사한 `.ico` 다.
 - 만들 때는 덮어쓰지 않는다. 같은 이름의 것이 있으면 (1) 같은 대상이면 건너뛰고(같음), (2) 연결 기록에 있는 우리 바로가기이고 대상이 기록과 같으면(건드린 적 없음) 다시 만들고,
@@ -15,33 +16,90 @@ from __future__ import annotations
 
 import base64
 import os
+import shlex
 import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 from wask.addon_link import is_link, same_path
+from wask.host import DARWIN, host_for
 
 LNK_NAME = "와스크.lnk"                     # 만드는 바로가기의 파일 이름(정식 변형만)
+COMMAND_NAME = "와스크.command"             # macOS: 바탕화면에 두는 시작 파일(Finder 에서 두 번 누르면 터미널이 bash 로 연다)
 ICO_NAME = "wask.ico"                       # 원본(대시보드 폴더)과 사용자 데이터 폴더 안 사본의 이름
 WINDOW_EXE = "waskw.exe"                    # 창 시작 파일(`wask.exe` 와 같은 폴더)
+MAC_WINDOW_EXE = "waskw"                    # macOS 의 창 시작 파일(`wask` 와 같은 `bin` 폴더)
 DESCRIPTION = "와스크(Wask): WoW Forever 질문 도우미"
 KINDS = ("desktop", "programs")             # 바탕화면, 시작 메뉴 프로그램 폴더
 KIND_LABEL = {"desktop": "바탕화면", "programs": "시작 메뉴"}
 PS_TIMEOUT = 30                             # 초
 _CREATE_NO_WINDOW = 0x08000000
+COMMAND_HEAD = "#!/bin/bash\n"
+COMMAND_MAX_BYTES = 4096                    # 이보다 큰 `.command` 는 우리가 쓴 것이 아니다
 
 
 class ShortcutError(RuntimeError):
     """사용자에게 그대로 보일 수 있는 오류(PowerShell 없음·실패, 위치를 얻지 못함 등)."""
 
 
+# ---------------------------------------------------------------- OS 별 바로가기의 모양
+class LnkLauncher:
+    """Windows: 바탕화면과 시작 메뉴의 `.lnk`. 위치·읽기·만들기는 아래 PowerShell 함수를 부를 때마다 이름으로 찾는다(시험이 그 함수들을 바꿔 끼운다)."""
+    file_name, exe_name, kinds = LNK_NAME, WINDOW_EXE, KINDS
+
+    def folders(self) -> dict:
+        return known_folders()
+
+    def read(self, paths_) -> list:
+        return read_targets(paths_)
+
+    def create(self, paths_, target, cwd, icon) -> None:
+        create_lnks(paths_, target, cwd, icon)
+
+
+class CommandLauncher:
+    """macOS: 바탕화면의 `와스크.command` 하나(시작 메뉴에 해당하는 것은 만들지 않는다). 내용은 `#!/bin/bash` 와 창 시작 파일을 `exec` 하는 한 줄이고
+    경로는 `shlex.quote` 로 감싸 셸이 아무것도 펼치지 않는다. 실행 권한(0755)을 준다. 대상은 이 모양 그대로인 파일에서만 읽는다(그 밖은 남의 파일).
+    작업 폴더와 아이콘은 파일에 넣지 않는다(`.ico` 는 기록 모양을 Windows 와 같게 두려고 복사만 한다). `desktop` 은 시험이 주입하는 자리다(기본 `~/Desktop`)."""
+    file_name, exe_name, kinds = COMMAND_NAME, MAC_WINDOW_EXE, ("desktop",)
+
+    def __init__(self, desktop=None):
+        self.desktop = desktop
+
+    def folders(self) -> dict:
+        p = Path(self.desktop) if self.desktop is not None else Path.home() / "Desktop"
+        if not p.is_absolute() or not p.is_dir():
+            raise ShortcutError(f"바탕화면 폴더를 찾지 못했습니다({p})")
+        return {"desktop": p}
+
+    def read(self, paths_) -> list:
+        return [command_target(p) for p in paths_]
+
+    def create(self, paths_, target, cwd, icon) -> None:
+        for p in paths_:
+            write_command(p, target)
+
+
+LNK = LnkLauncher()
+
+
+def launcher(host=None):
+    """이 OS 의 바로가기 모양. OS 로 가르는 곳은 여기 하나다(macOS 밖은 Windows 모양이고, Windows 도 아니면 PowerShell 단계가 ShortcutError 로 멈춘다)."""
+    return CommandLauncher() if (host or host_for()).id == DARWIN else LNK
+
+
 # ---------------------------------------------------------------- 대상, 아이콘 원본
-def window_exe(executable=None) -> Path | None:
-    """창 시작 파일 `waskw.exe`: 실행 중인 인터프리터와 같은 폴더(uv 도구 환경의 `Scripts`, `wask.exe` 가 있는 곳). 없으면 None.
+def window_exe(executable=None, host=None) -> Path | None:
+    """창 시작 파일(Windows `waskw.exe`, macOS `waskw`): 실행 중인 인터프리터와 같은 폴더(uv 도구 환경의 `Scripts`·`bin`, `wask` 가 있는 곳). 없으면 None.
     시험이 위치를 주입하는 자리다(`sys.executable` 대신 `executable`)."""
-    exe = Path(executable or sys.executable).parent / WINDOW_EXE
+    exe = Path(executable or sys.executable).parent / launcher(host).exe_name
     return exe if exe.is_file() else None
+
+
+def folders(host=None) -> dict:
+    """{종류: 폴더}: 이 OS 에서 바로가기를 둘 곳(읽기만 한다). 얻지 못하면 ShortcutError."""
+    return launcher(host).folders()
 
 
 def icon_source(paths) -> Path:
@@ -143,6 +201,32 @@ def create_lnks(paths_, target, cwd, icon) -> None:
         raise ShortcutError("바로가기를 모두 만들지 못했습니다")
 
 
+# ---------------------------------------------------------------- macOS `.command` (자식 프로세스 없음)
+def command_text(target) -> str:
+    return f"{COMMAND_HEAD}exec {shlex.quote(str(target))}\n"
+
+
+def command_target(path) -> str | None:
+    """`command_text` 모양 그대로인 파일이면 그 대상, 아니면 None(없음, 읽지 못함, 남의 파일)."""
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read(COMMAND_MAX_BYTES + 1)
+        text = raw.decode("utf-8")
+        args = shlex.split(text[len(COMMAND_HEAD) + len("exec "):]) if text.startswith(COMMAND_HEAD + "exec ") else []
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    return args[0] if len(raw) <= COMMAND_MAX_BYTES and len(args) == 1 and command_text(args[0]) == text else None
+
+
+def write_command(path, target) -> None:
+    """`.command` 를 임시 파일에 쓰고 실행 권한을 준 뒤 교체한다(같은 이름이 있으면 덮어쓰므로 호출하는 쪽이 계획에서 거른다)."""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(command_text(target), encoding="utf-8", newline="\n")
+    os.chmod(tmp, 0o755)
+    os.replace(tmp, path)
+
+
 # ---------------------------------------------------------------- 아이콘 복사
 def copy_icon(src, dst) -> bool:
     """`.ico` 를 사용자 데이터 폴더로 복사한다(임시 파일에 쓴 뒤 교체). 이미 같은 내용이면 쓰지 않고 False. 연결이나 폴더가 이름을 차지하면 ShortcutError."""
@@ -187,14 +271,15 @@ class LnkItem:
     detail: str = ""
 
 
-def plan_install(folders: dict, exe, sc: dict | None) -> list:
+def plan_install(folders: dict, exe, sc: dict | None, host=None) -> list:
     """각 위치의 현재 상태(읽기만 한다). new: 없음. same: 이미 같은 대상. stale: 기록에 있는 우리 것인데 대상이 옮겨졌고 건드린 적이 없어 다시 만든다.
     conflict: 남의 것(연결·폴더, 다른 대상, 기록에 없는 다른 대상)이라 건드리지 않는다."""
+    lk = launcher(host)
     rec = {os.path.normcase(os.path.abspath(x["path"])): x for x in record_files(sc)}
     items, existing = [], []
-    for kind in KINDS:
+    for kind in lk.kinds:
         folder = Path(folders[kind])
-        p = folder / LNK_NAME
+        p = folder / lk.file_name
         if not os.path.lexists(p):
             items.append(LnkItem(kind, p, folder, "new"))
         elif is_link(p) or not p.is_file():
@@ -203,7 +288,7 @@ def plan_install(folders: dict, exe, sc: dict | None) -> list:
             items.append(None)
             existing.append((len(items) - 1, kind, p, folder))
     if existing:
-        targets = read_targets([p for _, _, p, _ in existing])
+        targets = lk.read([p for _, _, p, _ in existing])
         for (i, kind, p, folder), t in zip(existing, targets):
             r = rec.get(os.path.normcase(os.path.abspath(p)))
             if t is not None and same_path(t, exe):
@@ -215,9 +300,10 @@ def plan_install(folders: dict, exe, sc: dict | None) -> list:
     return items
 
 
-def apply_install(items, exe, src_icon, dst_icon, cwd, prior: dict | None, save) -> dict | None:
+def apply_install(items, exe, src_icon, dst_icon, cwd, prior: dict | None, save, host=None) -> dict | None:
     """계획대로 만든다. 만들기 전에 기록부터 쓰고(`save(record_or_None)`) 만든 뒤 확인한 것만 남긴 기록을 다시 쓴다(중간에 멈춰도 만든 것이 기록에 있다).
     돌려주는 값은 최종 기록. 아이콘 복사와 바로가기 만들기가 실패하면 ShortcutError(그때까지의 기록은 이미 쓰였다)."""
+    lk = launcher(host)
     todo = [it for it in items if it.state in ("new", "stale")]
     same = [it for it in items if it.state == "same"]
     if not todo and not same:
@@ -237,12 +323,12 @@ def apply_install(items, exe, src_icon, dst_icon, cwd, prior: dict | None, save)
     err = None
     if todo:
         try:
-            create_lnks([it.path for it in todo], exe, cwd, dst_icon)
-        except ShortcutError as ex:
+            lk.create([it.path for it in todo], exe, cwd, dst_icon)
+        except (ShortcutError, OSError) as ex:
             err = ex
     final, made = list(base), 0
     try:
-        got = read_targets([it.path for it in todo]) if todo else []
+        got = lk.read([it.path for it in todo]) if todo else []
     except ShortcutError:
         got = [None] * len(todo)
     for it, t in zip(todo, got):
@@ -271,14 +357,15 @@ class RemoveItem:
     detail: str = ""
 
 
-def plan_uninstall(sc: dict | None) -> list:
+def plan_uninstall(sc: dict | None, host=None) -> list:
     """기록에 있는 바로가기만 본다. remove: 지운다. absent: 이미 없다(기록에서 뺀다). skip: 건드리지 않는다(이유를 단다, 기록에 남긴다).
-    지우는 조건: 이름이 `와스크.lnk` 이고, 위치가 기록한 폴더 바로 아래이고, 지금 연결이 아닌 보통 파일이고, 지금 대상이 기록한 대상과 같다.
-    대상을 읽지 못하면(PowerShell 오류) 모두 건드리지 않는다."""
+    지우는 조건: 이름이 이 OS 의 바로가기 이름(`와스크.lnk`, macOS `와스크.command`)이고, 위치가 기록한 폴더 바로 아래이고, 지금 연결이 아닌 보통 파일이고,
+    지금 대상이 기록한 대상과 같다. 대상을 읽지 못하면(PowerShell 오류) 모두 건드리지 않는다."""
+    lk = launcher(host)
     items, cand = [], []
     for x in record_files(sc):
         p = Path(x["path"])
-        if x["kind"] not in KINDS or p.name != LNK_NAME:
+        if x["kind"] not in lk.kinds or p.name != lk.file_name:
             items.append(RemoveItem(p, "skip", "이 도구가 만드는 이름이나 종류가 아니라 건드리지 않습니다"))
         elif not x["folder"] or not same_path(p.parent, x["folder"]):
             items.append(RemoveItem(p, "skip", "기록한 바탕화면·시작 메뉴 폴더 안이 아니라 건드리지 않습니다"))
@@ -291,7 +378,7 @@ def plan_uninstall(sc: dict | None) -> list:
             cand.append((len(items) - 1, p, x))
     if cand:
         try:
-            targets = read_targets([p for _, p, _ in cand])
+            targets = lk.read([p for _, p, _ in cand])
         except ShortcutError as ex:
             targets = None
             why = f"바로가기의 대상을 확인하지 못해 건드리지 않습니다({ex})"
@@ -354,7 +441,7 @@ def remaining(sc: dict | None, done: set) -> dict | None:
 
 # ---------------------------------------------------------------- 점검(wask doctor, 읽기만, 자식 프로세스 없음)
 def inspect(sc: dict | None, paths) -> tuple:
-    """(상태, 설명): ok | warn. 바로가기가 기록에 없으면 ok(선택 기능). 기록에 있으면 각 파일, 대상 `waskw.exe`, 아이콘이 있는지만 본다(대상 내용은 읽지 않는다)."""
+    """(상태, 설명): ok | warn. 바로가기가 기록에 없으면 ok(선택 기능). 기록에 있으면 각 파일, 대상 창 시작 파일, 아이콘이 있는지만 본다(대상 내용은 읽지 않는다)."""
     files = record_files(sc)
     if not files:
         return "ok", "만들지 않았습니다"

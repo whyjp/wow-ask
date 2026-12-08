@@ -51,6 +51,7 @@ wheel 의 데이터 폴더에 들어가는 것을 기준으로 한다(단일 패
 | **pystray** | 0.19.5 | **LGPL-3.0** | 트레이 |
 | Pillow | 13.0.0 | MIT-CMU(HPND 계열과 같은지 `[미검증]`) | pystray 의 아이콘 |
 | six | 1.17.0 | MIT | pystray 의 의존 |
+| pyobjc-core, pyobjc-framework-Cocoa·Quartz·WebKit·Security·UniformTypeIdentifiers | 13.1 | MIT(PyPI 메타데이터, 확인 2026-12-08) | pywebview·pystray 의 macOS 의존(36c 6.1.1) |
 
 - GNU 의 호환 목록 기준으로 LGPLv3, 수정 BSD, MIT, ISC, PSF, HPND 는 GPLv3 와 함께 쓸 수 있다. MIT-0 은 목록에 없고 가장 가까운 것이 Zero-clause BSD 다 `[인용 PK E3]`.
 - 와스크는 이 패키지들을 **동봉하지 않는다.** `uv tool install` 이 PyPI 에서 각자 받는다. 그래도 `NOTICE.md` 에 "실행 의존성" 절을 두고 이름, 버전 하한, 라이선스를 적는다. 의존을 더할 때 docs/33 7.1 의 3항(라이선스)을 이 표에 반영한다.

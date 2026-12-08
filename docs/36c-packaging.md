@@ -27,7 +27,7 @@
 | Smart App Control | uv 이슈 #22869(열림): SAC 가 uv 관리 Python 의 서명 없는 `python.exe` 를 막는다. 공식 설치판 Python 으로 우회했다는 보고가 있다. #7324(열림): 보안 제품이 gui-scripts 시작 파일을 격리 | `[인용 PK 2.3]`. 이 PC 에서 실제로 막히는지는 `[미검증]` |
 | 이름 | `wask`, `wow-ask`, `wowask`, `wask-wow`, `wowf-ask`, `wask-app` 등 14개가 미등록(404). `wasp`, `wak`, `wow` 는 등록돼 있다. 2026-12-06 에 `https://pypi.org/pypi/<이름>/json` 을 다시 조회해 `wow-ask`, `wask`, `wow-ask-data` 가 모두 404(미등록)임을 확인했다. 404 는 예약이 아니다. 유사 이름 거부 기준은 문서가 없다 | `[시험 PK 8]`, 2026-12-06 조회는 `[관찰]`, 거부 기준과 게시 시점의 선점은 `[미검증]` |
 | 게시 | Trusted Publishing 은 첫 게시 때 프로젝트를 만든다. yank 한 릴리스도 `==` 로 맞추면 설치된다. 삭제한 파일의 이름은 다시 쓸 수 없고 삭제된 프로젝트 이름은 남이 쓸 수 있다 | `[인용 PK 9]` |
-| 현재 저장소 | `pyproject.toml` 은 `name="wow-ask"`, `version="0.0.1"`, `requires-python=">=3.11"`, `dependencies=["pywebview>=6.2.1; sys_platform == 'win32'", "pystray>=0.19.5; sys_platform == 'win32'"]`, `[project.gui-scripts] waskw`. 앱 창 코드(10절)와 트레이 코드(11.4: `tray.py`, `tray_app.py`, `service_control.py`, `proc_identity.py`)가 있다 | `[관찰]` |
+| 현재 저장소 | `pyproject.toml` 은 `name="wow-ask"`, `version="0.0.1"`, `requires-python=">=3.11"`, `dependencies=["pywebview>=6.2.1; sys_platform == 'win32' or sys_platform == 'darwin'", "pystray>=0.19.5; sys_platform == 'win32' or sys_platform == 'darwin'"]`(2026-12-08 에 macOS 조건을 더했다, 6.1.1), `[project.gui-scripts] waskw`. 앱 창 코드(10절)와 트레이 코드(11.4: `tray.py`, `tray_app.py`, `service_control.py`, `proc_identity.py`)가 있다 | `[관찰]` |
 
 ## 2. 이름 (C2 확정)
 
@@ -524,7 +524,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 
 ### 5.4 OS 경계
 
-사용자 데이터 폴더 계산은 `wask_paths.user_data_root()` 한 함수 뒤에 있다. Windows 는 `%LOCALAPPDATA%\wask`(없으면 `~/AppData/Local/wask`)이고, 그 밖의 OS 는 `NotImplementedError` 다. macOS 후보 `~/Library/Application Support/wask` 는 구현하지 않았고 `[미검증]` 이다(36 의 Q9: 베타는 Windows 구현·시험만). 개발 배치는 이 함수를 부르지 않는다(시험이 막는다). 샌드박스와 junction, `.lnk`, DPAPI 같은 OS 동작은 6.1 의 표대로 경계 뒤에 두는 것이고 P2 는 사용자 데이터 폴더만 다룬다.
+사용자 데이터 폴더 계산은 `wask_paths.user_data_root()` 한 함수 뒤에 있다. Windows 는 `%LOCALAPPDATA%\wask`(없으면 `~/AppData/Local/wask`), macOS 는 `$HOME/Library/Application Support/wask`(`HOME` 이 없으면 `Path.home()`)이고, 그 밖의 OS 는 `NotImplementedError` 다. OS 별 기준 폴더는 `wask/host.py` 가 정한다(6.1.1). 36 의 Q9 는 베타의 구현·시험을 Windows 로 정했다. macOS 경로를 확인하는 수단은 단위 시험과 GitHub Actions 의 macOS 작업이다(6.1.1). 개발 배치는 이 함수를 부르지 않는다(시험이 막는다). 샌드박스와 junction, `.lnk`, DPAPI 같은 OS 동작은 6.1 의 표대로 경계 뒤에 두는 것이고 P2 는 사용자 데이터 폴더만 다룬다.
 
 ### 5.5 P2 에서 새로 찾은 의존(P3 가 이어받는다)
 
@@ -576,7 +576,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 - `uv tool uninstall` 만 하면 대상 없는 junction 이 남는다 `[시험]`. 그래서 제거는 `wask uninstall` 을 먼저 실행하게 안내하고, `wask doctor` 가 끊긴 링크를 찾아 알려 준다.
 - 게임 폴더에 쓰는 것은 이 링크뿐이고, **사용자가 `wask install` 을 직접 실행했을 때만** 만든다. 창이나 트레이가 스스로 만들지 않는다(Q10 으로 확정, 36의 1.4절).
 - **만들 때는 덮어쓰지 않는다**(`wask/addon_link.py`의 `plan_install`). 이미 같은 대상의 링크가 있으면 건너뛴다. 다른 대상의 링크나 연결이 아닌 폴더·파일이 있으면 그 이름과 대상을 보이고, 아무것도 만들지 않은 채 멈춘다(겹침 검사는 데이터를 풀기 전에 끝난다). 예외 두 가지: (1) 링크가 아닌 `WowAsk` 폴더에 `WowAsk.toc` 가 있으면 CurseForge 등 다른 방법으로 설치된 애드온이라 그대로 두고 슬롯 연결만 만든다(CurseForge 로 받은 사용자가 슬롯을 얻는 길이다. 이 폴더의 애드온 버전이 서비스와 다르면 6.2 의 표시 차이가 생길 수 있다 `[미검증]`). (2) 연결 기록에 있는 우리 연결이 같은 대상을 그대로 가리키지만 원본이 옮겨진 경우(패키지 폴더가 바뀜)는 링크만 지우고 다시 연결한다.
-- **연결 기록** `<쓰기 루트>\addon-links.json`: `{schema, tool, version, variant, addons, links: [{name, target}]}`. 쓰기 루트 바로 아래에 두는 이유: 슬롯과 같은 위치라 `--data-dir` 로 설치 위치를 옮기면 기록도 함께 옮겨가고, 쓰기 루트마다 기록이 따로라 설치마다 자기 연결만 안다. 임시 파일에 쓴 뒤 교체한다. 만들었거나 이미 같은 대상으로 있던 연결을 적는다(이미 같은 대상으로 있던 것은 우리가 만들 것과 같으므로 기록에 넣는다). 링크가 아닌 `WowAsk` 폴더는 적지 않는다. 기록의 `addons` 는 설치 때 확인한 AddOns 폴더이고, 그 부모의 부모가 다음 실행의 `저장된 게임 폴더`(7절 2번)다. 바로가기를 만들었으면 같은 파일에 `shortcuts` 항목이 더해진다: `{icon, files: [{kind, path, folder, target}]}`(`kind` 는 `desktop` 또는 `programs`, `folder` 는 만들 때 셸 API 가 알려 준 폴더, `target` 은 `waskw.exe`). `shortcuts` 항목이 없는 기록(바로가기를 만들지 않은 설치)도 그대로 읽힌다. 연결과 바로가기가 모두 비면 기록 파일을 지운다.
+- **연결 기록** `<쓰기 루트>\addon-links.json`: `{schema, tool, version, variant, addons, links: [{name, target}]}`. 쓰기 루트 바로 아래에 두는 이유: 슬롯과 같은 위치라 `--data-dir` 로 설치 위치를 옮기면 기록도 함께 옮겨가고, 쓰기 루트마다 기록이 따로라 설치마다 자기 연결만 안다. 임시 파일에 쓴 뒤 교체한다. 만들었거나 이미 같은 대상으로 있던 연결을 적는다(이미 같은 대상으로 있던 것은 우리가 만들 것과 같으므로 기록에 넣는다). 링크가 아닌 `WowAsk` 폴더는 적지 않는다. 기록의 `addons` 는 설치 때 확인한 AddOns 폴더이고, 그 부모의 부모가 다음 실행의 `저장된 게임 폴더`(7절 2번)다. 바로가기를 만들었으면 같은 파일에 `shortcuts` 항목이 더해진다: `{icon, files: [{kind, path, folder, target}]}`(`kind` 는 `desktop` 또는 `programs`, `folder` 는 만들 때 셸 API 가 알려 준 폴더, `target` 은 `waskw.exe`. macOS 는 `desktop` 하나이고 `target` 은 `waskw`, 8절). `shortcuts` 항목이 없는 기록(바로가기를 만들지 않은 설치)도 그대로 읽힌다. 연결과 바로가기가 모두 비면 기록 파일을 지운다.
 - **제거 경계**(`plan_uninstall`): 연결 기록에 있는 이름만 본다. 그 이름이 `WowAsk` 또는 `WowAskSlot001`~`256` 이어야 하고(기록이 손으로 바뀌어도 경로를 만들지 않는다), 지금 AddOns 의 그 이름이 링크이며, 지금 대상이 기록한 대상과 같고, 그 대상이 이 설치의 패키지 애드온 폴더(`WowAsk`) 또는 `<슬롯 루트>\<이름>`(슬롯)과 **정확히 같을 때** 링크 자체만 지운다(`os.rmdir` 이 junction 만 지운다). 기록에 없는 이름, 연결이 아닌 폴더·파일, 남의 대상, 형제 접두 이름(`WowAskSlot0010`, `WowAsk-dev`, `WowAskDevSlot001`)은 건드리지 않는다. 지운 것과 이미 없던 것은 기록에서 빼고, 건너뛴 것은 기록에 남긴다. 기록이 없으면 지우지 않는다(같은 대상의 연결이 있어도). 패키지 폴더가 옮겨진 뒤에는 `wask install` 이 우리 연결을 다시 연결하고, 그다음 `wask uninstall` 이 지운다.
 - **점검**(`wask doctor`, 읽기만): 정식 변형이면 연결 257개를 각각 `ok`(원본을 가리킴), `missing`, `broken`(끊긴 연결), `wrong`(다른 곳을 가리키거나 연결이 아님), `external`(링크가 아닌 `WowAsk` 폴더)로 센다. 끊긴 것이 있으면 실패(종료 코드 1), 일부만 있거나 다른 곳을 가리키는 것이 있으면 경고, 모두 있으면 정상이다. 설치 환경이면 `연결 기록` 줄이 따로 있어 기록과 연결의 불일치(기록에는 있으나 연결이 없거나 다른 것, 연결은 있으나 기록에 없는 것, 기록 없음, 기록 손상)를 경고로 알리고, `바로가기` 줄이 바로가기와 아이콘의 상태를 알린다(8절). 체크아웃에서 `--variant prod` 로 점검하면 기록이 없어도 원본 경로(`dev/WowAsk`, `dev/WowAskSlots`)와 대조한다. dev 변형은 `WowAsk-dev` 폴더와 TOC 만 본다.
 
@@ -584,17 +584,27 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 
 | 경계 | Windows | macOS |
 |---|---|---|
-| 애드온 링크 | 디렉터리 junction(관리자 권한 불필요) `[시험 PK 2.5]` | 심볼릭 링크 후보. 클라이언트가 링크된 애드온 폴더를 읽는지, 패키지 갱신 뒤 유지되는지 `[미검증]` |
-| 게임 클라이언트 경로와 실행 확인 | 기본 경로(5.3 의 `DEFAULT_GAME_ROOT`), `Wow.exe` 실행 확인 | 클라이언트 경로, 실행 파일 이름, 포에버 클라이언트의 mac 제공 여부 모두 `[미검증]` |
-| 사용자 데이터 폴더(슬롯, DB, 설정, 로그) | `%LOCALAPPDATA%\wask\` | `~/Library/Application Support/wask/` 후보 `[미검증]` |
-| 바로가기와 아이콘(C8) | `.lnk`(PowerShell `WScript.Shell` COM), `.ico` | `.app` 묶음이나 Dock 항목 같은 후보만 있다 `[미검증]` |
-| 트레이(C9) | pystray, Windows 트레이 | pystray 는 macOS 메뉴 막대를 지원한다고 알려져 있다 `[인용 PK 5]`. 메인 스레드 요구와 11.1 의 프로세스 모델이 맞는지 `[미검증]` |
-| 창 | pywebview + WebView2, 폴백 `msedge --app` | pywebview 의 macOS 백엔드(WebKit) 후보. 폴백 브라우저 `[미검증]` |
+| 애드온 링크 | 디렉터리 junction(관리자 권한 불필요) `[시험 PK 2.5]` | 심볼릭 링크(`addon_link.make_link`). 클라이언트가 링크된 애드온 폴더를 읽는지, 패키지 갱신 뒤 유지되는지 `[미검증]` |
+| 게임 클라이언트 경로와 실행 확인 | 기본 경로(5.3 의 `DEFAULT_GAME_ROOT`), `Wow.exe` 실행 확인 | `ps -ax -o comm=` 의 줄마다 마지막 경로 이름이 `Wow`, `Wow.exe`, `World of Warcraft` 중 하나면 실행 중으로 본다. 이 이름들은 `[미검증]` 이다. 기본 경로는 Windows 경로 그대로라 `--game-root` 나 `WOWF_GAME_ROOT` 로 준다. 클라이언트 경로와 포에버 클라이언트의 mac 제공 여부 `[미검증]` |
+| 사용자 데이터 폴더(슬롯, DB, 설정, 로그) | `%LOCALAPPDATA%\wask\` | `$HOME/Library/Application Support/wask/`. 개발 체크아웃의 빈 작업 폴더는 `$TMPDIR`(없으면 `/tmp`) 아래 |
+| 바로가기와 아이콘(C8) | `.lnk`(PowerShell `WScript.Shell` COM), `.ico` | 바탕화면의 `와스크.command` 하나(8절). Finder 에서 열 때의 모양 `[미검증]` |
+| 트레이(C9) | pystray, Windows 트레이 | pystray 는 macOS 메뉴 막대를 지원한다고 알려져 있다 `[인용 PK 5]`. 실제 Mac 의 메뉴 막대 표시, 메인 스레드 요구와 11.1 의 프로세스 모델이 맞는지 `[미검증]` |
+| 창 | pywebview + WebView2, 폴백 `msedge --app` | pywebview(WebKit, WebView2 확인은 건너뛴다). 폴백은 `/Applications`·`~/Applications` 의 Chrome, Edge, Chromium 을 `--app` 창으로, 그다음 기본 브라우저. 실제 창 `[미검증]` |
+| 창 단일 인스턴스, 오류 상자 | 이름 있는 뮤텍스와 기존 창 앞으로 가져오기, `MessageBoxW` | 사용자 임시 폴더의 잠금 파일에 `flock`. 기존 창을 앞으로 가져오지 못하고(두 번째 실행은 3초 기다린 뒤 "이미 실행 중" 안내로 끝난다) 오류는 상자 없이 로그에만 남는다(`wask app` 으로 콘솔에서 띄웠으면 콘솔에도). 창 포커스 `[미검증]` |
 | 실험 경로 자격 증명(C17) | DPAPI 암호화 파일 | Keychain 후보(36b 10.1) `[미검증]` |
-| 프로세스 트리 정리, 갱신 헬퍼 | Job Object, PowerShell 헬퍼(9절) | 프로세스 그룹과 셸 스크립트 후보 `[미검증]` |
+| 프로세스 트리 정리, 갱신 헬퍼 | Job Object, PowerShell 헬퍼(9절) | 서비스는 새 세션(`start_new_session`)으로 띄운다. `taskkill` 이 없어 트레이 `종료` 는 창에 닫기 요청을 보내지 못하고, 띄운 창 프로세스를 기다린 뒤 끝낸다. 종료 요청에 응하지 않는 서비스는 정체를 확인하지 못해 끝내지 않는다. 갱신 헬퍼 `[미검증]` |
 
 - 이 표에서 Windows 열은 베타의 구현 대상이고, macOS 열은 인터페이스가 그 구현을 막지 않는지 보는 설계 기준이다. **베타의 구현·시험은 Windows 만이다**(Q9, 사용자가 "Windows만(권고)"로 확정). macOS 는 인터페이스가 막지 않는지만 본다. 1.4절의 "macOS 후순위" 정책은 그대로다.
 - C8(`.lnk` 의 PowerShell COM), C17(DPAPI), Job Object, PowerShell 헬퍼는 Windows 전용이다.
+
+#### 6.1.1 macOS 호스트 (2026-12-08)
+
+macOS 호스트를 구현했다. 확인 수단은 GitHub Actions `macos-latest` 의 wheel 빌드·설치와 단위 시험(`.github/workflows/macos.yml`)이다. 실제 Mac 의 WoW 클라이언트로는 보지 않았다.
+
+- 경계 모듈은 `wask/host.py` 하나다. 위 문단의 `wask/platform/` 패키지나 OS 별 클래스 계층이 아니라, `Host(id, platform)` 값 하나와 `host_for()` 가 OS 를 한 번 가르고 사용자 데이터·빈 작업 폴더의 기준, 게임 실행 확인, 창 모드 브라우저 찾기와 명령줄, 오류 상자, 자식 프로세스 생성 인자, 폴더 열기를 맡는다. 디렉터리 링크는 `addon_link`, 바로가기 모양은 `shortcuts.launcher`, 창 잠금은 `app_lock.native_api` 가 그 값으로 고른다.
+- macOS 에서 Windows 의 프로세스 생성 플래그(`creationflags`)를 주면 `subprocess` 가 `ValueError` 를 낸다. `Host.popen_kwargs` 가 플래그를 빼고 새 프로세스 그룹은 `start_new_session` 으로 바꾼다(서비스 시작, 트레이의 창 시작과 `taskkill` 호출).
+- `pywebview`·`pystray` 의 의존 조건에 macOS 를 넣었다. macOS 에서는 pyobjc 계열(MIT)이 따라온다. 직접 선언하지 않는다(10.1, 10.2).
+- `[미검증]`: 실제 Mac 의 메뉴 막대와 창, WoW 클라이언트가 심볼릭 링크로 연결한 애드온 폴더를 읽는지, Mac 클라이언트의 실행 파일 이름, 기존 창 포커스, 기본 게임 경로.
 
 ### 6.2 데이터 애드온을 배포하지 않는다 (결정 9)
 
@@ -676,7 +686,7 @@ AddOns 폴더가 없을 때(게임을 지웠거나 옮김): 기록에 바로가�
 
 ## 8. 바로가기와 아이콘 (C8 확정, 권고대로. 구현: `wask/shortcuts.py`)
 
-`wask install`(7절)은 연결 257개를 만든 뒤 바탕화면과 시작 메뉴에 바로가기 `와스크`(`와스크.lnk`)를 만들고 아이콘을 사용자 데이터 폴더에 복사한다. 정식 변형만 만든다(`--variant dev` 는 바로가기가 없다). Windows 전용이다.
+`wask install`(7절)은 연결 257개를 만든 뒤 바탕화면과 시작 메뉴에 바로가기 `와스크`(`와스크.lnk`)를 만들고 아이콘을 사용자 데이터 폴더에 복사한다. 정식 변형만 만든다(`--variant dev` 는 바로가기가 없다). 아래 표는 Windows 의 동작이고, macOS 는 표 아래 "macOS" 문단이다. 그 밖의 OS 는 만들지 않는다.
 
 | 항목 | 동작 | 근거 |
 |---|---|---|
@@ -697,7 +707,16 @@ AddOns 폴더가 없을 때(게임을 지웠거나 옮김): 기록에 바로가�
 
 시험(`test_shortcuts.py`): 임시 폴더와 주입한 바탕화면·시작 메뉴 위치에서 설치, 재실행, 질문, `--no-shortcuts`, `--dry-run`, 남의 바로가기·파일·폴더·junction, 대상이 옮겨진 우리 것, 위치를 얻지 못함, 만들기 실패, Ctrl+C, 제거 경계(남의 바로가기, 파일, 폴더, junction, 기록에 없는 것, 기록 밖 위치, 이름 변형, 아이콘 변조), 점검을 본다. `RealPowerShellTest` 는 실제 PowerShell 로 임시 폴더에서 `.lnk` 를 만들고 읽고 지운다.
 
-권고대로 확정(2026-12-06): 설치 때 묻고 기본 예, `.ico` 는 생성기로 만들어 커밋, `.lnk` 는 PowerShell COM. 이 방식은 Windows 전용이고 macOS 의 바로가기 방향은 6.1 의 플랫폼 경계 표에 후보로만 있다 `[미검증]`.
+권고대로 확정(2026-12-06): 설치 때 묻고 기본 예, `.ico` 는 생성기로 만들어 커밋, `.lnk` 는 PowerShell COM. 이 방식은 Windows 전용이다.
+
+**macOS (2026-12-08).** 바탕화면(`~/Desktop`)에 `와스크.command` 하나만 만든다. 시작 메뉴에 해당하는 것은 없다.
+
+- 내용은 `#!/bin/bash` 와 `exec '<waskw 경로>'` 두 줄이다. 경로는 `shlex.quote` 로 감싸 셸이 아무것도 펼치지 않는다. 실행 권한은 0755 다. 대상 `waskw` 는 `wask` 와 같은 `bin` 폴더에서 찾는다.
+- 연결 기록은 같은 모양이다(`kind` 는 `desktop`, `target` 은 `waskw`). `.ico` 는 파일에 쓰지 않지만 기록 모양과 제거 규칙을 Windows 와 같게 두려고 복사한다.
+- 덮어쓰기와 제거의 규칙은 위 표와 같다. 대상은 PowerShell 대신 파일을 직접 읽는다. 쓴 모양 그대로인 파일만 우리 것으로 보고, 줄이 하나라도 다르면 남의 파일로 둔다. 자식 프로세스는 띄우지 않는다.
+- `wask doctor` 의 `바로가기` 줄은 Windows 와 같이 파일, 대상, 아이콘이 있는지 본다.
+- 시험: `test_shortcuts.MacInstallTest`(임시 바탕화면에서 설치, 재실행, 남의 파일, 옮겨진 대상, 제거, 점검)와 `CommandFileTest`(모양, 실행 권한, bash 로 실제 실행해 경로의 `$(…)`·역따옴표가 펼쳐지지 않음).
+- `[미검증]`: Finder 에서 두 번 눌렀을 때 터미널 창이 함께 뜨는 모양과 앱이 끝날 때까지 남는지, 서명 없는 `.command` 에 대한 Gatekeeper 의 반응.
 
 ## 9. 갱신, 복구, 롤백 (C10 확정)
 
@@ -738,7 +757,7 @@ AddOns 폴더가 없을 때(게임을 지웠거나 옮김): 기록에 바로가�
 
 `waskw`(콘솔 창 없는 GUI 시작 파일)와 `wask app`(콘솔이 보이는 같은 동작)이 서비스를 확인·시작하고 대시보드를 앱 창으로 연다. 구현은 `wask/app.py`(흐름과 폴백), `app_window.py`(pywebview 창), `app_lock.py`(단일 인스턴스), `webview2.py`(WebView2 확인과 `msedge` 위치), `window_state.py`(`window.json`), `file_log.py`(파일 로그, 표준 입출력 대체)다. 이 모듈들은 `cli` 가 `app` 명령 안에서만 불러온다: `wask serve` 경로는 `ctypes`·분리 실행·창 모듈을 import 하지 않는다(`test_app_shell.LazyImportTest`). 이 절은 창 프로세스(`--window-only`)와 서비스 시작의 동작이다. 기본 `wask app`·`waskw` 는 트레이 프로세스(11절)가 되어 이 창 프로세스를 필요할 때 띄우고, 갱신 헬퍼(9절)는 이 절의 범위가 아니다.
 
-`wask app [--resource-dir R] [--data-dir D] [--variant V] [--backend auto|webview|edge|browser] [--no-window] [--window-only] [--open-path 경로] [--wait 초] [-- 서비스 옵션 …]`. `--window-only` 는 트레이 없이 이 절의 창 프로세스만 돌린다(트레이가 창을 띄울 때 쓰는 모드). `--open-path` 는 대시보드 주소 뒤에 붙일 경로(`/?view=providers` 같은 것)다. 종료 코드: 0 정상(창을 닫음, 이미 열린 창을 앞으로 가져옴, `--no-window` 로 서비스만 확인), 1 서비스를 못 띄움 또는 창을 못 엶, 2 쓸 수 없는 환경(Windows 가 아님, 잘못된 변형). `--` 뒤의 인자는 시작할 `wask serve` 에 그대로 전달한다. `--no-window` 는 창과 뮤텍스 없이 서비스만 확인·시작해 대시보드 주소를 출력한다(진단용). `waskw` 는 `wask.cli:main_gui`(`[project.gui-scripts]`)이고 같은 인자를 받는다.
+`wask app [--resource-dir R] [--data-dir D] [--variant V] [--backend auto|webview|edge|browser] [--no-window] [--window-only] [--open-path 경로] [--wait 초] [-- 서비스 옵션 …]`. `--window-only` 는 트레이 없이 이 절의 창 프로세스만 돌린다(트레이가 창을 띄울 때 쓰는 모드). `--open-path` 는 대시보드 주소 뒤에 붙일 경로(`/?view=providers` 같은 것)다. 종료 코드: 0 정상(창을 닫음, 이미 열린 창을 앞으로 가져옴, `--no-window` 로 서비스만 확인), 1 서비스를 못 띄움 또는 창을 못 엶, 2 쓸 수 없는 환경(Windows·macOS 가 아님, 잘못된 변형). `--` 뒤의 인자는 시작할 `wask serve` 에 그대로 전달한다. `--no-window` 는 창과 뮤텍스 없이 서비스만 확인·시작해 대시보드 주소를 출력한다(진단용). `waskw` 는 `wask.cli:main_gui`(`[project.gui-scripts]`)이고 같은 인자를 받는다.
 
 | 항목 | 동작 | 근거 |
 |---|---|---|
@@ -767,7 +786,7 @@ AddOns 폴더가 없을 때(게임을 지웠거나 옮김): 기록에 바로가�
 | 2. Windows 설치 | `pywebview` 6.2.1(BSD-3-Clause)은 휠이 있다. Windows 에서 끌려오는 의존: `pythonnet` 3.2.1(MIT, cp311 이상, cp313 휠 있음), `clr_loader`(MIT), `cffi`, `pycparser`, `bottle`, `typing_extensions`, `proxy_tools`. **`proxy_tools` 는 휠이 없고 sdist 뿐이라 설치 때 빌드한다** `[관찰 P4b: uv 가 임시 가상환경에서 sdist 를 빌드해 설치했다]`. 빌드가 필요한 것이 곧 위험이다: 빌드 도구를 받지 못하는 환경(오프라인, 프록시)에서는 설치가 실패할 수 있다 `[미검증]`. 설치 안내와 랜딩의 문제 해결에 이 위험을 적는 일은 `waskw` 안내와 함께 P4b·P4c 병합 뒤에 한다 `[미검증]` |
 | 3. 라이선스 | 패키지 메타데이터의 표기 `[관찰 P4b]`: `pywebview` BSD-3-Clause, `pythonnet` MIT, `clr_loader` MIT(저장소 LICENSE), `cffi` MIT-0, `pycparser` BSD-3-Clause, `bottle` MIT, `typing_extensions` PSF-2.0, `proxy_tools` MIT. 모두 GPL-3.0 배포와 양립하는 허용형이고 36d 2절의 의존성 표와 같다. 와스크는 이 패키지들을 동봉하지 않는다(`uv tool install` 이 PyPI 에서 받는다). `NOTICE.md` 의 "실행 의존성" 절(36d 2절이 정한 것)이 이 목록과 `pystray` 를 함께 적는다 |
 | 4. 폴백 | 없어도 핵심 기능(질문과 답)은 돈다: 코드는 `pywebview` 를 지연 import 하고, 설치되지 않았거나 WebView2 가 없거나 창이 뜨지 못하면 `msedge --app` 창, 기본 브라우저 탭으로 간다. 시험이 pywebview import 를 막은 채 `wask --version`·`wask doctor` 가 도는 것을 확인한다 |
-| 5. 버전 | `pywebview>=6.2.1; sys_platform == 'win32'`(시험한 버전이 하한). `requires-python` 은 `>=3.11`(C5, pythonnet 3.2.1 이 3.11 이상이다 `[관찰 P4b: 패키지 메타데이터 Requires-Python]`) |
+| 5. 버전 | `pywebview>=6.2.1; sys_platform == 'win32' or sys_platform == 'darwin'`(시험한 버전이 하한. macOS 조건은 2026-12-08 에 더했고 그쪽에서 끌려오는 pyobjc 계열은 직접 선언하지 않는다, 6.1.1). `requires-python` 은 `>=3.11`(C5, pythonnet 3.2.1 이 3.11 이상이다 `[관찰 P4b: 패키지 메타데이터 Requires-Python]`) |
 | 6. 크기와 시작 시간 | 임시 가상환경(Python 3.13)에 `pywebview` 와 끌려오는 의존 8개를 설치하면 site-packages 가 약 5MB 다 `[관찰 P4b]`(P4-0 의 18.6MB 는 Pillow 와 pystray 를 포함한 값). `pywebview` 는 `waskw`·`wask app` 이 창을 열 때만 불러오므로 서비스 기동과 질의 경로에는 import 비용이 얹히지 않는다 |
 
 `NOTICE.md` 의 "실행 의존성" 절(36d 2절)이 이 패키지들의 이름·버전 하한·라이선스를 적는다. `pystray` 와 `Pillow` 는 10.2 가 따로 다룬다.
@@ -780,7 +799,7 @@ AddOns 폴더가 없을 때(게임을 지웠거나 옮김): 기록에 바로가�
 | 2. Windows 설치 | `pystray` 0.19.5 는 순수 Python wheel(`pystray-0.19.5-py2.py3-none-any.whl`, 49KB)이고 Windows 에서 `Pillow`(13.0.0)와 `six`(1.17.0)를 끌어온다 `[관찰 P4c: 임시 가상환경(D:, Python 3.13)에서 `uv pip install` 이 sdist 빌드 없이 끝났다]`. 빌드가 필요한 것이 없다. (`python-xlib`·`pyobjc-framework-Quartz` 는 각각 Linux·macOS 조건이라 Windows 에 설치되지 않는다 `[인용 PyPI 메타데이터]`) |
 | 3. 라이선스 | `pystray` LGPL-3.0(설치된 메타데이터 `License: LGPLv3`), `Pillow` MIT-CMU(메타데이터 `License-Expression`) `[미검증: HPND 계열과 같은지]`, `six` MIT `[관찰 P4c]`. 와스크는 이 패키지들을 동봉하지 않고 `uv tool install` 이 PyPI 에서 받는다. LGPL-3.0 4절의 이행은 36d 3.1 이고 `NOTICE.md` "실행 의존성" 절, 저장소 루트 `LICENSE-LGPL-3.0`(wheel 의 `.dist-info/licenses/`)이 그 증거다 |
 | 4. 폴백 | 없어도 핵심 기능(질문과 답)은 돈다: 코드는 `pystray`·`Pillow` 를 `wask/tray.py` 한 모듈에서만, 아이콘을 만드는 시점에 지연 import 한다. 불러오지 못하면(`TrayUnavailable`) 트레이 없이 창 프로세스(10절)만 연다. 시험이 둘의 import 를 막은 채 `wask --version`·`wask doctor`·`wask serve` 경로가 트레이 모듈을 부르지 않고 도는 것, 트레이 없음 폴백이 창을 여는 것을 확인한다 |
-| 5. 버전 | `pystray>=0.19.5; sys_platform == 'win32'`(시험한 버전이 하한). `Pillow` 는 직접 선언하지 않고 `pystray` 의 의존으로만 받는다 `[설계 판단]`: 직접 선언하면 하한을 두 곳에서 관리하게 된다. 와스크가 `PIL` 을 쓰는 곳은 두 곳이다: `tray.py` 의 아이콘 읽기(필수), `iconstore.py` 의 BLP→PNG 변환(`_pillow_png`, 선택: 없으면 순수 파이썬 디코더 `iconstore_blp` 로 간다). 시험 `LazyImportTest` 가 함수 안의 import 까지 세어 이 두 모듈만 `PIL` 을 쓰는지 검사한다 |
+| 5. 버전 | `pystray>=0.19.5; sys_platform == 'win32' or sys_platform == 'darwin'`(시험한 버전이 하한. macOS 조건은 2026-12-08 에 더했다, 6.1.1). `Pillow` 는 직접 선언하지 않고 `pystray` 의 의존으로만 받는다 `[설계 판단]`: 직접 선언하면 하한을 두 곳에서 관리하게 된다. 와스크가 `PIL` 을 쓰는 곳은 두 곳이다: `tray.py` 의 아이콘 읽기(필수), `iconstore.py` 의 BLP→PNG 변환(`_pillow_png`, 선택: 없으면 순수 파이썬 디코더 `iconstore_blp` 로 간다). 시험 `LazyImportTest` 가 함수 안의 import 까지 세어 이 두 모듈만 `PIL` 을 쓰는지 검사한다 |
 | 6. 크기와 시작 시간 | 임시 가상환경(Python 3.13)에 설치한 크기: `pystray` 약 138KB, `six` 약 37KB, `Pillow` 약 14.2MB(합계 약 14.4MB) `[관찰 P4c]`(P4-0 의 18.6MB 는 `pywebview` 와 그 의존을 포함한 전체 `[관찰 P4-0]`). 트레이 프로세스에서만 불러오므로 서비스 기동과 질의 경로에는 import 비용이 없다(시험: `wask.cli`·`wask.service` 를 불러도 `pystray`·`PIL`·`wask.tray` 가 `sys.modules` 에 없다) |
 
 위험 `[관찰 P4c]`·`[인용 pystray 소스]`:
