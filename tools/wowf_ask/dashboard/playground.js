@@ -1,0 +1,702 @@
+/* playground 채팅 보기 (docs/36f). `?view=playground`.
+ * 게임·애드온 없이 질문 한 줄을 서비스로 보내 답을 받는 일반 챗 화면이다. 캐릭터 값(컨텍스트)은 보내지 않는다.
+ * app.js 가 만든 등록부(window.WaskDash)에 자신을 등록한다. app.js 의 함수는 쓰지 않고, 도움 함수는 이 파일 안에 작게 둔다.
+ * 모델·도구·서비스에서 온 문자열은 모두 textContent/텍스트 노드로만 넣는다(HTML 문자열 삽입 API, 인라인 스타일 속성 없음. CSP style-src 'self').
+ * 쓰기 요청은 WaskDash.writeFetch(P5a 토큰)로만 보낸다. 서버 이벤트 연결을 따로 열지 않고 WaskDash.onSse 로 받는다.
+ * 화면 판단(요청 본문, 키 동작, 경로 선택, 오류 문구, 로컬 데이터 표시, 질문 상태)은 `@pure-start` 구간에 모아 node 로 시험한다.
+ */
+'use strict';
+
+(() => {
+  if (!window.WaskDash) return;
+
+  // @pure-start pgbase  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM 을 쓰지 않는다)
+  const str = (v) => (v === null || v === undefined ? '' : String(v));
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+  const QID_RE = /^PL0[2-9ACDEFGHJKMNPQRTWXY]{3}-\d{3,}$/;      // 서비스 입구가 내는 질의 ID(애드온 알파벳에 없는 0 으로 시작)
+  const isPgQid = (q) => typeof q === 'string' && QID_RE.test(q);
+  const TOOL = { wowlocal: '로컬 DB', wowdb: '웹 DB', wowwiki: '위키', wowfstate: '내 정보', wowgame: '게임 조회', WebSearch: '웹 검색', WebFetch: '웹 문서 읽기' };
+  const toolLabel = (t) => {
+    const k = str(t).replace(/^mcp__([a-z]+)__.*$/, '$1').replace(/^([a-z]+)\..*$/, '$1');
+    return TOOL[k] || str(t) || '-';
+  };
+  const FINAL = ['done', 'error'];
+  const isFinal = (s) => FINAL.indexOf(s) >= 0;
+  const fmtMs = (n) => (num(n) === null ? '-' : n >= 1000 ? `${(n / 1000).toFixed(1)}초` : `${Math.round(n)}ms`);
+  const STAGE_NAME = { queued: '접수', research: '조사 중', compose: '답변 작성 중', done: '완료', error: '오류' };
+  const stageName = (n) => STAGE_NAME[n] || str(n);
+  const EXAMPLES = ['오그리마 경매장은 어디에 있나요?', '불모의 땅에서 레벨 15쯤 갈 만한 퀘스트가 있나요?', '전사는 몇 레벨에 방어 태세를 배우나요?'];
+  // @pure-end pgbase
+
+  // @pure-start pgreq  (요청 본문과 키 동작)
+  // 질문 본문 외의 값(캐릭터, 지역, 레벨 등)은 보내지 않는다. 기본 경로는 options 에 route·model 키를 넣지 않는다.
+  // 경로를 지정하면 route 와 model(모델 id 또는 null)을 함께 보낸다. local_data 는 서버가 toggle 을 켜 준 경우에만 보낸다.
+  function askOptions(o) {
+    const out = {};
+    if (typeof o.route === 'string' && o.route !== '') {
+      out.route = o.route;
+      out.model = typeof o.model === 'string' && o.model !== '' ? o.model : null;
+    }
+    if (o.localToggle === true) out.local_data = o.localOn !== false;
+    return out;
+  }
+  function askBody(o) {
+    const body = { intent: 'ask', text: str(o.text).trim(), options: askOptions(o) };
+    if (o.session) body.session = o.session;
+    return body;
+  }
+  // 입력창의 키 한 번이 하는 일: 'send'(보내기), 'stop'(중지), 'none'(막기만 함), 'pass'(브라우저 기본 동작: 글자, 줄바꿈).
+  // Enter 는 한글 조합 중이면 보내지 않는다(isComposing, keyCode 229). Shift+Enter 는 줄바꿈이다.
+  function keyAction(k) {
+    if (k.key === 'Escape') return k.active ? 'stop' : 'pass';
+    if (k.key !== 'Enter') return 'pass';
+    if (k.isComposing || k.keyCode === 229 || k.shiftKey) return 'pass';
+    return k.active || !k.canSend ? 'none' : 'send';
+  }
+  // @pure-end pgreq
+
+  // @pure-start pgroute  (경로·모델 선택: GET /api/providers 의 행을 그대로 따르고, capabilities.connect 가 있으면 준비 상태를 덧붙인다)
+  const STATE_TEXT = {
+    not_installed: '설치 안 됨', version_unsupported: '지원하지 않는 버전', logged_out: '로그아웃', logging_in: '로그인 진행 중',
+    logged_in: '로그인됨', expiring: '곧 만료', expired: '만료됨', rate_limited: '구독 한도에 도달함', policy_blocked: '사용할 수 없음',
+    unavailable: '이 빌드에서는 쓸 수 없음', unknown: '확인 안 됨',
+  };
+  const GATE_TEXT = { adapter_missing: '이 빌드에는 연결 어댑터가 없음', not_eligible: '관문 전' };
+  const BAD_STATES = ['not_installed', 'version_unsupported', 'logged_out', 'expired', 'policy_blocked', 'rate_limited', 'unavailable'];
+  const SETUP_REASON = {
+    no_selection: '사용할 모델 경로를 고르지 않았습니다.', notice_required: '고른 경로의 전송 안내를 확인하지 않았습니다.',
+    not_installed: '고른 경로의 CLI 가 설치돼 있지 않습니다.', version_unsupported: '고른 경로의 CLI 버전이 지원 범위 밖입니다.',
+    policy_blocked: '고른 경로를 지금 쓸 수 없습니다.', logged_out: '고른 경로에 로그인하지 않았습니다.', expired: '고른 경로의 로그인이 만료됐습니다.',
+    unknown: '모델 경로의 상태를 확인하지 못했습니다.', not_eligible: '고른 경로는 아직 활성 경로로 쓸 수 없습니다.',
+    unavailable: '고른 경로를 이 빌드에서는 쓸 수 없습니다.', adapter_missing: '고른 경로를 이 빌드에서는 쓸 수 없습니다.',
+    auth_required: '고른 경로에 로그인하지 않았습니다.', cli_missing: '고른 경로의 CLI 를 찾지 못했습니다.', cli_version_unsupported: '고른 경로의 CLI 버전이 지원 범위 밖입니다.',
+  };
+  const stateText = (st) => STATE_TEXT[st && st.state] || `확인하지 못한 상태(${str(st && st.state) || '없음'})`;
+  const reasonText = (code) => SETUP_REASON[code] || (code ? `준비되지 않았습니다(${str(code)}).` : '준비되지 않았습니다.');
+  // 경로 행 하나의 사유: 상태, 연결 준비, 관문, 고를 수 없음 순. 고를 수 있는 행에도 상태는 늘 붙는다
+  function routeReason(r, cr) {
+    const parts = [stateText(r.status)];
+    if (cr && cr.ready === false) parts.push(`준비 안 됨: ${reasonText(cr.reason)}`);
+    else if (cr && cr.ready === true) parts.push('준비됨');
+    const gate = r.gate || {};
+    if (gate.passed === false) {
+      const g = GATE_TEXT[gate.reason] || (gate.reason ? `관문: ${str(gate.reason)}` : '관문 전');
+      parts.push(r.selectable === true ? `${g}(개발 시험으로 고를 수 있음)` : g);
+    }
+    if (r.selectable !== true) parts.push('고를 수 없음');
+    return parts.join(' · ');
+  }
+  // 고를 수 있지만 보내면 서버가 거부할 수 있는 상태
+  const routeWarn = (r, cr) => (r.selectable === true && (BAD_STATES.indexOf(r.status && r.status.state) >= 0 || (cr && cr.ready === false))
+    ? '이 경로는 지금 상태에서 질문을 거부할 수 있습니다.' : '');
+  function modelList(models) {
+    return arr(models).map((m) => ({ id: m && typeof m.id === 'string' ? m.id : null, label: str(m && m.label) || str(m && m.id) || 'CLI 기본', def: !!(m && m.default) }));
+  }
+  // 고를 수 있는지는 서버가 준 selectable 하나만 본다. providers 가 없으면(404 등) capabilities.connect.routes 의 ready 로 대신한다.
+  function routeChoices(prov, connect) {
+    const crs = {};
+    for (const c of arr(connect && connect.routes)) if (c && typeof c.id === 'string') crs[c.id] = c;
+    const rows = arr(prov && prov.routes).filter((r) => r && typeof r.id === 'string');
+    if (rows.length) {
+      return rows.map((r) => ({
+        id: r.id, label: str(r.label) || r.id, enabled: r.selectable === true, reason: routeReason(r, crs[r.id]), warn: routeWarn(r, crs[r.id]), models: modelList(r.models),
+      }));
+    }
+    return Object.values(crs).map((c) => ({
+      id: c.id, label: str(c.label) || c.id, enabled: c.ready === true, reason: c.ready === true ? '준비됨' : `준비 안 됨: ${reasonText(c.reason)}`, warn: '', models: [],
+    }));
+  }
+  function defaultModel(choice) {
+    const d = choice.models.find((m) => m.def) || choice.models[0];
+    return d ? d.id : null;
+  }
+  // 저장된 선택이 지금 목록에서 고를 수 있는 경로인지 확인한다. 아니면 기본 경로(빈 값)로 돌아간다.
+  function routeSelection(choices, route, model) {
+    if (!route) return { route: '', model: null };
+    const c = choices.find((x) => x.id === route);
+    if (!c || !c.enabled) return { route: '', model: null };
+    const ok = c.models.some((m) => m.id === model);
+    return { route: c.id, model: ok ? model : defaultModel(c) };
+  }
+  const DEFAULT_ROUTE_LABEL = '기본 경로(설정에서 고른 경로)';
+  // 기본 경로가 지금 가리키는 곳(설정에서 고른 경로와 모델)
+  function defaultRouteDetail(prov) {
+    const sel = prov && prov.selection;
+    if (!sel || !sel.route) return '설정에서 고른 경로가 없습니다';
+    const r = arr(prov.routes).find((x) => x && x.id === sel.route);
+    const m = r ? arr(r.models).find((x) => x && x.id === sel.model) : null;
+    return `${r ? str(r.label) : sel.route}${m ? ` · ${str(m.label)}` : ''}`;
+  }
+  // 경로·모델 선택 아래의 한 줄(고른 곳)
+  function routeNote(choices, route, model, prov) {
+    if (!route) return prov ? `기본 경로로 보냅니다: ${defaultRouteDetail(prov)}.` : '기본 경로로 보냅니다.';
+    const c = choices.find((x) => x.id === route);
+    const m = c ? c.models.find((x) => x.id === model) : null;
+    return `이 질문은 ${c ? c.label : route}${m ? ` · ${m.label}` : ''} 경로로 보냅니다.`;
+  }
+  // 기본 경로가 준비됐는지: connect 가 있으면 그것을, 없으면 providers 의 ready 를 본다. 모르면 ready 는 null(막지 않는다).
+  function defaultReady(prov, connect) {
+    if (connect && typeof connect.ready === 'boolean') return { ready: connect.ready, reason: connect.setup && connect.setup.reason };
+    if (prov && typeof prov.ready === 'boolean') return { ready: prov.ready, reason: prov.setup && prov.setup.reason };
+    return { ready: null, reason: null };
+  }
+  const setupText = (reason) => `${SETUP_REASON[reason] || '모델 경로가 준비되지 않았습니다.'} 모델 선택에서 경로를 준비한 뒤 보내세요.`;
+  // @pure-end pgroute
+
+  // @pure-start pglocal  (로컬 데이터 한 줄: capabilities.local_data 가 있으면 그것을, 없으면 tools 의 wowlocal 을 읽는다)
+  function localDataState(caps) {
+    if (!caps || typeof caps !== 'object') return { known: false, present: false, reason: '', toggle: false };
+    const ld = caps.local_data && typeof caps.local_data === 'object' ? caps.local_data : null;
+    if (ld && typeof ld.present === 'boolean') return { known: true, present: ld.present, reason: str(ld.reason), toggle: ld.toggle === true };
+    const t = arr(caps.tools).find((x) => x && x.name === 'wowlocal');
+    if (!t) return { known: false, present: false, reason: '', toggle: false };
+    return { known: true, present: !!t.active, reason: str(t.reason), toggle: false };
+  }
+  function localDataText(st, on) {
+    if (!st.known) return '로컬 데이터: 확인하지 못함';
+    if (!st.present) return `로컬 데이터: 없음${st.reason ? `(${st.reason})` : ''}`;
+    if (st.toggle && on === false) return '로컬 데이터: 사용 안 함';
+    return '로컬 데이터: 포함됨';
+  }
+  // @pure-end pglocal
+
+  // @pure-start pgerr  (오류 문구. 요청 응답의 오류와 질의 기록의 err 는 서로 다른 표다)
+  const FIELD_NAME = { body: '요청 본문', text: '질문', intent: '질문 유형', session: '대화', options: '옵션', 'options.route': '경로', 'options.model': '모델', 'options.local_data': '로컬 데이터' };
+  const fieldName = (f) => FIELD_NAME[str(f)] || str(f) || '알 수 없는 항목';
+  // 경로를 지정한 질문이 서버에서 거부될 때(409)의 코드별 문구. link 는 문구 옆에 붙일 이동 링크의 종류다.
+  const ROUTE_ERR = {
+    adapter_missing: ['이 빌드에는 고른 경로의 연결 어댑터가 없습니다. 다른 경로를 고르세요.', 'providers'],
+    policy_blocked: ['고른 경로를 지금 사용할 수 없습니다. 모델 선택에서 상태를 확인하세요.', 'providers'],
+    notice_required: ['고른 경로의 전송 안내를 아직 확인하지 않았습니다. 전송 안내를 확인한 뒤 다시 보내세요.', 'notice'],
+    cli_missing: ['고른 경로의 CLI 를 찾지 못했습니다. 모델 선택에서 설치 안내를 확인하세요.', 'providers'],
+    cli_version_unsupported: ['고른 경로의 CLI 버전이 지원 범위 밖입니다. 모델 선택에서 상태를 확인하세요.', 'providers'],
+    auth_required: ['고른 경로에 로그인하지 않았습니다. 모델 선택에서 로그인한 뒤 다시 보내세요.', 'providers'],
+    invalid: ['고른 경로나 모델이 맞지 않습니다. 목록에서 다시 고르세요.', ''],
+    route_unsupported: ['이 서비스는 경로를 지정한 질문을 받지 못합니다. 기본 경로로 보내세요.', ''],
+  };
+  // 질문 보내기(POST /api/playground/ask)가 거부될 때의 문구. 돌려주는 값: { text, link } (link 는 '', 'providers', 'notice')
+  function askError(status, body, retryAfter) {
+    const code = body && typeof body.error === 'string' ? body.error : '';
+    const field = body && typeof body.field === 'string' ? body.field : '';
+    const msg = body && typeof body.message === 'string' ? body.message : '';
+    const out = (text, link) => ({ text, link: link || '' });
+    if (status === 400 && code === 'bad_query') {
+      if (field === 'options.route' || field === 'options.model') return out('이 서비스는 질문마다 경로를 지정받지 못합니다. 경로를 기본 경로로 두고 보내세요.');
+      if (field === 'options.local_data') return out('이 서비스는 로컬 데이터 선택을 받지 못합니다. 서비스를 새 버전으로 바꾸세요.');
+      return out(`질문 형식이 올바르지 않습니다: ${fieldName(field)}`);
+    }
+    if (status === 409 && code === 'setup_required') {
+      const r = body && typeof body.reason === 'string' ? body.reason : '';
+      return out(setupText(r), 'providers');
+    }
+    if (ROUTE_ERR[code] && (status === 409 || status === 400)) return out(ROUTE_ERR[code][0], ROUTE_ERR[code][1]);
+    if (status === 409 && code === 'paused') return out('질문 처리가 멈춰 있습니다. 트레이에서 다시 시작한 뒤 보내세요.');
+    if (status === 409 && code === 'busy') return out('앞 질문이 아직 끝나지 않았습니다. 끝난 뒤 다시 보내세요.');
+    if (status === 409 && code === 'queue_full') return out('대기 중인 질문이 많습니다. 잠시 뒤 다시 보내세요.');
+    if (status === 429) {
+      const n = Math.ceil(Number(retryAfter));
+      return out(`요청이 너무 잦습니다. ${n > 0 && isFinite(n) ? `${n}초 뒤` : '잠시 뒤'} 다시 보내세요.`);
+    }
+    if (status === 413) return out('질문이 너무 깁니다. 질문을 줄여 다시 보내세요.');
+    if (status === 415) return out('요청 형식을 서비스가 받지 못했습니다(415). 페이지를 새로 고치세요.');
+    if (status === 403) return out(code === 'bad_token' ? '요청 토큰이 맞지 않습니다. 페이지를 새로 고치세요.' : '서비스가 요청을 거부했습니다(403). 페이지를 새로 고친 뒤 다시 보내세요.');
+    if (status === 421) return out('서비스가 이 주소의 요청을 받지 않습니다(421). 대시보드를 서비스가 알려 준 주소로 여세요.');
+    if (status === 404) return out('이 서비스에는 playground 가 없습니다. 서비스를 새 버전으로 바꾸세요.');
+    if (status === 500) return out('질문을 접수하지 못했습니다. 서비스 로그를 확인하세요.');
+    return out(msg || `보내지 못했습니다(${status || '연결 실패'}).`);
+  }
+  // 질의 기록의 err 코드. 정확히 일치를 먼저 보고, 없으면 부분 일치. 모르는 코드는 코드를 그대로 보인다.
+  // bad_query 와 slots 는 대시보드 기본 문구가 게임·애드온 안내라서 playground 용으로 바꾼다.
+  const REC_ERRORS = [
+    ['auth_required', '로그인이 필요합니다. 모델 선택 화면에서 다시 로그인하세요.'],
+    ['rate_limited', '구독 한도에 도달했습니다. 한도가 풀린 뒤 다시 질문하세요.'],
+    ['entitlement_missing', '이 계정으로는 고른 모델을 쓸 수 없습니다. 모델 선택 화면에서 모델이나 경로를 바꾸세요.'],
+    ['policy_blocked', '고른 경로를 지금 쓸 수 없습니다. 모델 선택 화면에서 경로를 확인하세요.'],
+    ['cli_version_unsupported', '설치된 CLI 버전이 지원 범위 밖입니다. 모델 선택 화면에서 상태를 확인하세요.'],
+    ['cli_missing', '고른 경로의 CLI 를 찾지 못했습니다. 모델 선택 화면에서 설치 안내를 확인하세요.'],
+    ['cmdline_too_long', '질문이 너무 길어 CLI 명령줄 한도를 넘었습니다. 질문을 줄여 다시 시도하세요.'],
+    ['adapter_missing', '이 빌드에는 고른 경로의 연결 어댑터가 없습니다. 모델 선택 화면에서 다른 경로를 고르세요.'],
+    ['unsupported_capability', '고른 경로의 실행기가 아직 이 기능을 지원하지 않습니다.'],
+    ['isolation_violation', '허용하지 않은 도구 사용이 감지되어 결과를 버렸습니다.'],
+    ['transient_network', '네트워크 연결에 실패했습니다. 잠시 후 다시 질문하세요.'],
+    ['login_timeout', '로그인 시간이 지나 중단됐습니다. 모델 선택 화면에서 다시 시도하세요.'],
+    ['login_cancelled', '로그인을 취소했습니다.'],
+    ['login_state_mismatch', '로그인 응답이 이 요청과 맞지 않아 버렸습니다. 다시 시도하세요.'],
+    ['giveup', '중지했습니다. 조사를 시작하기 전에 멈춘 질문입니다.'],
+    ['deep_timeout', '자세한 답이 제한 시간 안에 끝나지 않았습니다.'],
+    ['deep_fail', '자세한 답을 만들지 못했습니다.'],
+    ['killed', '진행 중이던 조사가 중단됐습니다.'],
+    ['slots', 'playground 에는 해당 없는 오류입니다(게임 슬롯을 쓰지 않습니다). 서비스 로그를 확인하세요.'],
+    ['claude CLI not found', 'claude CLI를 찾지 못했습니다. 이 PC에 Claude Code가 설치돼 있고 PATH에 있는지 확인하세요.'],
+    ['daily_budget', '오늘 쓸 수 있는 예산을 다 썼습니다. 내일 다시 질문하거나 일일 예산 설정을 늘리세요.'],
+    ['budget', '요청당 예산 상한에 걸려 조사가 중단됐습니다. 질문을 좁히거나 예산 상한을 늘리세요.'],
+    ['timeout', '조사가 제한 시간 안에 끝나지 않았습니다. 잠시 후 다시 질문하세요.'],
+    ['stall', '단계가 응답하지 않아 중단했습니다(멈춤 감지). 수집된 자료가 없어 답을 만들지 못했습니다.'],
+    ['internal', '질문을 접수하지 못했습니다. 서비스 로그를 확인하세요.'],
+    ['bad_query', '질문 형식이 올바르지 않아 처리하지 않았습니다. 질문 내용을 확인하세요.'],
+  ];
+  function recErrorText(err) {
+    const e = str(err);
+    if (!e) return '';
+    const hit = REC_ERRORS.find(([k]) => k === e) || REC_ERRORS.find(([k]) => e.indexOf(k) >= 0);
+    return hit ? hit[1] : `오류(${e})`;
+  }
+  const CANCEL_TEXT = {
+    skipped: '중지했습니다. 조사를 시작하기 전이라 비용이 들지 않았습니다.',
+    suppressed: '중지했습니다. 이미 시작한 조사는 끝날 때까지 돌고 결과는 보이지 않습니다.',
+    finished: '이미 끝난 질문이라 중지할 것이 없습니다.',
+    unknown: '이 질문은 중지할 수 없습니다(서비스가 모르는 질문입니다).',
+  };
+  const cancelText = (result) => CANCEL_TEXT[result] || `중지 결과를 확인하지 못했습니다(${str(result) || '없음'}).`;
+  // 중지가 받아들여져 화면에서 더는 기다리지 않는 결과
+  const STOPPED = ['skipped', 'suppressed', 'unknown'];
+  // @pure-end pgerr
+
+  // @pure-start pgturn  (질문 한 건의 상태: SSE 이벤트를 받아 갱신한다)
+  function newTurn(resp, question) {
+    return {
+      qid: str(resp.qid), session: str(resp.session), question: str(question), status: str(resp.status) || 'queued', stage: 'queued', tools: {},
+      progress: null, facts: [], sum: null, detail: null, partLines: null, err: '', cancel: '', t0: Date.now() / 1000,
+    };
+  }
+  // 이 질문의 이벤트만 받는다(버스는 하나라 다른 질문의 이벤트도 흐른다). 바뀌었으면 true
+  function applyEvent(turn, name, d) {
+    if (!turn || !d || typeof d !== 'object' || d.qid !== turn.qid) return false;
+    switch (name) {
+      case 'query':
+        turn.sum = d;
+        turn.status = str(d.status) || turn.status;
+        if (d.err) turn.err = str(d.err);
+        return true;
+      case 'stage':
+        turn.stage = str(d.stage) || turn.stage;
+        turn.tools = d.tools && typeof d.tools === 'object' ? d.tools : turn.tools;
+        return true;
+      case 'progress':
+        turn.progress = { stage: str(d.stage), label: str(d.label), n: num(d.n), ms: num(d.ms) };
+        for (const f of arr(d.facts)) if (f && str(f.text) && !turn.facts.some((x) => x === str(f.text))) turn.facts.push(str(f.text));
+        if (!isFinal(turn.status)) turn.status = turn.status === 'queued' ? 'running' : turn.status;
+        return true;
+      case 'part':      // 빠른 답이 먼저 오고 자세한 답이 이어서 온다: 줄을 그때그때 채운다
+        if (!Array.isArray(d.lines)) return false;
+        turn.partLines = d.lines.map(str);
+        if (!isFinal(turn.status) && d.final !== true) turn.status = 'part';
+        return true;
+      case 'answer':
+        turn.detail = d;
+        turn.status = str(d.status) || turn.status;
+        if (d.err) turn.err = str(d.err);
+        return true;
+      default:
+        return false;
+    }
+  }
+  // 토큰({q:123} 등)을 이름으로. 이름을 모르면 종류와 번호로 보인다
+  const KIND_KO = { s: '기술', i: '아이템', q: '퀘스트', g: 'NPC' };
+  function lineText(line, ents) {
+    return str(line).replace(/\{([siqg]):(\d{1,8})\}|\{m:([^{}@\n]{1,60})@(-?\d{1,3}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)\}/g, (_, k, id, mn, mx, my) => {
+      if (mn !== undefined) return `${mn} (${mx}, ${my})`;
+      const e = ents && ents[`${k}:${Number(id)}`];
+      return (e && (e.ko || e.n)) || `${KIND_KO[k]} ${id}`;
+    });
+  }
+  const turnRec = (t) => t.detail || t.sum || {};
+  const turnLines = (t) => {
+    const rec = turnRec(t);
+    return Array.isArray(rec.lines) && rec.lines.length ? rec.lines : arr(t.partLines);
+  };
+  const toolTotal = (rec) => Object.values(rec.tools && typeof rec.tools === 'object' ? rec.tools : {}).reduce((a, n) => a + (num(n) || 0), 0);
+  // 도구를 하나도 쓰지 않은 완료 답(캐시 적중 제외). 답 옆에 작게 `신뢰 낮음` 만 남긴다
+  function noToolAnswer(turn) {
+    const rec = turnRec(turn);
+    return turn.status === 'done' && !rec.cached && !!turn.detail && toolTotal(rec) === 0 && arr(rec.calls).length === 0;
+  }
+  // 중지가 받아들여졌으면 화면은 더는 기다리지 않는다(서버에서 끝까지 도는 조사의 결과는 보이지 않는다)
+  const turnStopped = (t) => !!t && STOPPED.indexOf(t.cancel) >= 0;
+  const turnActive = (t) => !!t && !isFinal(t.status) && !turnStopped(t);
+  // 보내기를 막는 사유. 없으면 null. { text, link } 로 돌려주고 막는 순서가 곧 화면에 보이는 우선순위다.
+  function sendBlock(s) {
+    if (s.noService) return { text: '이 서비스에는 playground 가 없습니다. 서비스를 새 버전으로 바꾸세요.', link: '' };
+    if (str(s.text).length > s.textMax) return { text: `질문은 ${s.textMax}자까지입니다.`, link: '' };
+    if (s.route && s.routeBlocked) return { text: s.routeBlocked, link: 'providers' };
+    if (!s.route && s.ready === false) return { text: setupText(s.reason), link: 'providers' };
+    return null;
+  }
+  // @pure-end pgturn
+
+  // ------------------------------------------------------------------ 도움 함수
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'text') el.textContent = String(v);
+      else if (k === 'on') for (const [ev, fn] of Object.entries(v)) el.addEventListener(ev, fn);
+      else if (k === 'value') el.value = String(v);
+      else el.setAttribute(k, v === true ? '' : String(v));
+    }
+    for (const k of kids.flat(Infinity)) {
+      if (k === null || k === undefined || k === false) continue;
+      el.appendChild(k instanceof Node ? k : document.createTextNode(String(k)));
+    }
+    return el;
+  }
+  const POLL_MS = 2500;          // SSE 가 늦거나 끊겨도 진행 중 질문의 기록을 읽는 간격
+  const REFRESH_MS = 20000;      // 경로·로컬 데이터 상태를 다시 읽는 간격
+  const CACHE_NOTE = '경로를 지정한 질문은 답 캐시를 읽거나 쓰지 않습니다.';
+  const LINK_TEXT = { providers: '모델 선택', notice: '전송 안내' };
+
+  async function jget(url) {
+    const r = await fetch(url, { cache: 'no-store' });
+    let data = null;
+    try { data = await r.json(); } catch (_) { /* 본문이 JSON 이 아님 */ }
+    return { ok: r.ok, status: r.status, data };
+  }
+
+  // ------------------------------------------------------------------ 상태
+  const S = {
+    els: {}, caps: null, capsStatus: 0, prov: null, provStatus: 0, choices: [],
+    route: '', model: null,                // 질문마다 고르는 경로(빈 값이 기본 경로)
+    localOn: true,                         // 서버가 toggle 을 켜 준 경우에만 쓰는 스위치 값
+    session: null, items: [], nextId: 1, sending: false, announced: new Map(), logSig: '',
+  };
+  const turns = () => S.items.filter((i) => i.kind === 'turn').map((i) => i.turn);
+  const turnOf = (qid) => turns().find((t) => t.qid === qid) || null;
+  const activeTurn = () => turns().find(turnActive) || null;
+  const textMax = () => num(S.caps && S.caps.limits && S.caps.limits.text_max) || 200;
+  const connectOf = () => (S.caps && S.caps.connect && typeof S.caps.connect === 'object' ? S.caps.connect : null);
+  const localState = () => localDataState(S.caps);
+  const addItem = (item) => { item.id = S.nextId++; S.items.push(item); return item; };
+
+  // ------------------------------------------------------------------ 데이터 읽기
+  async function loadCaps() {
+    try {
+      const r = await jget('/api/playground/capabilities');
+      S.capsStatus = r.status;
+      S.caps = r.ok ? r.data : null;
+    } catch (_) { S.capsStatus = 0; S.caps = null; }
+    rebuildChoices();
+  }
+  async function loadProviders() {
+    try {
+      const r = await jget('/api/providers');
+      S.provStatus = r.status;
+      S.prov = r.ok ? r.data : null;
+    } catch (_) { S.provStatus = 0; S.prov = null; }
+    rebuildChoices();
+  }
+  function rebuildChoices() {
+    S.choices = routeChoices(S.prov, connectOf());
+    const sel = routeSelection(S.choices, S.route, S.model);
+    S.route = sel.route; S.model = sel.model;
+  }
+  async function refreshAll() {
+    await Promise.all([loadCaps(), loadProviders()]);
+    renderAll();
+  }
+
+  // ------------------------------------------------------------------ 보내기·중지
+  function currentBlock() {
+    const c = S.route ? S.choices.find((x) => x.id === S.route) : null;
+    const dr = defaultReady(S.prov, connectOf());
+    return sendBlock({
+      noService: S.capsStatus === 404, text: S.els.text ? S.els.text.value : '', textMax: textMax(), route: S.route,
+      routeBlocked: S.route && (!c || !c.enabled) ? '고른 경로를 지금은 쓸 수 없습니다. 기본 경로로 보내세요.' : '', ready: dr.ready, reason: dr.reason,
+    });
+  }
+  const hasText = () => !!S.els.text && !!str(S.els.text.value).trim();
+  const busy = () => S.sending || !!activeTurn();
+  const canSend = () => hasText() && !busy() && currentBlock() === null;
+
+  async function post(url, body) {
+    const r = await window.WaskDash.writeFetch(url, {
+      method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    let data = null;
+    try { data = await r.json(); } catch (_) { /* 본문이 JSON 이 아님 */ }
+    return { r, data };
+  }
+  async function submit() {
+    if (!canSend()) return;
+    const text = str(S.els.text.value).trim();
+    S.items = S.items.filter((i) => i.kind !== 'error');
+    const local = localState();
+    const body = askBody({ text, session: S.session, route: S.route, model: S.model, localToggle: local.toggle && local.present, localOn: S.localOn });
+    S.sending = true;
+    renderAll();
+    try {
+      const { r, data } = await post('/api/playground/ask', body);
+      if (!r.ok || !data || typeof data.qid !== 'string') {
+        const e = askError(r.status, data, r.headers.get('Retry-After'));
+        addItem({ kind: 'error', text: e.text, link: e.link });
+      } else {
+        const turn = newTurn(data, text);
+        S.session = turn.session || S.session;
+        addItem({ kind: 'user', text });
+        addItem({ kind: 'turn', turn });
+        S.els.text.value = '';
+        if (isFinal(turn.status)) fetchDetail(turn.qid);
+      }
+    } catch (_) {
+      addItem({ kind: 'error', text: '서비스에 연결하지 못했습니다. 서비스가 켜져 있는지 확인하세요.', link: '' });
+    }
+    S.sending = false;
+    renderAll();
+    S.els.text.focus();
+  }
+  async function stop() {
+    const t = activeTurn();
+    if (!t) return;
+    try {
+      const { r, data } = await post('/api/playground/cancel', { qid: t.qid });
+      if (r.ok && data && typeof data.result === 'string') {
+        t.cancel = data.result;
+        // 서버는 중지한 질문을 끝까지 돌리고 그동안 같은 대화가 바쁘다: 다음 질문은 새 대화로 보낸다
+        if (turnStopped(t)) S.session = null;
+        if (data.result === 'skipped') { t.status = 'error'; t.err = t.err || 'giveup'; }
+        if (data.result === 'finished') fetchDetail(t.qid);
+      } else {
+        addItem({ kind: 'error', text: `중지하지 못했습니다(${r.status}).`, link: '' });
+      }
+    } catch (_) {
+      addItem({ kind: 'error', text: '서비스에 연결하지 못해 중지하지 못했습니다.', link: '' });
+    }
+    renderAll();
+    S.els.text.focus();
+  }
+  async function fetchDetail(qid) {
+    const t = turnOf(qid);
+    if (!t) return;
+    try {
+      const r = await jget(`/api/query/${encodeURIComponent(qid)}`);
+      if (r.ok && r.data && r.data.qid === qid) { t.detail = r.data; t.status = str(r.data.status) || t.status; if (r.data.err) t.err = str(r.data.err); }
+    } catch (_) { /* 다음 이벤트나 폴링이 다시 읽는다 */ }
+    renderAll();
+  }
+  function newChat() {
+    S.items = []; S.session = null; S.announced = new Map(); S.logSig = '';
+    renderAll();
+    S.els.text.focus();
+  }
+
+  // ------------------------------------------------------------------ SSE
+  const CHANGED = new Set();
+  let flushTimer = null;
+  function flushSoon(qid) {
+    CHANGED.add(qid);
+    if (flushTimer) return;
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      const list = [...CHANGED]; CHANGED.clear();
+      let wasFinal = false;
+      for (const q of list) {
+        const t = turnOf(q);
+        if (!t) continue;
+        if (isFinal(t.status) && !t.detail) fetchDetail(q);
+        if (isFinal(t.status) && !t.finalSeen) { t.finalSeen = true; wasFinal = true; }
+      }
+      renderAll();
+      if (wasFinal) loadCaps().then(renderBar);
+    }, 60);
+  }
+  function onEvent(name) {
+    return (d) => {
+      if (!d || typeof d !== 'object' || !isPgQid(d.qid)) return;
+      const t = turnOf(d.qid);
+      if (t && applyEvent(t, name, d)) flushSoon(d.qid);
+    };
+  }
+  // SSE 를 놓쳤을 때의 보충: 진행 중인 질문의 기록이 끝났으면 가져온다
+  async function pollTurn(t) {
+    try {
+      const r = await jget(`/api/query/${encodeURIComponent(t.qid)}`);
+      if (r.ok && r.data && isFinal(r.data.status)) { t.detail = r.data; t.status = r.data.status; if (r.data.err) t.err = str(r.data.err); flushSoon(t.qid); }
+    } catch (_) { /* 다음 간격에 다시 */ }
+  }
+
+  // ------------------------------------------------------------------ 그리기: 상단 바
+  function selectLabeled(label, id, control) {
+    return h('div', { class: 'pg-pick' }, h('label', { for: id, class: 'pg-label', text: label }), control);
+  }
+  function buildBar() {
+    const e = S.els;
+    e.route = h('select', { id: 'pg-route', class: 'pg-select', 'aria-describedby': 'pg-bar-note' });
+    e.model = h('select', { id: 'pg-model', class: 'pg-select', 'aria-describedby': 'pg-bar-note' });
+    e.route.addEventListener('change', () => {
+      const sel = routeSelection(S.choices, e.route.value, null);
+      S.route = sel.route; S.model = sel.model;
+      renderAll();
+    });
+    e.model.addEventListener('change', () => { S.model = e.model.value === '' ? null : e.model.value; renderBar(); });
+    e.fresh = h('button', { type: 'button', class: 'btn btn-ghost pg-new', on: { click: newChat } }, '새 대화');
+    e.note = h('p', { class: 'pg-bar-note', id: 'pg-bar-note' });
+    return h('header', { class: 'pg-bar' },
+      h('div', { class: 'pg-bar-row' }, selectLabeled('경로', 'pg-route', e.route), selectLabeled('모델', 'pg-model', e.model), e.fresh), e.note);
+  }
+  function renderBar() {
+    const e = S.els;
+    if (!e.route) return;
+    e.route.replaceChildren(h('option', { value: '', text: DEFAULT_ROUTE_LABEL }),
+      ...S.choices.map((c) => h('option', { value: c.id, disabled: c.enabled ? null : true, text: `${c.label} — ${c.reason}` })));
+    e.route.value = S.route;
+    const c = S.route ? S.choices.find((x) => x.id === S.route) : null;
+    if (c && c.models.length) {
+      e.model.replaceChildren(...c.models.map((m) => h('option', { value: m.id === null ? '' : m.id, text: `${m.label}${m.id ? `(${m.id})` : ''}` })));
+      e.model.value = S.model === null ? '' : S.model;
+      e.model.disabled = c.models.length < 2;
+    } else {
+      e.model.replaceChildren(h('option', { value: '', text: c ? '모델 기본' : '설정에서 고른 모델' }));
+      e.model.disabled = true;
+    }
+    const parts = [routeNote(S.choices, S.route, S.model, S.prov)];
+    if (c && c.warn) parts.push(c.warn);
+    if (S.provStatus && !S.prov && !S.choices.length) parts.push('경로 목록을 읽지 못했습니다.');
+    parts.push(CACHE_NOTE);
+    e.note.textContent = parts.filter(Boolean).join(' ');
+    e.fresh.disabled = !S.items.length && !S.session;
+  }
+
+  // ------------------------------------------------------------------ 그리기: 대화 열
+  function linkEl(kind) {
+    return h('a', { class: 'btn btn-ghost btn-sm pg-link', href: '?view=providers', text: LINK_TEXT[kind] || '모델 선택' });
+  }
+  const CONF_LOW = '신뢰 낮음';
+  function answerBubble(t) {
+    const rec = turnRec(t);
+    const ents = t.detail && t.detail.entities;
+    const active = turnActive(t);
+    const stopped = turnStopped(t);
+    const kids = [];
+    const lines = stopped ? [] : turnLines(t);
+    const head = str(rec.headline);
+    if (head && !active && !stopped) kids.push(h('p', { class: 'pg-headline', text: lineText(head, ents) }));
+    if (lines.length) kids.push(h('ul', { class: 'pg-lines' }, lines.map((l) => h('li', { text: lineText(l, ents) }))));
+    if (active) {
+      const p = t.progress;
+      const label = `${stageName(t.stage)}${p && p.label ? ` · ${p.label}` : ''}`;
+      kids.push(h('p', { class: 'pg-typing', 'aria-hidden': 'true' }, h('span', { class: 'pg-dots' }, h('i'), h('i'), h('i')), h('span', { class: 'pg-typing-text', text: label })));
+    }
+    if (stopped) kids.push(h('p', { class: 'pg-stopped', text: cancelText(t.cancel) }));
+    else if (t.status === 'error') kids.push(h('p', { class: 'pg-err', role: 'alert', text: recErrorText(t.err) || '답을 만들지 못했습니다.' }));
+    const foot = [];
+    if (!active && !stopped && t.status === 'done' && noToolAnswer(t)) foot.push(h('span', { class: 'pg-lowconf', title: '도구를 쓰지 않고 만든 답입니다.', text: CONF_LOW }));
+    if (!active && !stopped && num(rec.ms) !== null && t.status === 'done') foot.push(h('span', { class: 'pg-ms', text: fmtMs(rec.ms) }));
+    if (foot.length) kids.push(h('p', { class: 'pg-foot' }, foot));
+    return h('div', { class: 'pg-bubble pg-bubble-a', 'data-qid': t.qid }, kids);
+  }
+  function itemEl(item) {
+    if (item.kind === 'user') return h('div', { class: 'pg-msg pg-msg-u' }, h('p', { class: 'pg-bubble pg-bubble-q', text: item.text }));
+    if (item.kind === 'turn') return h('div', { class: 'pg-msg pg-msg-a' }, h('span', { class: 'pg-who', text: '와스크' }), answerBubble(item.turn));
+    return h('div', { class: 'pg-msg pg-msg-a' }, h('div', { class: 'pg-bubble pg-bubble-e', role: 'alert' }, h('p', { class: 'pg-err-text', text: item.text }), item.link ? linkEl(item.link) : null));
+  }
+  function emptyState() {
+    const e = S.els;
+    const btns = EXAMPLES.map((q) => h('button', { type: 'button', class: 'btn btn-ghost pg-example', text: q, on: { click: () => {
+      e.text.value = q; renderComposer(); e.text.focus();
+    } } }));
+    return h('div', { class: 'pg-empty' },
+      h('p', { class: 'pg-empty-line', text: '게임 질문을 입력하면 와스크가 답합니다.' }), h('div', { class: 'pg-examples' }, btns));
+  }
+  // 막힌 사유는 눌러 보지 않아도 대화 열 맨 아래에 말풍선으로 보인다
+  function blockEl(b) {
+    return h('div', { class: 'pg-msg pg-msg-a pg-msg-block' }, h('div', { class: 'pg-bubble pg-bubble-e', role: 'status' }, h('p', { class: 'pg-err-text', text: b.text }), b.link ? linkEl(b.link) : null));
+  }
+  function announce(t) {
+    const key = `${t.qid}:${t.status}:${t.cancel}`;
+    if (S.announced.get(t.qid) === key) return;
+    S.announced.set(t.qid, key);
+    if (isFinal(t.status) || turnStopped(t)) S.els.sr.textContent = t.status === 'done' ? '답이 도착했습니다.' : '질문이 끝났습니다.';
+  }
+  // 바뀐 것이 없으면 다시 그리지 않는다(주기적 새로고침이 초점이나 글 선택을 깨지 않게)
+  function logSignature(blk) {
+    return JSON.stringify([S.items.map((i) => (i.kind === 'turn'
+      ? [i.id, i.turn.status, i.turn.stage, i.turn.cancel, i.turn.err, i.turn.progress && i.turn.progress.label, turnLines(i.turn).join('|'), i.turn.detail ? 1 : 0, i.turn.facts.length]
+      : [i.id, i.text, i.link])), blk ? blk.text : '']);
+  }
+  function renderLog() {
+    const log = S.els.log;
+    const b = currentBlock();
+    const sig = logSignature(b);
+    for (const t of turns()) announce(t);
+    if (sig === S.logSig) return;
+    S.logSig = sig;
+    const near = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    const kids = S.items.map(itemEl);
+    if (!S.items.length) kids.push(emptyState());
+    if (b) kids.push(blockEl(b));
+    log.replaceChildren(...kids);
+    if (near) log.scrollTop = log.scrollHeight;
+  }
+
+  // ------------------------------------------------------------------ 그리기: 입력창
+  function buildComposer() {
+    const e = S.els;
+    e.text = h('textarea', { id: 'pg-text', class: 'pg-text', rows: '1', autocomplete: 'off', spellcheck: 'false', 'aria-label': '질문', placeholder: '질문을 입력하세요(Enter 전송, Shift+Enter 줄바꿈)' });
+    e.text.addEventListener('input', renderComposer);
+    e.text.addEventListener('keydown', (ev) => {
+      const act = keyAction({ key: ev.key, shiftKey: ev.shiftKey, isComposing: ev.isComposing, keyCode: ev.keyCode, active: busy(), canSend: canSend() });
+      if (act === 'pass') return;
+      ev.preventDefault();
+      if (act === 'send') submit();
+      else if (act === 'stop') stop();
+    });
+    e.send = h('button', { type: 'button', class: 'pg-send', 'aria-label': '보내기', on: { click: () => { if (activeTurn()) stop(); else submit(); } } },
+      h('span', { class: 'pg-send-ic', 'aria-hidden': 'true' }));
+    e.local = h('span', { class: 'pg-local', id: 'pg-local' });
+    e.localSwitch = h('button', { type: 'button', class: 'pg-switch', role: 'switch', 'aria-checked': 'true', 'aria-labelledby': 'pg-local', hidden: true,
+      on: { click: () => { S.localOn = !S.localOn; renderComposer(); } } }, h('span', { class: 'pg-switch-knob', 'aria-hidden': 'true' }));
+    e.count = h('span', { class: 'pg-count', id: 'pg-count' });
+    e.sr = h('p', { class: 'pg-sr-only', role: 'status', 'aria-live': 'polite' });
+    return h('div', { class: 'pg-compose' },
+      h('div', { class: 'pg-input-box' }, e.text, e.send),
+      h('div', { class: 'pg-compose-foot' }, e.local, e.localSwitch, e.count), e.sr);
+  }
+  function renderComposer() {
+    const e = S.els;
+    if (!e.send) return;
+    const active = !!activeTurn();
+    const stoppable = active;
+    e.text.maxLength = textMax();
+    e.text.rows = Math.min(6, Math.max(1, str(e.text.value).split('\n').length));
+    e.send.classList.toggle('pg-send-stop', stoppable);
+    e.send.setAttribute('aria-label', stoppable ? '중지' : S.sending ? '보내는 중' : '보내기');
+    e.send.setAttribute('title', stoppable ? '중지(Esc)' : '보내기(Enter)');
+    e.send.setAttribute('aria-disabled', String(!stoppable && !canSend()));
+    e.text.setAttribute('aria-busy', String(active));
+    const ls = localState();
+    e.local.textContent = localDataText(ls, S.localOn);
+    e.localSwitch.hidden = !(ls.toggle && ls.present);
+    e.localSwitch.setAttribute('aria-checked', String(S.localOn));
+    const len = str(e.text.value).length;
+    e.count.textContent = len ? `${len}/${textMax()}` : '';
+    e.count.classList.toggle('pg-count-over', len > textMax());
+  }
+
+  // ------------------------------------------------------------------ 조립
+  function renderAll() {
+    renderBar(); renderLog(); renderComposer();
+  }
+  function build(body) {
+    const e = S.els;
+    e.log = h('div', { class: 'pg-log', role: 'log', 'aria-live': 'off', 'aria-label': '대화', tabindex: '0' });
+    const root = h('div', { class: 'pg-root' }, buildBar(), e.log, buildComposer());
+    root.addEventListener('keydown', (ev) => {
+      if (ev.target === e.text) return;       // 입력창의 키는 위에서 처리한다
+      if (keyAction({ key: ev.key, active: !!activeTurn(), canSend: false }) === 'stop') { ev.preventDefault(); stop(); }
+    });
+    body.replaceChildren(root);
+  }
+
+  window.WaskDash.registerView('playground', (body) => {
+    build(body);
+    renderAll();
+    for (const name of ['query', 'stage', 'progress', 'part', 'answer']) window.WaskDash.onSse(name, onEvent(name));
+    refreshAll();
+    S.els.text.focus();
+    setInterval(() => { if (!document.hidden) { Promise.all([loadProviders(), loadCaps()]).then(() => { renderBar(); renderComposer(); renderLog(); }); } }, REFRESH_MS);
+    setInterval(() => {
+      for (const t of turns()) if (turnActive(t) && Date.now() / 1000 - t.t0 > POLL_MS / 1000) pollTurn(t);
+    }, POLL_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
+  });
+})();

@@ -1,4 +1,4 @@
-@folder wask/resources/dashboard/ min=5 ext=.css,.html,.ico,.js,.json,.md,.svg must=index.html,app.js,providers.js,wask.ico
+@folder wask/resources/dashboard/ min=5 ext=.css,.html,.ico,.js,.json,.md,.svg must=index.html,app.js,providers.js,playground.js,wask.ico
 @folder wask/resources/addon/WowAsk/ min=45 ext=.lua,.md,.tga,.toc,.ttf,.txt,.xml must=WowAsk.toc,Core/Info.lua,Core/BuildInfo.lua,Fonts/OFL.txt
 wask/__init__.py
 wask/__main__.py
@@ -106,6 +106,7 @@ wask/resources/css/assets/ic-npc.svg
 wask/resources/css/assets/ic-warn.svg
 wask/resources/css/assets/tex-leather.svg
 wask/resources/css/assets/tex-parchment.svg
+wask/resources/css/dashboard-playground.css
 wask/resources/css/dashboard-providers.css
 wask/resources/css/dashboard.css
 wask/resources/css/faction-horde.css

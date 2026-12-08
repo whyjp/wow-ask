@@ -92,9 +92,9 @@
 
   // ------------------------------------------------------------------ 상수/사전
   const VIEWS = [
-    ['', '대시보드'], ['report', '질문 상세'], ['console', '콘솔'], ['queries', '질문 이력'], ['stats', '통계'], ['memory', '메모리'], ['persona', '페르소나'], ['providers', '모델 선택'],
+    ['', '대시보드'], ['report', '질문 상세'], ['console', '콘솔'], ['queries', '질문 이력'], ['stats', '통계'], ['memory', '메모리'], ['persona', '페르소나'], ['providers', '모델 선택'], ['playground', 'playground'],
   ];
-  const PANEL_TITLE = { report: '질문 상세', console: '콘솔', queries: '질문 이력', stats: '통계', memory: '플레이어 메모리', persona: '페르소나 설정', providers: '모델 선택' };
+  const PANEL_TITLE = { report: '질문 상세', console: '콘솔', queries: '질문 이력', stats: '통계', memory: '플레이어 메모리', persona: '페르소나 설정', providers: '모델 선택', playground: 'playground' };
   const INTENT = { hunt: '사냥터', growth: '성장', ask: '자유 질문' };
   const INTENT_TITLE = { hunt: '추천 사냥터', growth: '다음 성장', ask: '질문 답변' };
   const CONF = {
@@ -189,6 +189,8 @@
   };
   // 퀘스트 위치 기록의 출처 코드(src)
   const POI_SRC = { wp: '게임이 알려 준 다음 목표', wpm: '상위 지도 기준 목표', poi: '지도의 퀘스트 표시' };
+  const PG_QID_RE = /^PL0[2-9ACDEFGHJKMNPQRTWXY]{3}-\d{3,}$/;   // playground 입구가 내는 질의 ID(애드온 알파벳에 없는 0 으로 시작)
+  const pgBadge = (qid) => (PG_QID_RE.test(str(qid)) ? chip('playground', 'pg-badge', 'playground 화면에서 보낸 질문입니다(게임 정보 없이 질문 글만 보냄).') : null);
   const intentName = (x) => INTENT[x] || (x ? `질문 유형 미상(${x})` : '');
   const MAX_LOG = 1000;
 
@@ -2114,7 +2116,7 @@
       dupTitle ? null : h('h2', { class: 'r-title', title: report && report.title ? '답변 요약 제목' : null },
         report && report.title ? rich(report.title, ents, refCompact) : titleText),
       h('div', { class: 'chips' },
-        idChip(rec.qid, false),
+        idChip(rec.qid, false), pgBadge(rec.qid),
         chip(INTENT[rec.intent] || str(rec.intent) || '질문', 'intent'),
         done ? null : statusChip(rec.status, rec.qid),
         confChip(rec.conf),
@@ -2197,7 +2199,7 @@
       const where = [str(q.zone), lvl].filter(Boolean).join(' ') || '-';
       append(tr, [
         h('td', { class: 'c0 num' }, fmtHM(q.t_recv), idChip(q.qid, true)),
-        h('td', { class: 'c1' }, intentName(q.intent) || '-'),
+        h('td', { class: 'c1' }, intentName(q.intent) || '-', pgBadge(q.qid)),
         h('td', { class: 'c2' }, where),
         h('td', { class: 'c3' }, statusChip(q.status, q.qid), deepMissChip(q, true), demotedChip(q) ? chip('⇩ 신뢰도 강등', 'demoted') : null,
           stallChips(q, true),
@@ -3058,7 +3060,7 @@
     PS.els.status.className = `persona-status${PS.noteKind ? ` persona-${PS.noteKind}` : ''}`;
   }
 
-  const RENDER = { report: renderReport, queries: renderQueries, console: () => {}, stats: renderStats, memory: renderMemory, persona: renderPersona, providers: () => {} };
+  const RENDER = { report: renderReport, queries: renderQueries, console: () => {}, stats: renderStats, memory: renderMemory, persona: renderPersona, providers: () => {}, playground: () => {} };
 
   // ------------------------------------------------------------------ 보기 등록부 (docs/36e 5.6, 36f 4.2)
   // 보기 파일(providers.js 등)은 app.js 안의 함수를 직접 쓰지 못하므로 작은 등록부 하나만 내보낸다.

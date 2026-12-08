@@ -5,10 +5,11 @@
 ## 파일
 | 파일 | 역할 |
 |---|---|
-| `index.html` | 뼈대. `/static/fonts.css`, `wow.css`, `dashboard.css`, `dashboard-providers.css`, `faction-horde.css`, `app.js`, `providers.js`만 불러온다(인라인 스크립트·스타일 없음) |
+| `index.html` | 뼈대. `/static/fonts.css`, `wow.css`, `dashboard.css`, `dashboard-providers.css`, `dashboard-playground.css`, `faction-horde.css`, `app.js`, `providers.js`, `playground.js`만 불러온다(인라인 스크립트·스타일 없음) |
 | `app.js` | 바닐라 JS. SSE(`/api/stream`) 구독, 보기 렌더, SVG 차트, 첫 실행 가드, 보기 등록부 `window.WaskDash`(`registerView`, `writeFetch`, `onSse`) |
 | `providers.js` | 모델 선택 보기(`?view=providers`). `WaskDash.registerView('providers', …)` 로 등록하고 자기 `EventSource` 를 열지 않는다 |
-| CSS·에셋·글꼴 | 이 폴더에 없다. 저장소의 와스크 CSS 원천 `css/`(`fonts.css`, `wow.css`, `dashboard.css`, `dashboard-providers.css`, `faction-horde.css`, `assets/`, `assets/fonts/`)를 서버가 `/static/` 으로 그대로 서빙한다. 구성은 `css/README.md`, 구조는 `docs/35-css-package.md` |
+| `playground.js` | playground 채팅 보기(`?view=playground`). `WaskDash.registerView('playground', …)` 로 등록하고 `WaskDash.onSse` 로 이벤트(`query`, `stage`, `progress`, `part`, `answer`)를 받는다. 화면 판단(요청 본문, 키 동작, 경로 선택, 오류 문구, 로컬 데이터 표시, 질문 상태)은 `@pure-start` 구간이라 node 로 시험한다 |
+| CSS·에셋·글꼴 | 이 폴더에 없다. 저장소의 와스크 CSS 원천 `css/`(`fonts.css`, `wow.css`, `dashboard.css`, `dashboard-providers.css`, `dashboard-playground.css`, `faction-horde.css`, `assets/`, `assets/fonts/`)를 서버가 `/static/` 으로 그대로 서빙한다. 구성은 `css/README.md`, 구조는 `docs/35-css-package.md` |
 | `wask-icon.svg`, `wask-icon-horde.svg` | 로고(파비콘, 상단 바). 진영 색에 따라 `app.js` 가 고른다. `tools/brand/make_icons.py` 로 생성 |
 | `dev_mock.py` | 서버 없이 화면을 개발하는 가짜 API/SSE (표준 라이브러리). 모델 선택 시나리오는 `--providers <first\|ready\|oauth\|allok\|404>` 또는 실행 중 `/api/__mock/providers?s=…&set=<경로>:<상태>` 로 바꾼다. `adapter=0\|1` 은 claude.oauth 어댑터 유무(0 이면 상태 `unavailable`·사유 `adapter_missing`, 기본은 first·ready 에서 0, oauth·allok 에서 1) |
 
@@ -25,6 +26,7 @@
 | `/?view=memory` | 플레이어 메모리(docs/11 17.8, 읽기 전용): 프로필 선택(`pid` 앞 4자만), 카테고리 표(건수, 마지막 갱신, 최신/오래됨/꺼짐), 메모, 선택 카테고리 레코드(퀘스트, 비행 경로, 장비, 기술, 그 밖 일반 표). 아이템·기술 ID는 그 창이 받은 entities에 있을 때만 이름·아이콘. 15초마다 다시 읽음. 지우기는 CLI `--forget` |
 | `/?view=persona` | 페르소나 설정: 와스크가 플레이어를 부르는 호칭(12자)과 말투/성격(40자) 입력칸 두 개, 글자 수 카운터, 저장하기·초기화하기 버튼, 서버가 거부했을 때의 사유 문구. 한도 숫자는 `GET /api/persona` 응답의 `limits` 에서 받아 `maxlength` 로 건다(화면에 숫자를 따로 두지 않는다). 게임 안에서 저장한 값도 같은 저장소라 창으로 돌아오면 다시 읽는다 |
 | `/?view=providers` | 모델 선택: 카드 넷(Claude OAuth, Claude 로컬 CLI, Gemini agy, OpenAI Codex)의 상태·모델·로그인·`이 경로 사용`, 안내(고지) 대화상자. 준비가 안 된 처음 실행이면 서비스 첫 화면이 이 보기(`from=setup`)로 이동하고 `나중에` 로 이번 세션 동안 건너뛴다. 상단 `모델 선택 필요` 배지와 트레이 `모델 선택…` 도 이 보기를 연다. 응답에 비밀(토큰, 승인 코드, 계정 정보)은 없고 화면에도 표시하지 않는다 |
+| `/?view=playground` | playground 채팅: 게임과 애드온 없이 질문 한 줄을 서비스 하네스로 보내는 일반 챗 화면. 위에 `경로`·모델 선택(`GET /api/providers` 의 행, 서버가 준 `selectable` 을 그대로 따르고 사유를 함께 보임)과 `새 대화`, 가운데에 대화 열(질문 말풍선, 진행에 따라 채워지는 답, 오류 말풍선), 아래에 고정된 입력창(Enter 전송, Shift+Enter 줄바꿈, 진행 중에는 중지 버튼, Esc 중지)과 `로컬 데이터` 한 줄(`capabilities` 의 `local_data` 또는 `wowlocal` 상태, `toggle` 이 켜진 서비스에서만 스위치). 캐릭터 값은 보내지 않는다. 경로를 지정한 질문은 답 캐시를 쓰지 않는다. 보내기는 `POST /api/playground/ask`, 중지는 `/cancel` |
 | `/?view=stats` | 오늘 비용, 질의 수, 캐시 적중률, 평균/p95, 의도별 막대, 응답 시간 스파크라인, 슬롯·세션 |
 
 ## 용어집
@@ -67,6 +69,10 @@
 | 게임 조회 도구 | wowgame | `게임 조회` | |
 | 웹 검색 도구 | WebSearch | `웹 검색` | |
 | 웹 문서 읽기 도구 | WebFetch | `웹 문서 읽기` | |
+| playground 탭 | 디버그 채팅, 시험 화면 | `playground` | `?view=playground`. 질문 이력에서 playground 에서 보낸 질문(질의 ID 가 `PL0` 으로 시작)에 같은 배지가 붙는다 |
+| 질문마다 고르는 경로 | 제공자 선택 | `경로` | `options.route`·`options.model`. 비워 두면 설정에서 고른 `기본 경로` |
+| 도구를 하나도 쓰지 않은 답 | | `신뢰 낮음` | 하네스가 신뢰도를 낮춰 표시한다. 답 옆에 작게 보인다 |
+| 로컬 데이터 한 줄 | 로컬 DB 상태 | `로컬 데이터` | `포함됨` 또는 `없음(사유)`. 서비스가 `toggle` 을 켜 준 때만 스위치가 보이고 `options.local_data` 로 보낸다 |
 | 메모리 카테고리 `quest_pois` | quest_pois | `퀘스트 위치` | 진행 중 퀘스트의 다음 목표 지도 좌표(출처 `wp`, `wpm`, `poi`는 표에서 `게임이 알려 준 다음 목표` 등으로 표기) |
 | 그 밖 카테고리 | 영어 키 | 앱 상단 `CAT_NAME`, `CAT_DESC` | 22개 전부 한국어 이름과 설명(애드온 `State.lua` 라벨과 같은 말). 새 키는 `자료 종류(키)` 로 보임 |
 
