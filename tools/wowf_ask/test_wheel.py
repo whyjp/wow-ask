@@ -53,6 +53,22 @@ PRIVACY_ALLOW = {
 BINARY_SUFFIXES = {".xz", ".ttf", ".tga", ".woff2", ".woff", ".png", ".ico", ".blp"}
 
 
+# GitHub 호스티드 러너의 로그인. 사람 이름이 아니고, 소스의 매개변수 이름 `runner=` 와 단어 경계가 같다.
+HOSTED_RUNNER_LOGIN = "runner"
+
+
+def machine_login(environ=None) -> str:
+    """이 기계의 로그인(Windows `USERNAME`, 그 밖 `USER`). 3자 미만은 쓰지 않는다.
+    `GITHUB_ACTIONS` 가 있고 로그인이 `runner` 이면 빈 문자열이다. 그 값은 개인 경로가 아니라 러너 계정이다."""
+    env = os.environ if environ is None else environ
+    user = str(env.get("USERNAME") or env.get("USER") or "")
+    if len(user) < 3:
+        return ""
+    if env.get("GITHUB_ACTIONS") and user.lower() == HOSTED_RUNNER_LOGIN:
+        return ""
+    return user
+
+
 def scan_text(name: str, data: bytes, extra_terms=()) -> list:
     """글 하나에서 걸린 것 [(이유, 줄 번호)]. 값 자체는 돌려주지 않는다(보고서·로그에 개인 값을 옮기지 않는다)."""
     t = data.decode("utf-8", "replace")
@@ -150,6 +166,17 @@ def wheel_names(whl: Path) -> list:
 
 
 @unittest.skipUnless(UV, "uv 가 없어 wheel 을 만들지 못한다")
+class MachineLoginTest(unittest.TestCase):
+    def test_hosted_runner_login_is_not_scanned(self):
+        self.assertEqual(machine_login({"GITHUB_ACTIONS": "true", "USER": "runner"}), "")
+        self.assertEqual(machine_login({"GITHUB_ACTIONS": "true", "USER": "Runner"}), "")
+
+    def test_a_real_login_is_still_scanned(self):
+        self.assertEqual(machine_login({"USER": "runner"}), "runner")
+        self.assertEqual(machine_login({"GITHUB_ACTIONS": "true", "USER": "alice"}), "alice")
+        self.assertEqual(machine_login({"USERNAME": "ab"}), "")
+
+
 class WheelContentsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -201,8 +228,7 @@ class WheelContentsTest(unittest.TestCase):
 
     def test_no_personal_data_in_text_files(self):
         """(3) 글 파일 전부에서 개인정보 패턴 0건. 이 PC 의 사용자 이름(환경 변수)과 저장소 금지 값 목록도 본다(값은 출력하지 않는다)."""
-        user = os.environ.get("USERNAME") or os.environ.get("USER") or ""
-        extra = [user] if len(user) >= 3 else []
+        extra = [machine_login()]
         fb = forbidden_values()
         hits = []
         with zipfile.ZipFile(self.whl) as z:
