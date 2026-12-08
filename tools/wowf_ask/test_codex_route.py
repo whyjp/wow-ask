@@ -257,6 +257,27 @@ class RuntimeWiringTest(unittest.TestCase):
             rt.login_state("codex.cli", "nope")
         self.assertEqual(cm.exception.status, 404)
 
+    def test_login_success_turns_the_card_status_to_logged_in(self):
+        """실제 runtime 경로: 로그아웃으로 캐시된 상태가 있어도 codex 로그인 성공 뒤 카드 상태(providers_view)가 `logged_in` 이 된다(AuthContext.status_cache 주입)."""
+        from wask.connect.status import RouteStatus
+        rt = runtime(acked(store(self.tmp)))
+        self.assertIs(rt.ctx.status_cache, rt.status)                                  # runtime 이 같은 캐시를 컨텍스트에 둔다
+        auth = wire_fake(rt, "login_ok", "--pidfile", str(Path(self.tmp) / "p.json"))
+        auth.url_wait_s = 10.0
+        real_status = auth.status
+        auth.status = lambda: RouteStatus("logged_out", checked_at=time.time())       # 서비스 시작 때의 확인이 남긴 캐시
+        rt.check("codex.cli")
+        self.assertEqual(rt.status.get("codex.cli").state, "logged_out")
+        auth.status = real_status                                                      # 이제 상태 명령은 가짜 codex 의 "로그인됨"
+        out = rt.login("codex.cli")
+        end = time.time() + 20
+        while time.time() < end and rt.login_state("codex.cli", out["login_id"])["state"] == "awaiting_browser":
+            time.sleep(0.05)
+        self.assertEqual(rt.login_state("codex.cli", out["login_id"])["state"], "succeeded")
+        card = [r for r in rt.providers_view()["routes"] if r["id"] == "codex.cli"][0]
+        self.assertEqual(card["status"]["state"], "logged_in")
+        self.assertFalse(card["login"]["in_progress"])
+
     def test_login_cancel_through_the_runtime(self):
         rt = runtime(acked(store(self.tmp)))
         auth = wire_fake(rt, "login_hang", "--pidfile", str(Path(self.tmp) / "p.json"))

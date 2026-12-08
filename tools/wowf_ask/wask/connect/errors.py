@@ -30,9 +30,9 @@ QUERY_KINDS = (CLI_MISSING, CLI_VERSION_UNSUPPORTED, POLICY_BLOCKED, UNSUPPORTED
                CLI_UNSUPPORTED_INSTALL)
 LOGIN_KINDS = (LOGIN_CANCELLED, LOGIN_TIMEOUT, LOGIN_STATE_MISMATCH)
 
-# salvage 를 건너뛰는 분류(A-29): 같은 경로로 다시 불러도 실패하거나, 사용자가 손대야 하는 상태
+# salvage 를 건너뛰는 분류(A-29): 같은 경로로 다시 불러도 실패하거나, 사용자가 손대야 하는 상태. 격리 위반은 결과를 버린 질의이니 다시 부르지 않는다
 SALVAGE_SKIP = frozenset({AUTH_REQUIRED, RATE_LIMITED, POLICY_BLOCKED, CLI_MISSING, CLI_VERSION_UNSUPPORTED, ADAPTER_MISSING,
-                          CLI_UNSUPPORTED_INSTALL})
+                          CLI_UNSUPPORTED_INSTALL, ISOLATION_VIOLATION})
 
 # 질의 결과의 error 문자열(현행 claude_runner)에서 분류로. 여기에 없는 실패는 분류 없음(현행 처리)
 _ERROR_TEXT = {

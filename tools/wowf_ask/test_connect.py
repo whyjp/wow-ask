@@ -212,7 +212,7 @@ class ErrorsTest(unittest.TestCase):
         self.assertIsNone(errors.classify({"ok": True, "error_kind": "auth_required"}))
         self.assertEqual(errors.classify({"ok": False, "error_kind": "rate_limited"}), "rate_limited")
         self.assertEqual(errors.SALVAGE_SKIP, {"auth_required", "rate_limited", "policy_blocked", "cli_missing",
-                                               "cli_version_unsupported", "adapter_missing", "cli_unsupported_install"})
+                                               "cli_version_unsupported", "adapter_missing", "cli_unsupported_install", "isolation_violation"})
         self.assertTrue(errors.skip_salvage({"error_kind": "auth_required"}))
         self.assertFalse(errors.skip_salvage({"error_kind": "stalled"}))
 
@@ -495,6 +495,19 @@ class SalvageSkipTest(unittest.TestCase):
         self.assertEqual(called, [])
         self.assertIsNotNone(svc._salvage(job, None, {"ok": False, "error": "stalled", "tool_events": ev}, None))
         self.assertEqual(called, ["salvage"])
+
+    def test_an_isolation_violation_is_never_salvaged(self):
+        """B5·B6 실행기가 격리 위반(허용 밖 도구 이벤트)으로 결과를 버리면 salvage 단발 호출을 하지 않는다(도구 기록이 남아 있어도)."""
+        e = Env()
+        self.addCleanup(e.close)
+        called = []
+        e.svc.ask_fn = lambda q, tier="deep", evidence=None, timeout=None: called.append(tier) or {"ok": True, "lines": ["x"]}
+        job = sv.Job("q", "s", cr.validate_query(sv.query_input(BASE_Q)), "k", 1, time.time())
+        ev = [{"name": "mcp__wowlocal__x", "body": "{}", "ok": True}]
+        self.assertIn(errors.ISOLATION_VIOLATION, errors.SALVAGE_SKIP)
+        self.assertTrue(errors.skip_salvage({"ok": False, "error_kind": errors.ISOLATION_VIOLATION}))
+        self.assertIsNone(e.svc._salvage(job, None, {"ok": False, "error_kind": errors.ISOLATION_VIOLATION, "tool_events": ev}, None))
+        self.assertEqual(called, [])
 
 
 # ---------------------------------------------------------------- 실행기 주입과 능력 적용(수용 기준 (5))

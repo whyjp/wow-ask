@@ -555,6 +555,47 @@ class TeeTest(TmpCase):
         self.assertEqual(out.getvalue(), "그래도 나온다\n두 번째도\n")
 
 
+    def test_a_write_that_re_enters_emit_on_the_same_thread_does_not_deadlock(self):
+        """싱크가 쓰는 도중 같은 스레드에서 표준 오류로 글이 나가면(ResourceWarning 이 showwarning 으로 표준 오류에 쓰는 경로) emit 이 다시 들어온다. 교착하지 않고 줄은 한 번씩만 남는다."""
+        import threading as th
+        log = self.td / "logs" / "re.log"
+
+        class ReentrantSink:
+            def __init__(self, inner):
+                self.inner, self.fired = inner, False
+
+            def write(self, text):
+                if not self.fired and "첫 줄" in text:      # 표준 출력·오류가 tee 로 바뀐 뒤의 첫 쓰기
+                    self.fired = True
+                    print("쓰는 중 재진입", file=sys.stderr)      # tee 한 표준 오류 → emit 재진입
+                self.inner.write(text)
+
+            def close(self):
+                self.inner.close()
+        real_open = file_log.open_log
+        done = th.Event()
+        err = []
+
+        def run():
+            try:
+                with mock.patch.object(file_log, "open_log", side_effect=lambda p, **kw: ReentrantSink(real_open(p, **kw))):
+                    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                        with file_log.tee_stdio(log, "t"):
+                            print("첫 줄")
+                            print("둘째 줄")
+            except BaseException as ex:      # noqa: BLE001
+                err.append(ex)
+            finally:
+                done.set()
+        t = th.Thread(target=run, daemon=True)
+        t.start()
+        self.assertTrue(done.wait(15), "emit 재진입에서 멈췄다")
+        self.assertEqual(err, [])
+        lines = [ln[20:] for ln in log.read_text(encoding="utf-8").splitlines()]
+        for must in ("--- t 시작 ---", "첫 줄", "둘째 줄", "쓰는 중 재진입"):
+            self.assertEqual(lines.count(must), 1, must)
+
+
 # ---------------------------------------------------------------- 가리기
 HOME_ENV = {"LOCALAPPDATA": r"C:\Users\bob\AppData\Local", "APPDATA": r"C:\Users\bob\AppData\Roaming", "USERPROFILE": r"C:\Users\bob"}
 
