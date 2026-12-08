@@ -117,7 +117,7 @@ class ProxyUnit(unittest.TestCase):
         args = {"query": "Frostbolt", "kind": "ability", "limit": 5}
         res = self.srv.call_tool("search", args)
         self.assertFalse(res.get("isError"))
-        self.assertEqual(json.loads(res["content"][0]["text"]), {"echo": "search", "args": args})
+        self.assertEqual(json.loads(res["content"][0]["text"]), {"data_note": px.DATA_NOTE, "echo": "search", "args": args})
         self.assertEqual(len(self.remote.requests), 1)
         sent = self.remote.requests[0]["body"]
         self.assertEqual(sent["method"], "tools/call")

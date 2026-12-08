@@ -536,7 +536,8 @@ class ToolHostTest(unittest.TestCase):
         proxy = host.backends["wowdb"].obj
         proxy.remote.call = lambda name, args: {"content": [{"type": "text", "text": f"remote {name}"}]}
         ok, body = host.call("mcp__wowdb__search", {"query": "x"}, 5)
-        self.assertEqual((ok, body), (True, "remote search"))
+        from wask import wowdb_proxy_mcp
+        self.assertEqual((ok, body), (True, f"[{wowdb_proxy_mcp.DATA_NOTE}]\nremote search"))      # 원격 글에는 데이터 표지가 붙는다
         ok, body = host.call("mcp__wowfstate__player_state_index", {}, 5)
         self.assertTrue(ok)
         self.assertTrue(body)
@@ -788,7 +789,7 @@ class AnchorTest(unittest.TestCase):
             h.update(n.encode() + b"\0" + (p[n] or "-").encode() + b"\0")
         self.assertEqual(h.hexdigest()[:16], "5cda3634d7f72b34")
         self.assertEqual(sv.compute_cache_epoch(HERE.parent.parent, db_path=None, src_dir=HERE,
-                                                wiki_dir=Path(tempfile.mkdtemp(dir=TMP))), "b61786bdd497")
+                                                wiki_dir=Path(tempfile.mkdtemp(dir=TMP))), "a501a59f8574")
 
     def test_new_files_are_route_signature_material_not_epoch(self):
         from wask import service as sv
