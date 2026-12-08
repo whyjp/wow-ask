@@ -541,7 +541,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
   - `handle(handler, method, path, body, req_id) -> bool`: 처리했으면 True. 이 접두가 아니면 False 로 다음 모듈에 넘긴다. 쓰기에서 모듈이 False 를 돌려주면 서버가 404 로 감사한다.
   - 선택 함수 둘(없어도 된다): `methods_for(path) -> list`(405 의 `Allow` 헤더), `available(server) -> bool`(거짓이면 **감사 전에** 404. 연결 계층이 붙지 않은 서버). 확장 모듈이 없어도 같다.
   - 쓰기는 `_write()` 가 Host → 경로·메서드 → Origin → Sec-Fetch-Site → 토큰 → 본문 형식·크기 → 속도 판정을 끝낸 **뒤에** `handle` 을 부른다. 판정에서 거부되면 `_deny` 가 그 자리에서 감사에 남기고 응답한다(Origin·Sec-Fetch-Site·토큰 실패는 같은 코드끼리 묶어 남긴다). 판정을 통과한 요청의 **처리 결과**는 모듈이 `handler.finish_write(action, req_id, code, out, extra)` 로 감사와 응답을 함께 끝내서 남는다. 감사는 W1~W7 판정이 아니라 처리 결과와 함께 `finish_write` 가 남기는 것이다. 확장 모듈은 보안 판정을 하지 않고 본문을 직접 읽지 않는다(이미 읽은 `body` 를 받는다). 읽기(GET)는 `do_GET` 의 기존 분기 뒤에서 같은 목록의 `handle` 을 부른다.
-  - 36f 는 `API_EXTENSIONS` 에 `playground` 모듈 한 줄을 더하는 것을 계획한다(G2). 이 브랜치의 목록은 `[connect_api]` 뿐이다 `[관찰]`. 이후 API 가 늘어도 `dashboard_server.py` 는 목록 한 줄 밖에는 고치지 않는다.
+  - 36f 는 `API_EXTENSIONS` 에 `playground` 모듈 한 줄을 더한다(G2). 이 브랜치의 목록은 `[connect_api, playground_api]` 다 `[관찰]`. 이후 API 가 늘어도 `dashboard_server.py` 는 목록 한 줄 밖에는 고치지 않는다.
 
 ### 6.2 모듈·파일 표
 
@@ -611,7 +611,7 @@ settings_store  ◀── (검증기 주입) ── service
 | 상태 조회 | `GET /api/providers`(6.1절) | 그대로 읽는다. 쓰지 않는다 |
 | 선택 반영 | `ConnectRuntime.resolve(route=None, model=None) -> Resolved` 와 `Resolved.ask_fn` | 요청마다 resolve 한다. 경로 지정은 Gate 를 똑같이 지나고 `selectable=False` 경로도 허용된다 |
 | 답 캐시 | `Resolved.cache_route` 를 준다 | playground 답은 답 캐시에 쓰지 않는 것을 권고한다(36f 가 정한다) |
-| 서버 경로 | `/api/providers*` | `/api/playground/*` 전부(`ask`, `cancel`, `sessions`, `trace/<qid>`, `capabilities`)를 36f 의 `wask/playground.py` 가 처리한다. `dashboard_server.py` 에는 `API_EXTENSIONS` 목록에 한 줄을 더한다(G2, B1 뒤. 이 브랜치의 목록은 `[connect_api]` 뿐이고 `playground.py` 는 서비스 입구(G1)까지다). 쓰기 두 경로는 W1~W7 판정 뒤에 넘어온다(6.1 위임 지점) |
+| 서버 경로 | `/api/providers*` | `/api/playground/*` 전부(`ask`, `cancel`, `sessions`, `trace/<qid>`, `capabilities`)를 36f 의 `wask/playground.py` 가 처리한다. `dashboard_server.py` 에는 `API_EXTENSIONS` 목록에 한 줄을 더한다(G2, B1 뒤. 이 브랜치의 목록은 `[connect_api, playground_api]` 이고, HTTP 처리는 `wask/playground_api.py`, 서비스 입구는 `wask/playground.py`(G1)다). 쓰기 두 경로는 W1~W7 판정 뒤에 넘어온다(6.1 위임 지점) |
 | SSE | `/api/stream` 의 기존 이벤트와 `state` 의 `connect` 요약 | 이벤트 이름 `pg_trace` 하나만 더한다(G2). `_stream` 은 버스 이벤트를 이름과 상관없이 흘리므로 서버 수정 없이 버스 publish 만으로 된다(36f 가 확인). 보기 파일은 `onSse` 로 받는다 |
 | 설정 | `settings.json` 의 `selection`, `ack.notice`, `ack.transfer` | 설정 키를 쓰지 않는다. playground 토글은 요청 본문과 화면의 `localStorage`(`wowf-pg-*`) |
 | 질의별 경로 지정 | `resolve(route, model)` | G6 이 tap 래퍼의 Route 분기에서 부른다(이 브랜치의 `playground.py` 는 경로 지정 값을 아직 받지 않는다) |
@@ -714,26 +714,29 @@ settings_store  ◀── (검증기 주입) ── service
 
 ## 9. 사용자 아침 라이브 시험 체크리스트
 
-준비:
+시작 방법(이 빌드, 워크트리 `<워크트리 경로>`, 브랜치 `integ/p5-login`):
 
-- 개발 체크아웃에서 평소처럼 서비스를 띄우고(`tools/wowf_ask` 에서 `python -X utf8 -m wask serve`, 창은 `wask app` 또는 브라우저로 대시보드 주소) 대시보드를 연다.
+- 워크트리에는 `data/`(로컬 DB·슬롯·collected)가 없다. 그 값은 메인 체크아웃 `<저장소 경로>` 에만 있다. dev 배치의 쓰기 위치는 `<--repo>\data\ask` 이고 `--repo` 기본값은 서비스 코드가 있는 저장소(워크트리)다 `[관찰]` `wask_paths.Paths.dev`, `service.py` 의 `--repo`.
+- **A. 로그인 화면만 본다(권장 시작점)**: `<워크트리 경로>\tools\wowf_ask` 에서 `python -X utf8 -m wask serve`. 쓰기 위치가 워크트리 안 `data\ask`(저장소에서 제외됨)로 새로 생기므로 설정 파일이 없는 깨끗한 첫 실행 상태다. 게임 질문은 답하지 못한다(로컬 DB 없음). 메인 체크아웃의 서비스와 락 파일 위치가 달라 같이 떠 있어도 되지만 `[미검증]`(코드 읽기), 대시보드 주소가 서로 다르니 아래 주소를 확인한다.
+- **B. 게임 질문까지 한다**: 같은 폴더에서 `python -X utf8 -m wask serve --repo <저장소 경로>`. 메인 체크아웃의 `data/` 를 쓴다. 같은 쓰기 위치 락 때문에 그 위치에서 이미 떠 있는 dev 서비스와 트레이를 **먼저 끝내야** 한다. 메인 체크아웃에 설정 파일이 이미 있으면 0단계의 깨끗한 상태는 아니다.
+- **`wask app`(트레이)은 B 용으로 쓰지 않는다**: `--repo` 옵션이 없고 `--` 뒤 서비스 옵션으로만 넘기므로, 앱이 보는 `service.json` 위치와 서비스의 쓰기 위치가 갈릴 수 있다 `[미검증]`(코드 읽기). 그래서 `serve` 와 브라우저를 쓴다. 옵션 없는 `wask app` 은 A 와 같은 위치라 단계 0b(트레이)에만 쓴다.
+- 대시보드 주소: 콘솔의 `[ask] 대시보드: http://127.0.0.1:<포트>/` 줄, 또는 `<쓰기 위치>\service.json`. 포트는 18000 부터 첫 빈 포트라 실행마다 바뀔 수 있다. 브라우저로 그 주소를 연다.
 - 로그 위치: 서비스 로그는 `%LOCALAPPDATA%\wask\logs`(dev 변형 `wask-dev`), 쓰기 감사는 `<쓰기 위치>\ask\audit.jsonl`, 설정은 `<쓰기 위치>\ask\settings.json`.
-- **이 빌드에서 할 수 있는 단계**: 0, 0b, C1, C2, X1, X2, G1, G2 다. O1~O3 은 `claude.oauth` 가 `unavailable`(`adapter_missing`)이라 `+ 추가` 에서 고를 수 없다. X·G 단계는 설치된 실제 CLI 가 있어야 하고 유료 관문 단계(X2, G2)는 사용자 승인 뒤에만 한다.
+- **이 빌드에서 할 수 있는 단계**: 0(A), 0b(옵션 없는 `wask app`), C1, X1 의 로그인·상태, G1, G2 의 `연결 확인`, 그리고 C2 의 사용 선택 단추와 게임 질문(B). 연결 해제(`⋯` 메뉴)는 `claude.cli`(터미널 `claude auth logout`)와 `codex.cli`(터미널 `codex logout`)에서 된다. X·G 단계는 설치된 실제 CLI 가 있어야 하고 유료 관문 단계(G2 의 `연결 확인`은 모델 호출 1회)는 사용자 승인 뒤에만 한다.
+- **이 빌드에서 할 수 없는 단계**: X2 와 C2 의 playground 질문(`?view=playground` 보기 없음(G3), 질의별 경로 지정 없음(G6)), codex·agy 로 질문 실행(두 경로 모두 관문 전이라 활성 경로로 고를 수 없다), O1~O3(`claude.oauth` 가 `unavailable`, `adapter_missing` 이라 `+ 추가` 에서 고를 수 없다), agy 로그아웃(서비스가 501 `not_implemented` 를 주고 화면은 `연결 해제` 를 사유 문구와 함께 꺼서 보인다. 명령 이름 미확인, K-05 `[미검증]`).
 - **주의**: 브라우저 승인 화면과 터미널 창에는 코드·주소·계정 정보가 보인다. 화면 공유나 녹화를 끄고 하고, 코드·토큰을 대화나 이슈에 붙여 넣지 않는다. 로그에는 비밀이 남지 않아야 하므로 실패 보고에는 감사 줄과 오류 코드만 보낸다.
 
 | 단계 | 할 일 | 기대 화면 | 실패하면 볼 것 |
 |---|---|---|---|
-| 0 | 설정 파일이 없는 상태(새 dev 쓰기 위치)에서 대시보드를 연다 | 모델 선택 뷰로 이동, "처음 쓰기 전에…" 띠, 연결된 행(또는 빈 목록 안내)과 `+ 추가` | 브라우저 콘솔, `GET /api/providers` 응답 |
-| 0b | 트레이 `모델 선택…` | 같은 뷰가 열린다 | 트레이 로그 |
+| 0 | A 로 시작해 대시보드를 연다 | 모델 선택 뷰로 이동, "처음 쓰기 전에…" 띠, 연결된 행(또는 빈 목록 안내)과 `+ 추가` | 브라우저 콘솔, `GET /api/providers` 응답 |
+| 0b | 옵션 없는 `wask app` 의 트레이 `모델 선택…` | 같은 뷰가 열린다 | 트레이 로그 |
 | C1 `claude.cli` | (행이 없으면) `+ 추가` > `Claude · 로컬 CLI`, 있으면 `⋯` > `재인증` → 터미널에서 로그인 완료 → `연결 확인` | `로그인됨`, 만료 표시 | 상태가 `unknown` 이면 CLI 버전(`claude --version`) |
-| C2 | 행의 사용 선택 단추(빠름) → 게임 또는 playground 에서 질문 1개 | 답이 오고 질문 상세의 경로 표시가 `claude_cli` | 질문 상세의 오류 코드 |
-| O1 `claude.oauth` | 사용 선택 단추 → 위험 고지 확인 → `+ 추가` 또는 `⋯` > `재인증` 으로 브라우저 로그인 | 시스템 브라우저가 열림. 루프백이면 자동 완료, 붙여넣기면 코드 입력 칸 | 로그인 상태 `failed` 의 `error_code`, 감사 줄 `provider_login` |
-| O2 | 질문 1개(빠름), 이어서 표준 1개 | 답, 도구 호출이 질문 상세에 보임 | `auth_required`(401) → 모델 id·헤더 조건 확인 항목, `entitlement_missing` |
-| O3 | `⋯` > `연결 해제` | 행에서 `로그아웃` 상태(활성 경로면 확인 대화상자 뒤), vault 파일 없음(`<쓰기 위치>\vault`) | 감사 줄 `provider_logout` |
-| X1 Codex | (설치돼 있으면) `+ 추가` > `OpenAI · Codex`(브라우저가 열린다. 열리지 않으면 행에 보이는 주소를 연다) → 브라우저에서 승인 | 행이 `로그인됨` 으로 바뀐다(성공 뒤 상태 명령 한 번), 배지 `확인 전`, 사용 선택 단추 비활성 | 로그인 명령이 창 없이 브라우저를 여는지, 출력 주소 형식(`[미검증]`), `unknown` 이면 `codex login status` 출력 형식 |
-| X2 | playground 에서 Codex 경로를 지정해 질문 1~3개(유료 관문, 36b 6.2 항목) | 도구 이벤트가 보이고 셸 실행 이벤트 0 | `isolation_violation`, 이벤트 녹화 |
-| G1 Gemini | `+ 추가` > `Gemini · agy`(창 없는 `agy` 로그인 명령) | 브라우저에서 승인하면 연결 확인 1회 뒤 `로그인됨`. 브라우저가 열리지 않으면 카드의 주소 링크 | 로그인 명령 이름·출력 주소 형식·창 없이 실행했을 때 브라우저가 열리는지(`[미검증]`) |
-| G2 | `연결 확인(호출 1회)` 또는 playground 질문 | `로그인됨` 으로 바뀜 | `authentication required` → 로그인 다시 |
+| C1b 연결 해제 | `⋯` > `연결 해제`(활성 경로면 확인 대화상자) → 터미널에서 로그아웃 → `연결 확인` | `로그아웃` 상태, 행이 목록에서 빠진다 | 감사 줄 `provider_logout`, 터미널 명령 |
+| C2 | 행의 사용 선택 단추(빠름). 질문은 B 로 시작했을 때만: 게임에서 질문 1개 | 선택 표시가 바뀐다. B 에서는 답이 오고 질문 상세의 경로 표시가 `claude_cli` | 질문 상세의 오류 코드 |
+| X1 Codex | (설치돼 있으면) `+ 추가` > `OpenAI · Codex`(브라우저가 열린다. 열리지 않으면 행에 보이는 주소를 연다) → 브라우저에서 승인. 이어서 `⋯` > `연결 해제`(터미널 `codex logout`) | 행이 `로그인됨` 으로 바뀐다(성공 뒤 상태 명령 한 번), 배지 `확인 전`, 사용 선택 단추 비활성. 해제 뒤 `로그아웃` | 로그인 명령이 창 없이 브라우저를 여는지, 출력 주소 형식(`[미검증]`), `unknown` 이면 `codex login status` 출력 형식 |
+| G1 Gemini | `+ 추가` > `Gemini · agy`(창 없는 `agy` 로그인 명령) | 브라우저에서 승인하면 연결 확인 1회 뒤 `로그인됨`. 브라우저가 열리지 않으면 카드의 주소 링크. `⋯` 메뉴의 `연결 해제` 는 꺼져 있고 "agy 는 와스크에서 로그아웃할 수 없습니다. agy 에서 직접 로그아웃하세요." 가 보인다 | 로그인 명령 이름·출력 주소 형식·창 없이 실행했을 때 브라우저가 열리는지(`[미검증]`) |
+| G2 | `연결 확인(호출 1회)` | `로그인됨` 으로 바뀜 | `authentication required` → 로그인 다시 |
+| 불가 | X2, O1~O3, codex·agy 질문 실행, playground 질문, agy 로그아웃 | 이 빌드에서 하지 않는다(위 "할 수 없는 단계") | |
 | 끝 | 결과를 조정 목록 A-17·A-18·K 항목에 적는다 | | |
 
 ## 10. 조정·결정 후 조정 목록
@@ -826,4 +829,4 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 
 - 이 빌드에서 질의가 실제로 가는 경로는 `claude.cli` 뿐이다. 선택이 없으면 `claude.cli` 와 서비스 `--model`(기본 `haiku`)을 쓴다(A-04).
 - `routes.GATE` 의 `codex.cli`·`gemini.agy` 는 `None`(확인 전)이라 활성 경로로 고를 수 없다.
-- 36f 의 서비스 입구(G1, `wask/playground.py`)는 들어 있고 대시보드 API(G2)·보기(G3)는 없다. 질의별 경로 지정(G6)은 `playground.py` 가 아직 받지 않는다.
+- 36f 의 서비스 입구(G1, `wask/playground.py`)와 대시보드 API(G2, `wask/playground_api.py`, `API_EXTENSIONS=[connect_api, playground_api]`)는 들어 있고 보기(G3, `?view=playground`)는 없다. 질의별 경로 지정(G6)은 `playground.py` 가 받지 않는다. 연결 해제(`/api/providers/<id>/logout`)는 `gemini.agy` 에서 501 `not_implemented` 이고 화면은 그 경로의 `연결 해제` 를 사유와 함께 꺼서 보인다(`providers.js` 의 `NO_LOGOUT`. 카드에 로그아웃 지원 필드가 없어 경로 id 로 판정한다. 벤더 로그아웃 명령 이름 확인(K-05)이 끝나면 목록에서 뺀다).

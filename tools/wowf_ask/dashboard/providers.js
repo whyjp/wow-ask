@@ -56,7 +56,7 @@
     version_mismatch: '안내 문안이 바뀌었습니다. 다시 확인해 주세요.',
     bad_state: '진행 중인 로그인과 맞지 않는 요청입니다.',
     bad_code: '코드 형식이 맞지 않습니다. 다시 붙여 넣어 주세요.',
-    not_implemented: '이 경로의 로그인은 아직 준비되지 않았습니다.',
+    not_implemented: '이 경로의 로그인은 아직 준비되지 않았습니다.',     // 로그인 문맥. 로그아웃은 LOGOUT_ERR 가 먼저 받는다
     adapter_missing: '이 빌드에는 이 경로의 연결 어댑터가 없습니다.',
     bad_token: '요청 토큰이 맞지 않습니다. 페이지를 새로 고치세요.',
   };
@@ -64,6 +64,9 @@
     login_cancelled: '로그인을 취소했습니다.',
     login_timeout: '로그인 시간이 지났습니다.',
     login_state_mismatch: '로그인 응답이 이 요청과 맞지 않아 버렸습니다.',
+  };
+  const LOGOUT_ERR = {
+    not_implemented: '이 경로는 와스크에서 로그아웃할 수 없습니다. 해당 CLI 에서 직접 로그아웃하세요.',
   };
   const DAY = 86400;
 
@@ -162,9 +165,10 @@
     const d = await r.json().catch(() => null);
     return { status: r.status, ok: r.ok, body: d };
   }
-  function errLine(res) {
+  function errLine(res, table) {
     const b = res.body || {};
     if (res.status === 429) return '요청이 너무 잦습니다. 잠시 뒤 다시 시도하세요.';
+    if (table && table[b.error]) return table[b.error];
     return API_ERR[b.error] || (typeof b.message === 'string' && b.message) || `요청을 처리하지 못했습니다(상태 코드 ${res.status}).`;
   }
   const routeById = (id) => arr(P.data && P.data.routes).find((r) => r.id === id) || null;
@@ -464,7 +468,7 @@
         note(r.id, b.deleted === false ? '보관한 로그인 정보가 없었습니다.' : `로그아웃했습니다. 보관한 로그인 정보를 지웠습니다.${b.revoked === false ? ' 서버 쪽 폐기는 확인하지 못했습니다.' : ''}`, 'ok');
         P.last = '로그아웃';
       } else {
-        note(r.id, errLine(res), 'err');
+        note(r.id, errLine(res, LOGOUT_ERR), 'err');
       }
       await load(true);
     });
@@ -505,6 +509,13 @@
       .filter((r) => !q || (String(r.label || '') + ' ' + String(r.id || '')).toLowerCase().indexOf(q) >= 0)
       .map((r) => ({ id: r.id, label: r.label, disabled: !!(r.status && BLOCKED_STATES.indexOf(r.status.state) >= 0) }));
   }
+  // 서비스가 로그아웃을 지원하지 않는 경로(501 not_implemented). 카드에 지원 여부 필드가 없어 FE 가 경로 id 로 안다.
+  // 근거: wask/connect/agy_auth.py 의 logout() 은 벤더 로그아웃 명령 이름을 확인하지 못해(docs/36e K-05 [미검증]) 늘 501 을 준다.
+  // 그 명령을 확인해 구현하면 이 목록에서 뺀다.
+  const NO_LOGOUT = {
+    'gemini.agy': 'agy 는 와스크에서 로그아웃할 수 없습니다. agy 에서 직접 로그아웃하세요.',
+  };
+  const noLogoutHint = (r) => (r && Object.prototype.hasOwnProperty.call(NO_LOGOUT, r.id) ? NO_LOGOUT[r.id] : '');
   // `⋯` 메뉴 항목: 재인증(로그인 호출)과 연결 해제(로그아웃 호출). 지금 쓰는 경로를 해제할 때만 확인(confirm)을 받는다.
   // 상태가 확인 안 됨(unknown, 상태 명령이 없는 agy)이면 로그인 정보가 있는지 모르므로 연결 해제를 막지 않는다(로그아웃 명령은 정보가 없어도 해롭지 않다)
   function menuModel(r, activeId, inFlow) {
@@ -512,9 +523,10 @@
     const gone = st === 'unavailable';
     const noLogin = gone || !!inFlow || st === 'not_installed' || st === 'version_unsupported' || st === 'policy_blocked' || st === 'logging_in';
     const connected = isConnected(r);
+    const hint = noLogoutHint(r);
     return [
-      { id: 'reauth', label: connected ? '재인증' : '로그인', danger: false, disabled: noLogin, confirm: false },
-      { id: 'disconnect', label: '연결 해제', danger: true, disabled: gone || !(connected || st === 'unknown'), confirm: !!r && r.id === activeId },
+      { id: 'reauth', label: connected ? '재인증' : '로그인', danger: false, disabled: noLogin, confirm: false, hint: '' },
+      { id: 'disconnect', label: '연결 해제', danger: true, disabled: gone || !!hint || !(connected || st === 'unknown'), confirm: !!r && r.id === activeId, hint },
     ];
   }
   // 응답으로 온 인증 주소는 https 만 링크로 쓴다(아이디·비밀번호가 붙은 주소와 너무 긴 주소도 버린다)
@@ -680,6 +692,7 @@
   }
   async function disconnect(r) {
     const item = menuModel(r, activeId(), false)[1];
+    if (item.disabled) return;
     if (item.confirm && !(await confirmDisconnect(r))) return;
     await logout(r);
   }
@@ -728,9 +741,10 @@
     const wrap = h('div', { class: 'pv-menu' }, btn);
     if (!open) return wrap;
     const pop = h('div', { class: 'pv-pop pv-menu-pop', role: 'menu', 'aria-label': `${r.label} 동작` },
-      items.map((it, i) => h('button', { type: 'button', role: 'menuitem', class: `pv-mi${it.danger ? ' pv-mi-danger' : ''}`, disabled: it.disabled || !!P.busy[r.id], 'data-fk': `mi:${r.id}:${i}`,
-        on: { click: () => pickMenu(r, it) } },
-        h('span', { class: 'pv-mi-ic', 'aria-hidden': 'true', text: it.id === 'reauth' ? '↻' : '⊘' }), h('span', { text: it.label }))));
+      items.map((it, i) => [h('button', { type: 'button', role: 'menuitem', class: `pv-mi${it.danger ? ' pv-mi-danger' : ''}`, disabled: it.disabled || !!P.busy[r.id], 'data-fk': `mi:${r.id}:${i}`,
+        'aria-describedby': it.hint ? `pv-mi-note-${r.id}-${i}` : null, on: { click: () => pickMenu(r, it) } },
+        h('span', { class: 'pv-mi-ic', 'aria-hidden': 'true', text: it.id === 'reauth' ? '↻' : '⊘' }), h('span', { text: it.label })),
+        it.hint ? h('p', { class: 'pv-mi-note', id: `pv-mi-note-${r.id}-${i}`, text: it.hint }) : null]));
     pop.addEventListener('keydown', (e) => overlayKeys(e, Array.from(pop.querySelectorAll('button:not(:disabled)')), `menu:${r.id}`));
     wrap.appendChild(pop);
     return wrap;

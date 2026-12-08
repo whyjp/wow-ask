@@ -1058,7 +1058,7 @@ PROV_LOCK = threading.RLock()
 PROV: dict = {}
 PROV_SETUP_STATES = ("not_installed", "version_unsupported", "policy_blocked", "logged_out", "expired")
 PROV_TERMINAL_CMD = {"claude.cli": ("claude auth login", "claude auth logout"), "codex.cli": ("codex login", "codex logout"),
-                     "gemini.agy": ("agy", "agy logout")}
+                     "gemini.agy": ("agy", None)}
 
 
 def prov_enabled() -> bool:

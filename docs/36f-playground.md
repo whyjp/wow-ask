@@ -1,7 +1,7 @@
 # 36f. 서비스 FE 의 독립 debug playground 채팅과 단독 하네스 시험
 
 ## 문서 정보
-- 작성: 2026-12-08. 상태: **G1(서비스 입구 `wask/playground.py`)은 통합 브랜치 `integ/p5-login` 에 구현돼 있고, G2(HTTP·SSE·트레이스)~G6 은 설계다.** 이 브랜치의 `API_EXTENSIONS` 는 `[connect_api]` 뿐이고 `?view=playground` 보기는 없다 `[관찰]`.
+- 작성: 2026-12-08. 상태: **G1(서비스 입구 `wask/playground.py`)과 G2(HTTP·SSE·트레이스, `wask/playground_api.py`)는 통합 브랜치 `integ/p5-login` 에 구현돼 있고, G3(FE 보기)~G6 은 설계다.** 이 브랜치의 `API_EXTENSIONS` 는 `[connect_api, playground_api]` 이고 `?view=playground` 보기는 없다 `[관찰]`.
 - 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 6절 P5. 관련 부록: [36a](36a-harness-executor.md)(하네스·실행기 경계, 답 캐시 서명과 epoch 8절), [36e](36e-default-login-impl.md)(제공자 선택·모델 선택·로그인·첫 실행), [docs/12](12-dashboard-contract.md)(대시보드 계약), [docs/11](11-mvp-contract.md)(애드온↔서비스 프레임), [docs/22](22-subscription-login-and-rust.md) 5.2(쓰기 보안 W1~W7).
 - 소유 범위: 이 문서는 **playground 채팅 뷰와 단독 하네스 시험**을 소유한다. 제공자·모델 선택, 로그인, 첫 실행 가드, 트레이 메뉴, 로그인 API 는 36e 가 소유한다. 접점은 8절.
 - 사용자 요구(2026-12-08): 서비스 FE 는 독립 debug playground 채팅 UI 를 갖는다. 애드온 연결 없이, 게임 API 정보와 유저 플레이 데이터가 없어도 하네스 시험과 기능 대부분이 에이전트 백엔드에서 돈다. 로그인 라이브 시험은 사용자가 하고, 구현과 시험은 가짜 실행기(`--fake`)로 한다. 사용자 결정이 필요한 곳은 기본값을 택해 9절 표에 적는다.
@@ -370,7 +370,7 @@
 | `wask/secret_mask.py` | 새 | 비밀 값 가리기 규칙(`mask_secrets`, `MASK_INPUT_MAX`). `file_log` 가 같은 이름으로 다시 내보낸다 | 65 | `EPOCH_EXCLUDED`(P-27) |
 | `wask/service.py` | `EPOCH_EXCLUDED` | `"wask/playground.py": "playground 입구·트레이스(답 조립 순서를 바꾸지 않는다)"` | 1 | 이 사전은 epoch 재료가 아니다 `[관찰]` `compute_cache_epoch` |
 | `wask/service.py` | `_serve` | `pg = playground.install(svc)`(슬롯 래퍼, tap 래퍼 설치), `dashboard_server.start(..., playground=pg)` | 3~4 | `_serve` 는 재료가 아니다 |
-| `wask/dashboard_server.py`(P5a·36e B1 위) | `API_EXTENSIONS` | B1 이 둔 확장 목록(`API_EXTENSIONS`, 지금 `[connect_api]`)에 playground 모듈 한 줄을 더한다(G2). 모듈은 `write_route(path, method) -> (action, kind, max_body, rate_rule) \| None`(4튜플, `rate_rule` 은 `None` 또는 `(횟수, 초, 속도 키)`)으로 `/api/playground/ask`·`/cancel` 의 POST 를 돌려주고, `handle(handler, method, path, body, req_id) -> bool` 로 처리한다. 속도 키는 Route 별로 세는 키이며 playground 는 `playground_ask` 키 한도 6/60초를 이 세 번째 값으로 준다. `methods_for(path)`·`available(server)` 는 없어도 되는 선택 함수이고, 확장 모듈이 없거나 `available` 이 거짓이면 감사 전에 404 다. `_write()` 가 W1~W7 판정을 끝낸 뒤에만 `handle` 을 부르고 이미 읽은 본문을 넘긴다. 판정 거부는 `_deny` 가, 처리 결과의 감사는 `handler.finish_write` 가 남긴다. GET(`capabilities`, `sessions`, `trace`)은 `do_GET` 의 기존 분기 뒤에서 같은 목록으로 넘어온다(36e 6.1) | 1 | 재료 아님(`EPOCH_EXCLUDED`) |
+| `wask/dashboard_server.py`(P5a·36e B1 위) | `API_EXTENSIONS` | B1 이 둔 확장 목록(`API_EXTENSIONS`)에 playground 모듈 한 줄을 더한다(G2). 모듈은 `write_route(path, method) -> (action, kind, max_body, rate_rule) \| None`(4튜플, `rate_rule` 은 `None` 또는 `(횟수, 초, 속도 키)`)으로 `/api/playground/ask`·`/cancel` 의 POST 를 돌려주고, `handle(handler, method, path, body, req_id) -> bool` 로 처리한다. 속도 키는 Route 별로 세는 키이며 playground 는 `playground_ask` 키 한도 6/60초를 이 세 번째 값으로 준다. `methods_for(path)`·`available(server)` 는 없어도 되는 선택 함수이고, 확장 모듈이 없거나 `available` 이 거짓이면 감사 전에 404 다. `_write()` 가 W1~W7 판정을 끝낸 뒤에만 `handle` 을 부르고 이미 읽은 본문을 넘긴다. 판정 거부는 `_deny` 가, 처리 결과의 감사는 `handler.finish_write` 가 남긴다. GET(`capabilities`, `sessions`, `trace`)은 `do_GET` 의 기존 분기 뒤에서 같은 목록으로 넘어온다(36e 6.1) | 1 | 재료 아님(`EPOCH_EXCLUDED`) |
 | 같은 파일 | `/api/stream` | 고치지 않는다(버스 이벤트를 이름과 상관없이 흘린다 `[관찰]`) | 0 | |
 | `testdata/wheel_files.txt` | 목록 | `wask/playground.py` 한 줄(G1), `wask/resources/css/dashboard-playground.css` 한 줄(G3, CSS 는 파일마다 적는다) | 2 | |
 | `tools/wowf_ask/dashboard/*`, `css/` | 4.3 | | 4.3 | 재료 아님 |

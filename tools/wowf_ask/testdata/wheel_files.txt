@@ -1,4 +1,4 @@
-@folder wask/resources/dashboard/ min=5 ext=.css,.html,.ico,.js,.json,.md,.svg must=index.html,app.js,wask.ico
+@folder wask/resources/dashboard/ min=5 ext=.css,.html,.ico,.js,.json,.md,.svg must=index.html,app.js,providers.js,wask.ico
 @folder wask/resources/addon/WowAsk/ min=45 ext=.lua,.md,.tga,.toc,.ttf,.txt,.xml must=WowAsk.toc,Core/Info.lua,Core/BuildInfo.lua,Fonts/OFL.txt
 wask/__init__.py
 wask/__main__.py

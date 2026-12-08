@@ -871,6 +871,30 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertEqual(r["step"], [1, 0, 2, 0, 2, None, None])
         self.assertEqual(r["cyc"], [1, 0, 2, 1, 0, 2, None])
 
+    def test_menu_disconnect_off_for_route_without_logout(self):
+        """서버가 로그아웃을 지원하지 않는 경로(gemini.agy, 501 not_implemented)는 연결 해제가 사유와 함께 꺼진다. 다른 경로는 그대로."""
+        r = self._run(["p:rows"], """
+          const R = (id, state) => ({ id, status: { state } });
+          const d = (id, state, active) => { const i = menuModel(R(id, state), active, false)[1]; return [i.disabled, i.confirm, i.hint]; };
+          return { agyUnk: d('gemini.agy', 'unknown', null), agyIn: d('gemini.agy', 'logged_in', 'gemini.agy'), agyOut: d('gemini.agy', 'logged_out', null),
+                   agyReauth: menuModel(R('gemini.agy', 'logged_in'), null, false)[0].disabled,
+                   codex: d('codex.cli', 'logged_in', null), cli: d('claude.cli', 'unknown', null), proto: d('constructor', 'logged_in', null) };""")
+        hint = "agy 는 와스크에서 로그아웃할 수 없습니다. agy 에서 직접 로그아웃하세요."
+        self.assertEqual(r["agyUnk"], [True, False, hint])
+        self.assertEqual(r["agyIn"], [True, True, hint])           # 연결돼 있어도(로그인됨) 끈다
+        self.assertEqual(r["agyOut"], [True, False, hint])
+        self.assertFalse(r["agyReauth"])                           # 로그인(재인증)은 그대로 열려 있다
+        self.assertEqual(r["codex"], [False, False, ""])           # codex 로그아웃은 터미널(`codex logout`)로 가능
+        self.assertEqual(r["cli"], [False, False, ""])
+        self.assertEqual(r["proto"], [False, False, ""])           # 객체 기본 속성 이름은 목록에 걸리지 않는다
+        js = self.pjs
+        self.assertIn("disabled: it.disabled", js)
+        self.assertIn("pv-mi-note", js)
+        self.assertIn("if (item.disabled) return;", js.split("async function disconnect(r)", 1)[1].split("const MENU_ACTIONS", 1)[0])
+        logout = js.split("async function logout(r)", 1)[1].split("async function copyCommand", 1)[0]
+        self.assertIn("errLine(res, LOGOUT_ERR)", logout)           # 로그아웃 문맥의 501 은 로그인용 문구를 쓰지 않는다
+        self.assertRegex(js, r"LOGOUT_ERR = \{\s*not_implemented: '이 경로는 와스크에서 로그아웃할 수 없습니다\.")
+
     def test_pinned_rows_first_enabled_and_outside_click(self):
         """`+ 추가` 로 올린 경로(고정)는 상태가 설치 안 됨·확인 안 됨이어도 행이다. 메뉴는 첫 활성 항목에 포커스한다. 바깥 클릭만 닫는다."""
         r = self._run(["p:rows"], """

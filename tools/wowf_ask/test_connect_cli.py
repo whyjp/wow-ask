@@ -876,9 +876,9 @@ class VendorNameRefusalTest(unittest.TestCase):
     def test_launcher_interpreter_and_short_name_forms_are_refused(self):
         for sp in (spawn.ChildSpawner(None, environ={}, popen_cls=Boom), spawner_for("C:/real/claude.exe")[0]):
             for cmd in (["cmd.exe", "/c", "claude", "-p", "x"], ["wt", "claude"], ["powershell", "-c", "claude -p x"],
-                        ["pwsh", "-Command", '& "C:\a b\claude.exe" auth status'], ["bash", "-c", "codex login"],
-                        ["node", "C:\n\node_modules\@anthropic-ai\claude-code\cli.js", "-p", "x"],
-                        ["npx", "claude-code"], ["claude~1.exe", "-p"], ["C:\PROGRA~1\CLAUDE~1.EXE", "-p"]):
+                        ["pwsh", "-Command", '& "C:\a b\\claude.exe" auth status'], ["bash", "-c", "codex login"],
+                        ["node", "C:\n\node_modules\\@anthropic-ai\\claude-code\\cli.js", "-p", "x"],
+                        ["npx", "claude-code"], ["claude~1.exe", "-p"], ["C:\\PROGRA~1\\CLAUDE~1.EXE", "-p"]):
                 with self.subTest(cmd=cmd):
                     with self.assertRaises(spawn.SpawnRefused):
                         sp.popen(cmd)

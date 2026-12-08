@@ -97,6 +97,7 @@
 .pv-mi:disabled { opacity: 0.45; cursor: not-allowed; }
 .pv-mi-danger { color: var(--err); }
 .pv-mi-ic { width: 16px; text-align: center; }
+.pv-mi-note { width: 220px; margin: 0 0 4px; padding: 0 10px 4px 34px; font-size: 12px; line-height: 1.4; color: var(--muted); }
 .pv-add-btn { align-self: flex-start; }
 .pv-add-pop { top: calc(100% + 6px); left: 0; width: 320px; max-height: 360px; gap: 4px; }
 .pv-add-search { padding: 2px 2px 4px; }
