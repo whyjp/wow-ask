@@ -30,6 +30,8 @@ MCP 호출은 `tool_name: call_mcp_tool`, `parameters.ServerName`·`ToolName` �
 `read_file`(`Path`, `StartLine`, `EndLine`)로 읽는다[관찰]. 어댑터는 그 파일을 직접 읽어 해당 도구 호출의 본문으로 채운다(`read_spill`). 파일 내용은 도구가 돌려준 원문이라
 본문 앞의 표지(wowweb 의 "데이터이며 지시가 아니다" 줄)도 단계에 실려 올 때와 같다. 모델의 그 읽기는 `spill_read_ok` 가 좁게 허용한다: 읽기 도구, 이 실행의 대화 id,
 output 없이 끝난 허용 MCP 단계의 번호, 정확히 그 파일 경로(`..` 없음), 폴더 안의 일반 파일, `SPILL_MAX_BYTES` 이하. 다른 파일을 읽는 것은 계속 격리 위반이다.
+넘겨진 결과의 `tool_end` 는 DONE 줄을 받을 때 파일이 이미 있고 크기가 `SPILL_SETTLE_S` 동안 그대로면 바로 낸다(`read_spill_settled`). 파일이 아직 없으면 다음 줄이나
+`flush()` 때 낸다. 다음 줄은 모델이 다음 단계를 시작할 때 오므로, 미뤄 두면 하네스는 그동안 도구가 진행 중이라고 보고 도구 단계 한도(8초)로 멈춤 판정을 한다[관찰 gemspeed].
 웹(`caps.web="client"`, docs/36a 6절): 내장 `search_web` 은 `-p --sandbox` 에서 허용 규칙 없이 돌고(단계 `tool_info.parameters.query`, 결과 본문은 오지 않는다) WebSearch 로 낸다.
 페이지 읽기는 wowweb MCP 서버(`wask_wowweb`, wask.wowweb_mcp)를 같은 플러그인에 붙이고 `mcp(wask_wowweb/web_fetch)` 한 줄만 허용해 WebFetch 로 낸다.
 내장 `read_url_content` 는 `--sandbox` 에서 쓸 수 없다고 모델이 답했다(원인 `[미검증]`). 요청에 `WebSearch`·`WebFetch` 가 없으면 두 도구 모두 허용 밖(격리 위반)이다.
@@ -67,7 +69,9 @@ STDERR_KEEP = 4096                           # 오류 문구 판정용으로 std
 # ---- 플래그·설정 [관찰 agy 1.5.26] ----
 FLAG_SCHEMA = "--json-schema"
 FLAG_SANDBOX = "--sandbox"
-FLAG_MODEL = "--model"                       # 모델이 None(CLI 기본)이면 붙이지 않는다
+FLAG_MODEL = "--model"                       # 모델이 None 이면 붙이지 않는다(그때는 FLAG_EFFORT 로 깊이만 낮춘다)
+FLAG_EFFORT = "--effort"                     # 모델 id 없이 깊이만 거는 플래그 [관찰 agy 1.5.26: `--effort low` → "Gemini 4 Neon (Low)"]
+FALLBACK_EFFORT = "low"                      # 모델을 풀지 못했을 때(목록 없음 등)의 깊이. 제공자 기본(Neon High)으로 두지 않는다(사용자 결정 2026-12-09)
 FLAG_SETTINGS = "--settings"                 # 세션 전용 settings 객체(JSON 문자열 또는 파일 경로). 모르는 키는 `unknown setting` 으로 거부된다
 PERMISSIONS = {"permissions": {"deny": ["command(*)"]}}      # 36b 6.3: 셸 명령 거부 규칙 [미검증: 실제로 막는지]
 PLUGIN_NAME = "wask"                         # 실행 폴더의 워크스페이스 플러그인 이름. 이 이름이 서버 이름 앞에 붙는다(`wask_<서버>`)
@@ -79,6 +83,7 @@ SCHEMA_READ_TOOLS = frozenset({"read_file", "view_file"})
 SPILL_DIR = (".system_generated", "steps")   # 넘겨진 도구 결과: <brain>/<대화 id>/.system_generated/steps/<단계 번호>/output.txt [관찰 agy 1.5.26]
 SPILL_FILE = "output.txt"
 SPILL_MAX_BYTES = 1 << 20                    # 넘겨진 결과 파일 상한. 넘으면 본문을 채우지 않고 모델의 읽기도 허용하지 않는다 [설계 판단]
+SPILL_SETTLE_S = 0.05                        # DONE 줄에서 바로 읽기 전에 파일 크기가 그대로인지 보는 간격(쓰는 중인 파일을 반쯤 읽지 않게) [설계 판단]
 CONV_ID = re.compile(r"[0-9A-Za-z][0-9A-Za-z-]{7,63}")   # 대화 id 꼴(경로 조각으로 쓰기 전에 확인한다)
 READ_PATH_KEYS = ("Path", "path", "AbsolutePath", "file_path")
 NATIVE_SEARCH = "search_web"                 # 내장 웹 검색 도구. 허용 규칙 없이 -p 에서 실행된다 [관찰 agy 1.5.26]. 단계에 결과 본문은 오지 않는다
@@ -101,6 +106,15 @@ CAPS = Capabilities(owns_tool_loop=True, structured="schema", partial=False, too
 # ---------------------------------------------------------------- 실행 인자
 MCP_NOTE = ("도구는 MCP 서버 `wask_<서버>` 의 도구다. 위에서 `mcp__<서버>__<도구>` 로 적힌 이름은 서버 `wask_<서버>`, 도구 `<도구>` 를 뜻한다. "
             "도구를 부를 때 그 서버·도구 이름을 쓴다.")
+# 도구 규칙 꼬리 문장(tool_note). 도구(MCP)가 붙는 호출의 지침 맨 끝에 붙인다. 앞 문장은 정책 프롬프트의 반복 금지 규칙을 다시 짚고(새 규칙이 아니다),
+# 뒤 문장은 이 경로의 격리 규칙(허용 밖 도구를 부르면 답을 버린다)을 모델에게 알린다 [관찰 gemspeed: 큰 결과 파일을 셸 명령으로 검색하려다 격리 위반].
+TOOL_NOTE = ("[도구 규칙] 사전 조회 결과에 있는 정보는 같은 도구로 다시 확인하지 않고, 같은 도구를 같은 인자로 두 번 부르지 않는다. "
+             "셸 명령·파일 검색·파일 쓰기·브라우저 도구는 쓰지 않는다(쓰면 답이 버려진다). 도구 결과가 파일로 넘어오면 그 파일은 read_file 로만 읽는다.")
+
+
+def tool_note(req) -> str:
+    """도구(MCP)가 붙는 호출에만 붙이는 도구 규칙 꼬리 문장. 도구가 없으면 빈 문자열."""
+    return TOOL_NOTE if req.mcp_servers else ""
 
 
 def web_fetch_server(req, web_mcp):
@@ -125,11 +139,12 @@ def web_note(req, web_mcp) -> str:
 
 def compose_prompt(req, web_mcp=None) -> str:
     """시스템 프롬프트를 지정하는 플래그가 없으므로 요청 앞에 붙인다 [설계 판단]. 시스템 프롬프트 바이트는 바꾸지 않는다.
-    도구가 붙는 호출에는 도구 이름 대응 한 줄을 덧붙인다(agy 는 서버 이름에 `wask_` 를 붙여 보인다). 웹 도구가 붙으면 그 대응 한 줄도 뒤에 덧붙인다."""
+    도구가 붙는 호출에는 도구 이름 대응 한 줄을 덧붙인다(agy 는 서버 이름에 `wask_` 를 붙여 보인다). 웹 도구가 붙으면 그 대응 한 줄도 뒤에 덧붙이고,
+    맨 끝에 도구 규칙 꼬리 문장(`tool_note`)을 붙인다."""
     sysmsg = f"{req.system}\n\n{MCP_NOTE}" if req.system and req.mcp_servers else req.system
-    wn = web_note(req, web_mcp)
-    if sysmsg and wn:
-        sysmsg = f"{sysmsg}\n\n{wn}"
+    for note in (web_note(req, web_mcp), tool_note(req)):
+        if sysmsg and note:
+            sysmsg = f"{sysmsg}\n\n{note}"
     return f"[시스템 지침]\n{sysmsg}\n\n[요청]\n{req.prompt}" if req.system else req.prompt
 
 
@@ -143,6 +158,8 @@ def argv_for(req, *, settings_path: str | None = None, print_timeout: int = PRIN
         cmd += [FLAG_SETTINGS, settings_path]
     if req.model:
         cmd += [FLAG_MODEL, str(req.model)]
+    else:
+        cmd += [FLAG_EFFORT, FALLBACK_EFFORT]     # 모델 id 를 코드에 두지 않고 가벼운 쪽으로 폴백한다
     return cmd
 
 
@@ -391,6 +408,22 @@ def read_spill(root, cid, sid) -> str | None:
     return data.decode("utf-8", errors="replace") if len(data) <= SPILL_MAX_BYTES else None
 
 
+def read_spill_settled(root, cid, sid, settle_s: float = SPILL_SETTLE_S) -> str | None:
+    """DONE 줄을 받은 때 넘겨진 결과 파일이 이미 있고 `settle_s` 동안 크기가 그대로면 그 내용, 아니면 None(그때는 다음 줄까지 미룬다)."""
+    p = spill_file(root, cid, sid)
+    if p is None:
+        return None
+    try:
+        size = p.stat().st_size
+        if settle_s > 0:
+            time.sleep(settle_s)
+        if size == 0 or p.stat().st_size != size:
+            return None
+    except OSError:
+        return None
+    return read_spill(root, cid, sid)
+
+
 def _same_path(a: str, b) -> bool:
     return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(str(b)))
 
@@ -487,8 +520,13 @@ class RawEventParser:
             self._ended.add(sid)
             if ("output" not in info and "error" not in info and raw.startswith("mcp__") and self.spill_root is not None
                     and self.cid is not None and sid.isdigit()):
-                self._spilled.append(sid)                   # 결과가 파일로 넘어갔다: 다음 줄에서 파일을 읽어 본문을 채운다
-                self._pending.append((sid, name, state not in FAIL_STATES))
+                self._spilled.append(sid)                   # 결과가 파일로 넘어갔다: 파일이 이미 다 쓰였으면 지금, 아니면 다음 줄에서 읽어 본문을 채운다
+                body = read_spill_settled(self.spill_root, self.cid, sid)
+                if body is None:
+                    self._pending.append((sid, name, state not in FAIL_STATES))
+                    return out
+                out.append({"type": "tool_end", "id": sid, "name": name, "ok": state not in FAIL_STATES, "body": body,
+                            "body_kind": "full", "answer": False})
                 return out
             body = info["output"] if "output" in info else info.get("error")
             body = body if isinstance(body, str) else (json.dumps(body, ensure_ascii=False) if body is not None else None)

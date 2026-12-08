@@ -143,7 +143,7 @@ def resets_from_text(text, now: float | None = None) -> int | None:
 # ---------------------------------------------------------------- 문구 판정
 _QUOTA = re.compile(r"quota (?:reached|exceeded|exhausted)|individual quota|usage limit(?: (?:reached|exceeded|for\b))?|"
                     r"hit your (?:usage )?limit|limit reached\||out of credits|resource[_ ]exhausted|usage_limit_(?:reached|exceeded)|"
-                    r"usagelimitexceeded|spend cap|(?:5-hour|weekly|daily|session) limit reached")
+                    r"usagelimitexceeded|spend cap|(?:5-hour|five[- ]hour|weekly|daily|session) (?:usage )?(?:limit|quota) (?:reached|exceeded|exhausted)")
 _RATE = re.compile(r"rate[_ -]?limit|too many requests|(?<![\w.:/-])429(?!\w)(?![.:/-]\w)(?! ?(?:lines?|items?|bytes|ms|초|줄))")
 _OVER = re.compile(r"\boverloaded|at capacity|server_?overloaded|(?:status|code|http)\W{0,3}529\b")
 _NOT_LIMIT = re.compile(r"context (?:window|length)|max(?:imum)? (?:tokens|turns)|token limit|line limit|output limit|"

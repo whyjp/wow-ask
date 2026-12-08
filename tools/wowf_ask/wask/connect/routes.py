@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 
@@ -57,9 +58,35 @@ DEFAULT_ROUTE = "claude.cli"        # 선택이 없을 때 질의 경로(현행 
 ROUTE_SIG_FILES: dict = {
     "claude.oauth": ("wask/executors/loop.py", "wask/executors/anthropic_messages.py", "wask/tool_host.py",
                      "wask/connect/oauth/adapters.py"),
-    "codex.cli": ("wask/executors/codex_cli.py", "wask/wowweb_mcp.py"),
+    "codex.cli": ("wask/executors/codex_cli.py", "wask/executors/codex_appserver.py", "wask/wowweb_mcp.py"),
     "gemini.agy": ("wask/executors/agy_cli.py", "wask/wowweb_mcp.py"),
 }
+
+# codex.cli 의 전송(docs/36a 4.3): exec(`codex exec --json`, 기본) | appserver(`codex app-server` JSON-RPC, 개발 환경 변수로만 켠다).
+# 전송은 같은 Route 의 실행 방식이라 새 Route 를 만들지 않는다. 답 캐시 서명의 경로 자리에는 전송 이름이 섞인다(`sig_variant`).
+CODEX_TRANSPORT_ENV = "WASK_CODEX_TRANSPORT"
+CODEX_TRANSPORTS = ("exec", "appserver")
+CODEX_APPSERVER_IMPL = "wask.executors.codex_appserver:CodexAppServerExecutor"
+
+
+def codex_transport(environ=None) -> str:
+    """codex.cli 의 전송. 환경 변수 값이 목록에 없으면 기본 exec."""
+    v = (os.environ if environ is None else environ).get(CODEX_TRANSPORT_ENV, "").strip().lower()
+    return v if v in CODEX_TRANSPORTS else "exec"
+
+
+def executor_impl(route: Route, environ=None) -> str:
+    """Route 의 실행기 `모듈:이름`. codex.cli 는 전송에 따라 고른다."""
+    if route.id == "codex.cli" and codex_transport(environ) == "appserver":
+        return CODEX_APPSERVER_IMPL
+    return route.executor_impl
+
+
+def sig_variant(route_id: str, environ=None) -> str:
+    """답 캐시 서명 해시에 섞는 실행 방식 이름(기본 전송이면 빈 문자열: 서명 모양은 그대로)."""
+    if route_id == "codex.cli" and codex_transport(environ) != "exec":
+        return codex_transport(environ)
+    return ""
 
 # 이 빌드에 들어 있는 인증 어댑터(Route id → 있음 여부). False 인 Route 는 상태 `unavailable`(사유 `adapter_missing`)이고
 # 선택·로그인·추론 세 시점 모두 Gate 가 거부한다. 어댑터가 붙으면 이 값 하나만 True 로 바꾼다.
