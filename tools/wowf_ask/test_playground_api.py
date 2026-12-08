@@ -6,6 +6,7 @@
 - TraceStoreTest, MaskTest, TapTest, PromptSummaryTest: 저장소·마스킹·tap 의 단위 동작.
 
 python -X utf8 -m unittest test_playground_api   (tools/wowf_ask 폴더에서)"""
+import collections
 import http.client
 import inspect
 import json
@@ -16,6 +17,7 @@ import time
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -261,7 +263,7 @@ class ApiSecurityCases(unittest.TestCase):
                     no_cors(self, r)
                     if "error" in exp:
                         self.assertEqual(json.loads(out)["error"], exp["error"])
-                    allow = "GET, POST" if case.get("allow_from_route") else exp.get("allow")
+                    allow = "POST" if case.get("allow_from_route") else exp.get("allow")
                     if allow is not None:
                         self.assertEqual(r.getheader("Allow"), allow)
                     if case.get("noeffect") or r.status >= 400:
@@ -286,9 +288,13 @@ class ApiSecurityCases(unittest.TestCase):
                     h["Content-Length"] = str(len(data))
                     r, _ = request(e.port, method, path, list(h.items()), data)
                     self.assertEqual(r.status, 405)
-                    self.assertEqual(r.getheader("Allow"), "GET, POST")
+                    self.assertEqual(r.getheader("Allow"), "POST", "GET 은 쓰기 경로에서 404 이므로 Allow 에 없다")
             r, _ = e.get(path, raw=True)
             self.assertEqual(r.status, 404, "GET 은 쓰기 경로가 아니다: 읽기 분기에서 404")
+        for path in ("/api/playground/capabilities", "/api/playground/sessions", "/api/playground/trace/PL0AAA-001"):
+            with self.subTest(read_path=path):
+                r, _ = request(e.port, "PUT", path, [("Host", f"127.0.0.1:{e.port}")], b"")
+                self.assertEqual((r.status, r.getheader("Allow")), (405, "GET"), "읽기 경로는 GET 만 허용한다")
         self.assertEqual(e.audit_rows(), [])
 
     def test_rejections_happen_before_the_handler(self):
@@ -618,6 +624,55 @@ class PlaygroundApiTest(unittest.TestCase):
         code, t = e.get(f"/api/playground/trace/{r['qid']}")
         self.assertEqual([x["type"] for x in t["events"]], FAKE_TYPES)
 
+    def _raw_post(self, path, body_bytes):
+        e = self.e
+        h = e.headers()
+        h["Content-Length"] = str(len(body_bytes))
+        return request(e.port, "POST", path, list(h.items()), body_bytes)
+
+    def test_limits_are_the_documented_constants(self):
+        """문서 6.4 의 수치(ask 본문 4KB, 취소 본문 256B, ask 키 6회/60초)를 상수 참조 없이 바이트·횟수로 고정한다."""
+        e = self.e
+        self.assertEqual((papi.ASK_BODY, papi.CANCEL_BODY, papi.ASK_RATE), (4096, 256, (6, 60.0)))
+        base = json.dumps({"intent": "ask", "text": "경매장 어디야?"}, ensure_ascii=False).encode("utf-8")
+        e.reset()
+        e.ask.gate = threading.Event()
+        r, _ = self._raw_post("/api/playground/ask", base + b" " * (4096 - len(base)))
+        self.assertEqual(r.status, 202, "정확히 4096 바이트는 받는다")
+        r, out = self._raw_post("/api/playground/ask", base + b" " * (4097 - len(base)))
+        self.assertEqual((r.status, json.loads(out)["error"]), (413, "body_too_large"), "4097 바이트부터 413")
+        cancel = json.dumps({"qid": "PL0AAA-001"}).encode("utf-8")
+        r, _ = self._raw_post("/api/playground/cancel", cancel + b" " * (256 - len(cancel)))
+        self.assertEqual(r.status, 200)
+        r, _ = self._raw_post("/api/playground/cancel", cancel + b" " * (257 - len(cancel)))
+        self.assertEqual(r.status, 413, "취소 본문은 257 바이트부터 413")
+        e.reset()
+        codes = [e.ask_post(f"질문 {i}")[0] for i in range(6)]
+        self.assertTrue(set(codes) <= {202, 409}, codes)
+        self.assertEqual(e.ask_post("일곱 번째")[0], 429, "60초에 7번째 ask 는 429")
+
+    def test_answer_cache_signature_follows_the_route_snapshot(self):
+        """연결 계층이 있으면 답 캐시 조회 서명의 앞부분은 접수 시점 스냅샷의 cache_route 다(svc.cache_route 가 아니다)."""
+        seen = []
+        real = sv.answer_sig
+
+        def spy(cache_route, q):
+            seen.append(cache_route)
+            return real(cache_route, q)
+
+        class Router:
+            def snapshot(self):
+                return Resolved(None, None, "routed|haiku", sv.make_fake_ask(0), None)
+
+        e = Env(router=Router())
+        self.addCleanup(e.close)
+        self.assertEqual(e.svc.cache_route, "fake|haiku")
+        with mock.patch.object(sv, "answer_sig", spy):
+            code, r = e.ask_post(options={"cache_read": True})
+            e.wait_done(r["qid"])
+        self.assertEqual(code, 202)
+        self.assertTrue(seen and set(seen) == {"routed|haiku"}, seen)
+
     def test_addon_queries_are_not_traced(self):
         e = self.e
         fields = {"qid": "K7QWXY-001", "slot": "1", "intent": "ask", "race": "Orc", "faction": "Horde", "class": "WARRIOR",
@@ -734,6 +789,149 @@ class TraceStoreTest(unittest.TestCase):
         self.assertEqual(sorted(seqs), list(range(1, 201)))
 
 
+    def _guarded(self, s):
+        """저장소의 잠금과 항목 표를 감시용으로 바꾼다: 표를 만지는 모든 곳이 잠금 안에 있어야 한다."""
+        owner = {"t": None}
+        raw = threading.Lock()
+
+        class Lock:
+            def __enter__(self_):
+                raw.acquire()
+                owner["t"] = threading.get_ident()
+                return self_
+
+            def __exit__(self_, *a):
+                owner["t"] = None
+                raw.release()
+
+        def check():
+            if owner["t"] != threading.get_ident():
+                raise AssertionError("항목 표를 잠금 밖에서 만졌다")
+
+        class Entries(collections.OrderedDict):
+            pass
+
+        for name in ("get", "__getitem__", "__setitem__", "__contains__", "move_to_end", "popitem", "__len__", "setdefault"):
+            def make(name):
+                base = getattr(collections.OrderedDict, name)
+
+                def f(self_, *a, **k):
+                    check()
+                    return base(self_, *a, **k)
+                return f
+            setattr(Entries, name, make(name))
+        s._lock, s._entries = Lock(), Entries()
+        return owner
+
+    def test_masking_runs_outside_the_lock_and_the_table_is_touched_under_it(self):
+        s = self.make()
+        owner = self._guarded(s)
+        real, calls = s.mask, []
+
+        def spy(text):
+            calls.append(len(text))
+            self.assertIsNone(owner["t"], "마스킹을 잠금 안에서 했다")
+            return real(text)
+        s.mask = spy
+        s.begin("PL0AAA-001")
+        s.add("PL0AAA-001", {"type": "tool_use", "id": "x1", "name": "wowdb.search", "input": "i", "body": "b", "text": "t"})
+        self.assertGreaterEqual(len(calls), 5, "문자열 필드(id·name)와 본문 셋을 모두 마스킹한다")
+        self.assertEqual(len(s.get("PL0AAA-001")["events"]), 1)
+
+    def test_a_slow_mask_does_not_block_other_queries(self):
+        s = self.make()
+        s.begin("PL0AAA-001")
+        entered, release, real = threading.Event(), threading.Event(), s.mask
+
+        def slow(text):
+            if text == "slow":
+                entered.set()
+                release.wait(WAIT)
+            return real(text)
+        s.mask = slow
+        adder = threading.Thread(target=lambda: s.add("PL0AAA-001", {"type": "tool_result", "body": "slow"}))
+        adder.start()
+        try:
+            self.assertTrue(entered.wait(WAIT))
+            done = threading.Event()
+
+            def other():
+                s.begin("PL0BBB-001")                 # POST ask 경로가 부르는 호출
+                s.add("PL0BBB-001", {"type": "text", "text": "x"})
+                s.get("PL0AAA-001")
+                s.has("PL0BBB-001")
+                done.set()
+            threading.Thread(target=other, daemon=True).start()
+            self.assertTrue(done.wait(2.0), "마스킹 중인 질의가 다른 질의의 begin·add·get 을 막는다")
+        finally:
+            release.set()
+            adder.join(WAIT)
+        self.assertEqual([e["type"] for e in s.get("PL0AAA-001")["events"]], ["tool_result"])
+
+    def test_events_finishing_out_of_order_keep_seq_order_and_evicted_queries_are_not_revived(self):
+        s = self.make(max_queries=2)
+        s.begin("PL0AAA-001")
+        entered, release, real = threading.Event(), threading.Event(), s.mask
+
+        def slow(text):
+            if text == "slow":
+                entered.set()
+                release.wait(WAIT)
+            return real(text)
+        s.mask = slow
+        first = threading.Thread(target=lambda: s.add("PL0AAA-001", {"type": "text", "text": "slow"}))
+        first.start()
+        self.assertTrue(entered.wait(WAIT))
+        s.add("PL0AAA-001", {"type": "text", "text": "fast"})          # 번호 2 가 먼저 저장된다
+        release.set()
+        first.join(WAIT)
+        self.assertEqual([(e["seq"], e["text"]) for e in s.get("PL0AAA-001", raw=True)["events"]], [(1, "slow"), (2, "fast")])
+        release.clear()
+        entered.clear()
+        late = []
+        t = threading.Thread(target=lambda: late.append(s.add("PL0AAA-001", {"type": "text", "text": "slow"})))
+        t.start()
+        self.assertTrue(entered.wait(WAIT))
+        s.begin("PL0BBB-001")
+        s.begin("PL0CCC-001")                                           # 마스킹하는 사이 PL0AAA-001 이 밀려난다
+        release.set()
+        t.join(WAIT)
+        self.assertEqual(late, [None])
+        self.assertFalse(s.has("PL0AAA-001"))
+
+    def test_string_fields_are_masked_and_cut_before_masking(self):
+        s = self.make()
+        s.begin("PL0AAA-001")
+        spied, real = [], s.mask
+        s.mask = lambda text: spied.append(len(text)) or real(text)
+        s.add("PL0AAA-001", {"type": "tool_use", "id": "sk-" + "A" * 40, "name": "password=hunter2xyz " + "n" * 100000})
+        ev = s.get("PL0AAA-001", raw=True)["events"][0]
+        self.assertEqual(ev["id"], "***")
+        self.assertNotIn("hunter2xyz", ev["name"])
+        self.assertTrue(spied and max(spied) <= ptr.STR_RAW, spied)
+        self.assertNotIn("hunter2xyz", json.dumps(s.get("PL0AAA-001")))
+        self.assertNotIn("sk-", json.dumps(self.out))
+
+    def test_masked_characters_per_event_are_bounded(self):
+        s = self.make()
+        s.begin("PL0AAA-001")
+        spied, real = [], s.mask
+        s.mask = lambda text: spied.append(len(text)) or real(text)
+        big = "word " * 40000
+        s.add("PL0AAA-001", {"type": "tool_result", "input": big, "body": big, "text": big})
+        self.assertLessEqual(max(spied), 8 * 1024)
+        self.assertLessEqual(sum(spied), 12 * 1024, "이벤트 하나에서 마스킹하는 글자는 12KB 까지")
+        self.assertTrue(s.get("PL0AAA-001")["truncated"])
+
+    def test_adversarial_event_is_bounded_in_time(self):
+        s = self.make()
+        s.begin("PL0AAA-001")
+        adv = (("a_" * 499) + " ") * 17
+        t0 = time.monotonic()
+        s.add("PL0AAA-001", {"type": "tool_result", "input": adv, "body": adv, "text": adv, "name": adv, "id": adv})
+        self.assertLess(time.monotonic() - t0, 3.0)
+
+
 class MaskTest(unittest.TestCase):
     def test_paths_urls_and_users(self):
         u = ptr._name_re(["zzuser"])
@@ -754,6 +952,46 @@ class MaskTest(unittest.TestCase):
                 with self.subTest(tail=tail, pad=pad):
                     text = ("w " * pad)[:pad] + " " + tail
                     self.assertNotIn("ZZSECRET99", ptr.mask(text))
+
+    def test_quoted_secret_with_spaces_straddling_a_piece_boundary_is_masked(self):
+        """공백이 든 따옴표 값이 조각 경계에 걸리는 모든 위치를 훑는다(이름 종류·따옴표 종류·JSON 안의 JSON)."""
+        width = ptr.secret_mask.MASK_INPUT_MAX
+        value = "correct horse battery staple Zebra7"
+        shapes = [(k, sep, q) for k in ("password", "token", "api_key", "Authorization")
+                  for sep, q in (('="', '"'), (': "', '"'), ("='", "'"))]
+        for key, sep, q in shapes:
+            for pad in range(width - 70, width + 6, 3):
+                with self.subTest(key=key, sep=sep, pad=pad):
+                    out = ptr.mask(("x " * (pad // 2)) + key + sep + value + q + " tail")
+                    for part in ("horse", "battery", "staple", "Zebra7"):
+                        self.assertNotIn(part, out)
+                    self.assertTrue(out.endswith(q + " tail"), out[-20:])
+        b = chr(92)
+        for pad in range(width - 70, width + 6, 3):
+            with self.subTest(escaped=pad):
+                out = ptr.mask(("x " * (pad // 2)) + "{" + b + '"password' + b + '": ' + b + '"' + value + b + '" tail}')
+                self.assertNotIn("horse", out)
+                self.assertNotIn("Zebra7", out)
+        long_value = ("wxyz " * 600).strip()           # 닫는 따옴표가 두 조각 뒤에 있다
+        out = ptr.mask('password="' + long_value + '" after')
+        self.assertNotIn("wxyz", out)
+        self.assertTrue(out.endswith('" after'), out[-20:])
+
+    def test_unclosed_quote_masks_the_rest_and_closed_ones_are_untouched(self):
+        self.assertEqual(ptr.mask('token="a b c'), 'token="***')
+        self.assertEqual(ptr.mask("password='a b' ok 'c d'"), "password='***' ok 'c d'")
+        self.assertEqual(ptr.mask('he said \'a b\' and "c d"'), 'he said \'a b\' and "c d"')
+        self.assertEqual(ptr.mask("ratio 3:4 token: expired"), "ratio 3:4 token: expired")
+
+    def test_profile_paths_with_a_space_in_the_user_name_are_masked_whole(self):
+        b = chr(92)
+        for src, want in {f"open C:{b}Users{b}John Smith{b}x.txt now": "open <경로> now",
+                          "/home/Jane Doe/x y": "<경로> y",
+                          "c:/users/Jo Lee/docs/a.md": "<경로>",
+                          f"C:{b}Users{b}bob": "<경로>",
+                          "in /home/bob and /usr/lib": "in <경로> and /usr/lib"}.items():
+            with self.subTest(src=src):
+                self.assertEqual(ptr.mask(src), want)
 
     def test_long_adversarial_input_is_fast_and_unbroken_runs_are_masked(self):
         b = chr(92)
@@ -828,6 +1066,24 @@ class TapTest(unittest.TestCase):
         s.add = lambda *a, **k: 1 / 0
         self.assertEqual(s.tap("PL0AAA-001", ask)({}, on_event=seen.append), {"ok": True})
         self.assertEqual(len(seen), 1)
+
+    def test_exceptions_from_the_original_on_event_pass_through(self):
+        """원래 on_event 가 던진 예외(실행 중단 신호)는 tap 이 삼키지 않는다. 저장소 쪽 오류만 삼킨다."""
+        class Stop(Exception):
+            pass
+
+        def stop(ev):
+            raise Stop
+
+        def ask(q, on_event=None, **kw):
+            on_event({"type": "init"})
+            return {"ok": True}
+
+        s = ptr.TraceStore(user_names=[])
+        s.begin("PL0AAA-001")
+        with self.assertRaises(Stop):
+            s.tap("PL0AAA-001", ask)({}, on_event=stop)
+        self.assertEqual(len(s.get("PL0AAA-001")["events"]), 1, "예외가 나기 전에 사본은 저장했다")
 
     def test_original_exceptions_pass_through(self):
         def ask(q, **kw):

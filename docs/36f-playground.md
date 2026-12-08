@@ -8,6 +8,7 @@
 - 기준 코드: main `a88c39d`(`tools/wowf_ask/wask/`). P5a(쓰기 보안 W1~W7, 설정 저장소, 감사 로그)는 `feat/p5a-write-security` 에서 구현 중이고 미병합이다. P5a 를 인용한 곳은 그 작업 트리의 미커밋 상태를 읽은 것이라 바뀔 수 있다 `[미검증]`.
 - 표기: `[관찰]` 이 PC 의 파일·코드·실행으로 확인, `[인용]` 다른 문서의 서술, `[추정]` 코드를 읽어 낸 판단, `[미검증]` 확인하지 못함, `[설계 판단]` 근거 자료 없이 고른 기본값(9절 표에 ID).
 - 개인정보: 사용자 이름, 사용자 폴더 경로, 계정, 캐릭터명을 쓰지 않는다. 시험 실행의 임시 경로는 `D:/work-github/tmp/p5-design/` 아래다.
+- 구현 상태(G2): HTTP·SSE·트레이스는 `wask/playground_api.py`(대시보드 확장 모듈), `wask/playground_trace.py`(트레이스 저장소·tap·마스킹·프롬프트 요약), `wask/secret_mask.py`(비밀 값 가리기 규칙)에 있다. 시험은 `test_playground_api.py`. 결정은 9절 P-24~P-30.
 
 ## 0. 요약
 
@@ -142,7 +143,7 @@
 - `ctx` 의 값은 하네스 검증 규칙을 그대로 따른다(토큰 `^[A-Za-z_]{2,20}$`, 레벨 1~100). 메타는 `zone`, `subzone`, `xp`, `spec` 만 받는다(좌표·퀘스트·장비는 첫 구현에서 받지 않는다) `[설계 판단]` P-02.
 - `options.route`·`options.model` 은 36e B1 병합 전에는 `null` 만 받는다(3.4).
 
-응답 202: `{"qid": "PL0K7Q-001", "session": "PL0K7Q", "queue": {"pending": 0, "running": 1}, "ctx_label": "가정 캐릭터: 인간 전사 60레벨(얼라이언스)", "tools": [...2.8 의 표...]}`. 결과는 SSE 와 `GET /api/query/<qid>` 로 받는다.
+응답 202: `{"qid": "PL0K7Q-001", "session": "PL0K7Q", "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": "가정 캐릭터: 인간 전사 60레벨(얼라이언스)", "tools": [...2.8 의 표...]}`. 결과는 SSE 와 `GET /api/query/<qid>` 로 받는다. `status` 는 접수 직후 질의 기록의 상태다(`queued`, 답 캐시 적중이면 `done`) P-28.
 
 오류: 400 `bad_query`(`field`), 409 `paused`, 409 `busy`, 409 `queue_full`(전체 대기 상한), 429 `rate_limited`(`Retry-After`), 413·415·403·421 은 W1~W7 의 공통 거부다. 본문은 `{"error": "<코드>", "message": "<한국어 한 줄>"}` 이고 질문 원문을 되풀이하지 않는다.
 
@@ -240,14 +241,15 @@
 
 새로 더하는 것(G2):
 
-- **프롬프트 요약**: 입구가 `claude_runner.build_prompt(q)` 를 한 번 더 불러 길이·sha12·앞 400자(마스킹)를, `categories` 의 범주 판정 결과 이름을, `SYSTEM_PROMPT` sha12 와 붙은 도구 안내 목록을 남긴다. 사전 조회 블록은 러너 안에서 붙으므로 보이지 않고 `plan` 으로 대신한다 `[추정]`. 순수 함수 호출이라 앵커에 닿지 않는다.
-- **이벤트 tap**: `playground.tap_ask(ask_fn)` 가 `svc.ask_fn` 을 감싼다. 질의 객체가 playground 가 넣은 것(입구가 객체 `id` 를 등록)일 때만 `on_event` 를 가로채 사본을 트레이스 저장소에 넣고 `pg_trace` 를 낸 뒤 원래 `on_event` 로 넘긴다. 그 밖의 질의는 손대지 않는다. 래퍼는 원래 함수의 서명(`inspect.signature`)을 그대로 보여야 한다(`_accepts` 가 인자 이름으로 기능을 켠다) `[관찰]` P-07.
-- **트레이스 저장소**: 메모리 전용, 최근 30질의, 질의당 이벤트 500개, 도구 결과 본문은 이벤트당 8KB 까지(마스킹 뒤). 디스크에 남기지 않는다 `[설계 판단]` P-08.
+- **프롬프트 요약**(`playground_trace.prompt_summary`): 입구가 접수 때 `claude_runner.build_prompt(q)` 를 한 번 더 불러 길이·sha12·앞 400자(마스킹)를, `categories` 의 범주 판정 결과 이름을, `SYSTEM_PROMPT` sha12 와 붙은 도구 이름 목록을 남긴다. 사전 조회 블록은 러너 안에서 붙으므로 보이지 않고 `plan` 으로 대신한다 `[추정]`. 순수 함수 호출이라 앵커에 닿지 않는다.
+- **이벤트 tap**(`TraceStore.tap(qid, ask_fn)`): 입구가 접수 시점의 경로 스냅샷(`Job.route`)의 실행 함수를 감싼 사본을 그 질의의 `Job.route` 로 넣는다(`dataclasses.replace(route, ask_fn=...)`). 연결 계층이 있으면 실제로 실행되는 함수는 `svc.ask_fn` 이 아니라 `Resolved.ask_fn` 이므로 스냅샷에 붙여야 어느 쪽이든 닿는다. 래퍼는 `on_event` 를 받는 호출에서만 사본을 저장소에 넣고(마스킹 뒤) `pg_trace` 를 낸 뒤 원래 `on_event` 로 넘긴다. 없던 `on_event` 를 만들어 넣지 않고, 원래 `on_event` 가 던진 예외는 그대로 통과시키고, 저장소 쪽 오류는 질의에 영향을 주지 않는다. 애드온 질의는 `Job.route` 에 손대지 않으므로 트레이스가 없다. 래퍼는 원래 함수의 서명(`inspect.signature`)을 그대로 보여야 한다(`_accepts` 가 인자 이름으로 기능을 켠다) `[관찰]` P-24.
+- **트레이스 저장소**(`playground_trace.TraceStore`): 메모리 전용, 최근 30질의, 질의당 이벤트 500개(끝 신호 `result` 는 상한을 넘어도 남긴다), 이벤트 본문 필드(입력·본문·텍스트)마다 8KB, 질의당 본문 합계 1MiB. 알려진 필드만 옮기는 허용 목록이다. 디스크에 남기지 않는다 `[설계 판단]` P-08, P-25.
 
 ### 3.2 원시 이벤트 보기와 마스킹
 
-- `GET /api/playground/trace/<qid>?raw=1` 이 도구 입력·결과 본문·모델 텍스트 조각을 준다. 화면은 기본으로 접어 둔다 `[설계 판단]` P-19.
-- 표시 전 마스킹(서버에서, 저장소에 넣을 때 한 번): `file_log.mask_secrets`(토큰·Bearer·키=값 비밀, 최근 보강된 규칙 재사용 `[관찰]`) → 드라이브·UNC 경로를 `<경로>` 로 → 환경 변수의 사용자 이름(`USERNAME`, `USER`)과 홈 폴더 이름이 나오면 `<사용자>` 로. 캐릭터명은 playground 에 프로필이 없어 들어오지 않는다 `[추정]`.
+- `GET /api/playground/trace/<qid>` 는 요약을, `?raw=1` 은 도구 입력·결과 본문·모델 텍스트 전체(마스킹 뒤, 필드당 8KB)를 준다. 요약 보기의 이벤트는 SSE 의 `pg_trace` 와 같은 모양이고 텍스트는 앞 240자뿐이다. 화면은 기본으로 접어 둔다 `[설계 판단]` P-19, P-29.
+- 표시 전 마스킹(서버에서, 저장소에 넣을 때 한 번, 자르기보다 먼저): `secret_mask.mask_secrets`(토큰·Bearer·키=값 비밀, 규칙은 `wask/secret_mask.py` 하나이고 `file_log` 가 같은 이름으로 다시 내보낸다 `[관찰]`) → UNC·드라이브·`/home`·`/Users` 경로를 `<경로>` 로(드라이브 뒤 `Users` 폴더 아래 이름에 공백이 든 경로는 이름(낱말 셋까지) 뒤 첫 구분자까지 한 덩어리) → 환경 변수의 사용자 이름(`USERNAME`, `USER`)과 홈 폴더 이름이 나오면 `<사용자>` 로. 캐릭터명은 playground 에 프로필이 없어 들어오지 않는다 `[추정]`. 이벤트의 이름·ID 문자열도 같은 마스킹을 지난다(마스킹 전 256자로 줄이고 저장은 80자).
+- 긴 입력: 비밀 값 정규식은 입력이 길면 시간이 제곱으로 늘어난다. 마스킹 전에 필드마다 8KB, 이벤트 하나에서 12KB 까지만 줄이고(마지막 공백에서 끊어 잘린 토큰이 남지 않게 한다), 마스킹은 저장소 잠금 밖에서 하며 `MASK_INPUT_MAX`(1024자) 조각으로 나눠 가린다. 조각은 공백·구분 글자 바로 뒤에서 나누고 비밀 이름 직후에서는 나누지 않으며, 비밀 이름 뒤에 연 따옴표 값이 조각 끝에서 닫히지 않으면 다음 조각의 닫는 따옴표까지 가린다. 구분 글자 없이 이어진 긴 덩어리는 조각째 가린다 P-27.
 - 시험: 비밀 모양·경로·사용자 이름을 넣은 가짜 이벤트가 API 응답과 SSE 어디에도 원문으로 나오지 않는지(6.4).
 
 ### 3.3 제공자·모델 상태 표시
@@ -267,6 +269,7 @@
 ### 3.5 질문 취소
 
 - G1(지금 코드로 되는 것): 입구가 `svc.giveups` 에 넣고 `_kill_active` 를 부른다(`on_giveup` 과 같은 순서). 결과: 시작 전이면 `skipped`(비용 0), 실행 중이면 `suppressed`(결과는 기록에만, 캐시 쓰기 없음. playground 는 기본이 쓰기 끔이고, 취소한 질의는 입구가 `_nocache` 에 넣는다), 이미 끝났으면 `finished`.
+- HTTP 규칙 P-30: 본문은 `{"qid": "<질의 ID>"}` 키 하나뿐이다(다른 키가 있거나 객체가 아니면 400 `bad_query` `field=body`, `qid` 가 문자열이 아니거나 입구가 내는 질의 ID 모양이 아니면 400 `field=qid`). 모양이 맞으면 항상 200 이고 `result` 는 `skipped`·`suppressed`·`finished`·`unknown`(입구가 낸 적 없는 ID) 중 하나다. 취소는 ask 키의 속도 한도를 받지 않는다.
 - 실행 중인 자식은 끝나지 않는다는 사실을 화면 문구로 밝힌다: "취소했습니다. 이미 시작한 조사는 끝날 때까지 돌고 결과는 보이지 않습니다."
 - G5(별도): `_work` 단일 경로에 `proc_holder` 를 넘기고 취소 때 `claude_runner.kill_tree` 로 끝낸다. `_work` 는 `EPOCH_SERVICE_NAMES` 밖이지만 `CACHE_SCHEMA` 주석이 말하는 "저장 전 조립 경로"에 있어 앵커 시험과 골든을 다시 돌리고, 게임 질의의 `GIVEUP` 동작도 바뀐다(실행 중 취소가 실제 종료가 된다). 그래서 사용자 확인 뒤 별도 묶음으로 한다 P-10.
 
@@ -344,11 +347,14 @@
 
 | 메서드·경로 | 종류 | 요청 | 응답 | 보안 |
 |---|---|---|---|---|
-| `POST /api/playground/ask` | 쓰기 | 2.2 | 202 `{qid, session, queue, ctx_label, tools}` | W1~W7, 키 한도 6/60초, 본문 4KB |
-| `POST /api/playground/cancel` | 쓰기 | `{qid}` | 200 `{qid, result}` | W1~W7, 본문 256B |
+| `POST /api/playground/ask` | 쓰기 | 2.2 | 202 `{qid, session, status, queue, ctx_label, tools}` | W1~W7, 키 한도 6/60초(7번째 429), 본문 4KB(4097바이트부터 413) |
+| `POST /api/playground/cancel` | 쓰기 | `{qid}` | 200 `{qid, result}` | W1~W7, 본문 256B(257바이트부터 413) |
 | `GET /api/playground/capabilities` | 읽기 | - | 2.8 | Host |
 | `GET /api/playground/sessions` | 읽기 | - | `[{session, turns, last_qid, t}]`(질문 원문 없음) | Host |
-| `GET /api/playground/trace/<qid>` | 읽기 | `?raw=1` | `{qid, prompt, events[], truncated}` | Host, `PL0` 접두만(그 밖은 404) |
+| `GET /api/playground/trace/<qid>` | 읽기 | `?raw=1` | `{qid, prompt, events[], truncated, dropped}` | Host, 입구가 내는 질의 ID 모양만(그 밖·기록 없음은 404), `raw` 는 0·1 한 번만(그 밖은 400) |
+
+- 쓰기 경로에 `GET` 은 읽기 분기에서 404 다. 읽기 경로(`capabilities`, `sessions`, `trace`)에 쓰기 메서드는 405 이고 `Allow: GET` 이다. 쓰기 경로의 405 는 `Allow: POST` 이고 `GET` 을 넣지 않는다(확장 모듈의 `reads(path)` 가 False 인 경로) P-29.
+- `capabilities`·`sessions` 는 쿼리 문자열이 있으면 404 다. 입구가 설치되지 않은 서비스는 읽기·쓰기 모두 404 다.
 | `GET /api/query/<qid>`, `/report` | 읽기(기존) | - | 기존 상세·리포트 | 기존 |
 | `GET /api/stream` | SSE(기존) | - | 기존 이벤트 + `pg_trace` | 기존 |
 
@@ -358,7 +364,10 @@
 
 | 파일 | 구역 | 변경 | 줄 수 | 앵커 |
 |---|---|---|---|---|
-| `wask/playground.py` | 새 | `Entrance`, `SlotGate`, `Sessions`, `TraceStore`, `tap_ask`, `capabilities`, 마스킹, HTTP 처리 함수, `main`(헤드리스) | 500~700 | 새 모듈이므로 `EPOCH_EXCLUDED` 에 넣는다 |
+| `wask/playground.py` | 새 | `Entrance`(접수 때 `Job.route` 스냅샷에 tap 을 붙인다), `SlotGate`, 세션, `capabilities`, `main`(헤드리스) | 500~700 | 새 모듈이므로 `EPOCH_EXCLUDED` 에 넣는다 |
+| `wask/playground_api.py` | 새 | 대시보드 확장 모듈(`write_route`, `methods_for`, `reads`, `available`, `handle`): 쓰기 둘과 읽기 셋의 HTTP 처리 | 140 | `EPOCH_EXCLUDED`(P-25) |
+| `wask/playground_trace.py` | 새 | `TraceStore`(저장소·tap), 마스킹(`mask`, `mask_secrets_long`), `prompt_summary` | 350 | `EPOCH_EXCLUDED`(P-25) |
+| `wask/secret_mask.py` | 새 | 비밀 값 가리기 규칙(`mask_secrets`, `MASK_INPUT_MAX`). `file_log` 가 같은 이름으로 다시 내보낸다 | 65 | `EPOCH_EXCLUDED`(P-26) |
 | `wask/service.py` | `EPOCH_EXCLUDED` | `"wask/playground.py": "playground 입구·트레이스(답 조립 순서를 바꾸지 않는다)"` | 1 | 이 사전은 epoch 재료가 아니다 `[관찰]` `compute_cache_epoch` |
 | `wask/service.py` | `_serve` | `pg = playground.install(svc)`(슬롯 래퍼, tap 래퍼 설치), `dashboard_server.start(..., playground=pg)` | 3~4 | `_serve` 는 재료가 아니다 |
 | `wask/dashboard_server.py`(P5a·36e B1 위) | `API_EXTENSIONS` | B1 이 둔 확장 목록에 playground 모듈 한 줄을 더한다 `[인용]` 36e(커밋 `655ebea`). 모듈은 `write_route(path, method) -> (action, kind, max_body, rate_rule) \| None` 으로 `/api/playground/ask`·`/cancel` 의 POST 를 돌려주고, `handle(handler, method, path, body, req_id) -> bool` 로 처리한다. `_write()` 가 W1~W7 판정과 감사 기록을 끝낸 뒤에만 `handle` 을 부르고 이미 읽은 본문을 넘긴다. GET(`capabilities`, `sessions`, `trace`)은 `do_GET` 의 기존 분기 뒤에서 같은 목록으로 넘어온다 | 1 | 재료 아님(`EPOCH_EXCLUDED`) |
@@ -405,8 +414,9 @@
 - 모바일 폭은 시험하지 않는다.
 
 ### 6.4 보안 부정 시험 (`test_playground_api.py`, 새 파일)
-- P5a 의 `security_cases.json` 형식에 playground 두 경로를 더해 W1~W7 각각: GET 으로 쓰기 405, 다른 Host 421, Origin 없음·`null`·다른 출처 403, `Sec-Fetch-Site: cross-site` 403, 토큰 없음·틀림 403, `text/plain` 415, 4KB 초과 413, 7번째 요청 429 와 `Retry-After`, 감사 로그에 질문 원문 없음.
+- P5a 의 `security_cases.json` 형식에 playground 두 경로를 더해 W1~W7 각각: PUT·DELETE·PATCH 등 POST 밖의 쓰기 메서드 405(`Allow: POST`), GET 은 404(읽기 분기), 다른 Host 421, Origin 없음·`null`·다른 출처 403, `Sec-Fetch-Site: cross-site` 403, 토큰 없음·틀림 403, `text/plain` 415, 4KB 초과 413, 7번째 요청 429 와 `Retry-After`, 감사 로그에 질문 원문 없음.
 - 트레이스: 비밀 모양 문자열(`sk-…`, `Bearer …`, `token=…`), 드라이브 경로, 사용자 이름을 넣은 가짜 이벤트 → `trace`·`pg_trace` 응답에 원문 0건. `PL0` 가 아닌 질의 ID 로 `trace` 요청 → 404.
+- 상수 고정: 본문 상한(4096·256바이트의 경계값 200/202 와 413), 키 한도(6번째까지 받고 7번째 429)를 상수 참조 없이 바이트·횟수로 시험한다. 취소 `on_event` 예외 통과, 답 캐시 조회 서명이 접수 시점 스냅샷의 `cache_route` 를 따르는지(라우터가 있는 서비스), 마스킹이 저장소 잠금 밖에서 돌고 마스킹 중인 질의가 다른 질의의 `begin`·`add`·`get` 을 막지 않는지, 조각 경계에 걸린 따옴표 값(공백 포함)이 새지 않는지를 시험한다.
 
 ### 6.5 앵커 불변 시험
 - 5.3 의 명령. 새 모듈이 `EPOCH_EXCLUDED` 에 있는지(`EpochMaterialTest`), epoch 값(DB 없음·빈 위키 재료)이 착수 때 기준 값(지금 `b7bbe499efce`)과 같은지.
@@ -421,7 +431,7 @@
 |---|---|---|---|---|---|---|---|
 | G0 | P5a 병합(쓰기 보안 W1~W7, 설정, 감사) | - | (P5a) | P5a 의 기준 | (P5a) | 0 | - |
 | G1 | 서비스 입구: `Entrance`, `SlotGate`, 세션 이력, `capabilities` 함수, 취소(억제), 헤드리스 `python -m wask.playground` | 없음(G0 와 병렬 구현 가능, HTTP 는 G2) | 새 `wask/playground.py`, 새 `test_playground.py`, `service.py`(`EPOCH_EXCLUDED` 1, `_serve` 3~4), `testdata/wheel_files.txt` 1 | 6.1 전부, 6.2 의 앞 여섯 행, 6.5, 기존 서비스 시험 전부 통과 | M | 1 | 낮음(`_serve` 의 대시보드 시작 줄은 P5a 도 고친다 → G0 뒤에 병합) |
-| G2 | HTTP·SSE·트레이스: 쓰기 두 경로, 읽기 세 경로, `pg_trace`(버스 publish 만), `tap_ask`, `TraceStore`, 마스킹, 프롬프트 요약 | G0, G1, 36e B1(서버 위임 지점) | `wask/playground.py`, `dashboard_server.py`(`API_EXTENSIONS` 에 한 줄), 새 `test_playground_api.py`, P5a `security_cases.json` 행 추가 | 6.4 전부, 5.1 의 응답 모양, 감사 로그 기록 | M | 36e 7.2 순서(B4 뒤) | 낮음(B1 뒤 위임 줄만) |
+| G2 | HTTP·SSE·트레이스: 쓰기 두 경로, 읽기 세 경로, `pg_trace`(버스 publish 만), 입구의 `Job.route` tap, `TraceStore`, 마스킹, 프롬프트 요약 | G0, G1, 36e B1(서버 위임 지점) | `wask/playground.py`, `wask/playground_api.py`, `wask/playground_trace.py`, `wask/secret_mask.py`, `dashboard_server.py`(`API_EXTENSIONS` 에 한 줄), 새 `test_playground_api.py`, P5a `security_cases.json` 행 추가 | 6.4 전부, 5.1 의 응답 모양, 감사 로그 기록 | M | 36e 7.2 순서(B4 뒤) | 낮음(B1 뒤 위임 줄만) |
 | G3 | FE 뷰: `playground.js`, CSS, `app.js` 등록부, `index.html`, `dev_mock`, README | API 계약(5.1). 화면 개발은 `dev_mock` 으로 G2 와 병렬 | 4.3 표, `testdata/wheel_files.txt`(CSS 한 줄) | 6.3 전부, 두 테마 1280px 확인, 키보드 조작 | M | 3 | 중간(`app.js` 의 `VIEWS`·`PANEL_TITLE` 한 줄 배열을 36e 도 고친다. 나중에 병합하는 쪽이 한 줄 충돌을 푼다) |
 | G4a | 데이터 부재 내성(앵커 밖): 로그 파일 있음 표시, 슬롯 오류 로그 합치기, playground 오류 문구 | G1 | `service.py`(`state`, `_note_slot_errors`, 시작 로그), `app.js`·`playground.js` 문구 | 2.9 의 G4a 행, 6.2, 앵커 불변 | S | 4 | 낮음 |
 | G4b | 앵커에 닿는 개선: 진짜 컨텍스트 없음(`validate_query`·`build_prompt`·캐시 키), wowlocal DB 없음 문구 | 사용자 확인 | `claude_runner.py`, `local_mcp.py`, 골든·해시 시험 | epoch 변경을 의도한 변경으로 기록, `SYSTEM_PROMPT` sha12 불변, 프롬프트 골든 갱신 근거 | M | 별도 게이트 | 높음(36e·P5b 가 `claude_runner` 를 고칠 수 있다) |
@@ -457,7 +467,7 @@
 | P-04 | playground 질의 ID | 세션 코드 `PL0`+3자, `<코드>-<번호>` | 접두 판정(이력 배지, trace 의 허용 범위)과 헤드리스 입구 | G1 착수 전 |
 | P-05 | 슬롯 쓰기 차단 방식 | `svc.slots` 래퍼(SlotGate) | `on_q`·`_finish` 수정 방식으로 바꾸면 `_on_lines`(epoch 재료)를 피할 수 없다 | G1 착수 전 |
 | P-06 | 입구 구현 | `AskService` 비공개 멤버를 부르고 시험으로 고정 | `_admit` 추출 리팩터링은 `on_q` 구역을 바꿔 P5a·36e 와 충돌 위험 | G1 착수 전 |
-| P-07 | 트레이스 수집 | `ask_fn` 래퍼(질의 객체 `id` 로 playground 판정) | `_work` 에 분기를 넣는 방식은 `service.py` 변경이 는다 | G2 착수 전 |
+| P-07 | 트레이스 수집 | 실행기 호출을 감싸는 래퍼(붙이는 자리는 P-24) | `_work` 에 분기를 넣는 방식은 `service.py` 변경이 는다 | G2 착수 전 |
 | P-08 | 트레이스 보관 | 메모리만, 30질의, 500이벤트, 본문 8KB | 디스크 보관이면 개인정보 고지(`docs/privacy.md`) 개정 | G2 착수 전 |
 | P-09 | 후속 질문 | 세션 이력 4턴을 `history` 로, 기본 켬. 스레드 메모리는 쓰지 않음 | 스레드 메모리를 쓰면 `_finish` 의 `written` 조건 변경 필요 | G1 병합 전 |
 | P-10 | 실행 중 취소 | G1 은 결과 억제만, 실제 종료는 G5 | G5 는 게임 `GIVEUP` 동작도 바꾼다 | G5 착수 전 |
@@ -474,6 +484,13 @@
 | P-21 | 기록 남김 | playground 질의도 질의 기록·비용 기록에 남김(질문 원문 포함, 로컬) | 남기지 않으면 리포트 기능이 playground 에서 안 됨 | G1 병합 전 |
 | P-22 | 배포 범위 | 정식 배포에도 포함(로컬 전용, 기능 완결성 요구). 개발 전용 스위치 없음 | 개발 전용이면 NPC 수집처럼 로컬 스위치와 문서 비공개 | G3 병합 전 |
 | P-23 | 트레이 메뉴 | playground 항목을 더하지 않음 | 더하면 36e·P4c 트레이 메뉴 7항목 변경 | G3 병합 전 |
+| P-24 | tap 을 붙이는 자리 | 접수 시점의 경로 스냅샷(`Job.route`)의 `ask_fn` 을 감싼 사본. `svc.ask_fn` 을 감싸지 않는다. 답 캐시 조회 서명도 같은 스냅샷의 `cache_route` | `svc.ask_fn` 을 감싸면 연결 계층이 있는 서비스에서 트레이스가 비고, `svc.cache_route` 를 쓰면 라우터가 고른 경로와 다른 서명으로 조회한다 | G2 병합 전 |
+| P-25 | 트레이스 모듈 위치 | `wask/playground_trace.py` 분리(저장소·tap·마스킹·프롬프트 요약), HTTP 처리는 `wask/playground_api.py`. 둘 다 `EPOCH_EXCLUDED` 와 wheel 목록에 등록 | `playground.py` 에 합치면 입구 모듈이 커지고 시험 단위가 섞인다 | G2 병합 전 |
+| P-26 | 비밀 값 가리기 규칙 위치 | `wask/secret_mask.py` 하나. `file_log` 는 같은 이름(`mask_secrets`, `MASK`, `MASK_INPUT_MAX`)으로 다시 내보내 동작을 그대로 둔다 | 서비스 쪽(`playground_trace`)이 셸 쪽 모듈 `file_log` 를 import 하면 서비스 실행 경로가 셸 모듈에 기대게 된다 | G2 병합 전 |
+| P-27 | 긴 입력 마스킹 | 마스킹 전에 필드 8KB·이벤트 12KB 로 줄이고, 잠금 밖에서 1024자 조각으로 나눠 가림. 열린 따옴표 값은 닫는 따옴표까지, 구분 없는 긴 덩어리는 조각째 | 한도를 늘리면 적대적 입력에서 마스킹 시간이 제곱으로 늘고, 조각 나누기를 빼면 한 줄 로그용 정규식이 느려진다 | G2 병합 전 |
+| P-28 | ask 응답의 `status` | 202 응답에 접수 직후 기록 상태(`queued`, 캐시 적중이면 `done`)를 넣음 | 빼면 FE 가 캐시 적중을 바로 알 수 없어 `GET /api/query/<qid>` 를 한 번 더 부른다 | G3 착수 전 |
+| P-29 | trace 응답 규칙 | 요약(기본)은 SSE `pg_trace` 와 같은 모양에 앞 240자, `raw=1` 은 마스킹 뒤 전체. 입구가 내는 ID 모양이 아니거나 기록이 없으면 404, `raw` 값·키가 어긋나면 400. 쓰기 경로의 GET 은 404, `Allow` 는 실제 허용 메서드(쓰기 경로 `POST`, 읽기 경로 `GET`) | `Allow` 에 GET 을 넣으면 404 인 메서드를 허용한다고 알린다 | G3 착수 전 |
+| P-30 | 취소 요청 규칙 | 본문은 `{qid}` 키 하나, 입구가 내는 질의 ID 모양만(그 밖은 400), 모양이 맞으면 200 과 결과 코드 넷 중 하나, ask 키 한도를 받지 않음 | 모양 검사를 풀면 입구가 낸 적 없는 ID 로 상태를 떠본다 | G3 착수 전 |
 
 ## 10. 확인하지 못한 것
 

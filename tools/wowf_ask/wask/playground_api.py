@@ -1,6 +1,6 @@
 """`/api/playground/*` 처리(docs/36f 5.1, 묶음 G2). 대시보드 서버가 W1~W7 판정을 마친 요청만 넘긴다.
 
-대시보드 확장 모듈 계약(`dashboard_server.API_EXTENSIONS`): `write_route`, `methods_for`, `available`, `handle`.
+대시보드 확장 모듈 계약(`dashboard_server.API_EXTENSIONS`): `write_route`, `methods_for`, `reads`, `available`, `handle`.
 
 | 요청 | 종류 | 응답 |
 |---|---|---|
@@ -51,6 +51,11 @@ def write_route(path: str, method: str) -> WriteRoute | None:
 def methods_for(path: str) -> list:
     """Allow 헤더에 넣을 쓰기 메서드."""
     return ["POST"] if path in _WRITES else []
+
+
+def reads(path: str) -> bool:
+    """이 경로에서 GET 이 되는가(쓰기 경로는 읽기 분기에서 404 이므로 Allow 에 GET 을 넣지 않는다)."""
+    return path not in _WRITES
 
 
 def _entrance(server):
