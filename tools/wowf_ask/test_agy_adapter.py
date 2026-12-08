@@ -125,13 +125,28 @@ class PureFunctionTest(unittest.TestCase):
         req = RunRequest(system="SYS", prompt="Q", tools=(LOOKUP,), mcp_servers=(McpServer("wowlocal", command="py", args=("a",)),),
                          schema={"type": "object"}, model="m", tier="deep")
         argv = agy_cli.argv_for(req, settings_path="S")
-        self.assertEqual(argv, ["agy", "-p", f"[시스템 지침]\nSYS\n\n{agy_cli.MCP_NOTE}\n\n{agy_cli.NO_BUILTIN_NOTE}\n\n[요청]\nQ", "--output-format", "stream-json",
+        self.assertEqual(argv, ["agy", "-p", f"[시스템 지침]\nSYS\n\n{agy_cli.MCP_NOTE}\n\n{agy_cli.NO_BUILTIN_NOTE}\n\n{agy_cli.TOOL_NOTE}\n\n[요청]\nQ",
+                                "--output-format", "stream-json",
                                 "--json-schema", '{"type": "object"}', "--print-timeout", "180s", "--sandbox", "--settings", "S", "--model", "m"])
         self.assertNotIn("--mcp-config", argv, "agy 1.5.26 에는 --mcp-config 가 없다(미정의 플래그는 exit 2)")
         plain = RunRequest(system="SYS", prompt="Q", model=None)          # 웹 도구가 없으면 내장 도구 금지 안내만 붙인다
         self.assertEqual(agy_cli.compose_prompt(plain), f"[시스템 지침]\nSYS\n\n{agy_cli.NO_BUILTIN_NOTE}\n\n[요청]\nQ")
         bare = RunRequest(system="", prompt="Q", model=None)
         self.assertEqual(agy_cli.argv_for(bare), ["agy", "-p", "Q", "--output-format", "stream-json", "--print-timeout", "180s", "--sandbox"])
+
+    def test_tool_note_is_the_last_instruction_only_when_tools_are_attached(self):
+        srv = (McpServer("wowlocal", command="py", args=("a",)),)
+        self.assertEqual(agy_cli.TOOL_NOTE, (
+            "[도구 규칙] 사전 조회 결과에 있는 정보는 같은 도구로 다시 확인하지 않고, 같은 도구를 같은 인자로 두 번 부르지 않는다. "
+            "셸 명령·파일 검색·파일 쓰기·브라우저 도구는 쓰지 않는다(쓰면 답이 버려진다). 도구 결과가 파일로 넘어오면 그 파일은 read_file 로만 읽는다."))
+        web = McpServer("wowweb", command="py", args=("w",))
+        with_web = RunRequest(system="SYS", prompt="Q", tools=(LOOKUP, "WebSearch", "WebFetch"), mcp_servers=srv)
+        got = agy_cli.compose_prompt(with_web, web)
+        self.assertTrue(got.endswith(f"{agy_cli.web_note(with_web, web)}\n\n{agy_cli.TOOL_NOTE}\n\n[요청]\nQ"), got[-300:])
+        self.assertTrue(got.startswith("[시스템 지침]\nSYS\n\n"), "시스템 프롬프트 바이트는 앞에 그대로")
+        self.assertEqual(agy_cli.tool_note(RunRequest(system="SYS", prompt="Q")), "")
+        self.assertNotIn(agy_cli.TOOL_NOTE, agy_cli.compose_prompt(RunRequest(system="SYS", prompt="Q")))
+        self.assertEqual(agy_cli.compose_prompt(RunRequest(system="", prompt="Q", mcp_servers=srv)), "Q", "지침이 없으면 덧붙이지 않는다")
 
     def test_model_flag_only_when_a_model_is_given(self):
         for m, want in ((None, False), ("", False), ("gem", True)):
