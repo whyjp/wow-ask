@@ -1134,6 +1134,7 @@ DETAIL_KEYS = SUMMARY_KEYS + ("question", "context", "report", "sources", "tools
                               "progress_log", "steps", "facts", "grounding", "evidence_index", "stage_limits",
                               "stall_events", "timing", "calls", "local_only", "plan", "marks")
 DETAIL_KEYS += ("race", "faction", "restored", "log", "rpc_n")   # 질의 ID 리포트(docs/12 2.4)
+DETAIL_KEYS += ("profile",)     # playground 의 사용자 정보 선택: {"used": true, "id6": pid 앞 6자리}(상태 값은 없다)
 
 
 def _hb_view(rec: dict):
@@ -2527,14 +2528,7 @@ class AskService:
                 qi["history"] = hist
         if pid and self.profiles is not None:  # 계약 17.5/17.7: 오래된 카테고리 요청, 저장 상태 색인
             try:
-                want = self.profiles.wants(pid, parse_sv(p.get("sv", "")))
-                if want:
-                    self._want_by_qid[qid] = want
-                idx = self.profiles.index(pid)
-                if idx:
-                    qi["state_index"] = idx
-                if self.profiles.exists(pid):
-                    self._mcp_by_qid[qid] = self.profiles.state_mcp(pid)
+                self.bind_profile(qid, pid, qi, sv=parse_sv(p.get("sv", "")))
             except Exception as e:
                 self._say(f"오류: 프로필 조회 실패 ({type(e).__name__})", level="error")
         try:
@@ -2591,6 +2585,22 @@ class AskService:
         with self._jobs_cv:
             self.jobs.put(Job(qid, fr.sid, q, key, slot, t_recv, route=route))
             self._jobs_cv.notify()
+
+    def bind_profile(self, qid: str, pid: str, qi: dict, *, sv: dict | None = None, mcp_link: "ProfileLink | None" = None) -> None:
+        """질의 하나에 플레이어 프로필을 싣는다(계약 17.5/17.7). 애드온 질의(`on_q`)와 playground 의 사용자 정보 선택이 같이 쓴다.
+        - `sv` 가 있으면(애드온 질의) 오래된 카테고리 요청(want)을 계산해 답에 얹는다. 없으면 계산하지 않는다(요청 계산은 프로필에 표시를 남긴다).
+        - 저장 상태 목차를 `qi["state_index"]` 에 넣는다(`validate_query` 전에 불러야 한다).
+        - 프로필 파일이 있으면 wowfstate 설정을 이 질의에 둔다. `mcp_link` 를 주면 그 저장소의 같은 pid 파일로 띄운다(playground 의 사본).
+        호출자가 `sid_pid` 를 정해 둬야 wowlocal `--profile`·답 후처리(퀘스트 로그, 장비)도 같은 프로필을 본다. 예외는 호출자가 처리한다."""
+        if sv is not None:
+            want = self.profiles.wants(pid, sv)
+            if want:
+                self._want_by_qid[qid] = want
+        idx = self.profiles.index(pid)
+        if idx:
+            qi["state_index"] = idx
+        if self.profiles.exists(pid):
+            self._mcp_by_qid[qid] = (mcp_link or self.profiles).state_mcp(pid)
 
     # ---------- 작업 스레드 ----------
     def _work(self):

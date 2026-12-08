@@ -1756,12 +1756,40 @@ class PlaygroundViewTest(unittest.TestCase):
         self.assertNotIn("wowlocal", rec["tools"])          # 로컬 데이터를 뺀 질문은 로컬 DB 를 부르지 않는다
         m.pg_reset({})
 
+    def test_mock_profile_option_follows_the_real_entrance(self):
+        """목업도 options.profile 의 형식은 실제 입구(`_options`)로 보고, 없는 프로필은 400, 저장소가 없으면 409."""
+        m = self.mock
+        m.prov_reset("ready")
+        m.pg_reset({"slow": ["0.1"]})
+        pid = sorted(m.PROFILES)[0]
+        ok = {"intent": "ask", "text": "질문", "options": {"profile": pid}}
+        code, out, _ = m.pg_ask(ok)
+        self.assertEqual(code, 202, out)
+        self.assertEqual(out["profile"], {"used": True, "id6": pid[:6]})
+        self.assertTrue({t["name"]: t for t in out["tools"]}["wowfstate"]["active"])
+        self.assertEqual(m.MOCK.records[out["qid"]]["profile"], {"used": True, "id6": pid[:6]})
+        code, out, _ = m.pg_ask({**ok, "session": out["session"]})
+        self.assertIn(code, (202, 409))
+        m.pg_reset({})
+        for v in ("../../x", "ABCDEF12", 5):
+            code, out, _ = m.pg_ask({**ok, "options": {"profile": v}})
+            self.assertEqual((code, out["error"], out["field"]), (400, "bad_query", "options.profile"), v)
+        code, out, _ = m.pg_ask({**ok, "options": {"profile": "fffffff0"}})
+        self.assertEqual((code, out["error"]), (400, "profile_not_found"))
+        m.pg_reset({"prof": ["0"]})
+        self.assertEqual(m.pg_caps()["profile"]["available"], False)
+        self.assertEqual({t["name"]: t for t in m.pg_caps()["tools"]}["wowfstate"]["reason"], m._pg.PROFILE_NONE)
+        code, out, _ = m.pg_ask(ok)
+        self.assertEqual((code, out["error"]), (409, "profile_unavailable"))
+        m.pg_reset({})
+
     def test_mock_capabilities_shape(self):
         m = self.mock
         m.prov_reset("ready")
         m.pg_reset({})
         caps = m.pg_caps()
-        self.assertEqual(set(caps), {"executor", "game", "tools", "grounding", "limits"})          # connect·local_data 는 시나리오에서만
+        self.assertEqual(set(caps), {"executor", "game", "tools", "grounding", "limits", "profile"})          # connect·local_data 는 시나리오에서만
+        self.assertEqual(caps["profile"], {"available": True, "reason": None})
         self.assertEqual([t["name"] for t in caps["tools"]], ["wowdb", "wowlocal", "wowwiki", "wowfstate", "wowgame", "web"])
         m.pg_reset({"connect": ["1"], "ld": ["toggle"]})
         caps = m.pg_caps()
@@ -2135,7 +2163,7 @@ class UsageViewTest(unittest.TestCase):
 class PlaygroundNodeTests(unittest.TestCase):
     """playground.js 의 `@pure-start` 구간(요청 본문, 키 동작, 경로 선택, 로컬 데이터, 오류 문구, 질문 상태)을 node 로 실행해 값을 단언한다."""
 
-    NAMES = ("pgbase", "pgreq", "pgroute", "pglocal", "pgerr", "pgturn")
+    NAMES = ("pgbase", "pgreq", "pgroute", "pglocal", "pgprof", "pgerr", "pgturn")
 
     @classmethod
     def setUpClass(cls):
@@ -2371,6 +2399,49 @@ class PlaygroundNodeTests(unittest.TestCase):
         self.assertEqual((r["tf"], r["tg"]), ("로컬 데이터: 확인하지 못함", "로컬 데이터: 확인하지 못함"))
         self.assertEqual(r["noReason"], "로컬 데이터: 없음")
         self.assertEqual(r["toggleAbsent"], "로컬 데이터: 없음(x)")                              # 데이터가 없으면 스위치 값과 상관없이 없음
+
+    def test_profile_choice_body_and_note(self):
+        """사용자 정보: 목록 라벨(id 앞 6자리·종류 수·갱신), 서버가 받을 때만 보내는 options.profile, 제공자 안내."""
+        r = self._run("""
+          const rows = [{ pid: '0a1b2c3d', pid4: '0a1b', updated: 1000, cats: 5 }, { pid: '../x', updated: 1, cats: 1 }, { pid: 'ABCDEF12' }, null,
+                        { pid: 'ffffffff', updated: null, cats: null }];
+          const ch = profileChoices(rows, 1000 + 7200);
+          const base = { text: 'q', route: '', model: null };
+          const prov = { selection: { route: 'codex.cli', model: null } };
+          return {
+            ch, empty: profileChoices(null, 0),
+            keep: profileSelection(ch, '0a1b2c3d', true), gone: profileSelection(ch, '12345678', true), off: profileSelection(ch, '0a1b2c3d', false),
+            on: askBody(Object.assign({}, base, { profileOk: true, profile: '0a1b2c3d' })).options,
+            notOk: askBody(Object.assign({}, base, { profileOk: false, profile: '0a1b2c3d' })).options,
+            none: askBody(Object.assign({}, base, { profileOk: true, profile: '' })).options,
+            bad: askBody(Object.assign({}, base, { profileOk: true, profile: '../../etc' })).options,
+            avail: [profileAvailable({ profile: { available: true } }), profileAvailable({ profile: { available: false } }), profileAvailable({}), profileAvailable(null)],
+            noteRoute: profileNote('0a1b2c3d', 'gemini.agy', prov), noteDefault: profileNote('0a1b2c3d', '', prov),
+            noteClaude: profileNote('0a1b2c3d', 'claude.cli', null), noteUnknown: profileNote('0a1b2c3d', '', null), noteNone: profileNote('', 'claude.cli', null),
+            ago: [agoText(5), agoText(125), agoText(7300), agoText(90000), agoText(-1), agoText(null)],
+            field: fieldName('options.profile'),
+            e1: askError(400, { error: 'profile_not_found', field: 'options.profile' }).text,
+            e2: askError(409, { error: 'profile_unavailable' }).text,
+            e3: askError(400, { error: 'bad_query', field: 'options.profile' }).text,
+          };""")
+        self.assertEqual(r["ch"], [{"id": "0a1b2c3d", "label": "프로필 0a1b2c · 정보 5종 · 갱신 2시간 전"},
+                                   {"id": "ffffffff", "label": "프로필 ffffff · 정보 ?종 · 갱신 시각 모름"}])
+        self.assertEqual(r["empty"], [])
+        self.assertEqual((r["keep"], r["gone"], r["off"]), ("0a1b2c3d", "", ""))
+        self.assertEqual(r["on"], {"profile": "0a1b2c3d"})
+        self.assertEqual((r["notOk"], r["none"], r["bad"]), ({}, {}, {}))
+        self.assertEqual(r["avail"], [True, False, False, False])
+        self.assertIn("제공자(Google)로 전달됩니다", r["noteRoute"])
+        self.assertIn("제공자(OpenAI)로 전달됩니다", r["noteDefault"])               # 기본 경로는 설정에서 고른 경로의 제공자
+        self.assertIn("제공자(Anthropic)로 전달됩니다", r["noteClaude"])
+        self.assertIn("제공자(Anthropic, OpenAI, Google)로 전달됩니다", r["noteUnknown"])
+        self.assertTrue(r["noteRoute"].startswith("사용자 정보: 프로필 0a1b2c의 저장 상태"))
+        self.assertEqual(r["noteNone"], "")
+        self.assertEqual(r["ago"], ["방금", "2분 전", "2시간 전", "1일 전", "시각 모름", "시각 모름"])
+        self.assertEqual(r["field"], "사용자 정보")
+        self.assertIn("찾지 못했습니다", r["e1"])
+        self.assertIn("저장소가 없습니다", r["e2"])
+        self.assertIn("사용자 정보 선택을 서비스가 받지 못했습니다", r["e3"])
 
     def test_error_text_tables(self):
         r = self._run("""

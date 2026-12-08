@@ -1400,11 +1400,12 @@ def prov_login_state(rid, lid):
 #   caps=404    capabilities 가 404(playground 가 없는 서비스)   local=0  로컬 DB 도구가 꺼진 상태
 #   notool=1    도구를 쓰지 않은 답   err=<코드>  답 대신 그 오류로 끝남   slow=<초>  실행 시간(기본 2.2)   fake=0  가짜 실행기가 아님
 #   viol=<이름>  err 로 끝난 질문의 질의 기록에 timing.err_detail=`tool:<이름>` 을 싣는다(예: err=isolation_violation&viol=run_command)
+#   prof=0      프로필 저장소가 없는 서비스(사용자 정보 선택 불가, options.profile 은 409 profile_unavailable). 기본은 /api/profiles 의 목업 프로필을 고를 수 있다
 import wask.playground as _pg  # noqa: E402
 from wask.executors.base import ERR_DETAIL as _ERR_DETAIL, err_detail as _err_detail  # noqa: E402
 
 PGM = {"lock": threading.RLock(), "sessions": {}, "n": {}, "times": [], "g6": True, "fail": "", "caps404": False, "connect": False, "ld": "none",
-       "local": True, "notool": False, "err": "", "viol": "", "slow": 2.2, "fake": True, "cancel": set(), "last": {}}
+       "local": True, "notool": False, "err": "", "viol": "", "slow": 2.2, "fake": True, "prof": True, "cancel": set(), "last": {}}
 PG_ROUTE_ERRORS = ("adapter_missing", "policy_blocked", "notice_required", "cli_missing", "cli_version_unsupported", "auth_required", "invalid", "setup_required", "route_unsupported")
 
 
@@ -1413,7 +1414,8 @@ def pg_reset(q=None):
     one = lambda k, d="": (q.get(k) or [d])[0]   # noqa: E731
     with PGM["lock"]:
         PGM.update(g6=one("g6", "1") != "0", fail=one("fail"), caps404=one("caps") == "404", connect=one("connect") == "1", ld=one("ld", "none"),
-                   local=one("local", "1") != "0", notool=one("notool") == "1", err=one("err"), viol=one("viol"), slow=float(one("slow", "2.2")), fake=one("fake", "1") != "0")
+                   local=one("local", "1") != "0", notool=one("notool") == "1", err=one("err"), viol=one("viol"), slow=float(one("slow", "2.2")), fake=one("fake", "1") != "0",
+                   prof=one("prof", "1") != "0")
 
 
 def _connect_view():
@@ -1428,25 +1430,27 @@ def _connect_view():
     return {"ready": v["ready"], "setup": dict(v["setup"]), "routes": routes}
 
 
-def pg_caps():
+def pg_caps(profile=None):
     tool = lambda n, on, why="": {"name": n, "label": {"wowdb": "웹 DB", "wowlocal": "로컬 DB", "wowwiki": "위키", "wowfstate": "내 정보", "wowgame": "게임 조회", "web": "웹 검색"}[n],   # noqa: E731
                                   "active": on, "reason": "" if on else why}
     view = prov_view() if prov_enabled() else None
     sel = view["selection"] if view else {"route": None, "model": None}
     out = {"executor": {"route_id": "fake" if PGM["fake"] else sel["route"], "model": "haiku" if PGM["fake"] else sel["model"], "fake": PGM["fake"]},
            "game": {"connected": False},
-           "tools": [tool("wowdb", True), tool("wowlocal", PGM["local"], "데이터 팩이 풀리지 않았습니다(wask install)"), tool("wowwiki", True),
-                     tool("wowfstate", False, "playground 에는 플레이어 프로필이 없습니다"), tool("wowgame", False, "playground 에서는 게임 API 를 부르지 않습니다"),
+           "tools": [tool("wowdb", True), tool("wowlocal", PGM["local"], _pg.LOCAL_ABSENT), tool("wowwiki", True),
+                     tool("wowfstate", bool(profile) and PGM["prof"], _pg.PROFILE_PICK if PGM["prof"] else _pg.PROFILE_NONE),
+                     tool("wowgame", False, "playground 에서는 게임 API 를 부르지 않습니다"),
                      tool("web", True)],
            "grounding": {"active": PGM["local"], "reason": "" if PGM["local"] else "로컬 DB 가 없어 근거 검증이 꺼져 있습니다"},
-           "limits": {"text_max": _pg.TEXT_MAX, "pending_per_session": 1, "pending_total": 4}}
+           "limits": {"text_max": _pg.TEXT_MAX, "pending_per_session": 1, "pending_total": 4},
+           "profile": {"available": PGM["prof"], "reason": None if PGM["prof"] else _pg.PROFILE_NONE}}
     if PGM["connect"]:
         out["connect"] = _connect_view()
     ld = PGM["ld"]
     if ld in ("present", "toggle"):
         out["local_data"] = {"present": True, "reason": "", **({"toggle": True} if ld == "toggle" else {})}
     elif ld == "absent":
-        out["local_data"] = {"present": False, "reason": "데이터 팩이 풀리지 않았습니다(wask install)"}
+        out["local_data"] = {"present": False, "reason": _pg.LOCAL_ABSENT}
     return out
 
 
@@ -1537,8 +1541,13 @@ def pg_ask(req):
             raw_opts = {k: v for k, v in raw_opts.items() if k not in ("route", "model", "effort")}
         if not PGM["g6"] and isinstance(raw_opts, dict) and (raw_opts.get("route") is not None or raw_opts.get("model") is not None):
             raise _pg.PlaygroundError("bad_query", "options.route")          # 경로 지정을 모르는 옛 서비스 흉내(`g6=0`)
-        _pg.Entrance._options({**req, "options": raw_opts})       # 실제 입구와 같은 검증
+        opts = _pg.Entrance._options({**req, "options": raw_opts})       # 실제 입구와 같은 검증
         qi, bare = _pg.Entrance._query_input(req)
+        pid = opts["profile"]
+        if pid is not None and not PGM["prof"]:
+            raise _pg.PlaygroundError("profile_unavailable")
+        if pid is not None and pid not in PROFILES:
+            raise _pg.PlaygroundError("profile_not_found", "options.profile")
     except _pg.PlaygroundError as e:
         return e.status, e.as_dict(), {}
     now = time.time()
@@ -1566,10 +1575,12 @@ def pg_ask(req):
         qid = f"{code}-{PGM['n'][code]:03d}"
         s["active"], s["last"], s["t"] = qid, qid, now
         PGM["last"] = {"qid": qid, "options": dict(req.get("options") or {}), "keys": sorted(req), "has_ctx": "ctx" in req}
-    pg_new_record(qid, qi, req.get("text") or "")
+    rec = pg_new_record(qid, qi, req.get("text") or "")
+    if pid is not None:
+        rec["profile"] = _pg.profile_mark(pid)
     threading.Thread(target=pg_run, args=(qid, qi, route_req, (req.get("options") or {}).get("local_data")), daemon=True).start()
     return 202, {"qid": qid, "session": code, "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": None if bare else _pg.CTX_LABEL_HEAD,
-                 "tools": pg_caps()["tools"]}, {}
+                 "tools": pg_caps(pid)["tools"], "profile": None if pid is None else _pg.profile_mark(pid)}, {}
 
 
 def pg_new_record(qid, qi, text):

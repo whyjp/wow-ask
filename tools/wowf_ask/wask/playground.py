@@ -9,6 +9,9 @@
   (매 추론 전 Gate 를 지나지 못하면 409, 답 캐시는 읽지도 쓰지도 않는다, 36f P-17·P-24).
   `ctx` 를 보내지 않은 질의는 가정 캐릭터 없이 자리표시자(`BARE`)로 하네스에 들어가고(하네스가 네 값을 필수로 받는다), 로컬 DB 도구의 캐릭터 고정 인자는 뺀다.
   `options.local_data=false` 면 실행 함수 호출에서 `local_mcp` 를 뺀다(`_shaped`). 앵커 파일은 건드리지 않는다.
+  `options.profile`(적재된 프로필 id)을 주면 애드온 질의와 같은 `AskService.bind_profile` 로 저장 상태 목차·wowfstate 를 싣고
+  세션의 `sid_pid` 를 그 프로필로 둔다(wowlocal `--profile`, 퀘스트 로그·장비 후처리). wowfstate 는 질의마다 만든 프로필 사본을 읽고 쓴다
+  (`ProfileSnapshots`: 모델의 메모·갱신 요청이 실제 프로필과 애드온 요청에 섞이지 않게). 프로필을 실은 질의는 답 캐시를 읽지도 쓰지도 않는다.
 - `capabilities(svc)`: 지금 붙을 도구와 이유, 실행기 준비 상태(`connect`: 활성 선택의 준비 여부와 경로별 Gate 결과), 로컬 데이터(`local_data`).
 - `python -m wask.playground ask "질문" [--fake] [--ctx race=Orc,...] [--json]`: 브라우저 없이 한 건을 처리한다.
 
@@ -24,6 +27,7 @@ import functools
 import json
 import re
 import secrets
+import shutil
 import sys
 import threading
 import time
@@ -41,7 +45,10 @@ CODE_ALPHABET = "23456789ACDEFGHJKMNPQRTWXY"     # 애드온 Chat/MsgId.lua 의 
 SESSION_RE = re.compile(r"^" + PREFIX + "[" + CODE_ALPHABET + r"]{3}\Z")
 QID_RE = re.compile(r"^" + PREFIX + "[" + CODE_ALPHABET + r"]{3}-[0-9]{3,}\Z")   # 입구가 내는 질의 ID 의 모양
 SLOT = 0                                         # 입구가 주는 슬롯 번호. 애드온 경로는 1~256 만 받는다
-SID_PREFIX = "pg:"                               # 기록의 세션 값. 애드온 세션과 섞이지 않고 프로필이 붙지 않는다
+SID_PREFIX = "pg:"                               # 기록의 세션 값. 애드온 세션과 섞이지 않는다. 프로필은 사용자 정보를 고른 질의에만 붙는다
+PROFILE_RE = re.compile(r"^[0-9a-f]{8}\Z")      # 적재된 프로필 id(`profiles.PID_RE` 와 같은 모양). 소문자 16진 8자리만 받는다
+SNAPSHOT_DIR = "playground-profiles"            # 프로필 저장소 옆에 두는 질의별 사본 폴더 이름
+PROFILE_MARK = 6                                 # 기록·응답·로그에 남기는 프로필 id 앞 글자 수
 TEXT_MAX = claude_runner.MAX_TEXT_CHARS
 HISTORY_TURNS = 4
 HISTORY_A_CHARS = 400
@@ -59,7 +66,7 @@ CTX_KEYS = ("race", "faction", "class", "level")
 META_KEYS = ("zone", "subzone", "xp", "spec")
 REQ_KEYS = ("session", "intent", "text", "ctx", "options")
 OPTION_DEFAULTS = {"cache_read": False, "cache_write": False, "persona": True, "followup": True,
-                   "route": None, "model": None, "effort": None, "local_data": True}
+                   "route": None, "model": None, "effort": None, "local_data": True, "profile": None}
 CTX_LABEL_HEAD = "가정 캐릭터(게임 정보 아님)"
 FINAL = ("done", "error")
 DETAIL_RE = re.compile(r"^[a-z]{2,8}:[A-Za-z0-9._:?\-]{1,64}\Z")   # 어댑터의 오류 상세(`executors.base.err_detail`)의 모양
@@ -70,7 +77,8 @@ USES = ("_new_record", "_finish", "_nocache", "_jobs_cv", "jobs", "lock", "giveu
         "store", "cache", "cache_route", "cache_epoch", "cache_misses", "costs", "daily_usd", "paused", "persona",
         "names", "_apply_local", "_log_quests", "_link_sources", "_drop_ko_missing", "stats", "current", "slots",
         "local", "local_mcp", "wiki_mcp", "wowdb_cb", "lexicon", "_pass_wowdb", "_pass_local", "_pass_wiki",
-        "last_frame_t", "_say", "ask_fn", "deep_timeout", "start", "stop", "_snapshot_route", "bus", "router")
+        "last_frame_t", "_say", "ask_fn", "deep_timeout", "start", "stop", "_snapshot_route", "bus", "router",
+        "profiles", "sid_pid", "_mcp_by_qid", "_pass_state", "bind_profile")
 
 MESSAGES = {
     "bad_query": "질문 형식이 올바르지 않습니다: {field}",
@@ -81,9 +89,11 @@ MESSAGES = {
     "setup_required": "연결 설정이 끝나지 않았습니다. 모델 선택에서 경로를 고르고 로그인하세요.",
     "route_unsupported": "이 서비스에는 경로 지정을 받는 연결 계층이 없습니다.",
     "invalid": "경로 지정 값이 올바르지 않습니다: {field}",
+    "profile_unavailable": "이 서비스에는 사용자 정보(플레이어 프로필) 저장소가 없습니다.",
+    "profile_not_found": "고른 사용자 정보(플레이어 프로필)를 찾지 못했습니다.",
 }
 STATUS = {"bad_query": 400, "paused": 409, "busy": 409, "queue_full": 409, "internal": 500, "setup_required": 409,
-          "route_unsupported": 409, "invalid": 400}
+          "route_unsupported": 409, "invalid": 400, "profile_unavailable": 409, "profile_not_found": 400}
 GATE_STATUS = 409                                # 경로 지정 질의가 Gate 를 지나지 못한 거부(코드는 연결 계층의 것)
 FIELD_MAX = 40                                   # 오류 field 에 넣는 이름의 최대 길이(요청의 키 이름이 들어갈 수 있다)
 
@@ -187,6 +197,37 @@ class SlotGate:
             setattr(self._inner, name, value)
 
 
+# ---------------------------------------------------------------- 사용자 정보(프로필)
+def profile_mark(pid: str) -> dict:
+    """기록·응답에 남기는 프로필 표시: 사용 여부와 id 앞 6자리만(상태 값은 넣지 않는다)."""
+    return {"used": True, "id6": pid[:PROFILE_MARK]}
+
+
+class ProfileSnapshots:
+    """질의별 프로필 사본 `<프로필 폴더의 부모>/playground-profiles/<qid>/<pid>.json`.
+    wowfstate(`state_mcp`)는 프로필 파일에 메모(remember·forget_note)를 쓰고 `<pid>.wants.json` 에 갱신 요청을 쓴다.
+    애드온 질의는 다음 질의 때 그 요청을 가져가 게임에 상태를 달라고 하므로, 시험 질의는 사본에 띄워 실제 프로필과 애드온 요청을 바꾸지 않는다.
+    읽기만 하는 곳(wowlocal `--profile`, 답 후처리)은 실제 프로필을 본다. 사본은 질의의 쓰기 차단이 풀릴 때 지운다."""
+
+    def __init__(self, profiles_root, link_cls):
+        self.root = Path(profiles_root).parent / SNAPSHOT_DIR
+        self._link_cls = link_cls
+
+    def clear(self) -> None:
+        """지난 실행이 남긴 사본을 모두 지운다(서비스 시작 때 한 번)."""
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def make(self, qid: str, pid: str, src: Path):
+        """사본을 만들고, 그 폴더를 저장소로 보는 `ProfileLink`(서비스와 같은 클래스: 같은 `state_mcp` 인자)를 돌려준다."""
+        d = self.root / qid
+        d.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, d / f"{pid}.json")
+        return self._link_cls(object(), d)
+
+    def drop(self, qid: str) -> None:
+        shutil.rmtree(self.root / qid, ignore_errors=True)
+
+
 # ---------------------------------------------------------------- 세션
 class Session:
     def __init__(self, code: str):
@@ -214,6 +255,8 @@ class Entrance:
     def __init__(self, svc, gate: SlotGate, tracer: "TraceStore | None" = None):
         self.svc, self.gate, self.tracer = svc, gate, tracer
         self.sv = _service_module(svc)
+        prof = getattr(svc, "profiles", None)
+        self.snapshots = ProfileSnapshots(prof.root, self.sv.ProfileLink) if prof is not None else None
         self._lock = threading.RLock()
         self._sessions: collections.OrderedDict = collections.OrderedDict()
         self._qids: dict = {}          # qid → {"session", "t", "final_t", "cancelled"}
@@ -266,6 +309,8 @@ class Entrance:
                         self._add_turn(s, rec)
             elif now - ent["final_t"] >= GATE_GRACE_S:
                 self.gate.release(qid)
+                if self.snapshots is not None:
+                    self.snapshots.drop(qid)
                 with self.svc.lock:
                     self.svc.giveups.discard(qid)
                 self.svc._nocache.discard(qid)
@@ -291,7 +336,7 @@ class Entrance:
         for k, v in raw.items():
             if k not in OPTION_DEFAULTS:
                 raise PlaygroundError("bad_query", f"options.{k}")
-            if k in ("route", "model", "effort"):
+            if k in ("route", "model", "effort", "profile"):
                 if v is not None and not isinstance(v, str):
                     raise PlaygroundError("bad_query", f"options.{k}")
             elif not isinstance(v, bool):
@@ -303,6 +348,8 @@ class Entrance:
             raise PlaygroundError("bad_query", "options.model")         # 모델은 경로와 함께만 받는다
         if out["effort"] is not None and out["route"] is None:
             raise PlaygroundError("bad_query", "options.effort")        # 추론 깊이도 경로와 함께만 받는다
+        if out["profile"] is not None and not PROFILE_RE.match(out["profile"]):
+            raise PlaygroundError("bad_query", "options.profile")       # 프로필 id 모양만(경로 문자·대문자·길이 위반은 여기서 끝난다)
         return out
 
     @staticmethod
@@ -361,6 +408,7 @@ class Entrance:
             if old is None:
                 return
             del self._sessions[old]
+            self.svc.sid_pid.pop(SID_PREFIX + old, None)
 
     def _next_qid(self, s: Session) -> str:
         """`<세션 코드>-<세 자리 이상 번호>`. 이미 있는 기록(재시작 전 기록 포함)과 겹치는 번호는 건너뛴다."""
@@ -404,6 +452,9 @@ class Entrance:
                 q = claude_runner.validate_query(qi)
             except claude_runner.QueryError as e:
                 raise PlaygroundError("bad_query", str(e).split(" ", 1)[0]) from None
+            pid = opts["profile"]
+            if pid is not None:
+                self._check_profile(pid)
             self._guard_setup()
             target = self._target(opts)     # 경로 지정 질의: 접수 시점의 경로·모델·실행기 스냅샷(P-24). 거부는 세션·질의 ID 를 만들기 전에
             s = self._session_for(code)
@@ -414,14 +465,27 @@ class Entrance:
             self._sessions.move_to_end(s.code)
             sid = SID_PREFIX + s.code
             t_recv = time.time()
+            if pid is None:
+                svc.sid_pid.pop(sid, None)      # 앞 질문에서 고른 사용자 정보가 이 질문에 남지 않게
+            else:
+                try:
+                    q = self._bind_profile(qid, sid, pid, qi)
+                except Exception as e:
+                    svc._mcp_by_qid.pop(qid, None)
+                    self._abort(qid, sid, q, claude_runner.cache_key(q), t_recv, e)
+                    raise PlaygroundError("internal") from e
             key = claude_runner.cache_key(q)
             try:
                 rec = svc._new_record(qid, sid, {"intent": q["intent"]}, q, key, SLOT, t_recv)
+                if pid is not None:
+                    rec["profile"] = profile_mark(pid)
                 txt = f" 질문 {len(q['text'])}자" if q.get("text") else ""
                 if q.get("history"):
                     txt += f" 이력 {len(q['history'])}턴"
                 if target is not None:
                     txt += f" 경로 {_route_label(target)}"      # 경로 id 와 모델만(카탈로그 값)
+                if pid is not None:
+                    txt += f" 프로필 {pid[:PROFILE_MARK]}"      # 프로필 id 앞 6자리만(상태 값 없음)
                 svc._say(f"playground 질의 수신 {qid} {q['intent']}{txt}", pub=f"playground 질의 수신 {qid} {q['intent']}{txt}")
                 self._admit(qid, sid, q, key, t_recv, opts, target, bare)
             except Exception as e:
@@ -430,7 +494,30 @@ class Entrance:
             self._reconcile()
             return {"qid": qid, "session": s.code, "status": rec["status"],
                     "queue": {"pending": svc.jobs.qsize(), "running": 1 if svc.current else 0},
-                    "ctx_label": None if bare else ctx_label(q, sv), "tools": _tools(svc, opts)}
+                    "ctx_label": None if bare else ctx_label(q, sv), "tools": _tools(svc, opts),
+                    "profile": None if pid is None else profile_mark(pid)}
+
+    def _check_profile(self, pid: str) -> None:
+        """사용자 정보로 고른 프로필이 있는지(형식은 `_options` 가 이미 봤다). 저장소가 없으면 409, 파일이 없으면 400."""
+        prof = getattr(self.svc, "profiles", None)
+        if prof is None or self.snapshots is None:
+            raise PlaygroundError("profile_unavailable")
+        try:
+            ok = prof.exists(pid)
+        except Exception:
+            ok = False
+        if not ok:
+            raise PlaygroundError("profile_not_found", "options.profile")
+
+    def _bind_profile(self, qid: str, sid: str, pid: str, qi: dict) -> dict:
+        """애드온 질의와 같은 `AskService.bind_profile` 로 상태 목차·wowfstate 를 싣고, 세션의 `sid_pid` 를 그 프로필로 둔다
+        (wowlocal `--profile`, 퀘스트 로그·장비 후처리가 `sid_pid` 로 프로필을 찾는다). wowfstate 는 이 질의의 사본을 띄운다.
+        애드온 질의와 달리 갱신 요청(want)은 계산하지 않는다(받을 애드온이 없고, 계산이 프로필에 표시를 남긴다). 반환은 다시 검증한 질의."""
+        svc = self.svc
+        link = self.snapshots.make(qid, pid, svc.profiles.profile_path(pid))
+        svc.sid_pid[sid] = pid
+        svc.bind_profile(qid, pid, qi, mcp_link=link)
+        return claude_runner.validate_query(qi)
 
     def _abort(self, qid, sid, q, key, t_recv, exc) -> None:
         """접수 도중 예외: 기록을 오류(internal)로 끝내 세션·대기 수가 풀리게 한다. 큐에는 넣지 않은 상태다.
@@ -493,11 +580,12 @@ class Entrance:
     def _admit(self, qid, sid, q, key, t_recv, opts, target=None, bare=False) -> None:
         """`on_q` 의 캐시 판정·예산·큐 넣기와 같은 순서. 맥락 의존 질의는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다(36f 2.1 의 7).
         경로를 지정한 질의(`target`)도 옵션과 무관하게 읽지도 쓰지도 않는다(P-17: 서비스의 `cache_route` 는 하나라 다른 경로의 답과 섞이면 안 된다).
-        로컬 데이터를 끈 질의도 같다(캐시 키·서명에 도구 구성이 없어 켠 질의의 답과 섞이면 안 된다)."""
+        로컬 데이터를 끈 질의도 같다(캐시 키·서명에 도구 구성이 없어 켠 질의의 답과 섞이면 안 된다).
+        사용자 정보(프로필)를 실은 질의도 같다(키·서명에 프로필이 없고, 프리셋 질의는 애드온 규칙으로는 상태 목차가 있어도 캐시된다)."""
         svc, sv = self.svc, self.sv
         ctx_dep = bool(q.get("history")) or bool(q.get("thread")) or \
             (q["intent"] == "ask" and bool(q.get("state_index")))
-        no_cache = target is not None or not opts["local_data"]
+        no_cache = target is not None or not opts["local_data"] or opts.get("profile") is not None
         if ctx_dep or no_cache or not opts["cache_write"]:
             svc._nocache.add(qid)       # _work 의 cache.put 이 이 집합을 본다
         route = self._route(qid, q, target, opts, bare)     # 접수 시점의 경로 스냅샷(`on_q` 와 같다). 실행기 호출에 tap 이 붙는다
@@ -551,7 +639,8 @@ class Entrance:
         rid = getattr(getattr(route, "route", None), "id", None)
         summary = {**(summary or {}), "route": rid, "model": getattr(route, "model", None), "pinned": target is not None,
                    "tier": getattr(route, "tier", None), "model_source": (getattr(route, "resolution", None) or {}).get("source"),
-                   "effort": getattr(route, "effort", None), "effort_source": (getattr(route, "effort_resolution", None) or {}).get("source")}
+                   "effort": getattr(route, "effort", None), "effort_source": (getattr(route, "effort_resolution", None) or {}).get("source"),
+                   "profile": (opts.get("profile") or "")[:PROFILE_MARK] or None}
         tr.begin(qid, summary)
         return dataclasses.replace(route, ask_fn=tr.tap(qid, route.ask_fn))
 
@@ -669,6 +758,8 @@ TOOL_LABELS = {"wowdb": "웹 DB", "wowlocal": "로컬 DB", "wowwiki": "위키", 
 NOT_ACCEPTED = "실행기가 이 도구를 받지 않습니다"
 LOCAL_FIRST_NOTE = "로컬 우선 모드: 로컬 자료로 충분한 질문에서는 뺍니다"
 LOCAL_DATA_OFF = "이 질문에서 로컬 데이터 사용을 껐습니다"
+# 로컬 DB 없이 뜬 서비스: 데이터 팩이 없거나, 스키마가 맞지 않아 `wask serve` 가 `--no-local` 로 띄웠거나, 사용자가 `--no-local` 을 줬다
+LOCAL_ABSENT = "로컬 DB 가 꺼져 있습니다: 데이터 팩이 없거나 맞지 않습니다(wask doctor 로 확인)"
 
 
 def _connect_view(svc) -> dict | None:
@@ -685,11 +776,21 @@ def _connect_view(svc) -> dict | None:
 
 
 def _tools(svc, opts: dict) -> list:
-    """이 질의에 붙을 도구 표: 현재 표에서 로컬 데이터를 껐으면 wowlocal 만 끈 것으로 바꾼다."""
-    tools = capabilities(svc)["tools"]
-    if opts.get("local_data", True):
-        return tools
-    return [{**t, "active": False, "reason": LOCAL_DATA_OFF} if t["name"] == "wowlocal" else t for t in tools]
+    """이 질의에 붙을 도구 표: 현재 표에서 로컬 데이터를 껐으면 wowlocal 만 끄고, 사용자 정보를 골랐으면 wowfstate 를 켠다
+    (실행기가 받는 경우만: 프로필 저장소가 있고 `_pass_state`)."""
+    caps = capabilities(svc)
+    out = []
+    for t in caps["tools"]:
+        if t["name"] == "wowlocal" and not opts.get("local_data", True):
+            t = {**t, "active": False, "reason": LOCAL_DATA_OFF}
+        elif t["name"] == "wowfstate" and opts.get("profile") and caps["profile"]["available"] and svc._pass_state:
+            t = {**t, "active": True, "reason": ""}
+        out.append(t)
+    return out
+
+
+PROFILE_NONE = "이 서비스에는 플레이어 프로필 저장소가 없습니다"
+PROFILE_PICK = "사용자 정보를 고르면 켜집니다"
 
 
 def capabilities(svc) -> dict:
@@ -715,7 +816,7 @@ def capabilities(svc) -> dict:
     elif svc.local_mcp:
         wowlocal = tool("wowlocal", False, NOT_ACCEPTED)
     elif svc.local is None:
-        wowlocal = tool("wowlocal", False, "데이터 팩이 풀리지 않았습니다(wask install)")
+        wowlocal = tool("wowlocal", False, LOCAL_ABSENT)
     else:
         wowlocal = tool("wowlocal", False, "로컬 DB 도구를 띄울 수 없습니다")
     if svc.wiki_mcp and svc._pass_wiki:
@@ -727,15 +828,24 @@ def capabilities(svc) -> dict:
     web = tool("web", True)
     web["reason"] = LOCAL_FIRST_NOTE if local_first else ""
     local_data = {"present": wowlocal["active"], "reason": wowlocal["reason"] or None, "toggle": True}
+    has_profiles = getattr(svc, "profiles", None) is not None
+    if not has_profiles:
+        wowfstate = tool("wowfstate", False, PROFILE_NONE)
+    elif not svc._pass_state:
+        wowfstate = tool("wowfstate", False, NOT_ACCEPTED)
+    else:
+        wowfstate = tool("wowfstate", False, PROFILE_PICK)
+    # 사용자 정보 선택: 적재된 프로필 목록은 GET /api/profiles. 저장소가 있으면 고를 수 있다(실행기가 wowfstate 를 받지 않아도 상태 목차는 실린다)
+    profile = {"available": has_profiles, "reason": None if has_profiles else PROFILE_NONE}
     age = None if svc.last_frame_t is None else time.time() - svc.last_frame_t
     return {"executor": {"route_id": None if route in ("", unset) else route,
                          "model": None if model in ("", unset) else model,
                          "fake": route == getattr(sv, "FAKE_ROUTE_ID", "fake")},
             "connect": _connect_view(svc),
             "local_data": local_data,
+            "profile": profile,
             "game": {"connected": age is not None and age <= sv.GAME_CONNECTED_SEC},
-            "tools": [wowdb, wowlocal, wowwiki,
-                      tool("wowfstate", False, "playground 에는 플레이어 프로필이 없습니다"),
+            "tools": [wowdb, wowlocal, wowwiki, wowfstate,
                       tool("wowgame", False, "playground 에서는 게임 API 를 부르지 않습니다"),
                       web],
             "grounding": {"active": svc.lexicon is not None,
@@ -754,6 +864,8 @@ def install(svc) -> Entrance:
     svc.slots = gate
     bus = getattr(svc, "bus", None)
     pg = Entrance(svc, gate, tracer=TraceStore(bus.publish if bus is not None else None))
+    if pg.snapshots is not None:
+        pg.snapshots.clear()
     svc.playground = pg
     return pg
 

@@ -29,7 +29,8 @@ PERSIST_KEYS = ("question", "qid", "n", "intent", "status", "cached", "conf", "t
                 "lines", "headline", "zone", "level", "class", "race", "faction", "has_text", "err", "answers",
                 "ttfa_ms", "ttff_ms", "demoted", "salvaged", "stall", "stages", "tools", "key_hash", "turn",
                 "history_turns", "tier_runs", "progress_log", "timing", "calls", "plan", "marks", "stage_limits",
-                "stall_events", "local_only", "link_conflict", "slots", "grounding", "log", "rpc_n")
+                "stall_events", "local_only", "link_conflict", "slots", "grounding", "log", "rpc_n",
+                "profile")     # playground 의 사용자 정보 선택 표시({"used", "id6"}). 상태 값은 기록하지 않는다
 # 무거워질 수 있는 목록: 한 줄 상한을 넘으면 이 순서로 줄인다
 _SHRINK = ("calls", "progress_log", "stage_limits", "log", "answers", "lines")
 _ANSWER_KEYS = ("n", "tier", "ms", "cost_usd", "conf", "lines")

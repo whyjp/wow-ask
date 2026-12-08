@@ -28,6 +28,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
 
 질문은 모델 선택 화면에서 고른 경로(또는 playground에서 지정한 경로)로 나갑니다. 한 질의는 한 경로, 한 제공자로만 나갑니다.
 어느 경로든 보내는 내용은 같습니다: 위 표 첫 행의 질문, 호칭과 말투, 위치·상태 메타, 대화 기억(최근 턴과 요지), 그리고 모델이 도구로 읽은 결과(`player_state`의 저장 상태, 로컬 DB, 위키, wowdb, 게임 API 조회 결과)입니다.
+playground에서 "사용자 정보"로 저장된 플레이어 프로필을 고르면, 그 질문에도 저장 상태의 목차와 모델이 `player_state`로 읽은 항목이 같은 방식으로 고른 경로의 제공자에게 나갑니다. 고르지 않으면(기본 `없음`) 나가지 않습니다.
 경로마다 다른 것은 목적지, 로그인 단위, 프롬프트를 넘기는 방법, 웹 도구입니다 `[관찰]` `wask/connect/routes.py` `ROUTES`·`ADAPTERS`·`GATE`, `wask/executors/`.
 
 | 경로 | 목적지 제공자 | 로그인과 계정 단위 | 프롬프트를 넘기는 방법 | 웹 도구 | 이 빌드의 상태 |
@@ -87,6 +88,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
 Wask has no developer-run server and sends no data to the developer or to third-party analytics or advertising servers (no accounts, telemetry or analytics).
 To answer a question, the program of the route you pick on your PC (`claude`, `codex` or `agy`, each using your own login) sends the question and part of your character state to that provider (Anthropic, OpenAI or Google), and web lookups send search terms outside. One question goes through one route and one provider only, and every route sends the same content: the question, persona name and tone, location and state metadata, conversation memory, and the results of the tools the model calls (saved state, local DB, wiki, wowdb and game API lookups).
 Routes in this build: `claude.cli` (Anthropic, the default; question and system prompt on the `claude -p` command line); `codex.cli` (OpenAI, your ChatGPT login; question on standard input) and `gemini.agy` (Google, your Google login; question and system prompt on the `agy -p` command line), which send questions but have no paid-gate record yet, so they can be the active route only with the developer switch `WASK_DEV_UNGATED` and can otherwise be picked per question in the playground; `claude.oauth` has no adapter in this build, so selection, login and queries are all refused and no question is sent through it. On `codex.cli` and `gemini.agy`, web search runs on the provider's built-in search and page reading runs on your PC through the `wowweb` server.
+If you pick a saved player profile under "User info" in the playground, that question also sends the saved-state index and whatever the model reads through `player_state` to the provider of the chosen route, the same way an add-on question does. With the default (none), nothing from the profile is sent.
 Character state and memory stay on your PC.
 
 The table in section 1 lists the outside destinations found by code search: Anthropic, web search and page reading by the model, azeroth.wiki, wowf.io, wago.tools (dashboard icons) and GitHub or wago.tools (only when you build the local DB or the game API list, request addresses only).
