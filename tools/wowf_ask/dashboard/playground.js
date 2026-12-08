@@ -94,11 +94,11 @@
   const routeWarn = (r, cr) => (r.selectable === true && r.status && r.status.state === 'rate_limited' ? LIMIT_WARN
     : r.selectable === true && (BAD_STATES.indexOf(r.status && r.status.state) >= 0 || (cr && cr.ready === false))
       ? '이 경로는 지금 상태에서 질문을 거부할 수 있습니다.' : '');
-  // 단계가 가리키는 모델 이름(제공자 기본이면 그 사실만, 모델이 필수인 경로가 풀지 못했으면 확인 전)
+  // 단계가 가리키는 모델 이름(모델 없이 돌면 서버가 준 이름, 없으면 제공자 기본. 모델이 필수인 경로가 풀지 못했으면 확인 전)
   function resolvedText(x) {
     if (!x || typeof x !== 'object') return '';
     if (x.source === 'unresolved') return '확인 전';
-    if (x.source === 'default' || x.source === 'fallback' || !x.model) return '제공자 기본';
+    if (x.source === 'default' || x.source === 'fallback' || !x.model) return str(x.label) || '제공자 기본';
     return str(x.label) || str(x.model);
   }
   // 깊이 선택지: 서버가 준 efforts(그 경로가 지원하는 깊이만). 해석 상태가 fallback 이면 걸지 못해 기본으로 실행된다는 뜻이다.

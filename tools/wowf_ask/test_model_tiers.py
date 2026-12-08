@@ -110,8 +110,8 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(picks(CODEX, "warning: x\n" + CODEX_NOW)["medium"], "gpt-6.2-sol")
 
     def test_agy_family_is_the_size_and_the_suffix_is_the_depth(self):
-        """계열 하나뿐이면 모든 크기가 그 계열(깊이 기본 = 단계별 접미사: 가벼움 low, 보통 medium, 높음 high), 깊이를 따로 정하면 접미사가 따른다."""
-        self.assertEqual(picks(AGY, AGY_NOW), {"light": "gemini-4-hydrogen-low", "medium": "gemini-4-hydrogen-medium", "high": "gemini-4-hydrogen-high"})
+        """계열 하나뿐이면 모든 크기가 그 계열(깊이 기본 = 단계별 접미사: 가벼움·보통 low, 높음 high), 깊이를 따로 정하면 접미사가 따른다."""
+        self.assertEqual(picks(AGY, AGY_NOW), {"light": "gemini-4-hydrogen-low", "medium": "gemini-4-hydrogen-low", "high": "gemini-4-hydrogen-high"})
         entries = mt.parse_listing(AGY, AGY_NOW)
         for eff, want in (("low", "gemini-4-hydrogen-low"), ("medium", "gemini-4-hydrogen-medium"), ("high", "gemini-4-hydrogen-high"), ("xhigh", "gemini-4-hydrogen-xhigh")):
             self.assertEqual(mt.resolve_pair(AGY, "medium", eff, entries)[0], want, eff)
@@ -120,52 +120,64 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(mt.resolve_pair(AGY, "default", "high", entries)[0], "gemini-4-hydrogen-high")                       # 계열이 하나면 크기 기본도 그 계열
         self.assertEqual(mt.resolve_pair(AGY, "light", "default", entries)[:3], ("gemini-4-hydrogen-low", "Gemini-4-Hydrogen-Low", "listed"))
 
-    def test_agy_two_families_use_the_family_table_and_unlisted_families_fall_back(self):
+    def test_agy_missing_family_or_depth_falls_back_to_the_light_side(self):
+        """단계의 계열(neon)이 목록에 없으면 가벼운 쪽(hydrogen 의 기본 단계 깊이 low)으로 푼다. 계열이 아예 없거나 목록이 없을 때만 모델 인자 없음."""
         text = agy_text("gemini-4-hydrogen-low", "gemini-4-hydrogen-medium", "gemini-4-helium-low", "gemini-4-helium-medium", "gemini-4-helium-high")
         entries = mt.parse_listing(AGY, text)
-        self.assertEqual(mt.resolve_pair(AGY, "medium", "default", entries)[:3], ("gemini-4-hydrogen-medium", "Gemini-4-Hydrogen-Medium", "listed"))   # 표에 없는 단계는 기본 단계(가벼움)의 계열
-        self.assertEqual(mt.resolve_pair(AGY, "high", "default", entries)[:3], (None, None, "fallback"))        # neon 도 hydrogen-high 도 없다: 모델 인자 없음(실행기가 --effort low)
+        for tier in ("default", "light", "medium", "high"):
+            self.assertEqual(mt.resolve_pair(AGY, tier, "default", entries)[:3], ("gemini-4-hydrogen-low", "Gemini-4-Hydrogen-Low", "listed"), tier)
+        self.assertEqual(mt.resolve_pair(AGY, "high", "medium", entries)[0], "gemini-4-hydrogen-medium")         # 깊이를 정했으면 가벼운 계열의 그 깊이
+        self.assertEqual(mt.resolve_pair(AGY, "high", "high", entries)[0], "gemini-4-helium-high")              # 가벼운 계열에 없으면 목록 순서의 다음 계열
+        only_neon_low = mt.parse_listing(AGY, agy_text("gemini-4-neon-low", "gemini-4-neon-xhigh", "gemini-4-hydrogen-low"))
+        self.assertEqual(mt.resolve_pair(AGY, "high", "default", only_neon_low)[0], "gemini-4-hydrogen-low",
+                         "높음의 neon high·medium 이 없으면 xhigh 로 올라가지 않고 가벼운 쪽으로 간다")
+        neon_mid = mt.parse_listing(AGY, agy_text("gemini-4-neon-low", "gemini-4-neon-medium", "gemini-4-neon-xhigh", "gemini-4-hydrogen-low"))
+        self.assertEqual(mt.resolve_pair(AGY, "high", "default", neon_mid)[0], "gemini-4-neon-medium", "높음은 neon high 가 없으면 medium")
+        no_hydrogen = mt.parse_listing(AGY, agy_text("gemini-4-neon-high", "gemini-4-carbon-low", "gemini-4-neon-low"))
+        self.assertEqual(mt.resolve_pair(AGY, "default", "default", no_hydrogen)[0], "gemini-4-neon-low")      # 가벼운 계열이 없으면 단계 표 순서의 다음 계열 low
+        self.assertEqual(mt.resolve_pair(AGY, "default", "default", mt.parse_listing(AGY, agy_text("gemini-4-x-high")))[:3], (None, None, "fallback"))
+        self.assertEqual(mt.resolve_pair(AGY, "default", "default", None)[:3], (None, None, "fallback"))   # 목록이 없으면 모델 인자 없음(실행기가 --effort low)
         rule = mt.RULES[AGY]
-        table = dict(rule.group_tiers)
         try:
-            object.__setattr__(rule, "group_tiers", {"hydrogen": mt.LIGHT, "helium": mt.HIGH})
-            self.assertEqual(mt.resolve_pair(AGY, "light", "low", entries)[0], "gemini-4-hydrogen-low")
-            self.assertEqual(mt.resolve_pair(AGY, "high", "high", entries)[0], "gemini-4-helium-high")
-            self.assertEqual(mt.resolve_pair(AGY, "high", "default", entries)[0], "gemini-4-helium-high")
-            self.assertEqual(mt.resolve_pair(AGY, "medium", "low", entries)[0], "gemini-4-hydrogen-low")                       # 표에 없는 크기는 기본 단계의 계열
             object.__setattr__(rule, "default_tier", None)
-            self.assertEqual(mt.resolve_pair(AGY, "medium", "low", entries)[:3], (None, None, "fallback"))                     # 기본 단계가 없으면 풀지 않는다
+            self.assertEqual(mt.resolve_pair(AGY, "high", "default", entries)[:3], (None, None, "fallback"))     # 기본 단계가 없으면 폴백하지 않는다
         finally:
-            object.__setattr__(rule, "group_tiers", table)
             object.__setattr__(rule, "default_tier", mt.LIGHT)
 
-    def test_agy_current_three_family_listing_maps_light_to_hydrogen_and_high_to_neon(self):
-        """[관찰 agy 1.5.26] 목록: neon·carbon·hydrogen 세 계열(각 깊이 접미사)과 버전 없는 Orchestrator 항목. 가벼움=hydrogen, 높음=neon.
-        기본 단계는 가벼움(hydrogen-low)이고 Neon High 는 높음 단계를 고를 때만 쓴다. carbon 은 표에 없어 보통 단계는 hydrogen 계열(medium)이다."""
+    def test_agy_current_three_family_listing_is_monotonic_and_neon_high_only_on_high(self):
+        """[관찰 agy 1.5.26] 목록: neon·carbon·hydrogen 세 계열과 버전 없는 Orchestrator 항목. 기본·가벼움 hydrogen-low, 보통 neon-low, 높음 neon-high.
+        속도·깊이 순서(기본=가벼움 < 보통 < 높음)가 단조이고 Neon High 는 높음 단계를 고를 때만 쓴다. carbon 은 어느 단계에도 없다."""
         text = agy_text("gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-neon-medium", "gemini-4-neon-low",
                         "gemini-4-carbon-medium", "gemini-4-carbon-high", "gemini-4-carbon-low",
                         "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low",
                         "gemini-pro-orchestrator-neon", "gemini-pro-orchestrator", "claude-sonnet-5-5-low")
         entries = mt.parse_listing(AGY, text)
         self.assertNotIn("gemini-pro-orchestrator-neon", [e.id for e in entries])
-        self.assertEqual(mt.RULES[AGY].group_tiers, {"hydrogen": mt.LIGHT, "neon": mt.HIGH})
-        self.assertEqual(picks(AGY, text), {"light": "gemini-4-hydrogen-low", "medium": "gemini-4-hydrogen-medium", "high": "gemini-4-neon-high"})
-        self.assertEqual(mt.resolve_pair(AGY, "default", "default", entries)[:4], ("gemini-4-hydrogen-low", "Gemini-4-Hydrogen-Low", "listed", "low"))
-        self.assertEqual(mt.resolve_pair(AGY, "light", "default", entries)[0], "gemini-4-hydrogen-low")
-        self.assertEqual(mt.resolve_pair(AGY, "high", "default", entries)[0], "gemini-4-neon-high")       # Neon High 는 높음 단계를 고를 때만
+        self.assertEqual(mt.RULES[AGY].tier_groups, {mt.LIGHT: ("hydrogen",), mt.MEDIUM: ("neon",), mt.HIGH: ("neon",)})
+        got = {t: mt.resolve_pair(AGY, t, "default", entries)[0] for t in ("default", "light", "medium", "high")}
+        self.assertEqual(got, {"default": "gemini-4-hydrogen-low", "light": "gemini-4-hydrogen-low", "medium": "gemini-4-neon-low", "high": "gemini-4-neon-high"})
+        size = {"hydrogen": 0, "neon": 1}
+        depth = {"low": 0, "medium": 1, "high": 2, "xhigh": 3}
+        rank = [(size[mt.describe(AGY, got[t])[1]], depth[mt.effort_of(AGY, got[t])]) for t in ("light", "medium", "high")]
+        self.assertEqual(rank, sorted(rank), "단계가 올라가면 크기·깊이가 줄지 않는다(보통이 높음보다 무거운 역전 없음)")
+        self.assertEqual(len(set(rank)), 3)
+        self.assertEqual(picks(AGY, text), {"light": "gemini-4-hydrogen-low", "medium": "gemini-4-neon-low", "high": "gemini-4-neon-high"})
         self.assertEqual(mt.resolve_pair(AGY, "high", "xhigh", entries)[0], "gemini-4-neon-xhigh")
         self.assertEqual(mt.resolve_pair(AGY, "default", "high", entries)[0], "gemini-4-hydrogen-high")     # 크기 기본에 깊이만 고르면 가벼운 계열
-        self.assertEqual(mt.resolve_pair(AGY, "medium", "low", entries)[0], "gemini-4-hydrogen-low")
-        for tier in ("default", "light", "medium"):
+        self.assertEqual(mt.resolve_pair(AGY, "medium", "medium", entries)[0], "gemini-4-neon-medium")
+        for tier in ("default", "light", "medium", "high"):
             for eff in ("default", "low", "medium", "high", "xhigh"):
-                self.assertNotIn("neon", mt.resolve_pair(AGY, tier, eff, entries)[0], (tier, eff))
-        self.assertEqual(mt.resolve_pair(AGY, "default", "default", None)[:3], (None, None, "fallback"))   # 목록이 없으면 모델 인자 없음(실행기가 --effort low)
+                m = mt.resolve_pair(AGY, tier, eff, entries)[0]
+                self.assertNotIn("carbon", m, (tier, eff))
+                if m == "gemini-4-neon-high":
+                    self.assertTrue(tier in ("medium", "high") and (eff == "high" or (tier == "high" and eff == "default")), (tier, eff))
+        self.assertEqual([t for t in ("default", "light", "medium", "high") if mt.resolve_pair(AGY, t, "default", entries)[0] == "gemini-4-neon-high"], ["high"])
 
     def test_agy_newest_version_wins_for_the_same_family_and_depth(self):
         text = agy_text("gemini-4-hydrogen-high", "gemini-5-hydrogen-high", "gemini-4.5-hydrogen-high", "gemini-5-hydrogen-low")
-        self.assertEqual(mt.resolve_pair(AGY, "high", "high", mt.parse_listing(AGY, text))[0], "gemini-5-hydrogen-high")
+        self.assertEqual(mt.resolve_pair(AGY, "light", "high", mt.parse_listing(AGY, text))[0], "gemini-5-hydrogen-high")
         tie = agy_text("gemini-4-b-high", "gemini-4-a-high")
-        self.assertEqual(mt.resolve_pair(AGY, "default", "high", mt.parse_listing(AGY, tie))[:3], (None, None, "fallback"))  # 계열이 둘이고 표에 없다
+        self.assertEqual(mt.resolve_pair(AGY, "default", "high", mt.parse_listing(AGY, tie))[0], "gemini-4-b-high")  # 표에 없는 계열뿐이면 목록 순서
 
     def test_agy_ignores_banner_unparseable_and_blank_lines(self):
         text = "Fetching available models...\n\nnonsense\nnoid\t\n\tonly-label\ngemini-4-hydrogen-low\tLow\n   \nclaude-sonnet-4-6\tx\nmodel with space\ty\n"
@@ -589,7 +601,10 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(by(CLAUDE)["high"]["model"], "opus")
         self.assertEqual(by(CODEX)["medium"], {"model": "gpt-6.2-sol", "label": "GPT-6.2-SOL", "source": "live", "stale": False})
         self.assertEqual(by(CODEX)["default"]["source"], "default")
-        self.assertEqual(by(AGY)["high"], {"model": None, "label": None, "source": "fallback", "stale": False})   # 아직 받지 못했다
+        self.assertEqual(by(AGY)["high"], {"model": None, "label": "제공자 기본 모델의 낮은 깊이", "source": "fallback", "stale": False})   # 아직 받지 못했다: --effort low 로 돈다
+        self.assertEqual(by(CODEX)["default"]["label"], None)                                                  # 폴백 이름이 없는 Route 는 그대로
+        listed = models.view(AGY, lambda rid, t: mt.Resolution("gemini-4-hydrogen-low", "Gemini 4 Hydrogen (Low)", "live"))
+        self.assertEqual({m["resolved"]["label"] for m in listed}, {"Gemini 4 Hydrogen (Low)"})                 # 모델을 풀었으면 폴백 이름을 쓰지 않는다
         self.assertEqual({m["id"]: m["resolved"]["source"] for m in rows[OAUTH]["models"]}["light"], "unresolved")     # 어댑터가 없는 Route: 조회하지 않고 unresolved
         self.assertEqual(self.lister.calls, [(CODEX, ("debug", "models"))])                       # providers_view 는 조회하지 않는다(예약만)
 
