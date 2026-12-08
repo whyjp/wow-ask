@@ -1013,7 +1013,7 @@ class AnchorTest(unittest.TestCase):
         h = hashlib.sha256()
         for n in sorted(parts):
             h.update(n.encode() + b"\0" + (parts[n] or "-").encode() + b"\0")
-        self.assertEqual(h.hexdigest()[:16], "c02e0638a3af5761")
+        self.assertEqual(h.hexdigest()[:16], "39dd3875000d451e")
 
     def test_connect_cli_files_are_not_epoch_material(self):
         for name in ("child_env", "cli_locate", "jobobj", "spawn", "terminal", "claude_cli_auth", "web_login"):

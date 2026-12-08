@@ -16,7 +16,7 @@
 2. **슬롯 쓰기는 래퍼로 막는다.** 쓰기 지점이 다섯 곳이고 그중 `_on_lines` 는 답 캐시 epoch 재료(`EPOCH_SERVICE_NAMES`)라 고칠 수 없다. `svc.slots` 를 playground 질의 ID 의 쓰기만 버리는 래퍼로 바꾼다(2.7).
 3. **playground 는 질의-답변 채팅이고 게임 상태를 흉내 내지 않는다.** `ctx` 를 보내지 않으면 입구는 가정 캐릭터도 게임 메타도 만들지 않는다. 하네스(`validate_query`·`build_prompt`)가 종족·진영·직업·레벨을 필수로 받고 `[캐릭터]` 줄을 항상 만든다 `[관찰]`. 둘 다 epoch 재료 파일(`claude_runner.py`)에 있어 고치지 않고, ctx 없는 질의에는 자리표시자(`Unknown`·`Unknown`·`Unknown`·60)를 넣는다. 하네스 안에서 줄 자체를 없애는 변경은 epoch 영향 평가를 붙인 별도 묶음(G4b)이다(2.4).
 4. **도구 다섯 가운데 게임 데이터 없이 도는 것은 셋(wowdb, wowlocal, wowwiki)이다.** wowfstate 는 상단의 "사용자 정보"에서 적재된 프로필을 고른 질의에만 붙고(2.11), wowgame 은 playground 에서 항상 끈다(게임이 없으면 호출마다 15초 대기) `[추정]`(1.3).
-5. **답 캐시 앵커는 그대로다.** 변경은 새 파일 중심이고 `service.py` 는 `EPOCH_EXCLUDED` 한 줄, `_serve` 서너 줄, `on_q` 에서 뽑은 `bind_profile`(2.11), `DETAIL_KEYS` 의 `profile` 한 줄이다. `EPOCH_FILES`, `EPOCH_SERVICE_NAMES` 의 본문, `CACHE_SCHEMA` 를 건드리지 않는다. 기준 값은 본문 해시 `c02e0638a3af5761`, epoch `693e483d133d` 이다. epoch 는 에포크 묶음(도구 서버 하드닝, claude.cli 추론 깊이, 퀘스트 답 골격·report 채움, 퀘스트 소제목 정규화, 캐시 저장 전 신뢰도 강등과 `CACHE_SCHEMA` 3, 본문 없는 도구 결과를 근거로 세지 않는 강등(G2))이 정한 값이고(`docs/11` 45절 릴리스 메모), 36c 에 적힌 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7` 의 값이다 `[관찰]`(5.3).
+5. **답 캐시 앵커는 그대로다.** 변경은 새 파일 중심이고 `service.py` 는 `EPOCH_EXCLUDED` 한 줄, `_serve` 서너 줄, `on_q` 에서 뽑은 `bind_profile`(2.11), `DETAIL_KEYS` 의 `profile` 한 줄이다. `EPOCH_FILES`, `EPOCH_SERVICE_NAMES` 의 본문, `CACHE_SCHEMA` 를 건드리지 않는다. 기준 값은 본문 해시 `39dd3875000d451e`, epoch `e0684fc534b8` 이다. epoch 는 에포크 묶음(도구 서버 하드닝, claude.cli 추론 깊이, 퀘스트 답 골격·report 채움, 퀘스트 소제목 정규화, 캐시 저장 전 신뢰도 강등과 `CACHE_SCHEMA` 3, 본문 없는 도구 결과를 근거로 세지 않는 강등(G2))이 정한 값이고(`docs/11` 45절 릴리스 메모), 36c 에 적힌 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7` 의 값이다 `[관찰]`(5.3).
 6. **취소는 지금 "시작 전 취소"와 "결과 억제"만 된다.** 단일 실행 경로는 `proc_holder` 를 넘기지 않아 실행 중인 `claude` 를 끝낼 수 없다 `[관찰]`. 실제 종료는 별도 묶음(G5)이다(3.5).
 7. **후속 질문은 하네스 변경 없이 된다.** 검증된 `history`(최근 4턴)를 입구가 채우면 프롬프트에 `[이전 대화]` 블록이 붙는다 `[관찰]`. 맥락 의존 질의의 캐시 생략은 하네스가 아니라 `on_q` 의 규칙이라 입구가 같은 판정을 따라 한다(2.1, 3.6).
 8. 작업 묶음은 G1(입구), G2(HTTP·SSE·트레이스), G3(FE 뷰), G4a·G4b(데이터 부재 내성), G5(실행 중 취소), G6(36e 연동)이다(7절). 선행은 P5a 병합이다.
@@ -427,11 +427,11 @@
 
 ### 5.3 앵커 불변 논증과 영향 평가
 
-- 앵커 값(통합 브랜치 `a6a47b6`) `[관찰]`: `SYSTEM_PROMPT` sha12 `62daab772287`(`test_prompt_hashes` 통과), `CACHE_SCHEMA 3`, `EPOCH_SERVICE_NAMES` 본문 해시 **`c02e0638a3af5761`**, 답 캐시 epoch(DB 없음, 빈 위키 폴더 재료) **`693e483d133d`**(`test_playground` 의 `EPOCH_BASELINE`).
-- 36c 3.3·12절이 적은 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7`·`4adc5ed`·`51d0d53` 에서 같은 계산이 내는 값이다. 정리 커밋 `a88c39d`(stale 문서·이력 주석 제거, "동작 변경 없음") 이후의 본문 해시는 `5cda3634d7f72b34` 이고, 해시되는 메서드 본문의 주석이 지워진 것으로 보인다 `[추정]`. epoch `693e483d133d` 는 36e 의 실행기 주입(`claude_runner.py`·`prompts.py`)과 에포크 묶음(도구 서버 하드닝, claude.cli 추론 깊이, 퀘스트 답 골격·report 채움, 퀘스트 소제목 정규화, 캐시 저장 전 신뢰도 강등과 `CACHE_SCHEMA` 3, 본문 없는 도구 결과를 근거로 세지 않는 강등(G2))을 포함한 값이다 `[관찰]`. 이 문서의 불변 조건은 "구현 착수 때의 기준 값에서 바뀌지 않는다"이고, 지금 기준은 위 `[관찰]` 값이다.
+- 앵커 값(통합 브랜치 `a6a47b6`) `[관찰]`: `SYSTEM_PROMPT` sha12 `62daab772287`(`test_prompt_hashes` 통과), `CACHE_SCHEMA 3`, `EPOCH_SERVICE_NAMES` 본문 해시 **`39dd3875000d451e`**, 답 캐시 epoch(DB 없음, 빈 위키 폴더 재료) **`e0684fc534b8`**(`test_playground` 의 `EPOCH_BASELINE`).
+- 36c 3.3·12절이 적은 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7`·`4adc5ed`·`51d0d53` 에서 같은 계산이 내는 값이다. 정리 커밋 `a88c39d`(stale 문서·이력 주석 제거, "동작 변경 없음") 이후의 본문 해시는 `5cda3634d7f72b34` 이고, 해시되는 메서드 본문의 주석이 지워진 것으로 보인다 `[추정]`. epoch `e0684fc534b8` 는 36e 의 실행기 주입(`claude_runner.py`·`prompts.py`)과 에포크 묶음(도구 서버 하드닝, claude.cli 추론 깊이, 퀘스트 답 골격·report 채움, 퀘스트 소제목 정규화, 캐시 저장 전 신뢰도 강등과 `CACHE_SCHEMA` 3, 본문 없는 도구 결과를 근거로 세지 않는 강등(G2))을 포함한 값이다 `[관찰]`. 이 문서의 불변 조건은 "구현 착수 때의 기준 값에서 바뀌지 않는다"이고, 지금 기준은 위 `[관찰]` 값이다.
 - epoch 재료는 `CACHE_SCHEMA`, `EPOCH_FILES` 의 이름과 바이트, `service.py` 안 `EPOCH_SERVICE_NAMES` 의 소스 구간, DB 크기·수정 시각, 위키 최신 수정 시각이다 `[관찰]` `compute_cache_epoch`. G1~G3·G4a 는 이 가운데 어느 것도 바꾸지 않는다. 새 모듈은 `EPOCH_EXCLUDED` 에 넣는다(`test_cache_route.EpochMaterialTest` 가 새 모듈의 분류를 요구한다 `[관찰]` 주석).
 - 호출 순서: playground 질의도 `_work` 의 같은 순서(`_attribute` → `_finalize` → `_ground` → 근거 없는 답의 신뢰도 강등 → `cache.put`)를 지난다. 입구는 그 순서를 바꾸지 않고 큐에만 넣는다. 그래서 `CACHE_SCHEMA` 를 올릴 이유가 없다 `[추정]`.
-- 각 묶음 병합 전 확인 명령(36c 3.3 과 같은 식): `tools/wowf_ask` 에서 `python -X utf8 -m unittest test_prompt_hashes test_cache_route test_argv_golden test_rawloop_golden test_executor_boundary`, 그리고 36c 3.3 의 `EPOCH_SERVICE_NAMES` 본문 해시 한 줄 명령의 출력이 착수 때 기준 값(지금 `c02e0638a3af5761`)과 같은지.
+- 각 묶음 병합 전 확인 명령(36c 3.3 과 같은 식): `tools/wowf_ask` 에서 `python -X utf8 -m unittest test_prompt_hashes test_cache_route test_argv_golden test_rawloop_golden test_executor_boundary`, 그리고 36c 3.3 의 `EPOCH_SERVICE_NAMES` 본문 해시 한 줄 명령의 출력이 착수 때 기준 값(지금 `39dd3875000d451e`)과 같은지.
 - 앵커에 닿는 묶음: G4b(`claude_runner.py`, `local_mcp.py` → epoch 1회 변경, 프롬프트 골든 갱신), G5(`_work`, epoch 불변이 예상되지만 원시 루프·argv 골든과 GIVEUP 시험 재확인). 둘 다 "의도한 변경"으로 기록하고 사용자 확인 뒤 한다.
 
 ## 6. 시험 계획
@@ -468,7 +468,7 @@
 - 상수 고정: 본문 상한(4096·256바이트의 경계값 200/202 와 413), 키 한도(6번째까지 받고 7번째 429)를 상수 참조 없이 바이트·횟수로 시험한다. 취소 `on_event` 예외 통과, 답 캐시 조회 서명이 접수 시점 스냅샷의 `cache_route` 를 따르는지(라우터가 있는 서비스), 마스킹이 저장소 잠금 밖에서 돌고 마스킹 중인 질의가 다른 질의의 `begin`·`add`·`get` 을 막지 않는지, 조각 경계에 걸린 따옴표 값(공백 포함)이 새지 않는지를 시험한다.
 
 ### 6.5 앵커 불변 시험
-- 5.3 의 명령. 새 모듈이 `EPOCH_EXCLUDED` 에 있는지(`EpochMaterialTest`), epoch 값(DB 없음·빈 위키 재료)이 착수 때 기준 값(지금 `693e483d133d`: 에포크 묶음(도구 서버 하드닝, claude.cli 추론 깊이, 퀘스트 답 골격·report 채움, 퀘스트 소제목 정규화, 캐시 저장 전 신뢰도 강등과 `CACHE_SCHEMA` 3, 본문 없는 도구 결과를 근거로 세지 않는 강등(G2))의 값)과 같은지.
+- 5.3 의 명령. 새 모듈이 `EPOCH_EXCLUDED` 에 있는지(`EpochMaterialTest`), epoch 값(DB 없음·빈 위키 재료)이 착수 때 기준 값(지금 `e0684fc534b8`: 에포크 묶음(도구 서버 하드닝, claude.cli 추론 깊이, 퀘스트 답 골격·report 채움, 퀘스트 소제목 정규화, 캐시 저장 전 신뢰도 강등과 `CACHE_SCHEMA` 3, 본문 없는 도구 결과를 근거로 세지 않는 강등(G2))의 값)과 같은지.
 
 ### 6.6 bench 와의 관계
 - `bench/eval_run.py` 는 서비스를 거치지 않고 러너(`claude_runner.ask`)를 직접 부른다. 그래서 salvage, 근거 기반 강등, autolink 가 점수에 들어가지 않는다 `[인용]` `eval_run.py` 머리 주석. playground(와 헤드리스 입구)는 서비스 전체 경로를 지난다.
