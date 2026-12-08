@@ -618,7 +618,7 @@
   function gateLine(r) {
     const g = r.gate || {};
     if (isUnavailable(r)) return '';   // 상태 줄이 이미 이유를 말한다
-    if (arr(r.badges).includes('unverified')) return '유료 관문 확인 전입니다. 시험은 플레이그라운드에서 할 수 있습니다.';
+    if (arr(r.badges).includes('unverified')) return '유료 관문 확인 전이라 아직 사용 경로로 고를 수 없습니다.';
     if (!r.selectable || g.passed === false) return API_ERR[g.reason] || '이 경로는 지금 고를 수 없습니다.';
     return '';
   }
