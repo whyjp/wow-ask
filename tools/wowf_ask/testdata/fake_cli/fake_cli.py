@@ -129,6 +129,12 @@ def main(argv):
                 Path(pidfile).write_text(json.dumps({"child": os.getpid(), "grandchild": gc.pid}), encoding="utf-8")
             time.sleep(600)
             return 0
+        if mode == "limit":                  # 사용 한도: rejected 이벤트 뒤 오류 결과(문구 모양은 다른 도구의 기록 형식 근거 [미검증])
+            reset = int(time.time()) + int(spec.get("reset_in", 3600))
+            print(json.dumps({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "rateLimitType": "five_hour", "resetsAt": reset}}), flush=True)
+            print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "num_turns": 1, "duration_ms": 1,
+                              "result": f"Claude AI usage limit reached|{reset}"}), flush=True)
+            return 1
         result = {"type": "result", "subtype": "success", "is_error": False, "total_cost_usd": 0.0, "num_turns": 1,
                   "duration_ms": 1, "result": "", "structured_output": {"lines": ["fake answer"], "conf": "high"}}
         print(json.dumps(result), flush=True)

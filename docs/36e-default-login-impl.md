@@ -122,13 +122,13 @@ class Route:
 | `unknown` | 확인 못 함 | 상태 명령 실패·파싱 실패·`agy`(상태 명령 없음) | 해당 없음 |
 | `policy_blocked` | Gate 차단 | 차단 스위치, `authMethod` 가 구독이 아님 | 차단 스위치, DPAPI 사용 불가 |
 | `unavailable` | 이 빌드에 그 Route 의 인증 어댑터가 없다(`routes.ADAPTERS` 가 False). `status.reason="adapter_missing"`, `status.message` 에 경로 이름이 든 문구 | 해당 없음 | 이 빌드의 `claude.oauth` |
-| `rate_limited` | 마지막 질의가 구독 한도에 걸렸다. 질의 결과로만 생기고 질의를 막지 않으며, TTL 이 지나거나 다음 상태 확인에서 바뀐다 | 질의 결과 | 질의 결과 |
+| `rate_limited` | 마지막 질의가 사용 한도에 걸렸다(사유 `quota_exhausted`·`rate_limited`). 질의 결과로만 생기고 Gate 는 막지 않는다. `status.reason` 은 한도 사유 코드, `status.message` 는 "한도 도달 · 12월 15일 14:17 리셋", `status.resets_at` 은 리셋 시각. 리셋 시각이 있으면 그때까지 TTL 로 사라지지 않고 지나면 `unknown`, 없으면 TTL 이 지나거나 다음 상태 확인에서 바뀐다 | 질의 결과 | 질의 결과 |
 
 준비 판정(`GET /api/providers` 의 `ready`, `setup`):
 
 - `setup.needed=true` 이고 `reason` 은 다음 순서로 첫 번째 해당 값이다: `no_selection`(설정에 `selection.route` 없음) → `adapter_missing`(선택 경로의 어댑터가 이 빌드에 없음) → `not_eligible`(손으로 고친 설정의 관문 전 경로) → `notice_required`(선택 경로의 고지 확인 없음) → `not_installed` → `version_unsupported` → `policy_blocked`(차단 스위치가 걸린 경로는 상태를 이 값으로 본다) → `logged_out` → `expired` → `model_unresolved`(모델 인자가 필수인 경로가 고른 단계를 모델로 풀지 못함, 2.5절) `[관찰 runtime._setup]`.
 - `unknown`·`expiring`·`logging_in`·`rate_limited` 는 `setup.needed=false` 다. 행에 안내만 보인다(`agy` 는 첫 질의 전까지 늘 `unknown` 이므로 막으면 영원히 막힌다).
-- 모든 경로의 `status` 객체에는 `state`, `reason`, `message`, `version`, `expires_at`, `checked_at`, `env_keys`, `notes` 키가 항상 있다(값이 없으면 `null` 또는 빈 목록). `notes` 는 실행을 막지 않는 경고 코드(예: `version_above_tested`, `cli_unsupported_install`)다 `[관찰 status.RouteStatus.view]`.
+- 모든 경로의 `status` 객체에는 `state`, `reason`, `message`, `version`, `expires_at`, `checked_at`, `env_keys`, `notes`, `resets_at` 키가 항상 있다(값이 없으면 `null` 또는 빈 목록). `notes` 는 실행을 막지 않는 경고 코드(예: `version_above_tested`, `cli_unsupported_install`)다 `[관찰 status.RouteStatus.view]`.
 - 어댑터 유무는 `wask/connect/routes.py` 의 `ADAPTERS`(Route id → 있음 여부) 한 곳에서 정한다. `False` 인 Route 는 선택·로그인·추론 세 시점의 Gate 가 모두 `adapter_missing` 으로 거부하고, `ack` 를 뺀 `select`·`login`·`check`·`logout`·`login/{id}/code`·`login/{id}/cancel` 은 409 `adapter_missing` 이다(로그인 상태 조회 GET 은 흐름이 없어 404 `not_found`) `[관찰]`.
 - `ready = not setup.needed`.
 
@@ -142,7 +142,8 @@ class Route:
 |---|---|---|---|
 | `cli_missing`, `cli_version_unsupported`, `policy_blocked`, `unsupported_capability` | Gate | 실행 전 차단, salvage 없음 | 사유와 버튼(설치 안내, 모델 선택으로) |
 | `auth_required` | 실패 뒤 상태 재확인, oauth 의 401·`invalid_grant` | 서킷 즉시 열림, salvage 없음 | `다시 로그인` |
-| `rate_limited` | 구독 한도(문구 픽스처가 모일 때까지 oauth 의 429 만 확정) | 쿨다운, salvage 없음 | "구독 한도에 도달"과 시각 |
+| `rate_limited` | 사용 한도. 실행기가 원시 신호를 공통 구조(36a 4.4)로 정규화하고, 결과의 `limit`(`reason` quota_exhausted·rate_limited, `resets_at`, `scope`, `source`)에 싣는다. 세부 신호 없이 분류만 있으면 `reason=rate_limited`, `source=classify` | salvage·확인된 사실 폴백 없이 안내 답, 한도 동안 같은 경로 호출 차단 | 안내 답 "<경로> 사용 한도에 도달했습니다. <리셋 시각>(<남은 시간> 뒤)에 다시 사용할 수 있습니다.", 질의 목록의 "한도 도달" 표지 |
+| `overloaded` | 제공자 서버 혼잡(529·`overloaded_error`, codex "at capacity", agy "model overloaded"). `limit.reason=overloaded` | salvage 없이 안내 답. 차단·경로 상태는 바꾸지 않는다 | "<경로> 서버가 혼잡해 답하지 못했습니다. 잠시 뒤 다시 질문하세요.", "서버 혼잡" 표지 |
 | `entitlement_missing` | oauth 403 계열 `[미검증]` | 중단 | 사유 |
 | `isolation_violation` | 허용 밖 도구 이벤트(codex·agy) | 결과 폐기, Route 차단 | 경고 |
 | `stalled`, `timeout`, `bad_output`, `cancelled` | 하네스(현행) | 현행. `gemini.agy` 는 salvage 없이 폴백(A-18) | 현행 |
@@ -153,9 +154,11 @@ class Route:
 | `cli_unsupported_install` | `.cmd`·`.bat`·확장자 없는 래퍼 설치(npm 설치 등). 질의 경로는 `.exe` 만 받는다 | 실행하지 않음, salvage 도 같은 CLI 라 건너뜀 | "claude.exe 로 설치된 Claude Code 가 필요합니다"(상태·로그인은 된다) |
 | `login_cancelled`, `login_timeout`, `login_state_mismatch` | PKCE 흐름 | 질의와 무관 | 로그인 행 |
 
-- 질의 결과 dict 에 `error_kind` 를 더하는 것은 `connect/runtime.py` 의 ask 래퍼다. 서비스는 `error_kind ∈ errors.SALVAGE_SKIP = {auth_required, rate_limited, policy_blocked, cli_missing, cli_version_unsupported, adapter_missing, cli_unsupported_install, isolation_violation, model_unresolved}` 이면 salvage 를 건너뛴다(B1 이 `AskService._salvage` 첫머리에 한 줄, A-29). `cmdline_too_long` 은 이 집합에 없다 `[관찰 errors.py]`.
+- 질의 결과 dict 에 `error_kind` 를 더하는 것은 `connect/runtime.py` 의 ask 래퍼다. 서비스는 `error_kind ∈ errors.SALVAGE_SKIP = {auth_required, rate_limited, overloaded, policy_blocked, cli_missing, cli_version_unsupported, adapter_missing, cli_unsupported_install, isolation_violation, model_unresolved}` 이면 salvage 를 건너뛴다(B1 이 `AskService._salvage` 첫머리에 한 줄, A-29). `cmdline_too_long` 은 이 집합에 없다 `[관찰 errors.py]`.
 - 실패 뒤 상태 재확인: CLI 가 로그인을 소유하는 경로(`cli_owned`·`cli_web`)의 질의가 `no result`·`exit N` 으로 끝나면 상태 명령을 한 번(제공자당 10초에 1회 한도 안에서) 다시 돌린다. 로그아웃·만료면 `auth_required`, 로그인됨이면 그대로 "알 수 없는 실행 오류"다. Claude 의 경우 36b 6.1 의 "`--bare` 기본값 변경 의심"을 함께 기록한다.
 - 화면 문구는 `app.js` 의 `ERRORS` 표에 B4 가 한 번 더한다.
+- **한도 도달 처리**(`connect/limit_hold.py`, 모든 경로 공통): runtime 의 ask 래퍼가 결과를 `lift` 로 올린다(`timing.limit` → `limit`, `error_kind` 맞춤). 서비스(`AskService._limit_answer`)는 한도 신호면 salvage 와 확인된 사실 폴백을 하지 않고 안내 두 줄(사유와 다시 쓸 수 있는 때, "다른 경로로 질문하려면 와스크 창의 모델 선택에서 다른 경로를 질문에 사용으로 고르세요.")을 `status=ok`·`conf=low`·`err=rate_limited|overloaded` 답으로 낸다. 애드온은 바꾸지 않는다(답 줄로 보인다). 이 답은 캐시·대화 이력·스레드 메모리에 넣지 않고, 질의 기록에 `limit`(`reason`, `resets_at`, `scope`, `source`, `route`, 차단으로 부르지 않았으면 `held`)을 남긴다. 빠른 답·자세한 답을 함께 돌리는 질의는 어느 쪽이든 한도 신호가 오면 다른 쪽을 끊고 끝낸다(빠른 답이 이미 나갔으면 그 답을 유지하고 `err` 만 한도로). playground 트레이스에는 `limit` 이벤트(사유 코드·범위·리셋 시각)가 남는다. 다른 경로로 대신 부르지 않는다.
+- **한도 차단**(`LimitHold`): 사용 한도(quota_exhausted·rate_limited)면 (경로, 모델 계열)마다 리셋 시각까지(모르면 600초, 상한 8일) 그 경로를 부르지 않고 같은 안내(`limit.held`)로 끝낸다. `gemini.agy` 는 모델 묶음별(사용량 조회의 묶음)이고, 다른 경로는 `scope=model_group` 일 때만 계열로 나눈다. 풀리는 때: 리셋 시각이 지남, 차단 뒤에 받은 사용량 조회 값이 한도 아님(`usage.at_limit` 거짓), 사용자가 `연결 확인`(`POST /api/providers/<경로>/check`)을 누름. 메모리에만 둔다. 혼잡(overloaded)은 차단하지 않는다.
 
 ### 2.4 Policy Gate
 

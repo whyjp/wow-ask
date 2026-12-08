@@ -189,6 +189,33 @@ class Executor(Protocol):
 
 `gemini.agy`: `stream-json` 의 `init` 은 `cwd`, 내장 도구 목록(`tools`), `permission_mode` 를 담고 MCP 서버 상태를 담지 않는다(`testdata/fake_cli/fake_agy.py` 의 관찰 기반 모양). 기동 실패가 다른 줄이나 stderr 로 나오는지는 실제 `agy -p` 가 유료 호출이라 확인하지 않았다 `[미검증]`.
 
+### 4.4 한도 신호의 공통 구조
+
+제공자마다 다른 한도 오류(문구, 스트림 이벤트, HTTP 상태와 헤더)를 `wask/executors/limits.py` 의 `Limit` 하나로 정규화한다. 이 모듈은 실행기 패키지 안에 있어 연결 계층·하네스를 import 하지 않는다. 답 캐시 재료가 아니다(`service.EPOCH_EXCLUDED`).
+
+| 필드 | 값 |
+|---|---|
+| `reason` | `quota_exhausted`(구독·개인 한도 소진: 5시간·주간 창, 개인 할당량), `rate_limited`(분당·일시 속도 제한. 둘을 구분할 수 없을 때의 폴백), `overloaded`(제공자 서버 혼잡. 사용자의 한도가 아니다) |
+| `resets_at` | 리셋 시각(epoch 초). 문구의 "Resets in 160h19m41s"(지금 기준), ISO 시각, "Try again at 3:45 PM"·"Dec 15th, 2026 5:17 AM"(지역 시각, 지난 시각이면 다음 날), `limit reached\|<epoch>`, 헤더(epoch 초, `retry-after` 초)에서 읽는다. 못 읽거나 지금보다 1분 넘게 이르거나 40일보다 멀면 `null` |
+| `scope` | `personal`(개인 할당량), `model_group`(모델 묶음별 한도), `all`(작업 공간·조직 전체), `null`(모름) |
+| `source` | 신호의 출처 코드(`agy.result`, `claude.event`, `claude.result`, `codex.message`, `http.429`, `http.529`, `openai.usage_limit`, `classify`). 원문이 아니다 |
+
+어댑터는 한도 신호를 `RunResult.extras["timing"]["limit"]`(`Limit.view()`)에 싣고 오류 메시지를 질의 오류 분류(`rate_limited`, 혼잡이면 `overloaded`)로 낸다. `claude_runner.ask_stream` 은 `timing` 을 결과에 그대로 펼치므로(멈춤, 최종 없음, 최종 오류 세 길 모두) 러너는 바뀌지 않는다. 연결 계층(`connect/limit_hold.lift`)이 그 값을 결과의 `limit` 으로 올린다. 원문 문구·계정 정보는 어디에도 싣지 않는다.
+
+경로별 정규화 함수와 근거:
+
+| 경로 | 함수 | 원시 신호 | 근거 |
+|---|---|---|---|
+| `gemini.agy` | `from_agy_result` | `result` 이벤트의 `status: ERROR`, `error` 문구 "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 160h19m41s." | `[관찰 agy 1.5.26, 2026-12-08]` 원시 출력. 남은 시간은 같은 때 `agy usage --json` 의 Gemini 묶음 `reset_time` 과 1분 안에서 맞는다. 모델 묶음별 문구 변형은 `[미검증]` |
+| `claude.cli` | `from_claude_event` | stream-json `rate_limit_event` 의 `rate_limit_info.status == "rejected"`(`rateLimitType`, `resetsAt`), 오류 `result`(`is_error` 참)의 "Claude AI usage limit reached\|<epoch>" 등 | 이벤트 모양 `[관찰]`(36h 2.1), 결과 문구는 다른 도구의 기록 형식(`ccusage`, `Claude-Code-Usage-Monitor`) 근거 `[미검증: 실호출로 확인하지 않음]` |
+| `codex.cli` | `from_codex_message` | `turn.failed.error.message`, 종료 뒤 stderr | codex-rs `protocol/src/error.rs`(`UsageLimitReachedError` 의 표시 문구, `retry_suffix`, `QuotaExceeded`, `ServerOverloaded`, `RetryLimit`) 소스 근거 `[미검증: 실호출로 확인하지 않음]` |
+| `claude.oauth` | `from_anthropic_http` | 429 와 `anthropic-ratelimit-unified-status`·`-reset`·`-5h-`/`-7d-` 헤더, `retry-after`, 529·`overloaded_error` | 상태 코드는 Messages API 문서, 통합 한도 헤더 이름과 값(epoch 초)은 다른 도구의 가짜 서버 근거 `[미검증]` |
+| SIWC(실행기 없음) | `from_openai_http` | 429 의 `subscription_sharing_usage_limit_exceeded`·`usage_limit_reached`(`resets_at`, `resets_in_seconds`), `server_is_overloaded` | docs/36g 문서 근거 `[미검증]` |
+
+판정은 보수적이다(`classify_text`): 한도 문구("quota reached", "usage limit", "hit your limit", "rate limit", "too many requests", 단독 429, "overloaded", "at capacity")가 있어야 한도로 본다. "quota" 한 단어, 시간 초과, 문맥 길이·최대 턴 같은 다른 한도, 다른 숫자에 붙은 429(4290, 429ms)는 한도가 아니다. 한도가 아니면 어댑터는 기존 동작(일반 오류)을 그대로 따른다. `codex_cli.classify_message` 의 한도 판정도 이 함수를 쓴다.
+
+`claude.cli` 의 실행기와 러너는 답 캐시 재료라 고치지 않는다. 대신 연결 계층이 질의마다 넘기는 `popen` 의 stdout 중계기(`usage_sources.TeeLines`, `on_limit`)가 한도 신호를 모으고, 질의가 실패했을 때만 그 신호를 결과의 `limit` 으로 쓴다(추가 사용량이 켜져 있으면 `rejected` 이벤트 뒤에도 질의가 성공할 수 있다).
+
 ## 5. 에이전트 루프의 소유
 
 | | CLI 소유(기본 경로 3종) | 하네스 쪽 소유(실험 경로의 직접 HTTP) |

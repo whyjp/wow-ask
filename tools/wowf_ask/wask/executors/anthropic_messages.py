@@ -4,8 +4,8 @@
   (`wask.connect.errors` 와 같은 문자열, 시험이 대조한다) 또는 이 모듈의 분류 밖 코드다.
 - credential provider: `credentials() -> dict`(요청마다 부른다. 인증과 API 버전 같은 헤더 이름 → 값. 예외면 `auth_required`),
   `refresh() -> bool`(선택. 401 뒤 한 번 부르고 참이면 credentials 를 다시 받아 보낸다). 이 모듈은 헤더 값을 정하지 않는다.
-- 401 이면 `refresh` 로 한 번 갱신해 다시 보내고, 그래도 401 이면 `auth_required`. 429 는 재시도하지 않고 `rate_limited`.
-  5xx 는 짧게 쉬고 한 번 더. 응답 전 연결 실패는 한 번 더 보내고, 그래도 실패면 `transient_network`.
+- 401 이면 `refresh` 로 한 번 갱신해 다시 보내고, 그래도 401 이면 `auth_required`. 429 는 재시도하지 않고 `rate_limited`(예외의 `limit` 에 `limits.from_anthropic_http`
+  로 정규화한 사유·리셋 시각). 5xx 는 짧게 쉬고 한 번 더(529 가 다시 오면 `overloaded`). 응답 전 연결 실패는 한 번 더 보내고, 그래도 실패면 `transient_network`.
 - 허용한 출처(`allowed_origins`) 밖 주소로는 보내지 않고, 리다이렉트를 따라가지 않는다(토큰이 다른 출처로 가지 않는다).
 - 취소: `CancelToken` 이 끊기면 열려 있는 소켓을 닫아 대기를 끝낸다.
 - 오류 본문·헤더·토큰은 예외 메시지에 담지 않는다(분류 코드와 상태 숫자만). 헤더 값에 줄바꿈·제어 문자가 있으면 보내지 않는다.
@@ -23,11 +23,14 @@ import time
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from wask.executors import limits
+
 # ---------------------------------------------------------------- 질의 오류 분류(wask.connect.errors 와 같은 값)
 AUTH_REQUIRED = "auth_required"
 RATE_LIMITED = "rate_limited"
 ENTITLEMENT_MISSING = "entitlement_missing"
 TRANSIENT_NETWORK = "transient_network"
+OVERLOADED = "overloaded"                 # 529·overloaded_error 가 재시도 뒤에도(제공자 서버 혼잡. 사용자의 한도가 아니다)
 # 분류 밖 실패(error_kind 없음: 현행 "알 수 없는 실행 오류" 처리)
 CANCELLED = "cancelled"
 UPSTREAM_ERROR = "upstream_error"         # 5xx 가 재시도 뒤에도
@@ -38,7 +41,7 @@ ORIGIN_REFUSED = "origin_refused"         # 허용 밖 출처
 AUTH_HEADER_INVALID = "auth_header_invalid"   # credential provider 가 준 헤더 이름·값이 보낼 수 없는 모양
 TLS_FAILED = "tls_failed"                 # 인증서 검증 실패
 RESPONSE_TOO_LARGE = "response_too_large" # 응답 본문이 상한(MAX_RESPONSE_BYTES)을 넘음
-QUERY_KINDS = (AUTH_REQUIRED, RATE_LIMITED, ENTITLEMENT_MISSING, TRANSIENT_NETWORK)
+QUERY_KINDS = (AUTH_REQUIRED, RATE_LIMITED, ENTITLEMENT_MISSING, TRANSIENT_NETWORK, OVERLOADED)
 
 API_ORIGIN = "https://api.anthropic.com"
 MESSAGES_PATH = "/v1/messages"
@@ -51,11 +54,12 @@ _RETRY_5XX = (500, 502, 503, 504, 529)
 
 
 class TransportError(Exception):
-    """kind: 분류 코드. status: HTTP 상태(없으면 None). retry_after: 초(429·5xx 의 retry-after, 없으면 None)."""
+    """kind: 분류 코드. status: HTTP 상태(없으면 None). retry_after: 초(429·5xx 의 retry-after, 없으면 None).
+    limit: 한도 신호(`limits.Limit`, 429·529 일 때 상태·헤더에서 정규화. 헤더 값은 담지 않는다)."""
 
-    def __init__(self, kind: str, status: int | None = None, retry_after: float | None = None):
+    def __init__(self, kind: str, status: int | None = None, retry_after: float | None = None, limit=None):
         super().__init__(kind if status is None else f"{kind} ({status})")
-        self.kind, self.status, self.retry_after = kind, status, retry_after
+        self.kind, self.status, self.retry_after, self.limit = kind, status, retry_after, limit
 
 
 @dataclass
@@ -132,6 +136,8 @@ def classify_status(status: int, body: bytes = b"") -> str:
         return AUTH_REQUIRED
     if status == 429:
         return RATE_LIMITED
+    if status == 529:
+        return OVERLOADED
     if status == 403:
         return ENTITLEMENT_MISSING
     if 300 <= status < 400:
@@ -152,7 +158,8 @@ class MessagesTransport:
     """Messages API 호출 하나(`create`). 스레드 하나가 쓴다(LoopExecutor 의 실행 스레드). 취소만 다른 스레드에서 온다."""
 
     def __init__(self, credentials, refresh=None, *, origin: str = API_ORIGIN, allowed_origins=None, timeout: float = REQUEST_TIMEOUT_S,
-                 sleep=time.sleep, ssl_context=None, clock=time.monotonic):
+                 sleep=time.sleep, ssl_context=None, clock=time.monotonic, wall=time.time):
+        self.wall = wall                     # 한도 헤더의 리셋 시각(epoch)을 판정하는 벽시계
         self.credentials = credentials       # () -> dict(헤더)
         self.refresh = refresh               # () -> bool, 없으면 401 은 바로 auth_required
         self.url = origin.rstrip("/") + MESSAGES_PATH
@@ -313,4 +320,5 @@ class MessagesTransport:
                 ra = _retry_after(hdrs)
                 self.sleep(min(ra if ra is not None else 1.0, RETRY_5XX_SLEEP_CAP_S))
                 continue
-            raise TransportError(classify_status(status, body), status, _retry_after(hdrs))
+            raise TransportError(classify_status(status, body), status, _retry_after(hdrs),
+                                 limits.from_anthropic_http(status, hdrs, body, self.wall()))

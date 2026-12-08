@@ -263,7 +263,7 @@ class ErrorsTest(unittest.TestCase):
         self.assertIsNone(errors.classify({"ok": False, "error": "exit 1: x"}))
         self.assertIsNone(errors.classify({"ok": True, "error_kind": "auth_required"}))
         self.assertEqual(errors.classify({"ok": False, "error_kind": "rate_limited"}), "rate_limited")
-        self.assertEqual(errors.SALVAGE_SKIP, {"auth_required", "rate_limited", "policy_blocked", "cli_missing",
+        self.assertEqual(errors.SALVAGE_SKIP, {"auth_required", "rate_limited", "overloaded", "policy_blocked", "cli_missing",
                                                "cli_version_unsupported", "adapter_missing", "cli_unsupported_install", "isolation_violation",
                                                "model_unresolved"})
         self.assertTrue(errors.skip_salvage({"error_kind": "auth_required"}))

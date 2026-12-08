@@ -12,7 +12,8 @@ CLI_VERSION_UNSUPPORTED = "cli_version_unsupported"
 POLICY_BLOCKED = "policy_blocked"
 UNSUPPORTED_CAPABILITY = "unsupported_capability"
 AUTH_REQUIRED = "auth_required"
-RATE_LIMITED = "rate_limited"
+RATE_LIMITED = "rate_limited"                  # 사용 한도·속도 제한(세부 사유·리셋 시각은 결과의 `limit`, limit_hold.lift)
+OVERLOADED = "overloaded"                      # 제공자 서버 혼잡(529 등). 한도가 아니라 차단을 걸지 않는다
 ENTITLEMENT_MISSING = "entitlement_missing"
 ISOLATION_VIOLATION = "isolation_violation"
 TRANSIENT_NETWORK = "transient_network"
@@ -28,11 +29,12 @@ LOGIN_STATE_MISMATCH = "login_state_mismatch"
 
 QUERY_KINDS = (CLI_MISSING, CLI_VERSION_UNSUPPORTED, POLICY_BLOCKED, UNSUPPORTED_CAPABILITY, AUTH_REQUIRED, RATE_LIMITED,
                ENTITLEMENT_MISSING, ISOLATION_VIOLATION, TRANSIENT_NETWORK, ADAPTER_MISSING, CMDLINE_TOO_LONG,
-               CLI_UNSUPPORTED_INSTALL, MODEL_UNRESOLVED)
+               CLI_UNSUPPORTED_INSTALL, MODEL_UNRESOLVED, OVERLOADED)
 LOGIN_KINDS = (LOGIN_CANCELLED, LOGIN_TIMEOUT, LOGIN_STATE_MISMATCH)
 
-# salvage 를 건너뛰는 분류(A-29): 같은 경로로 다시 불러도 실패하거나, 사용자가 손대야 하는 상태. 격리 위반은 결과를 버린 질의이니 다시 부르지 않는다
-SALVAGE_SKIP = frozenset({AUTH_REQUIRED, RATE_LIMITED, POLICY_BLOCKED, CLI_MISSING, CLI_VERSION_UNSUPPORTED, ADAPTER_MISSING,
+# salvage 를 건너뛰는 분류(A-29): 같은 경로로 다시 불러도 실패하거나, 사용자가 손대야 하는 상태. 격리 위반은 결과를 버린 질의이니 다시 부르지 않는다.
+# 한도(rate_limited)와 서버 혼잡(overloaded)은 salvage 대신 사유 안내로 답한다(service._limit_answer)
+SALVAGE_SKIP = frozenset({AUTH_REQUIRED, RATE_LIMITED, OVERLOADED, POLICY_BLOCKED, CLI_MISSING, CLI_VERSION_UNSUPPORTED, ADAPTER_MISSING,
                           CLI_UNSUPPORTED_INSTALL, ISOLATION_VIOLATION, MODEL_UNRESOLVED})
 
 # 질의 결과의 error 문자열(현행 claude_runner)에서 분류로. 여기에 없는 실패는 분류 없음(현행 처리)
@@ -47,6 +49,7 @@ MESSAGES = {
     UNSUPPORTED_CAPABILITY: "이 경로의 실행기가 아직 준비되지 않았습니다.",
     AUTH_REQUIRED: "다시 로그인해야 합니다.",
     RATE_LIMITED: "구독 한도에 도달했습니다.",
+    OVERLOADED: "제공자 서버가 혼잡합니다.",
     ENTITLEMENT_MISSING: "이 계정으로는 이 모델을 쓸 수 없습니다.",
     ISOLATION_VIOLATION: "허용하지 않은 도구 사용이 감지되어 결과를 버렸습니다.",
     TRANSIENT_NETWORK: "네트워크 연결에 실패했습니다.",

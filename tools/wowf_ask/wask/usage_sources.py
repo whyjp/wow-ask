@@ -16,11 +16,13 @@ import time
 from datetime import datetime, timezone
 
 from wask import usage as U
+from wask.executors import limits
 
 CLAUDE_TYPES = {"five_hour": ("5h", None), "seven_day": ("week", None), "seven_day_opus": ("week_opus", "opus"),
                 "seven_day_sonnet": ("week_sonnet", "sonnet")}      # 라벨이 확정된 종류의 id·범위(라벨은 usage.WINDOW_LABELS). 그 밖의 종류(`seven_day_overage_included`, `overage` 등)는 원문을 id·라벨로 쓴다. 플랜(Pro·Max 등)을 가정하지 않는다
 CLAUDE_STATUS = {"allowed": "ok", "allowed_warning": "warn", "rejected": "full"}
 EVENT_MARK = '"rate_limit_event"'
+RESULT_MARK = '"result"'                 # result 줄(한도 문구 판정은 is_error 인 줄만)
 RPC_TIMEOUT_S = 15.0
 CMD_TIMEOUT_S = 20.0
 
@@ -91,19 +93,29 @@ def parse_claude_event(ev) -> list:
 
 
 class TeeLines:
-    """텍스트 스트림을 감싸 줄을 그대로 흘리면서 `rate_limit_event` 줄만 `sink(창 목록, 추가 사용량 여부)` 에 넘긴다. 어떤 오류도 읽는 쪽에 번지지 않는다."""
+    """텍스트 스트림을 감싸 줄을 그대로 흘리면서 `rate_limit_event` 줄만 `sink(창 목록, 추가 사용량 여부)` 에 넘긴다(sink 가 None 이면 넘기지 않는다).
+    `on_limit` 이 있으면 한도 신호(`limits.from_claude_event`: rejected 이벤트, 오류 result 의 한도 문구)를 `on_limit(Limit)` 으로 넘긴다. 어떤 오류도 읽는 쪽에 번지지 않는다."""
 
-    def __init__(self, stream, sink):
+    def __init__(self, stream, sink, on_limit=None):
         self._f = stream
         self._sink = sink
+        self._on_limit = on_limit
 
     def _tap(self, line) -> None:
         try:
-            if isinstance(line, str) and EVENT_MARK in line:
+            if not isinstance(line, str):
+                return
+            ev = None
+            if EVENT_MARK in line:
                 ev = json.loads(line)
-                ws = parse_claude_event(ev)
+                ws = parse_claude_event(ev) if self._sink is not None else None
                 if ws:
                     self._sink(ws, parse_claude_extra(ev))
+            if self._on_limit is not None and (ev is not None or (RESULT_MARK in line and '"is_error"' in line)):
+                ev = json.loads(line) if ev is None else ev
+                lim = limits.from_claude_event(ev)
+                if lim is not None:
+                    self._on_limit(lim)
         except Exception:
             pass
 
@@ -131,13 +143,13 @@ class TeeLines:
         return getattr(self._f, name)
 
 
-def wrap_popen(inner, sink):
+def wrap_popen(inner, sink, on_limit=None):
     """질의용 `popen` 을 감싼다: stream-json 인자로 띄운 프로세스의 stdout 만 중계기로 바꾼다. 인자·환경·반환 객체는 그대로."""
     def popen(cmd, *a, **kw):
         proc = inner(cmd, *a, **kw)
         try:
             if isinstance(cmd, (list, tuple)) and "stream-json" in [str(c) for c in cmd] and getattr(proc, "stdout", None) is not None:
-                proc.stdout = TeeLines(proc.stdout, sink)
+                proc.stdout = TeeLines(proc.stdout, sink, on_limit)
         except Exception:
             pass
         return proc

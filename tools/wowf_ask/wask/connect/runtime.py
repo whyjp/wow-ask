@@ -22,7 +22,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
-from wask.connect import errors, gate, model_directory, model_tiers, models, notices, routes, selection
+from wask.connect import errors, gate, limit_hold, model_directory, model_tiers, models, notices, routes, selection
 from wask.connect.errors import ConnectError
 from wask.connect.gate import GateResult
 from wask.connect.routes import Route
@@ -101,6 +101,18 @@ def tag_error(res):
     return res
 
 
+def claude_limit(seen: list):
+    """claude.cli 질의 한 번의 줄 중계기가 모은 한도 신호(`limits.Limit` 목록) → 하나. 결과 문구의 사유를 먼저 쓰고, 리셋 시각은 문구에 없으면 rejected 이벤트의 값."""
+    if not seen:
+        return None
+    res = [x for x in seen if x.source == "claude.result"]
+    ev = [x for x in seen if x.source == "claude.event"]
+    base = res[-1] if res else ev[-1]
+    if base.resets_at is None and ev and ev[-1].resets_at is not None:
+        base = replace(base, resets_at=ev[-1].resets_at, scope=base.scope or ev[-1].scope)
+    return base
+
+
 def infer_code(g: GateResult) -> str | None:
     """추론 전 Gate 실패의 사유 코드. 고지가 없거나 낡아서 막힌 경우(Gate 는 `policy_blocked` 와 고지 정보를 함께 준다)는 `notice_required`.
     통과면 None. playground 의 거부 코드와 `readiness()` 가 같은 값을 쓴다."""
@@ -158,6 +170,8 @@ class ConnectRuntime:
         self._sig: dict = {}
         from wask import usage as _usage       # 구독 사용량(docs/36h): 저장소·수집 조정. 연결 계층이 질의 경로의 popen 과 질의 끝을 알려 준다
         self.usage = _usage.attach(self)
+        self.limit_hold = limit_hold.LimitHold(clock=clock)     # 한도 동안 같은 경로를 부르지 않는 차단(36e 2.3)
+        self._pre_limit: dict = {}                              # 경로 → 한도 상태 전의 상태(한도가 풀리면 되돌린다)
 
     # ---------- 공통 ----------
     def _doc(self) -> dict:
@@ -395,10 +409,17 @@ class ConnectRuntime:
 
         def ask_fn(q, on_event=None, state_mcp=None, game_mcp=None, tier="deep", proc_holder=None, timeout=None,
                    local_mcp=None, wowdb=True, wiki_mcp=None, evidence=None, on_lines=None):
+            held = self._limit_refusal(CLAUDE_CLI, model)
+            if held is not None:                 # 한도 차단 중: 부르지 않고 같은 안내로 끝낸다
+                return self._note_result(CLAUDE_CLI, held, model)
             if on_event is None and (proc_holder is not None or tier == "deep"):
                 # 스트리밍 경로여야 Popen 을 넘겨받아 kill 할 수 있고, wowdb 호출 기록(서킷 브레이커 근거)이 남는다
                 on_event = lambda _ev: None  # noqa: E731
             extra = dict(spawn)
+            seen: list = []                      # 이 질의의 한도 신호(rate_limit_event rejected, result 오류 문구). 실행기·러너는 고치지 않고 줄 중계기가 읽는다
+            if "popen" in extra:
+                from wask import usage_sources
+                extra["popen"] = usage_sources.wrap_popen(extra["popen"], None, on_limit=seen.append)
             if on_lines is not None and "on_lines" in runner_kw:   # 답 줄 먼저 쓰기(러너 스트림 스레드에서 1회)
                 extra["on_lines"] = on_lines
             if evidence is not None:  # salvage(계약 25.2): 러너가 받는 이름으로 증거 요약 전달
@@ -413,8 +434,12 @@ class ConnectRuntime:
             refusal = self._take_refusal(res)
             if refusal:          # 프로세스를 만들지 않고 거부한 구체 사유(B2 spawn). 재확인은 하지 않는다
                 res["error_kind"] = refusal
-                return self._note_result(CLAUDE_CLI, res)
-            return self._note_result(CLAUDE_CLI, tag_error(self._recheck_after_failure(CLAUDE_CLI, res)))
+                return self._note_result(CLAUDE_CLI, res, model)
+            lim = claude_limit(seen)
+            if lim is not None and isinstance(res, dict) and not res.get("ok"):     # 실패한 질의에서만(추가 사용량이 켜져 있으면 rejected 뒤에도 성공할 수 있다)
+                res["limit"] = lim.view()
+                return self._note_result(CLAUDE_CLI, res, model)
+            return self._note_result(CLAUDE_CLI, tag_error(self._recheck_after_failure(CLAUDE_CLI, res)), model)
         return ask_fn
 
     def _take_refusal(self, res) -> str | None:
@@ -465,6 +490,9 @@ class ConnectRuntime:
 
         def ask_fn(q, on_event=None, state_mcp=None, game_mcp=None, tier="deep", proc_holder=None, timeout=None,
                    local_mcp=None, wowdb=True, wiki_mcp=None, evidence=None, on_lines=None):
+            held = self._limit_refusal(route.id, model)
+            if held is not None:                 # 한도 차단 중: 실행기를 만들지 않고 같은 안내로 끝낸다
+                return self._note_result(route.id, held, model)
             if "executor" not in runner_kw:
                 return {"ok": False, "error": errors.UNSUPPORTED_CAPABILITY, "error_kind": errors.UNSUPPORTED_CAPABILITY}
             ex = self.build_executor(route, model, proc_holder, effort) if effort is not None else self.build_executor(route, model, proc_holder)
@@ -479,16 +507,58 @@ class ConnectRuntime:
                          on_event=on_event or (lambda _ev: None), state_mcp=state_mcp, game_mcp=game_mcp,
                          tier=tier, proc_holder=proc_holder, local_mcp=local_mcp, wowdb=wowdb, wiki_mcp=wiki_mcp,
                          executor=ex, **extra)
-            return self._note_result(route.id, tag_error(res))
+            return self._note_result(route.id, tag_error(res), model)
         return ask_fn
 
-    def _note_result(self, route_id: str, res):
-        """질의 결과를 경로 상태에 반영한다: 구독 한도(rate_limited)면 카드가 보이게 상태를 rate_limited 로(질의는 막지 않는다)."""
+    def _family(self, route_id: str, model) -> str | None:
+        from wask import usage as _usage
+        try:
+            return _usage.model_family(model, route_id)
+        except Exception:
+            return None
+
+    def _limit_refusal(self, route_id: str, model):
+        """한도 차단 중이면 부르지 않고 돌려줄 결과(`limit.held` 참), 아니면 None. 차단 뒤에 받은 사용량 조회 값이 한도 아님을 보이면 풀고 None."""
+        fam = self._family(route_id, model)
+        held = self.limit_hold.get(route_id, fam)
+        if held is None:
+            return None
+        try:
+            from wask import usage as _usage
+            v = self.usage.view(route_id)
+            if v.get("state") == "ok" and self.limit_hold.release_if_recovered(route_id, fam, v.get("as_of"), _usage.at_limit(v)):
+                self._clear_limit_status(route_id)
+                return None
+        except Exception:
+            pass
+        return {"ok": False, "error": errors.RATE_LIMITED, "error_kind": errors.RATE_LIMITED, "limit": {**held[0].view(), "held": True}}
+
+    def _clear_limit_status(self, route_id: str) -> None:
+        """한도가 풀렸다(사용량 회복, 질의 성공): 경로 상태가 rate_limited 면 한도 전 상태로 되돌린다(모르면 unknown)."""
+        st = self.status.get(route_id)
+        if st.state == "rate_limited":
+            prev = self._pre_limit.pop(route_id, "unknown")
+            self.status.set(route_id, replace(st, state=prev, reason=None, message=None, resets_at=None, checked_at=self.clock()))
+
+    def _note_result(self, route_id: str, res, model=None):
+        """질의 결과를 경로 상태에 반영한다. 한도 신호(limit_hold.lift)면 결과에 `limit` 을 올리고, 사용 한도(quota_exhausted·rate_limited)는
+        차단을 걸고 경로 상태를 rate_limited(사유·리셋 시각)로 둔다(Gate 는 막지 않는다). 서버 혼잡(overloaded)은 상태·차단을 바꾸지 않는다."""
+        lim = limit_hold.lift(res)
         self.usage.note_result(route_id, res)
-        if isinstance(res, dict) and not res.get("ok") and res.get("error_kind") == errors.RATE_LIMITED:
+        held = isinstance(res, dict) and isinstance(res.get("limit"), dict) and bool(res["limit"].get("held"))
+        if isinstance(res, dict) and res.get("ok"):          # 성공: 한도가 풀렸다(차단과 한도 상태를 지운다)
+            self.limit_hold.clear(route_id)
+            self._clear_limit_status(route_id)
+        if lim is not None and not held and lim.reason != limit_hold.limits.OVERLOADED:
+            self.limit_hold.note(route_id, self._family(route_id, model), lim)
+            now = self.clock()
             prev = self.status.get(route_id)
+            if prev.state != "rate_limited":
+                self._pre_limit[route_id] = prev.state if prev.state in ("logged_in", "expiring") else "unknown"
             self.status.set(route_id, RouteStatus("rate_limited", version=prev.version, expires_at=prev.expires_at,
-                                                  checked_at=self.clock(), env_keys=prev.env_keys, notes=prev.notes))
+                                                  checked_at=now, env_keys=prev.env_keys, notes=prev.notes, reason=lim.reason,
+                                                  message=limit_hold.status_message(lim, now),
+                                                  resets_at=lim.resets_at if lim.resets_at and lim.resets_at > now else None))
         return res
 
     # ---------- 상태 조회 ----------
@@ -565,6 +635,7 @@ class ConnectRuntime:
         if routes.get(route_id) is None:
             raise ConnectError(404, "unknown_route")
         self._refuse_unavailable(route_id)
+        self.limit_hold.clear(route_id)          # 사용자가 연결 확인을 눌렀다: 한도 차단을 풀고 다음 질의는 실제로 부른다
         st = self.status.check(route_id, self.auth(route_id), force=True)
         self._refresh_models(route_id)
         return st

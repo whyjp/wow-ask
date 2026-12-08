@@ -64,10 +64,11 @@
   // @pure-start pgroute  (경로·모델 선택: GET /api/providers 의 행을 그대로 따르고, capabilities.connect 가 있으면 준비 상태를 덧붙인다)
   const STATE_TEXT = {
     not_installed: '설치 안 됨', version_unsupported: '지원하지 않는 버전', logged_out: '로그아웃', logging_in: '로그인 진행 중',
-    logged_in: '로그인됨', expiring: '곧 만료', expired: '만료됨', rate_limited: '구독 한도에 도달함', policy_blocked: '사용할 수 없음',
+    logged_in: '로그인됨', expiring: '곧 만료', expired: '만료됨', rate_limited: '사용 한도에 도달함', policy_blocked: '사용할 수 없음',
     unavailable: '이 빌드에서는 쓸 수 없음', unknown: '확인 안 됨',
   };
   const GATE_TEXT = { adapter_missing: '이 빌드에는 연결 어댑터가 없음', not_eligible: '관문 전' };
+  const LIMIT_WARN = '이 경로는 사용 한도에 도달했습니다. 보내도 한도 안내만 받습니다.';     // 보내기는 막지 않는다(사용자 결정)
   const BAD_STATES = ['not_installed', 'version_unsupported', 'logged_out', 'expired', 'policy_blocked', 'rate_limited', 'unavailable'];
   const SETUP_REASON = {
     no_selection: '사용할 모델 경로를 고르지 않았습니다.', notice_required: '고른 경로의 전송 안내를 확인하지 않았습니다.',
@@ -93,8 +94,9 @@
     return parts.join(' · ');
   }
   // 고를 수 있지만 보내면 서버가 거부할 수 있는 상태
-  const routeWarn = (r, cr) => (r.selectable === true && (BAD_STATES.indexOf(r.status && r.status.state) >= 0 || (cr && cr.ready === false))
-    ? '이 경로는 지금 상태에서 질문을 거부할 수 있습니다.' : '');
+  const routeWarn = (r, cr) => (r.selectable === true && r.status && r.status.state === 'rate_limited' ? LIMIT_WARN
+    : r.selectable === true && (BAD_STATES.indexOf(r.status && r.status.state) >= 0 || (cr && cr.ready === false))
+      ? '이 경로는 지금 상태에서 질문을 거부할 수 있습니다.' : '');
   // 단계가 가리키는 모델 이름(제공자 기본이면 그 사실만, 모델이 필수인 경로가 풀지 못했으면 확인 전)
   function resolvedText(x) {
     if (!x || typeof x !== 'object') return '';
@@ -276,7 +278,8 @@
   // bad_query 와 slots 는 대시보드 기본 문구가 게임·애드온 안내라서 playground 용으로 바꾼다.
   const REC_ERRORS = [
     ['auth_required', '로그인이 필요합니다. 모델 선택 화면에서 다시 로그인하세요.'],
-    ['rate_limited', '구독 한도에 도달했습니다. 한도가 풀린 뒤 다시 질문하세요.'],
+    ['rate_limited', '사용 한도에 도달했습니다. 한도가 풀린 뒤 다시 질문하거나 모델 선택에서 다른 경로를 고르세요.'],
+    ['overloaded', '제공자 서버가 혼잡해 답하지 못했습니다. 잠시 뒤 다시 질문하세요.'],
     ['entitlement_missing', '이 계정으로는 고른 모델을 쓸 수 없습니다. 모델 선택 화면에서 모델이나 경로를 바꾸세요.'],
     ['policy_blocked', '고른 경로를 지금 쓸 수 없습니다. 모델 선택 화면에서 경로를 확인하세요.'],
     ['cli_version_unsupported', '설치된 CLI 버전이 지원 범위 밖입니다. 모델 선택 화면에서 상태를 확인하세요.'],
@@ -712,6 +715,9 @@
     e.profNote.hidden = !pnote;
     const parts = [routeNote(S.choices, S.route, S.model, S.prov, S.effort)];
     if (c && c.warn) parts.push(c.warn);
+    const U = window.WaskUsage;      // 사용량 조회가 한도 도달을 알려 주면 질의 전에도 한 줄 경고(보내기는 막지 않는다)
+    const uw = U && U.sendWarning ? U.sendWarning(U.pick(S.route || U.activeId()), U.nowSec()) : '';
+    if (uw && !(c && c.warn === LIMIT_WARN)) parts.push(uw);
     if (routeWebOff(S.choices, S.route, S.prov)) parts.push(WEB_OFF_NOTE);
     if (S.provStatus && !S.prov && !S.choices.length) parts.push('경로 목록을 읽지 못했습니다.');
     parts.push(CACHE_NOTE);
@@ -754,8 +760,10 @@
     }
     const foot = [];
     // 오류 코드가 있는데 답은 나온 경우(확인된 사실로 답함 등): 코드와 상세를 작게 남긴다
+    const lim = rec.limit && typeof rec.limit === 'object' && window.WaskUsage ? window.WaskUsage.limitBadge(rec.limit, window.WaskUsage.nowSec()) : null;
+    if (!active && !stopped && t.status === 'done' && lim) foot.push(h('span', { class: 'chip limit-hit', title: lim.long, text: `⊘ ${lim.short}` }));
     if (!active && !stopped && t.status === 'done' && t.err) foot.push(h('span', { class: 'pg-code', title: recErrorText(t.err), text: `${t.err}${detail ? ` · ${detail}` : ''}` }));
-    if (!active && !stopped && t.status === 'done' && noToolAnswer(t)) foot.push(h('span', { class: 'pg-lowconf', title: '도구를 쓰지 않고 만든 답입니다.', text: CONF_LOW }));
+    if (!active && !stopped && t.status === 'done' && !lim && noToolAnswer(t)) foot.push(h('span', { class: 'pg-lowconf', title: '도구를 쓰지 않고 만든 답입니다.', text: CONF_LOW }));
     if (!active && !stopped && num(rec.ms) !== null && t.status === 'done') foot.push(h('span', { class: 'pg-ms', text: fmtMs(rec.ms) }));
     if (foot.length) kids.push(h('p', { class: 'pg-foot' }, foot));
     kids.push(h('p', { class: 'pg-idrow' }, idChip('요청 번호', t.qid, h('a', { class: 'pg-idlink', href: `/api/query/${encodeURIComponent(t.qid)}`, target: '_blank', rel: 'noopener', text: '기록' }))));

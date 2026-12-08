@@ -14,7 +14,8 @@ NotImplementedError 로 거절한다(runtime 이 unsupported_capability 로 끝�
 4. 턴 상한을 직접 집행한다(마지막 턴은 답 도구를 강제). 넘으면 `final(is_error, subtype="error_max_turns")`.
 5. 취소면 `final` 없이 `end="cancelled"`(하네스가 거부된 시도로 답을 확정했을 수 있다. 그 final 을 덮지 않는다).
 6. 비용은 단가표(`claude_cli.PRICE_PER_MTOK`) 추정이다. `RunResult.extras` 에 `timing`·`estimate` 를 채운다.
-HTTP 오류는 `final(is_error=True, subtype=<분류>)` 와 `RunResult("error", ErrorInfo("no_result", <분류>))` 로 끝난다.
+HTTP 오류는 `final(is_error=True, subtype=<분류>)` 와 `RunResult("error", ErrorInfo("no_result", <분류>))` 로 끝난다. 429·529 이면 전송 계층이 정규화한
+한도 신호(`limits.Limit`)를 `extras["timing"]["limit"]` 에 싣는다.
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 
 from wask.executors import anthropic_messages as am
+from wask.executors import limits
 from wask.executors.base import Capabilities, ErrorInfo, RunResult
 from wask.executors.claude_cli import ANSWER_TOOL, PRICE_PER_MTOK, reject_kind
 from wask.executors.codex_cli import strip_nulls
@@ -233,7 +235,9 @@ class ToolLoop:
                     if cancel.cancelled or e.kind == am.CANCELLED:
                         return self._result("cancelled")
                     self._final(emit, is_error=True, subtype=e.kind)
-                    return self._result("error", e.kind)
+                    res = self._result("error", e.kind)
+                    limits.attach(res.extras, getattr(e, "limit", None))      # 429·529 의 사유·리셋 시각(헤더 값 원문은 싣지 않는다)
+                    return res
                 if cancel.cancelled:
                     return self._result("cancelled")
                 self.usage.add(reply.usage, reply.model)
