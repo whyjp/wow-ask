@@ -32,7 +32,7 @@ from wask.connect.status import AuthContext, StatusCache  # noqa: E402
 from mock_oauth import MODELS, REVOKE, SCOPE, TOKEN, MockOAuth, id_token, token_body  # noqa: E402
 
 TMP = os.environ.get("WASK_TEST_TMP") or None
-DPAPI = vault.available()
+DPAPI = sys.platform == "win32"      # Windows 면 DPAPI 가 있어야 한다(없으면 시험이 실패해야지 건너뛰면 안 된다)
 ISSUED = "oaiapp_test_1"
 
 
@@ -406,6 +406,25 @@ class SiwcAuthTest(unittest.TestCase):
         self.assertTrue(gate.check_login(sa.ROUTE, {}, status=st).reason == "policy_blocked")
         with self.assertRaises(ConnectError):
             a.login()
+
+
+class DpapiTest(unittest.TestCase):
+    @unittest.skipUnless(DPAPI, "Windows 전용")
+    def test_protect_is_not_plaintext(self):
+        self.assertTrue(vault.available())
+        out = vault.dpapi_protect(b"secret-token-x")
+        self.assertNotIn(b"secret-token-x", out)
+        self.assertEqual(vault.dpapi_unprotect(out), b"secret-token-x")
+        v = vault.Vault(Path(tempfile.mkdtemp(dir=TMP)))
+        v.write("k", {"access_token": "secret-token-y"})
+        self.assertNotIn(b"secret-token-y", v.path("k").read_bytes())
+        self.assertEqual(v.read("k"), {"access_token": "secret-token-y"})
+
+    def test_non_windows_refuses(self):
+        with mock.patch.object(vault.sys, "platform", "linux"):
+            with self.assertRaises(vault.VaultUnavailable):
+                vault.dpapi_protect(b"x")
+            self.assertFalse(vault.available())
 
 
 class NoVaultTest(unittest.TestCase):
