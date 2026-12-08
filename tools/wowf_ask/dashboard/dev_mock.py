@@ -1118,11 +1118,14 @@ def usage_view():
 #   url=1  로그인 응답에 인증 주소(url)를 넣는다(웹 로그인 경로: claude.cli·codex.cli. agy 는 터미널 로그인이라 주소가 없다)
 #   urlkind=http  url 을 http 주소로 준다(화면은 링크로 쓰지 않아야 한다)
 #   install_after=<초>  설치 안 됨 경로가 그 초 뒤부터 `연결 확인` 에서 설치된 것으로 보인다(logged_out 이 된다). 기본은 끝내 설치 안 됨
+#   fetch=ok|slow|fail|cancel_only  공식 claude 받기(claude.cli 가 설치 안 됨일 때 버튼): ok 4초에 완료(행이 logged_out 으로), slow 60초,
+#                fail 절반에서 hash_mismatch. 기본은 ok. 예: ?s=first&set=claude.cli:not_installed&fetch=fail
 #   conflict=1  다음 select 가 rev_conflict   tiers=1  tiers_ignored   days=<n>  만료까지 일수
 import wask.connect.models as _cmodels  # noqa: E402
 import wask.connect.model_tiers as _ctiers  # noqa: E402
 import wask.connect.notices as _cnotices  # noqa: E402
 import wask.connect.routes as _croutes  # noqa: E402
+import wask.connect.claude_fetch as _cfetch  # noqa: E402
 from wask.connect.runtime import route_web as _route_web  # noqa: E402
 
 PROV_LOCK = threading.RLock()
@@ -1181,7 +1184,8 @@ def prov_reset(scenario="first", q=None):
                  "receive": one("receive", "loopback"), "hold": one("hold") == "1", "termfail": one("termfail") == "1",
                  "conflict": one("conflict") == "1", "tiers": one("tiers") == "1", "logins": {},
                  "url": one("url") == "1", "urlkind": one("urlkind", "https"),
-                 "install_after": float(one("install_after", "-1")), "t0": time.time()})
+                 "install_after": float(one("install_after", "-1")), "t0": time.time(),
+                 "fetch_mode": one("fetch", "ok"), "fetch_job": None})
 
 
 def _prov_setup():
@@ -1266,9 +1270,73 @@ def _perr(code, message, status, **extra):
     return status, {"schema": 1, "error": code, "message": message, **extra}
 
 
+FETCH_BASE = "/api/providers/claude.cli/install"
+_FETCH_REL = _cfetch.release_for("win32-x64")
+
+
+def _fetch_tick():
+    """목업 받기 작업의 시간 경과(실제 내려받기 없음). 끝나면 claude.cli 를 logged_out 으로 바꾼다."""
+    j = PROV.get("fetch_job")
+    if not j or j["state"] not in ("running", "verifying"):
+        return j
+    secs = {"ok": 4.0, "slow": 60.0, "fail": 4.0}.get(PROV["fetch_mode"], 4.0)
+    frac = min(1.0, (time.time() - j["_t0"]) / secs)
+    j["received"] = int(j["total"] * frac)
+    if PROV["fetch_mode"] == "fail" and frac >= 0.5:
+        j.update(state="failed", reason="hash_mismatch", message="받은 파일의 해시가 공식 값과 달라 버렸습니다.")
+    elif frac >= 1.0 and time.time() - j["_t0"] >= secs + 1.0:
+        j["state"] = "done"
+        PROV["status"]["claude.cli"] = _pst("logged_out", _FETCH_REL.version)
+    elif frac >= 1.0:
+        j["state"] = "verifying"
+    return j
+
+
+def _fetch_view(j):
+    return {k: v for k, v in j.items() if not k.startswith("_")} if j else None
+
+
+def fetch_info():
+    with PROV_LOCK:
+        return {"schema": 1, "supported": True, "version": _FETCH_REL.version, "platform": "win32-x64", "size": _FETCH_REL.size,
+                "fetched": None, "job": _fetch_view(_fetch_tick())}
+
+
+def fetch_get(jid):
+    with PROV_LOCK:
+        j = _fetch_tick()
+        if not j or j["id"] != jid:
+            return _perr("not_found", "받기 작업을 찾을 수 없습니다.", 404)
+        return 200, {"schema": 1, **_fetch_view(j)}
+
+
+def fetch_post(path, body):
+    j = _fetch_tick()
+    if path == FETCH_BASE:
+        if set(body) - {"consent", "version"} or not isinstance(body.get("version"), str):
+            return _perr("invalid", "요청 값이 올바르지 않습니다.", 422)
+        if body.get("consent") is not True:
+            return _perr("consent_required", "Anthropic 에서 직접 받는다는 안내에 동의해야 받을 수 있습니다.", 422)
+        if body["version"] != _FETCH_REL.version:
+            return _perr("version_mismatch", "받을 버전이 바뀌었습니다. 화면을 다시 읽어 주세요.", 409)
+        if j and j["state"] in ("running", "verifying"):
+            return _perr("install_in_progress", "이미 받는 중입니다.", 409)
+        j = {"id": "%016x" % random.getrandbits(64), "state": "running", "version": _FETCH_REL.version, "received": 0, "total": _FETCH_REL.size, "_t0": time.time()}
+        PROV["fetch_job"] = j
+        return 202, {"schema": 1, **_fetch_view(j)}
+    m = re.fullmatch(re.escape(FETCH_BASE) + r"/([0-9a-f]{16})/cancel", path)
+    if not m or not j or j["id"] != m[1]:
+        return _perr("not_found", "받기 작업을 찾을 수 없습니다.", 404)
+    if j["state"] in ("running", "verifying"):
+        j.update(state="cancelled", reason="cancelled", message="받기를 취소했습니다.")
+    return 200, {"schema": 1, **_fetch_view(j)}
+
+
 def prov_post(path, body):
     """(상태, 본문). 실제 API 와 같은 코드·상태를 낸다."""
     with PROV_LOCK:
+        if path == FETCH_BASE or path.startswith(FETCH_BASE + "/"):
+            return fetch_post(path, body)
         if path == "/api/providers/select":
             r = _croutes.get(body.get("route"))
             if r is None or not isinstance(body.get("rev"), int):
@@ -1867,6 +1935,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "not found"}, 404) if USAGE["scenario"] == "404" else self._json(usage_view())
         if p == "/api/providers":
             return self._json(prov_view()) if prov_enabled() else self._json({"error": "not found"}, 404)
+        if p == FETCH_BASE and prov_enabled():
+            return self._json(fetch_info())
+        m = re.fullmatch(re.escape(FETCH_BASE) + r"/([0-9a-f]{16})", p)
+        if m and prov_enabled():
+            code, out = fetch_get(m[1])
+            return self._json(out, code)
         m = re.fullmatch(r"/api/providers/([a-z]+\.[a-z]+)/login/([A-Za-z0-9_-]{8,64})", p)
         if m and prov_enabled():
             code, out = prov_login_state(m[1], m[2])
