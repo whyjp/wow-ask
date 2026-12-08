@@ -448,7 +448,7 @@
 - 상수 고정: 본문 상한(4096·256바이트의 경계값 200/202 와 413), 키 한도(6번째까지 받고 7번째 429)를 상수 참조 없이 바이트·횟수로 시험한다. 취소 `on_event` 예외 통과, 답 캐시 조회 서명이 접수 시점 스냅샷의 `cache_route` 를 따르는지(라우터가 있는 서비스), 마스킹이 저장소 잠금 밖에서 돌고 마스킹 중인 질의가 다른 질의의 `begin`·`add`·`get` 을 막지 않는지, 조각 경계에 걸린 따옴표 값(공백 포함)이 새지 않는지를 시험한다.
 
 ### 6.5 앵커 불변 시험
-- 5.3 의 명령. 새 모듈이 `EPOCH_EXCLUDED` 에 있는지(`EpochMaterialTest`), epoch 값(DB 없음·빈 위키 재료)이 착수 때 기준 값(지금 `8260843b4b69`)과 같은지.
+- 5.3 의 명령. 새 모듈이 `EPOCH_EXCLUDED` 에 있는지(`EpochMaterialTest`), epoch 값(DB 없음·빈 위키 재료)이 착수 때 기준 값(지금 `bdcc5cfaa15c`: 도구 서버 재료 local·wiki·state·game·wowdb 프록시를 고친 도구 하드닝 묶음의 값)과 같은지.
 
 ### 6.6 bench 와의 관계
 - `bench/eval_run.py` 는 서비스를 거치지 않고 러너(`claude_runner.ask`)를 직접 부른다. 그래서 salvage, 근거 기반 강등, autolink 가 점수에 들어가지 않는다 `[인용]` `eval_run.py` 머리 주석. playground(와 헤드리스 입구)는 서비스 전체 경로를 지난다.
