@@ -137,7 +137,10 @@ def tmp_base():
 
 def build_wheel() -> Path:
     """저장소에서 sdist 와 wheel 을 한 번 만든다(시험 모듈 안에서 공유). 옵션 없는 `uv build` 는 sdist 를 먼저 만들고
-    그 sdist 에서 wheel 을 만들므로, 아래 wheel 시험은 sdist 만으로 같은 wheel 이 나오는지도 함께 본다."""
+    그 sdist 에서 wheel 을 만들므로, 아래 wheel 시험은 sdist 만으로 같은 wheel 이 나오는지도 함께 본다.
+    uv 가 없으면 이 시험을 건너뛴다(없으면 subprocess 가 None 으로 죽어 오류가 된다)."""
+    if not UV:
+        raise unittest.SkipTest("uv 가 없다")
     if "path" in _built:
         return _built["path"]
     root = tmp_root()
