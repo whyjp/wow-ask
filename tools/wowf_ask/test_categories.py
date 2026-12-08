@@ -285,6 +285,33 @@ class SeriesNoticeTest(unittest.TestCase):
         self.assertLessEqual(len(C.QUEST_HARNESS), 1000)
 
 
+class QuestShapeNoticeTest(unittest.TestCase):
+    """퀘스트 답 골격(QUEST_SHAPE_NOTICE): 퀘스트 범주가 있으면 범주 모듈 뒤에 한 번, 소제목 이름·순서를 고정한다(docs/36a 9.1절)."""
+
+    def test_text_short_and_lists_labels_in_order(self):
+        n = C.QUEST_SHAPE_NOTICE
+        self.assertLessEqual(len(n), 320)
+        pos = [n.index(f"[{x}]") for x in C.QUEST_SHAPE_LABELS]
+        self.assertEqual(pos, sorted(pos))
+        self.assertEqual(len(set(C.QUEST_SHAPE_LABELS)), len(C.QUEST_SHAPE_LABELS))
+        for w in ("첫 줄", "핵심 답", "이 순서로", "해당 없는 것은 뺀다", "한 번만", "토큰을 넣지 않", "'· '", "sections", "caveats"):
+            self.assertIn(w, n)
+        self.assertNotIn("{", n)
+
+    def test_placed_once_after_category_modules_only_for_quest(self):
+        for cats in (["quest"], ["quest", "location"], ["gear", "quest"], list(C.HARNESS)):
+            h = C.harness_prompt(cats)
+            self.assertEqual(h.count("[퀘스트 답 골격]"), 1, cats)
+            self.assertTrue(h.endswith(C.QUEST_SHAPE_NOTICE), cats)
+        for cats in (["location"], ["gear", "growth"], []):
+            self.assertNotIn("[퀘스트 답 골격]", C.harness_prompt(cats), cats)
+
+    def test_conditional_notices_follow_shape(self):
+        h = C.harness_for({"text": "장의사의 신부 연퀘 처음부터 알려줘"})
+        self.assertTrue(h.endswith(C.SERIES_NOTICE))
+        self.assertLess(h.index("[퀘스트 답 골격]"), h.index("[연퀘 안내]"))
+
+
 class ScopeNoticeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -334,6 +361,8 @@ class ScopeNoticeTest(unittest.TestCase):
                 # 용어 통일(연퀘): 옛 낱말로 되돌리면 골든과 같다
                 # 8~10번 문장은 이어 붙어 있다. 셋을 빼면 골든과 같다(골든은 acquire 문장 추가와 앞 문장 단축 때 한 번 갱신)
                 h = h.replace(_QUEST_8 + _QUEST_9 + _QUEST_10, "").replace("2) 연계: 연퀘는", "2) 연계: 체인은")
+                self.assertTrue(h.endswith(C.QUEST_SHAPE_NOTICE), cid)       # 퀘스트 답 골격: 범주 모듈 뒤 한 번. 빼면 변경 전과 같아야 한다
+                h = h[: -len(C.QUEST_SHAPE_NOTICE)]
                 nq += 1
             if "growth" in p.categories:        # 지역 퀘스트 경험치 도구(local_zone_xp): 성장 하네스 끝 문장 하나. 빼면 변경 전과 같아야 한다
                 self.assertEqual(h.count(_GROWTH_XP), 1, cid)
