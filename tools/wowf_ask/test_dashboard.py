@@ -592,6 +592,24 @@ class ProvidersViewTest(unittest.TestCase):
         code, res = m.prov_post("/api/providers/select", {"route": "claude.cli", "model": "default", "rev": rev})                   # 깊이를 주지 않으면 기억된 값
         self.assertEqual((code, res["selection"]), (200, {"route": "claude.cli", "model": "default", "effort": "default"}))
 
+    def test_mock_selectable_follows_link_state(self):
+        """목업의 selectable 도 서비스 규칙(어댑터 있음, 매니페스트 허용, 연동 상태)과 같다."""
+        m = self.mock
+        m.prov_reset("first", {"adapter": ["1"]})
+        got = {r["id"]: (r["status"]["state"], r["selectable"]) for r in m.prov_view()["routes"]}
+        for rid, (state, sel) in got.items():
+            self.assertEqual(sel, state in ("logged_in", "expiring", "rate_limited"), (rid, state))
+        self.assertTrue(any(sel for _, sel in got.values()) and not all(sel for _, sel in got.values()))
+        m.prov_reset("allok")
+        self.assertTrue(all(r["selectable"] for r in m.prov_view()["routes"]))
+
+    def test_gate_line_speaks_only_for_policy_refusals(self):
+        """안내 줄(gateLine)은 Gate 거부(gate.passed=false)일 때만 보인다. 연동 전 이유는 pickState 의 why 가 말한다."""
+        body = self.pjs.split("function gateLine(r) {", 1)[1].split("function urlHint", 1)[0]
+        self.assertIn("if (g.passed === false)", body)
+        self.assertNotIn("selectable", body)
+        self.assertNotIn("unverified", body)
+
     def test_mock_oauth_adapter_missing_is_unavailable(self):
         """어댑터가 없는 빌드: claude.oauth 는 unavailable(adapter_missing)이고 쓰기는 모두 409. adapter=1 이면 이전 흐름(로그아웃 상태)이다."""
         m = self.mock

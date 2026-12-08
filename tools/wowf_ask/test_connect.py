@@ -730,6 +730,17 @@ class SelectableRuleTest(unittest.TestCase):
         with manifest_not_selectable("gemini.agy"):
             self.assertFalse(self.card(rt, "gemini.agy")["selectable"])
 
+    def test_rule_terms_directly(self):
+        """상태 캐시가 어댑터 없음을 unavailable 로 덮기 전에도 규칙 자체가 어댑터·차단·매니페스트·연동을 모두 본다."""
+        cli, linked = routes.get("claude.cli"), RouteStatus("logged_in")
+        sel = ConnectRuntime._selectable
+        self.assertTrue(sel(cli, linked, frozenset(), frozenset()))
+        self.assertFalse(sel(cli, linked, frozenset(), frozenset({"claude.cli"})))       # 어댑터 없음
+        self.assertFalse(sel(cli, linked, frozenset({"claude.cli"}), frozenset()))       # 차단 스위치
+        self.assertFalse(sel(cli, RouteStatus("expired"), frozenset(), frozenset()))     # 연동 전
+        with manifest_not_selectable("claude.cli"):
+            self.assertFalse(sel(routes.get("claude.cli"), linked, frozenset(), frozenset()))
+
     def test_old_settings_with_stray_gate_fields_load(self):
         """유료 관문 상태는 파일에 쓰지 않는다. 손으로 넣은 모르는 키가 있어도 오류 없이 읽고 무시한다."""
         tmp = tempfile.mkdtemp(prefix="wowf_connect_old_")
