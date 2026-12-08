@@ -437,6 +437,7 @@ EPOCH_EXCLUDED = {
     "wask/executors/anthropic_messages.py": "Messages 전송 계층(claude.oauth). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
     "wask/executors/loop.py": "ToolLoop·LoopExecutor(claude.oauth). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
     "wask/executors/codex_cli.py": "Codex 실행기(codex.cli). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
+    "wask/executors/codex_appserver.py": "Codex app-server 실행기(codex.cli 의 appserver 전송). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
     "wask/executors/agy_cli.py": "agy 실행기(gemini.agy). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
     "wask/wowweb_mcp.py": "웹 문서 읽기 MCP 서버(wowweb). codex.cli·gemini.agy 어댑터만 붙인다(claude.cli 는 Claude 의 WebFetch). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 두 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
     "wask/tool_host.py": "도구 호스트(claude.oauth). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",

@@ -60,8 +60,11 @@ class RunDefaults:
     timeout: float | None = 180
 
 
-def _sig8(names, src_dir: Path) -> str:
+def _sig8(names, src_dir: Path, variant: str = "") -> str:
+    """경로 서명 해시 8자: 재료 파일의 이름과 바이트. 실행 방식 이름(`variant`, codex 전송)이 있으면 앞에 섞는다(없으면 이전 값 그대로)."""
     h = hashlib.sha256()
+    if variant:
+        h.update(b"variant\0" + variant.encode("utf-8") + b"\0")
     for name in sorted(names):
         h.update(name.encode("utf-8") + b"\0")
         try:
@@ -200,9 +203,11 @@ class ConnectRuntime:
         names = routes.ROUTE_SIG_FILES.get(route.id)
         if not names:
             return route.cache_id
-        if route.id not in self._sig:
-            self._sig[route.id] = _sig8(names, self.src_dir)
-        return f"{route.cache_id}.{self._sig[route.id]}"
+        variant = routes.sig_variant(route.id)
+        key = (route.id, variant)
+        if key not in self._sig:
+            self._sig[key] = _sig8(names, self.src_dir, variant)
+        return f"{route.cache_id}.{self._sig[key]}"
 
     def auth(self, route_id: str) -> BaseAuth:
         """Route 의 인증 공급자(한 번 만들어 둔다). 모듈이 아직 없으면 BaseAuth(상태 unknown, 로그인은 not_implemented)."""
@@ -444,10 +449,21 @@ class ConnectRuntime:
             pass
         return res
 
+    def codex_rate_limit_sink(self) -> Callable:
+        """codex app-server 의 `account/rateLimits/updated` 알림(params)을 사용량 창으로 바꿔 사용량 저장소에 넣는 함수(docs/36h, 실행기에 주입한다)."""
+        def sink(params):
+            if not self.usage.enabled or not isinstance(params, dict):
+                return
+            from wask import usage_sources
+            ws = usage_sources.parse_codex_rate_limits({"rateLimits": params.get("rateLimits")})
+            if ws:
+                self.usage.feed_event("codex.cli", ws)
+        return sink
+
     def build_executor(self, route: Route, model, proc_holder=None, effort=None):
         """Route 의 실행기. 클래스가 `for_runtime(rt, *, route, model, proc_holder)` 를 가져야 한다(B3b·B5·B6 가 채운다). 깊이를 실행 인자로 거는 실행기(`effort` 를
         받는 `for_runtime`)에만 `effort=` 를 넘긴다(깊이가 없으면 호출 모양은 그대로). 아직 없거나 준비되지 않았으면 None."""
-        cls = _load(route.executor_impl)
+        cls = _load(routes.executor_impl(route))      # codex.cli 는 전송(exec | appserver)에 따라 실행기가 다르다
         make = getattr(cls, "for_runtime", None)
         if make is None:
             return None
