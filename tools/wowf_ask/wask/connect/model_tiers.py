@@ -9,7 +9,7 @@
 - 목록형(`codex.cli`, `gemini.agy`): 목록 명령 출력에서 id 를 읽고 `ID_RE` 로 (버전, 묶음 이름)을 뽑는다. 묶음 이름은 `GROUP_TIERS` 표로 단계에 대응하고,
   같은 단계에 대응하는 항목 중 버전이 가장 높은 것을 고른다(같으면 목록에서 먼저 나온 것). 표에 없는 묶음, 파싱 못 하는 줄, 숨김 항목은 무시한다.
   codex 의 묶음은 계열(luna·sol·astra), agy 의 묶음은 계열(모델 크기)이고 id 접미사는 추론 깊이다(아래 두 축).
-- API 목록형(`claude.oauth`): Anthropic Models API(`GET /v1/models`)가 준 JSON 에서 id·display_name·created_at 을 읽는다. 계열(haiku·sonnet·opus)이 단계에 대응하고
+- API 목록형(`claude.oauth`, `openai.siwc`): `openai.siwc` 는 SIWC 모델 목록(codex 목록과 같은 모양, `parse_siwc`). `claude.oauth` 는 Anthropic Models API(`GET /v1/models`)가 준 JSON 에서 id·display_name·created_at 을 읽는다. 계열(haiku·sonnet·opus)이 단계에 대응하고
   같은 계열 중 `created_at` 이 가장 늦은 것(둘 다 없으면 id 의 버전 숫자가 가장 높은 것)을 고른다. 목록 요청 자체는 이 모듈 밖이다(인증 공급자의 `list_models`).
   Messages API 는 모델 인자가 필수라(`requires_model`) 해석하지 못하면 "인자 없이 실행"이 불가능하다: 결과 종류는 `unresolved` 이고 런타임이 질의를 `model_unresolved` 로 거부한다.
 
@@ -121,6 +121,13 @@ RULES: dict = {
                                 re.compile(r"^claude-(?P<ver>\d+(?:-\d{1,2})?)-(?P<group>[a-z]+)(?:-\d{8})?$")),
                          group_tiers={"haiku": LIGHT, "sonnet": MEDIUM, "opus": HIGH},
                          legacy={"haiku": LIGHT, "sonnet": MEDIUM, "opus": HIGH}),
+    # SIWC 모델 목록(`GET https://api.openai.com/v1/models`, 사용자 토큰): `{"models":[{slug, display_name, visibility, supported_in_api,
+    # supported_reasoning_levels}]}`(codex 목록과 같은 모양). visibility 가 list 이고 supported_in_api 가 거짓이 아닌 항목만. 계열·깊이 규칙은 codex 와 같다.
+    # Responses API 는 모델이 필수라(모델 없이 보내는 제공자 기본이 없다) 기본 단계는 미디엄 단계를 따르고, 해석하지 못하면 실행하지 않는다(model_unresolved).
+    "openai.siwc": Rule(list_args=("GET", "/v1/models"), parser="siwc", fetch="api", requires_model=True, default_tier=MEDIUM,
+                        id_re=re.compile(rf"^gpt-{_VER}-(?P<group>[a-z][a-z0-9]*)$"),
+                        group_tiers={"luna": LIGHT, "sol": MEDIUM, "astra": HIGH},
+                        effort_mode="param", efforts=("low", "medium", "high", "xhigh")),
 }
 
 
@@ -170,9 +177,9 @@ def _clean(s, limit=ID_MAX) -> str:
     return " ".join(str(s).split())[:limit]
 
 
-def parse_codex(text) -> tuple | None:
-    """`codex debug models` 의 JSON `{"models":[{slug, display_name, visibility, …}]}`. visibility 가 list 인 항목만.
-    JSON 이 아니거나 읽을 항목이 하나도 없으면 None(실패로 본다)."""
+def parse_codex(text, api_only: bool = False) -> tuple | None:
+    """`codex debug models` 의 JSON `{"models":[{slug, display_name, visibility, …}]}`. visibility 가 list 인 항목만
+    (api_only 면 `supported_in_api` 가 거짓인 항목도 뺀다). JSON 이 아니거나 읽을 항목이 하나도 없으면 None(실패로 본다)."""
     if not isinstance(text, str):
         return None
     start = text.find("{")
@@ -187,7 +194,7 @@ def parse_codex(text) -> tuple | None:
         return None
     out = []
     for it in items[:LIST_MAX]:
-        if not isinstance(it, dict) or it.get("visibility") != "list":
+        if not isinstance(it, dict) or it.get("visibility") != "list" or (api_only and it.get("supported_in_api") is False):
             continue
         slug = it.get("slug")
         if not isinstance(slug, str) or not slug or len(slug) > ID_MAX or not slug.isascii() or not slug.isprintable() or " " in slug:
@@ -262,7 +269,12 @@ def parse_anthropic(text) -> tuple | None:
     return tuple(out) or None
 
 
-PARSERS = {"codex": parse_codex, "agy": parse_agy, "anthropic": parse_anthropic}
+def parse_siwc(text) -> tuple | None:
+    """SIWC `GET /v1/models` 본문(codex 목록과 같은 모양). `supported_in_api` 가 거짓인 항목은 뺀다."""
+    return parse_codex(text, api_only=True)
+
+
+PARSERS = {"codex": parse_codex, "agy": parse_agy, "anthropic": parse_anthropic, "siwc": parse_siwc}
 
 
 def parse_listing(route_id: str, text) -> tuple | None:

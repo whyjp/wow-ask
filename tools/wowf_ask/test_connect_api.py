@@ -247,7 +247,7 @@ class ProviderApiTest(unittest.TestCase):
     def test_get_view(self):
         code, v = self.e.get("/api/providers")
         self.assertEqual((code, v["schema"], v["ready"], v["setup"]["reason"]), (200, 1, False, "no_selection"))
-        self.assertEqual([r["id"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli"])
+        self.assertEqual([r["id"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli", "openai.siwc"])
         self.assertEqual(FakeAuth.calls, [], "GET 은 상태 명령을 부르지 않는다")
         self.assertEqual(self.e.get("/api/providers?x=1")[0], 404)
         self.assertEqual(self.e.get("/api/providers/claude.oauth/login/zzzzzzzz99")[0], 404)

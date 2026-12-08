@@ -122,8 +122,8 @@ def adapter_present(route_id="claude.oauth"):
 
 
 class ManifestTest(unittest.TestCase):
-    def test_four_routes_in_instruction_order(self):
-        self.assertEqual([r.id for r in routes.ROUTES], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli"])
+    def test_routes_in_instruction_order(self):
+        self.assertEqual([r.id for r in routes.ROUTES], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli", "openai.siwc"])
         for r in routes.ROUTES:
             self.assertRegex(r.id, routes.ROUTE_ID_RE)
             self.assertIn(r.settings_provider, ("claude", "codex", "gemini"))

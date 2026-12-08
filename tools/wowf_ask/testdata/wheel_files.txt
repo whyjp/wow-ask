@@ -42,6 +42,7 @@ wask/connect/oauth/vault.py
 wask/connect/routes.py
 wask/connect/runtime.py
 wask/connect/selection.py
+wask/connect/siwc_auth.py
 wask/connect/spawn.py
 wask/connect/status.py
 wask/connect/terminal.py

@@ -18,6 +18,7 @@ English summary: [Summary in English](#summary-in-english).
 | azeroth.wiki | 서비스가 직접: 답의 이름 토큰에 든 엔티티 이름(로컬 DB에 없을 때만, 30일 캐시, 질문 문장은 아님). 모델의 도구 호출: 모델이 준 이름과 인자를 그대로 전달. 대시보드: 아이콘 경로 | 답을 만든 뒤, 모델이 도구를 부를 때, 아이콘을 열 때 | `--no-wowdb`는 서비스의 이름 확인만 끕니다. 모델의 도구 호출과 아이콘 요청은 끌 수 없습니다 | `wask/wowdb.py`, `wask/wowdb_proxy_mcp.py`, `wask/dashboard_server.py` |
 | wowf.io | 허용된 경로의 GET만(쿼리 없음, `/players/` 거부). 질문당 2회 이하, 요청 간격 2초, 24시간 캐시, 사용자 에이전트에는 프로젝트 이름만 | 자세한 답에서 모델이 부를 때 | 전용 옵션이 없습니다(`--local-first`로 빠질 수 있음) | `wask/wowf_io.py` |
 | wago.tools | 대시보드 아이콘의 파일 번호(`?f=`) | 대시보드가 아이콘을 열 때 | `--no-icon-fetch` | `wask/iconstore.py` |
+| OpenAI(`auth.openai.com`, `api.openai.com`, `openai.siwc` 경로) | 로그인: 승인 주소(앱 이름, 설치별 무작위 호스트 id, PKCE 값), 코드 교환·토큰 갱신·로그아웃 때 발급 client_id 와 코드·토큰. 질의: 아래 "이 빌드에서 질문이 나가는 경로"의 내용과 직전 응답의 암호화된 추론 항목. 모델 목록: 토큰만 | 개발 스위치를 켜고 이 경로로 로그인·질의할 때만 | 개발 스위치를 켜지 않으면 없습니다. 로그아웃하면 갱신 토큰 폐기를 요청합니다 | `wask/connect/siwc_auth.py`, `wask/executors/openai_responses.py`, `wask/connect/oauth/adapters.py` |
 | GitHub, wago.tools(DB 만들기), GitHub(게임 API 목록 새로 만들기) | DB 만들기: 잠긴 버전의 원천 파일을 받는 요청 주소. 게임 API 목록 새로 만들기(선택. 목록은 와스크에 포함되어 있다, `tools/wowf_ask/wask/api_catalog.py build`): `gh api`로 `Gethe/wow-ui-source`의 `forever` 브랜치 문서를 조회하는 요청 주소. 둘 다 내 데이터는 나가지 않고, GitHub에는 `gh` 로그인 계정으로 요청이 갑니다 | 로컬 DB나 게임 API 목록을 직접 만들 때만 | 만들지 않으면 없습니다 | `tools/wowf_db/`, `tools/wowf_ask/wask/api_catalog.py` |
 
 모든 요청에서 상대 서버는 내 PC의 IP 주소를 봅니다.
@@ -37,16 +38,18 @@ playground에서 "사용자 정보"로 저장된 플레이어 프로필을 고�
 | `codex.cli` | OpenAI | 내 PC의 `codex` 프로그램에 로그인한 내 ChatGPT 계정. 토큰은 `codex`가 보관하고 와스크는 읽지 않습니다 | 질문은 표준 입력, 시스템 프롬프트는 작업 폴더 밖 임시 파일(실행이 끝나면 지웁니다) | 검색은 OpenAI 내장 검색, 페이지 열람은 내 PC의 `wowweb` 서버가 그 주소에 직접 접속 | 어댑터가 있고 질문이 나갑니다. 유료 관문 기록이 없어 활성 경로로는 개발 스위치(`WASK_DEV_UNGATED`)를 켤 때만 고를 수 있고, playground의 경로 지정으로는 로그인돼 있으면 고를 수 있습니다 |
 | `gemini.agy` | Google | 내 PC의 `agy` 프로그램에 로그인한 내 Google 계정. 토큰은 `agy`가 보관하고 와스크는 읽지 않습니다. 모델 선택 화면의 연결 확인은 가장 짧은 `agy -p` 요청을 한 번 Google로 보냅니다 | 시스템 프롬프트와 질문을 합쳐 `agy -p` 명령줄 인자로 | 검색은 `agy` 내장 검색(`search_web`), 페이지 열람은 내 PC의 `wowweb` 서버가 그 주소에 직접 접속 | 어댑터가 있고 질문이 나갑니다. 유료 관문 기록이 없어 활성 경로로는 개발 스위치(`WASK_DEV_UNGATED`)를 켤 때만 고를 수 있고, playground의 경로 지정으로는 로그인돼 있으면 고를 수 있습니다 |
 | `claude.oauth` | Anthropic | 해당 없음 | 해당 없음 | 해당 없음 | 이 빌드에 어댑터가 없어 선택, 로그인, 질의 세 시점 모두 거부되고 질문이 나가지 않습니다 |
+| `openai.siwc` | OpenAI | Sign in with ChatGPT 로 받은 내 ChatGPT 계정의 토큰(플랜 사용 권한). 토큰은 와스크가 DPAPI 로 암호화해 내 PC에 보관합니다 | 와스크 서비스가 직접 `api.openai.com/v1/responses` 로 보냅니다(`store: false`, 시스템 프롬프트는 `instructions`) | 검색은 없고, 페이지 열람은 내 PC의 `wowweb`(서비스 프로세스 안)가 그 주소에 직접 접속 | 실제 호출 관문 전이라 개발 스위치(`WASK_DEV_UNGATED`에 `openai.siwc`)를 켜지 않으면 어댑터가 없는 것으로 보아 선택, 로그인, 질의가 모두 거부되고 질문이 나가지 않습니다 |
 
 `wowweb`의 페이지 열람은 공인 주소의 http·https만 열고 질의당 4회, 본문 20KB까지입니다. 쿠키·인증 헤더를 보내지 않습니다(`wask/wowweb_mcp.py`).
+`openai.siwc` 경로의 사용량은 조회 API 가 없어 와스크가 읽지 않습니다. 사용량 화면에는 ChatGPT 설정의 사용량 화면(`chatgpt.com/settings/usage`) 링크만 둡니다.
 `codex`와 `agy` 프로그램 자체의 통신(로그인, 업데이트, 텔레메트리)과 각 제공자의 보관·학습 정책은 와스크 코드 밖이라 확인하지 못했습니다 `[미검증]`.
 
 ## 2. 없는 것
 
 - 개발자 서버, 텔레메트리, 분석, 계정, 업데이트 확인, 오류 보고, 업로드 코드는 없습니다.
   `tools/`, `dev/`, `site/`의 `.py`, `.lua`, `.js`, `.ps1`, `.html`, `.json`, `.toml`에서 `analytics`, `telemetry`, `sentry`, `posthog`, `mixpanel`, `amplitude`, `gtag`, `crash report`, `beacon`, `check for update`, `phone home`, `tracking`을 검색했고 해당하는 코드가 없었습니다 `[관찰]`.
-- 서비스의 비테스트 코드는 HTTP에 `urllib`만 쓰고, 위 표의 호스트 외에는 요청하지 않습니다 `[관찰]`.
-- 서버 소켓은 대시보드 하나뿐이고 `127.0.0.1`에만 열립니다(18000 부터 비어 있는 첫 포트, 실행마다 바뀝니다). Host 헤더가 `127.0.0.1:<포트>`나 `localhost:<포트>`가 아니면 거부합니다.
+- 서비스의 비테스트 코드는 HTTP에 `urllib`과 `http.client`만 쓰고, 위 표의 호스트 외에는 요청하지 않습니다 `[관찰]`.
+- 서버 소켓은 대시보드와, `openai.siwc` 로그인 중에만 여는 로그인 응답 수신 소켓(`127.0.0.1` 의 빈 포트, 응답 하나를 받거나 5분이 지나면 닫습니다)뿐이고 모두 `127.0.0.1`에만 열립니다. 대시보드는 18000 부터 비어 있는 첫 포트이고 실행마다 바뀝니다. Host 헤더가 `127.0.0.1:<포트>`나 `localhost:<포트>`가 아니면 거부합니다.
   쓰기는 페르소나 설정, 서비스 설정(`ask/settings.json`), 모델 선택·로그인·로그아웃·고지 확인(`/api/providers*`)뿐이고, 같은 화면에서 보낸 요청(출처와 서비스를 시작할 때마다 새로 만드는 토큰 확인)만 받습니다. 외부 글꼴과 스크립트를 쓰지 않습니다.
 - 애드온은 채팅 전송 API(`SendChatMessage`, `C_ChatInfo`, `SendAddonMessage`)를 쓰지 않습니다.
   서비스로 가는 길은 게임 폴더의 `Logs\General.log`에 질문 프레임을 쓰고 서비스가 읽는 방식이고, 답은 슬롯 애드온 파일로 돌려받습니다.
@@ -67,7 +70,7 @@ playground에서 "사용자 정보"로 저장된 플레이어 프로필을 고�
 - 실행이 격리 위반 등으로 실패하면 질의 기록의 `timing.err_detail` 과 서비스 로그에 위반한 도구 이름(`tool:run_command` 꼴, 64자까지, 영숫자와 `._-:` 외 글자는 `?`)만 남습니다. 도구의 인자, 경로, 질문, 모델 출력은 담지 않습니다. 도구 이름은 질문이나 계정 정보가 아닙니다. 질의 번호(`PL0xxx-nnn`)는 대화마다 만드는 무작위 값이며 화면·로그·질의 기록에서 같은 질의를 찾는 데 씁니다.
 - 내 PC에 남는 것은 모두 `data/ask/` 아래입니다: 대화(기본 30일, 최대 15개), 플레이어 상태(180일), 질의 기록 `queries.jsonl`(질문 원문 포함, 서비스는 최근 200건을 읽고, 줄이 400개를 넘을 때 최근 200건으로 줄이므로 파일에는 최대 400건 안팎이 남을 수 있습니다), 비용 기록, 캐시.
   게임 폴더의 `Logs\General.log`에 질문 프레임이 평문으로 남을 수 있고, 와스크는 이 파일을 지우지 않습니다.
-- 설정 파일 `ask/settings.json` 에는 제공자 이름, 고른 경로 id 와 경로별 모델 단계(기본·라이트·미디엄·하이), 확인한 고지의 키·문안 버전·시각, 한도 숫자만 있고 비밀(토큰, 키, 이메일)이 없습니다. 감사 로그 `ask/audit.jsonl` 은 쓰기 요청마다 시각, 동작 이름, 대상 경로 id(`provider`), 결과 코드, 바뀐 항목의 이름만 남기고(값과 질문, 토큰은 남기지 않습니다) 90일이 지난 줄을 지웁니다. 둘 다 내 PC 밖으로 나가지 않습니다. 모델 목록 파일 `ask/model_cache.json` 에는 제공자(codex·agy)의 읽기 전용 목록 명령이 알려 준 모델 id·표시명과 조회 시각만 있습니다. 구독 사용량 파일 `ask/usage.json` 에는 경로 id, 창 이름(5시간·주간 등), 사용 퍼센트, 리셋 시각, 상태, 관측 시각, 추가 사용량 사용 여부(참·거짓 하나)만 있고 계정·플랜·크레딧·토큰·대화 id 가 없으며 8일이 지난 항목을 지웁니다.
+- 설정 파일 `ask/settings.json` 에는 제공자 이름, 고른 경로 id 와 경로별 모델 단계(기본·라이트·미디엄·하이), 확인한 고지의 키·문안 버전·시각, 한도 숫자만 있고 비밀(토큰, 키, 이메일)이 없습니다. 감사 로그 `ask/audit.jsonl` 은 쓰기 요청마다 시각, 동작 이름, 대상 경로 id(`provider`), 결과 코드, 바뀐 항목의 이름만 남기고(값과 질문, 토큰은 남기지 않습니다) 90일이 지난 줄을 지웁니다. 둘 다 내 PC 밖으로 나가지 않습니다. 모델 목록 파일 `ask/model_cache.json` 에는 제공자(codex·agy)의 읽기 전용 목록 명령과 `openai.siwc` 의 모델 목록 요청이 알려 준 모델 id·표시명과 조회 시각만 있습니다. `openai.siwc` 로그인 기록은 `ask/vault/`(설치 환경은 `%LOCALAPPDATA%\wask\vault\`)의 DPAPI 암호화 파일 하나입니다: 발급 client_id, 계정 식별자(sub)와 이메일, 액세스·갱신·id 토큰, 만료 시각, 받은 권한 범위. 로그아웃하면 토큰을 지우고 client_id 와 계정 식별자는 다음 로그인을 위해 남깁니다. 설치별 무작위 호스트 id 는 `ask/siwc_host.json` 에 평문으로 있고(토큰이 아닙니다) 로그에 쓰지 않습니다. 구독 사용량 파일 `ask/usage.json` 에는 경로 id, 창 이름(5시간·주간 등), 사용 퍼센트, 리셋 시각, 상태, 관측 시각, 추가 사용량 사용 여부(참·거짓 하나)만 있고 계정·플랜·크레딧·토큰·대화 id 가 없으며 8일이 지난 항목을 지웁니다.
 - 지우는 길: `--forget PID|all`, `--forget-thread TID`, `--no-query-records`, `--no-retention`, `--retention-days`, `--thread-memory disk|ram|off`, `--keep-history`(기본 꺼짐).
 
 ## 4. 알려진 한계
@@ -87,11 +90,11 @@ playground에서 "사용자 정보"로 저장된 플레이어 프로필을 고�
 
 Wask has no developer-run server and sends no data to the developer or to third-party analytics or advertising servers (no accounts, telemetry or analytics).
 To answer a question, the program of the route you pick on your PC (`claude`, `codex` or `agy`, each using your own login) sends the question and part of your character state to that provider (Anthropic, OpenAI or Google), and web lookups send search terms outside. One question goes through one route and one provider only, and every route sends the same content: the question, persona name and tone, location and state metadata, conversation memory, and the results of the tools the model calls (saved state, local DB, wiki, wowdb and game API lookups).
-Routes in this build: `claude.cli` (Anthropic, the default; question and system prompt on the `claude -p` command line); `codex.cli` (OpenAI, your ChatGPT login; question on standard input) and `gemini.agy` (Google, your Google login; question and system prompt on the `agy -p` command line), which send questions but have no paid-gate record yet, so they can be the active route only with the developer switch `WASK_DEV_UNGATED` and can otherwise be picked per question in the playground; `claude.oauth` has no adapter in this build, so selection, login and queries are all refused and no question is sent through it. On `codex.cli` and `gemini.agy`, web search runs on the provider's built-in search and page reading runs on your PC through the `wowweb` server.
+Routes in this build: `claude.cli` (Anthropic, the default; question and system prompt on the `claude -p` command line); `codex.cli` (OpenAI, your ChatGPT login; question on standard input) and `gemini.agy` (Google, your Google login; question and system prompt on the `agy -p` command line), which send questions but have no paid-gate record yet, so they can be the active route only with the developer switch `WASK_DEV_UNGATED` and can otherwise be picked per question in the playground; `claude.oauth` has no adapter in this build, so selection, login and queries are all refused and no question is sent through it. `openai.siwc` (OpenAI, Sign in with ChatGPT) is before its live check, so unless the developer switch `WASK_DEV_UNGATED` names it, selection, login and queries are refused and no question is sent through it; with the switch on, the service itself sends the question to `api.openai.com/v1/responses` with your ChatGPT token, which Wask keeps encrypted with DPAPI on your PC, page reading uses `wowweb` and there is no web search. On `codex.cli` and `gemini.agy`, web search runs on the provider's built-in search and page reading runs on your PC through the `wowweb` server.
 If you pick a saved player profile under "User info" in the playground, that question also sends the saved-state index and whatever the model reads through `player_state` to the provider of the chosen route, the same way an add-on question does. With the default (none), nothing from the profile is sent.
 Character state and memory stay on your PC.
 
-The table in section 1 lists the outside destinations found by code search: Anthropic, web search and page reading by the model, azeroth.wiki, wowf.io, wago.tools (dashboard icons) and GitHub or wago.tools (only when you build the local DB or the game API list, request addresses only).
+The table in section 1 lists the outside destinations found by code search: Anthropic, OpenAI (`openai.siwc` login and queries, only with the developer switch), web search and page reading by the model, azeroth.wiki, wowf.io, wago.tools (dashboard icons) and GitHub or wago.tools (only when you build the local DB or the game API list, request addresses only).
 Every request exposes your PC's IP address to the other side.
 How Anthropic stores data and whether it trains on it follows Anthropic's terms and has not been verified here.
 Wask reads no character name, realm, guild, chat, mail, auction or account data.
