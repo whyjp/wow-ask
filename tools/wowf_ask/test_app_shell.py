@@ -28,9 +28,11 @@ import wask.file_log as file_log  # noqa: E402
 import wask.wask_paths as wp  # noqa: E402
 import wask.webview2 as webview2  # noqa: E402
 import wask.window_state as window_state  # noqa: E402
+from wask.host import host_for  # noqa: E402
 
 REPO = HERE.parent.parent
 WIN = sys.platform == "win32"
+WIN_HOST, MAC_HOST, OTHER_HOST = host_for("win32"), host_for("darwin"), host_for("linux")
 
 
 def tmpdir() -> str:
@@ -473,6 +475,75 @@ class AppLockTest(TmpCase):
         app_lock.write_info(f, 77, "webview", None)
         self.assertFalse(app_lock.activate_existing(f, FakeWin32(), wait_s=0))
 
+    def test_darwin_uses_the_file_lock(self):
+        self.assertIsInstance(app_lock.native_api(MAC_HOST), app_lock.FileLock)
+
+
+def busy_elsewhere(fd):
+    raise BlockingIOError(35, "다른 프로세스가 쥐고 있다")
+
+
+class FileLockTest(TmpCase):
+    """macOS 의 창 단일 인스턴스(`app_lock.FileLock`). 이름→파일과 같은 프로세스의 두 번째 요청은 가짜 flock 으로 어느 OS 에서든 보고,
+    진짜 `fcntl.flock` 의 프로세스 사이 배타는 fcntl 이 있는 OS(macOS 러너)에서 본다."""
+
+    def api(self, flock=lambda fd: None, held=None):
+        return app_lock.FileLock(self.td / "locks", flock=flock, held=set() if held is None else held)
+
+    def test_lock_file_comes_from_the_mutex_name(self):
+        name = app_lock.mutex_name(self.paths("dev", "a"))
+        path = self.api().lock_path(name)
+        self.assertEqual(path.parent, self.td / "locks")
+        self.assertRegex(path.name, r"^Local_wask-app-dev-[0-9a-f]{8}\.lock$")
+        self.assertNotEqual(path, self.api().lock_path(app_lock.mutex_name(self.paths("prod", "a"))))
+
+    def test_same_process_second_acquire_is_none_until_release(self):
+        held = set()
+        first = app_lock.AppLock.acquire("Local\\wask-app-dev-x", self.api(held=held))
+        self.assertIsNotNone(first)
+        self.assertTrue((self.td / "locks" / "Local_wask-app-dev-x.lock").is_file())
+        self.assertIsNone(app_lock.AppLock.acquire("Local\\wask-app-dev-x", self.api(held=held)))
+        self.assertIsNotNone(app_lock.AppLock.acquire("Local\\wask-app-prod-x", self.api(held=held)))      # 다른 이름은 막지 않는다
+        first.release(); first.release()
+        again = app_lock.AppLock.acquire("Local\\wask-app-dev-x", self.api(held=held))
+        self.assertIsNotNone(again)
+        again.release()
+
+    def test_held_by_another_process_is_none_and_other_errors_raise(self):
+        self.assertIsNone(app_lock.AppLock.acquire("Local\\n", self.api(flock=busy_elsewhere)))
+
+        def no_locks(fd):
+            raise OSError(77, "ENOLCK")
+        with self.assertRaises(OSError):
+            app_lock.AppLock.acquire("Local\\n", self.api(flock=no_locks))
+
+    def test_no_window_to_bring_forward(self):
+        f = self.td / "app.json"
+        app_lock.write_info(f, os.getpid(), "webview", None)
+        self.assertFalse(app_lock.activate_existing(f, self.api(), wait_s=0))
+
+    @unittest.skipIf(WIN, "fcntl.flock 이 있는 OS(macOS)")
+    def test_real_flock_blocks_a_second_process_until_it_exits(self):
+        name = f"Local\\wask-test-{uuid.uuid4().hex}"
+        locks = self.td / "locks"
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import wask.app_lock as a; "
+                "l = a.AppLock.acquire(sys.argv[2], a.FileLock(sys.argv[3])); print('got' if l else 'busy', flush=True); "
+                "sys.stdin.readline() if l else None")
+        holder = subprocess.Popen([sys.executable, "-X", "utf8", "-c", code, str(HERE), name, str(locks)],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(holder.stdout.readline().strip(), "got")
+            self.assertIsNone(app_lock.AppLock.acquire(name, app_lock.FileLock(locks)))      # 다른 프로세스가 쥐고 있다
+            holder.stdin.write("\n"); holder.stdin.flush()
+            holder.wait(timeout=20)
+        finally:
+            holder.kill()
+            holder.stdin.close(); holder.stdout.close()
+        late = app_lock.AppLock.acquire(name, app_lock.FileLock(locks))                     # 쥔 프로세스가 끝나면 얻을 수 있다
+        self.assertIsNotNone(late)
+        self.assertIsNone(app_lock.AppLock.acquire(name, app_lock.FileLock(locks)))         # 같은 프로세스의 두 번째 요청도 막는다
+        late.release()
+
 
 # ---------------------------------------------------------------- pywebview 창(가짜 webview)
 class _Events(list):
@@ -572,9 +643,16 @@ class OpenWindowTest(TmpCase):
         wv = FakeWebview()
         with mock.patch.object(app_window, "import_webview", side_effect=AssertionError("pywebview 를 불렀다")):
             with self.assertRaises(app_window.Unavailable) as cm:
-                app_window.open_window("u", title="t", state_file=self.td / "w.json", storage_path=self.td / "s", reg=fake_reg(DOTNET_ONLY))
+                app_window.open_window("u", title="t", state_file=self.td / "w.json", storage_path=self.td / "s", reg=fake_reg(DOTNET_ONLY),
+                                       host=WIN_HOST)
         self.assertIn("WebView2", str(cm.exception))
         self.assertEqual(wv.calls, [])
+
+    def test_darwin_opens_without_the_webview2_registry(self):
+        """macOS 의 pywebview 는 WKWebView 를 쓴다: Windows 레지스트리에 WebView2 가 없다는 답이어도 창을 연다(읽지도 않는다)."""
+        wv = FakeWebview()
+        self.open(wv, reg=lambda *a: self.fail("macOS 에서 레지스트리를 읽었다"), host=MAC_HOST)
+        self.assertEqual(wv.calls[0][:2], ("와스크", "http://127.0.0.1:18000/"))
 
     def test_pywebview_not_installed_is_unavailable(self):
         with mock.patch.dict(sys.modules, {"webview": None}):             # import webview → ImportError
@@ -627,7 +705,7 @@ class ServiceStartTest(TmpCase):
             seen.append(kw["creationflags"])
             raise FileNotFoundError(2, "python 을 찾지 못했다")
         with self.assertRaises(app.ServiceError) as cm:
-            app.spawn_service(self.paths(), popen=missing)
+            app.spawn_service(self.paths(), popen=missing, host=WIN_HOST)
         self.assertEqual(len(seen), 1)                                  # 플래그와 무관한 오류는 다시 시도하지 않는다
         self.assertIn("FileNotFoundError", str(cm.exception))
         self.assertIn("service.log", str(cm.exception))
@@ -638,7 +716,7 @@ class ServiceStartTest(TmpCase):
             seen.append(kw["creationflags"])
             raise PermissionError(13, "실행 권한이 없다")                # errno 13 은 breakaway 거부(오류 5)가 아니다
         with self.assertRaises(app.ServiceError):
-            app.spawn_service(self.paths(), popen=perm)
+            app.spawn_service(self.paths(), popen=perm, host=WIN_HOST)
         self.assertEqual(len(seen), 1)
 
     def test_spawn_retry_failure_is_a_service_error_with_the_log_path(self):
@@ -649,7 +727,7 @@ class ServiceStartTest(TmpCase):
             err = OSError(13, "접근 거부", None, 5) if WIN else OSError(5, "접근 거부")
             raise err
         with self.assertRaises(app.ServiceError) as cm:
-            app.spawn_service(self.paths(), popen=denied)
+            app.spawn_service(self.paths(), popen=denied, host=WIN_HOST)
         self.assertEqual(len(seen), 2)                                  # 접근 거부(오류 5)는 breakaway 없이 한 번 더
         self.assertFalse(seen[1] & app.CREATE_BREAKAWAY_FROM_JOB)
         self.assertIn(str(self.paths().log_dir / "service.log"), str(cm.exception))
@@ -678,7 +756,7 @@ class ServiceStartTest(TmpCase):
         def popen(cmd, **kw):
             calls.append((cmd, kw))
             return P()
-        app.spawn_service(p, ["--variant", "dev"], ["--fake"], popen=popen, environ={"A": "1"})
+        app.spawn_service(p, ["--variant", "dev"], ["--fake"], popen=popen, environ={"A": "1"}, host=WIN_HOST)
         cmd, kw = calls[0]
         flags = kw["creationflags"]
         self.assertTrue(flags & app.CREATE_NO_WINDOW)
@@ -701,9 +779,34 @@ class ServiceStartTest(TmpCase):
             if kw["creationflags"] & app.CREATE_BREAKAWAY_FROM_JOB:
                 raise PermissionError(5, "job 이 허용하지 않는다")
             return mock.Mock(pid=1)
-        app.spawn_service(self.paths(), popen=popen)
+        app.spawn_service(self.paths(), popen=popen, host=WIN_HOST)
         self.assertEqual(len(seen), 2)
         self.assertFalse(seen[1] & app.CREATE_BREAKAWAY_FROM_JOB)
+
+    def test_darwin_spawn_has_no_creation_flags_and_a_new_session(self):
+        """macOS 의 Popen 은 creationflags 를 받지 않는다(ValueError): 새 세션으로 띄우고, 다시 시도할 플래그가 없으니 한 번만 시도한다."""
+        p = self.paths()
+        calls = []
+
+        def popen(cmd, **kw):
+            calls.append(kw)
+            return mock.Mock(pid=4)
+        app.spawn_service(p, ["--variant", "dev"], ["--fake"], popen=popen, environ={"A": "1"}, host=MAC_HOST)
+        kw = calls[0]
+        self.assertNotIn("creationflags", kw)
+        self.assertIs(kw["start_new_session"], True)
+        self.assertIs(kw["stdin"], subprocess.DEVNULL)
+        self.assertEqual(Path(kw["cwd"]), p.shell_dir)
+        self.assertTrue(kw["stdout"].closed)
+
+        calls.clear()
+
+        def denied(cmd, **kw):
+            calls.append(kw)
+            raise OSError(5, "입출력 오류")                              # POSIX 의 errno 5 는 EIO 다(Windows 의 접근 거부와 다르다)
+        with self.assertRaises(app.ServiceError):
+            app.spawn_service(p, popen=denied, host=MAC_HOST)
+        self.assertEqual(len(calls), 1)
 
     def clock(self):
         self.now = 0.0
@@ -972,6 +1075,35 @@ class RunTest(TmpCase):
         self.assertNotIn("shell", kw)
         self.assertIs(kw["stdin"], subprocess.DEVNULL)
         self.assertTrue(p.edge_profile_dir.is_dir())
+
+    def test_app_browser_command_per_host(self):
+        """Windows 는 msedge 의 명령 그대로, macOS 는 같은 창 모드 인자의 Chrome 계열 명령이다(둘 다 인자 배열, 전용 프로필)."""
+        p = self.paths()
+        url = "http://127.0.0.1:18000/"
+        for host, exe, tail in ((WIN_HOST, "C:\\E\\msedge.exe", ["--no-default-browser-check"]),
+                                (MAC_HOST, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", [])):
+            calls = []
+            app.open_edge(url, p, find=lambda reg: exe, host=host, popen=lambda cmd, **kw: calls.append(cmd) or mock.Mock(pid=3))
+            self.assertEqual(calls, [[exe, f"--app={url}", f"--user-data-dir={p.edge_profile_dir}", "--no-first-run", *tail]], host.id)
+
+    def test_missing_or_broken_app_browser_is_unavailable(self):
+        for host in (WIN_HOST, MAC_HOST):
+            with self.assertRaises(app_window.Unavailable):
+                app.open_edge("http://127.0.0.1:1/", self.paths(), find=lambda reg: None, host=host, popen=self.fail)
+            with self.assertRaises(app_window.Unavailable):
+                app.open_edge("http://127.0.0.1:1/", self.paths(), find=lambda reg: "/x/b", host=host,
+                              popen=lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError(2, "없다")))
+
+    def test_app_window_is_refused_only_off_windows_and_macos(self):
+        """기본 Deps(실제 실행)로 부르면 Windows·macOS 가 아닌 OS 에서는 종료 코드 2 로 알린다. macOS 는 이 관문을 지난다
+        (여기서는 뒤의 --backend 검사에서 멈추게 해 실제 창·서비스에 닿지 않는다)."""
+        notes = []
+        rc = app.run(self.paths(), host=OTHER_HOST, notify=lambda t, x: notes.append(x))
+        self.assertEqual((rc, notes), (app.EXIT_USAGE, ["앱 창은 Windows 와 macOS 에서만 지원합니다"]))
+        for host in (WIN_HOST, MAC_HOST):
+            notes.clear()
+            rc = app.run(self.paths(), host=host, backend="nonsense", notify=lambda t, x: notes.append(x))
+            self.assertEqual((rc, notes), (app.EXIT_USAGE, ["알 수 없는 --backend 값: nonsense"]), host.id)
 
     def test_no_edge_falls_back_to_browser_tab(self):
         def no_webview(url, **k):

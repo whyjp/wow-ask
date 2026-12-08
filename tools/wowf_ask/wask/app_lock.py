@@ -4,6 +4,9 @@
 두 번째 실행은 뮤텍스를 얻지 못하면 `app.json` 에 적힌 창 프로세스의 창을 앞으로 가져오고 끝난다(서비스는 건드리지 않는다).
 서비스 쪽 단일 실행은 별개다(`single_instance.py`, 쓰기 위치의 락 파일).
 
+macOS 는 뮤텍스 대신 잠금 파일(`FileLock`, `fcntl.flock`)이고 창을 앞으로 가져오는 호출이 없다: 두 번째 실행은 창을 찾지 못한 것으로
+끝난다(`app.run` 이 "이미 실행 중이거나 시작하는 중" 을 알린다). 어느 쪽을 쓸지는 `native_api` 한 곳이 호스트로 정한다.
+
 뮤텍스 이름은 변형과 쓰기 위치로 정한다: 같은 쓰기 위치의 창은 하나이고, 정식과 dev(또는 `--data-dir` 가 다른 시험)는 서로 막지 않는다.
 이 모듈은 `ctypes` 를 쓰므로 `wask serve` 경로가 import 하지 않는다(`cli` 가 `app` 명령 안에서만 불러온다).
 """
@@ -13,10 +16,12 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 import time
 from pathlib import Path
 
 import wask.proc_identity as proc_identity
+from wask.host import WINDOWS, host_for
 
 ERROR_ALREADY_EXISTS = 183
 INFO_SCHEMA = 1
@@ -89,6 +94,68 @@ class Win32:
         return bool(self.u32.SetForegroundWindow(hwnd))
 
 
+def _flock_nonblocking(fd: int) -> None:
+    import fcntl
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+_HELD_NAMES: set = set()        # 이 프로세스가 `FileLock` 으로 쥔 이름(같은 프로세스의 두 번째 요청도 막는다)
+
+
+class FileLock:
+    """macOS 의 창 단일 인스턴스: `Win32` 와 같은 메서드. 뮤텍스 이름마다 사용자 임시 폴더(`tempfile.gettempdir()`, macOS 는 사용자별 `$TMPDIR`)의
+    잠금 파일 하나에 배타 `flock` 을 기다리지 않고 건다. 잡은 파일 설명자는 `close` 까지 쥔다(프로세스가 끝나면 OS 가 놓는다).
+    잠금 파일은 지우지 않는다(지우면 다른 프로세스가 같은 이름의 새 파일을 잠가 둘이 동시에 쥘 수 있다).
+    `directory`·`flock`·`held` 는 시험이 주입하는 자리다(`flock(fd)` 는 다른 쪽이 쥐고 있으면 `BlockingIOError`)."""
+
+    def __init__(self, directory=None, flock=None, held: "set | None" = None):
+        self.directory = Path(directory) if directory is not None else Path(tempfile.gettempdir())
+        self._flock = flock or _flock_nonblocking
+        self._held = _HELD_NAMES if held is None else held
+        self._owned: dict = {}                   # 잡은 fd → 이름
+
+    def lock_path(self, name: str) -> Path:
+        """뮤텍스 이름(`Local\\wask-app-…`)의 잠금 파일. 파일 이름에 쓸 수 없는 글자는 `_` 로 바꾼다."""
+        return self.directory / f"{re.sub(r'[^A-Za-z0-9._-]', '_', name)}.lock"
+
+    def create_mutex(self, name: str) -> "tuple":
+        """(fd, 이미 쥔 쪽이 있는가). 이 프로세스가 이미 쥔 이름이거나 다른 프로세스가 잠갔으면 두 번째 값이 True 다(fd 는 `close` 로 닫는다).
+        잠금 파일을 열지 못하거나 잠금이 다른 이유로 실패하면 OSError."""
+        path = self.lock_path(name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+        if name in self._held:
+            return fd, True
+        try:
+            self._flock(fd)
+        except BlockingIOError:
+            return fd, True
+        except OSError:
+            os.close(fd)
+            raise
+        self._held.add(name)
+        self._owned[fd] = name
+        return fd, False
+
+    def close(self, fd) -> None:
+        name = self._owned.pop(fd, None)
+        if name is not None:
+            self._held.discard(name)
+        os.close(fd)
+
+    def windows_of_pid(self, pid: int) -> list:
+        """창을 찾는 호출이 없다(빈 목록): 두 번째 실행은 창을 앞으로 가져오지 못한다."""
+        return []
+
+    def foreground(self, hwnd) -> bool:
+        return False
+
+
+def native_api(host=None):
+    """이 OS 의 창 단일 인스턴스 호출: Windows 는 이름 있는 뮤텍스(`Win32`), 그 밖은 잠금 파일(`FileLock`)."""
+    return Win32() if (host or host_for()).id == WINDOWS else FileLock()
+
+
 class AppLock:
     """창 뮤텍스. `acquire` 가 돌려준 객체를 `release` 하거나 프로세스가 끝나면 놓인다."""
 
@@ -98,7 +165,7 @@ class AppLock:
     @classmethod
     def acquire(cls, name: str, api=None) -> "AppLock | None":
         """뮤텍스를 얻는다. 다른 프로세스(또는 같은 프로세스의 앞선 호출)가 쥐고 있으면 None."""
-        api = api or Win32()
+        api = api or native_api()
         handle, existed = api.create_mutex(name)
         if handle is None:
             raise OSError("이름 있는 뮤텍스를 만들지 못했습니다")
@@ -163,7 +230,7 @@ def remove_info(path: Path) -> None:
 def activate_existing(info_path: Path, api=None, *, wait_s: float = 3.0, sleep=time.sleep, clock=time.monotonic) -> bool:
     """기존 창을 앞으로 가져온다. 뮤텍스를 쥔 쪽이 아직 `app.json` 이나 창을 만들기 전일 수 있어 `wait_s` 까지 기다린다.
     앞으로 가져오는 호출이 성공했거나 창을 찾았으면 True."""
-    api = api or Win32()
+    api = api or native_api()
     deadline = clock() + wait_s
     while True:
         info = read_info(info_path)

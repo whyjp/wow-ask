@@ -14,6 +14,7 @@ from pathlib import Path
 
 import wask.webview2 as webview2
 import wask.window_state as window_state
+from wask.host import host_for
 
 
 class Unavailable(Exception):
@@ -34,15 +35,17 @@ def import_webview():
 
 
 def open_window(url: str, *, title: str, state_file: Path, storage_path: Path, icon: "Path | None" = None,
-                webview=None, reg=webview2.read_registry, bounds="auto") -> None:
+                webview=None, reg=webview2.read_registry, bounds="auto", host=None) -> None:
     """pywebview 창에 `url` 을 열고 창이 닫힐 때까지 돌아오지 않는다(메인 스레드에서 불러야 한다).
-    WebView2 가 없거나 pywebview 가 없거나 창이 뜨지 못하면 `Unavailable`.
+    WebView2 가 없거나(Windows) pywebview 가 없거나 창이 뜨지 못하면 `Unavailable`.
 
     - `webview` 를 주면(시험) 그 모듈을 쓴다. 안 주면 지연 import 한다. WebView2 확인은 **pywebview 를 부르기 전에** 한다.
+      macOS 의 pywebview 는 시스템 WKWebView 를 써서 확인하지 않는다(`Host.needs_webview2`). `host` 는 시험이 OS 를 고르는 자리다.
     - `bounds` 는 화면 영역(`window_state.virtual_screen()`). 기본(`"auto"`)은 읽어 오고 시험은 값이나 None 을 준다."""
-    why = webview2.unavailable_reason(reg)
-    if why:
-        raise Unavailable(why)
+    if (host or host_for()).needs_webview2():
+        why = webview2.unavailable_reason(reg)
+        if why:
+            raise Unavailable(why)
     wv = webview if webview is not None else import_webview()
     area = window_state.virtual_screen() if bounds == "auto" else bounds
     geom = window_state.load(state_file, area) or {"width": window_state.DEFAULT_SIZE[0], "height": window_state.DEFAULT_SIZE[1]}
