@@ -35,9 +35,11 @@ PREDICT_MIN_PCT = 10                    # 소진 예상은 사용 10% 미만이�
 PREDICT_MIN_FRAC = 0.02
 WINDOW_KEYS = ("id", "used_pct", "resets_at", "status", "scope", "label")
 LABEL_MAX = 40
+LIMIT_WINDOW = "limit"                  # 사용량 출처가 없거나 아직 값이 없는 경로에서 한도 오류(리셋 시각을 아는 것)로 만든 창
+MATCH_RESET_S = 1800                    # 한도 오류의 리셋 시각과 이만큼 안쪽인 창을 그 한도의 창으로 본다
 
 WINDOW_LABELS = {"5h": "5시간", "week": "주간", "week_opus": "주간 Opus", "week_sonnet": "주간 Sonnet",
-                 "day": "일간", "month": "월간"}
+                 "day": "일간", "month": "월간", "limit": "사용 한도"}
 WINDOW_ORDER = ("5h", "day", "week", "week_opus", "week_sonnet", "month")
 PROVIDER_SHORT = {"claude.cli": "Claude", "claude.oauth": "Claude", "codex.cli": "Codex", "gemini.agy": "Gemini"}
 READY_STATES = ("logged_in", "expiring", "rate_limited")
@@ -197,6 +199,14 @@ def window_secs(wid: str) -> int | None:
     return None
 
 
+def at_limit(v: dict) -> bool:
+    """보기(`view`)의 막대 창이 한도에 닿아 있는가(리셋 전, 100% 이상이거나 한도 도달 상태)."""
+    if not isinstance(v, dict) or not v.get("binding"):
+        return False
+    b = next((w for w in v.get("windows") or [] if w.get("id") == v["binding"]), None)
+    return bool(b and not b.get("reset_passed") and _blocking(b))
+
+
 def exhaust_forecast(w: dict, now: int) -> bool:
     """지금 속도(지난 비율 대비 사용률)로는 리셋 전에 소진될 것으로 보이는가. 사용 10% 미만이거나 길이·리셋을 모르면 판정하지 않는다."""
     pct, ra, dur = w.get("used_pct"), w.get("resets_at"), window_secs(w["id"])
@@ -212,13 +222,15 @@ def view(route: str, entry: dict | None, *, now: float, model=None, supported: b
     now = int(now)
     out = {"route": route, "as_of": None, "source": "none", "stale": False, "state": "empty", "windows": [], "binding": None,
            "pct": None, "level": None, "warn": False, "extra": False}
-    if not supported:
-        out["state"] = "unsupported"
-        return out
-    if not ready:
+    wins = [w for w in ((entry or {}).get("windows") or []) if isinstance(w, dict)]
+    if not supported:           # 사용량 출처가 없는 경로: 한도 오류로 만든 창이 리셋 전일 때만 보인다
+        wins = [w for w in wins if w.get("resets_at") and w["resets_at"] > now]
+        if not wins:
+            out["state"] = "unsupported"
+            return out
+    elif not ready:
         out["state"] = "not_ready"
         return out
-    wins = [w for w in ((entry or {}).get("windows") or []) if isinstance(w, dict)]
     if not wins:
         return out
     src = entry.get("source") if entry.get("source") in SOURCES else "none"
@@ -323,17 +335,31 @@ class UsageStore:
             self._dirty = True
         self._save(False)
 
-    def mark_full(self, route: str, now: float | None = None) -> None:
-        """구독 한도 오류: 지금 가장 많이 찬(없으면 첫) 창을 한도 도달로 올린다."""
+    def mark_full(self, route: str, now: float | None = None, resets_at=None) -> None:
+        """구독 한도 오류: 그 한도의 창을 한도 도달로 올린다. 리셋 시각을 알면 리셋이 `MATCH_RESET_S` 안쪽인 창, 없으면 지금 가장 많이 찬(없으면 첫) 창.
+        창이 하나도 없고 리셋 시각을 알면 한도 창(`LIMIT_WINDOW`) 하나를 만든다(리셋을 모르는 한도는 창을 만들지 않는다)."""
         now = int(self.clock() if now is None else now)
+        ra = epoch_s(resets_at) if resets_at is not None and epoch_s(resets_at) and epoch_s(resets_at) > now else None
         with self._lock:
             e = self._d.get(route)
-            if e and e.get("windows"):
-                tgt = max((w for w in e["windows"] if not (w.get("resets_at") and w["resets_at"] <= now)), key=_severity, default=None)
-                if tgt is not None:
-                    tgt["used_pct"], tgt["status"] = 100, "full"
-                    e["as_of"] = now
-                    self._dirty = True
+            live = [w for w in (e or {}).get("windows") or [] if not (w.get("resets_at") and w["resets_at"] <= now)]
+            tgt = None
+            if ra is not None:
+                near = [w for w in live if w.get("resets_at") and abs(w["resets_at"] - ra) <= MATCH_RESET_S]
+                tgt = min(near, key=lambda w: abs(w["resets_at"] - ra), default=None)
+            if tgt is None:
+                tgt = max(live, key=_severity, default=None)
+            if tgt is not None:
+                tgt["used_pct"], tgt["status"] = 100, "full"
+                if ra is not None and not tgt.get("resets_at"):
+                    tgt["resets_at"] = ra
+                e["as_of"] = now
+                self._dirty = True
+            elif ra is not None:
+                w = norm_window({"id": LIMIT_WINDOW, "used_pct": 100, "resets_at": ra, "status": "full", "scope": None})
+                ws = [x for x in (e or {}).get("windows") or [] if x.get("id") != LIMIT_WINDOW] + [w]
+                self._d[route] = {"as_of": now, "source": (e or {}).get("source") or "event", "windows": sorted(ws, key=_order)[:MAX_WINDOWS]}
+                self._dirty = True
         self._save(False)
 
     def flush(self) -> None:
@@ -432,10 +458,12 @@ class UsageHub:
                     self._rest_until[route] = self.clock() + FAIL_REST_S
 
     def note_result(self, route: str, res) -> None:
-        """질의가 끝났다(runtime._note_result). 한도 오류면 창을 가득 찬 것으로 올리고, 명령형 경로는 갱신을 시작한다."""
+        """질의가 끝났다(runtime._note_result). 한도 오류면 그 한도의 창을 가득 찬 것으로 올리고(차단 중이라 부르지 않은 질의는 값을 바꾸지 않는다),
+        명령형 경로는 갱신을 시작한다(한도가 풀렸는지 사용량 조회로 확인하는 근거)."""
         try:
-            if isinstance(res, dict) and not res.get("ok") and res.get("error_kind") == "rate_limited":
-                self.store.mark_full(route, self.clock())
+            lim = res.get("limit") if isinstance(res, dict) and isinstance(res.get("limit"), dict) else {}
+            if isinstance(res, dict) and not res.get("ok") and res.get("error_kind") == "rate_limited" and not lim.get("held"):
+                self.store.mark_full(route, self.clock(), lim.get("resets_at"))
             self.store.flush()
             self.refresh_async(route, AFTER_QUERY_GAP_S)
         except Exception:

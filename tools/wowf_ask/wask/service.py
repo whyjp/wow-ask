@@ -47,6 +47,7 @@ import wask.qhistory as qhistory  # noqa: E402  (질의 ID: 영구 기록, 로�
 import wask.persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
 from wask.executors.claude_cli import ClaudeCliExecutor  # noqa: E402  (답 캐시 서명의 경로 id)
 import wask.connect.errors as connect_errors  # noqa: E402  (질의 오류 분류: salvage 를 건너뛰는 분류, docs/36e 2.3)
+import wask.connect.limit_hold as limit_hold  # noqa: E402  (한도 도달: 신호 올리기·사용자 문구, docs/36e 2.3)
 from wask.connect.runtime import Resolved  # noqa: E402  (질의별 경로 스냅샷, docs/36e 2.7)
 
 try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
@@ -412,6 +413,7 @@ EPOCH_EXCLUDED = {
     "wask/connect/model_directory.py": "연결 계층(docs/36e) 제공자 모델 목록 조회·저장(model_cache.json). 질의 경로는 기다리지 않는다. 해석한 모델 id 는 서명에 들어간다(파일 바이트는 재료가 아니다)",
     "wask/connect/gate.py": "연결 계층(docs/36e) Policy Gate. 질의를 실행할지만 정하고 답의 내용을 만들지 않는다",
     "wask/connect/errors.py": "연결 계층(docs/36e) 오류 분류. 실패 결과에만 붙고 실패는 캐시하지 않는다",
+    "wask/connect/limit_hold.py": "연결 계층(docs/36e 2.3) 한도 도달 처리: 신호 올리기·안내 문구·차단. 안내 답은 캐시하지 않는다",
     "wask/connect/status.py": "연결 계층(docs/36e) 로그인 상태와 인증 공급자 계약. 답의 내용을 만들지 않는다",
     "wask/connect/selection.py": "연결 계층(docs/36e) 선택 검증·적용. 고른 경로·모델은 답 캐시 서명의 앞부분으로 들어간다",
     "wask/connect/notices.py": "연결 계층(docs/36e) 고지 문안. 화면에만 쓰인다",
@@ -437,6 +439,7 @@ EPOCH_EXCLUDED = {
     "wask/executors/anthropic_messages.py": "Messages 전송 계층(claude.oauth). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
     "wask/executors/loop.py": "ToolLoop·LoopExecutor(claude.oauth). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
     "wask/executors/codex_cli.py": "Codex 실행기(codex.cli). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
+    "wask/executors/limits.py": "한도 신호의 공통 구조와 제공자별 정규화(docs/36a 4.4절). 실패 결과에만 쓰이고 실패는 캐시하지 않는다",
     "wask/executors/agy_cli.py": "agy 실행기(gemini.agy). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
     "wask/wowweb_mcp.py": "웹 문서 읽기 MCP 서버(wowweb). codex.cli·gemini.agy 어댑터만 붙인다(claude.cli 는 Claude 의 WebFetch). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 두 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
     "wask/tool_host.py": "도구 호스트(claude.oauth). 경로 서명 재료(ROUTE_SIG_FILES): 바이트가 그 경로의 답 캐시 서명 경로 id 에 들어간다(전역 epoch 가 아니다)",
@@ -1128,7 +1131,8 @@ class EventBus:
 
 SUMMARY_KEYS = ("qid", "n", "intent", "status", "cached", "conf", "t_recv", "t_done", "ms", "cost_usd",
                 "lines", "headline", "zone", "level", "class", "has_text", "err", "answers", "tiers_pending", "ttfa_ms",
-                "progress", "ttff_ms", "demoted", "gr", "stall", "salvaged", "heartbeat")
+                "progress", "ttff_ms", "demoted", "gr", "stall", "salvaged", "heartbeat",
+                "limit")      # 한도 도달 답: {reason, resets_at, scope, source, route, held?}(사유 코드·시각뿐, 원문·계정 없음)
 DETAIL_KEYS = SUMMARY_KEYS + ("question", "context", "report", "sources", "tools", "stages", "slots", "key_hash",
                               "turn", "history_turns", "entities", "rpc", "tier_runs", "link_conflict",
                               "progress_log", "steps", "facts", "grounding", "evidence_index", "stage_limits",
@@ -1864,6 +1868,31 @@ class AskService:
         if "wowdb" in tool and self._pass_wowdb and wowdb_used:
             self.wowdb_cb.report([{"ok": False, "pending": True, "tool": tool}], probe)
         self._say(f"멈춤 감지: {label} {stalled.get('waited_s')}초", level="warn")
+
+    def _limit_answer(self, job, rec, res) -> dict | None:
+        """실패 결과가 한도 신호(사용 한도·서버 혼잡, limit_hold.lift)이면 salvage·확인된 사실 대신 낼 안내 답(사유와 다시 쓸 수 있는 때, 다른 경로 고르는 법).
+        캐시·대화 이력에 넣지 않는다. 질의 기록에 `limit`(사유 코드·범위·리셋 시각·경로)을 남긴다. 한도가 아니면 None."""
+        if not isinstance(res, dict) or res.get("ok"):
+            return None
+        lim = limit_hold.lift(res)
+        if lim is None:
+            return None
+        route = getattr(self._job_route(job), "route", None)
+        view = {**lim.view(), "route": getattr(route, "id", None)}
+        if isinstance(res.get("limit"), dict) and res["limit"].get("held"):
+            view["held"] = True
+        if rec is not None:
+            rec["limit"] = view
+        self._nocache.add(job.qid)
+        self._say(f"{'서버 혼잡' if lim.reason == 'overloaded' else '사용 한도 도달'}({lim.reason}{', 차단 중' if view.get('held') else ''}): 안내로 답함",
+                  level="warn")
+        return {"ok": True, "lines": limit_hold.notice_lines(getattr(route, "label", ""), lim, time.time()), "conf": "low",
+                "src": "서버 혼잡" if lim.reason == "overloaded" else "사용 한도", "refs": [], "entities_used": {},
+                "meta": res.get("meta"), "fallback": True, "limit": view}
+
+    @staticmethod
+    def _limit_err(res) -> str:
+        return "overloaded" if (res.get("limit") or {}).get("reason") == "overloaded" else "rate_limited"
 
     def _salvage(self, job, rec, res: dict, prog) -> dict | None:
         """깊은 답이 끝나지 못했을 때 이미 모은 도구 결과만으로 짧은 답을 만든다(계약 25.2). 실패하면 None."""
@@ -2693,7 +2722,15 @@ class AskService:
                 if early is not None and not res.get("ok"):   # 줄은 이미 나갔다: 그 답을 최종으로(오류로 덮지 않음)
                     res = {**early["res"], "meta": res.get("meta")}
                     from_early = True
-                if prog is not None and not from_early:
+                limited = None if from_early else self._limit_answer(job, rec, res)
+                if limited is not None:      # 한도: salvage·확인된 사실 폴백 없이 사유 안내로 답한다(같은 경로를 다시 부르지 않는다)
+                    if prog is not None:
+                        prog.stop()
+                        self.deep_runs["n"] += 1
+                        self.deep_runs["fail"] += 1
+                    fallback_err = self._limit_err(limited)
+                    res = limited
+                if prog is not None and not from_early and limited is None:
                     prog.stop()
                     self.deep_runs["n"] += 1
                     stalled = res.get("stalled") if isinstance(res.get("stalled"), dict) else None
@@ -2718,7 +2755,7 @@ class AskService:
                             label, _ = stall_source(stalled.get("tool") or "")
                             res = {"ok": False, "error": "stall", "msg": f"{label} 응답이 없어 중단했습니다",
                                    "meta": res.get("meta")}
-                if not from_early:
+                if not from_early and limited is None:
                     self._attribute(res, prog)
                 if res.get("ok") and not res.get("fallback") and not from_early:  # 참조 토큰 검증 (계약 13.5)
                     try:
@@ -2729,7 +2766,7 @@ class AskService:
                         res["refs"], res["entities_used"] = [], {}
                     if not res.get("lines"):
                         res = {"ok": False, "error": "empty answer", "meta": res.get("meta")}
-                if not from_early and not (early is not None and res.get("lines") == early["lines"]):
+                if not from_early and limited is None and not (early is not None and res.get("lines") == early["lines"]):
                     self._ground(job, rec, res, prog)   # 근거 검증(관찰 모드): 답·신뢰도는 바꾸지 않는다. 줄을 먼저 쓸 때 검증했으면 다시 하지 않는다
                 sess = self.rpc.get(job.qid) if self.rpc is not None else None
                 if sess is not None and sess.n_calls:  # 실시간 게임 값을 쓴 답은 캐시하지 않는다
@@ -2958,6 +2995,16 @@ class AskService:
             if ok:
                 self.tier_ms[tier].append(ms)
             if st.final:
+                return
+            limited = None if ok or killed else self._limit_answer(job, rec, res)
+            if limited is not None:      # 한도: 다른 단계도 같은 경로라 끊고 사유 안내로 끝낸다(먼저 나간 빠른 답이 있으면 그 답을 유지)
+                other = "deep" if tier == "fast" else "fast"
+                if other not in st.done:
+                    st.kill(other)
+                if st.answers:
+                    self._multi_final(job, st, st.last_ok, self._limit_err(limited))
+                else:
+                    self._multi_final(job, st, limited, self._limit_err(limited))
                 return
             sec = round((time.time() - job.t_recv), 1)
             other = "deep" if tier == "fast" else "fast"
@@ -3449,9 +3496,10 @@ class AskService:
                     f"{written[-1] if written else '-'} ({len(written)}개)")
             self._say(f"{tag} {qid} {tail}", level="info" if ok else "error", pub=f"{tag} {qid} {tail}")
         mem = self._thread_by_qid.pop(qid, None)
-        if dash and ok and written:  # 게임에 실제로 전달한 턴만 대화 이력에 (계약 12.3)
+        limited = bool(res.get("limit"))     # 한도 안내 답은 대화 이력·스레드 메모리에 넣지 않는다(답이 아니다)
+        if dash and ok and written and not limited:  # 게임에 실제로 전달한 턴만 대화 이력에 (계약 12.3)
             self._add_turn(sid, {"intent": dash["intent"], "text": dash["question"]}, rec["lines"], ref_map(res))
-        if mem is not None and dash and written:  # 26.3: 슬롯을 쓴 뒤 스레드 메모리 기록(수 ms, 모델 호출 없음)
+        if mem is not None and dash and written and not limited:  # 26.3: 슬롯을 쓴 뒤 스레드 메모리 기록(수 ms, 모델 호출 없음)
             self._thread_turn(mem, qid, dash, res, rec, ok)
         if sess is not None:
             self.rpc.close(qid)

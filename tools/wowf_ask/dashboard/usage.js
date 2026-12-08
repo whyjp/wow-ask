@@ -165,6 +165,32 @@
     if (m.asOf) lines.push(m.stale ? `${m.asOf}(오래됨)` : m.asOf);
     return lines.join('\n');
   }
+  // 질의 기록의 한도 표지(record.limit: {reason, resets_at, scope, held?}). 짧은 글과 설명. 한도가 아니면 null
+  const LIMIT_REASON = { quota_exhausted: '한도 도달', rate_limited: '한도 도달', overloaded: '서버 혼잡' };
+  function limitBadge(limit, now) {
+    if (!limit || typeof limit !== 'object' || !LIMIT_REASON[limit.reason]) return null;
+    const short = LIMIT_REASON[limit.reason];
+    if (limit.reason === 'overloaded') return { short, long: '제공자 서버가 혼잡해 답하지 못했습니다', level: 'warn' };
+    const ra = limit.resets_at;
+    let long = '사용 한도에 도달해 답 대신 안내를 보냈습니다';
+    if (isNum(ra) && isNum(now) && ra > now) long += ` · ${fmtDate(ra)} 리셋(${fmtRemain(ra, now)})`;
+    if (limit.held) long += ' · 한도 동안 호출하지 않음';
+    return { short, long, level: 'danger' };
+  }
+  // 경로 상태(GET /api/providers 의 status: rate_limited 의 resets_at)의 한 줄: "사용 한도에 도달함 · 12/15 14:17 리셋(6일 16시간 뒤)"
+  function limitStatusText(st, now) {
+    const ra = st && st.resets_at;
+    const head = '사용 한도에 도달함';
+    return isNum(ra) && isNum(now) && ra > now ? `${head} · ${fmtDate(ra)} 리셋(${fmtRemain(ra, now)})` : head;
+  }
+  // playground 보내기 전 경고 한 줄: 사용량 조회가 그 경로의 막대 창이 한도에 닿았다고 알려 줄 때(보내기는 막지 않는다). 아니면 빈 글
+  function sendWarning(v, now) {
+    const m = viewModel(v, now);
+    if (m.state !== 'ok' || !m.limit || !m.main) return '';
+    const ra = m.main && v ? (orderWindows(v.windows).find((w) => w.id === v.binding) || {}).resets_at : null;
+    const when = isNum(ra) && isNum(now) && ra > now ? ` ${fmtDate(ra)}(${fmtRemain(ra, now)}) 리셋 예정입니다.` : '';
+    return `이 경로는 사용 한도에 도달했습니다.${when} 보내도 한도 안내만 받습니다.`;
+  }
   // 경로 id 로 경로의 보기 찾기. 응답의 routes 배열에서 한 경로를 고른다(없으면 null)
   function pickRoute(data, id) {
     const list = data && Array.isArray(data.routes) ? data.routes : [];
@@ -309,7 +335,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountHeader); else mountHeader();
 
   window.WaskUsage = Object.freeze({
-    subscribe, unsubscribe, get: () => U.data, nowSec: nowSrv, blockEl, lineEl,
+    subscribe, unsubscribe, get: () => U.data, nowSec: nowSrv, blockEl, lineEl, limitBadge, limitStatusText, sendWarning,
     pick: (id) => pickRoute(U.data, id), activeId: () => (U.data ? U.data.active : null),
   });
 })();

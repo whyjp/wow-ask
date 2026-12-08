@@ -129,7 +129,10 @@
       case 'logged_in': return [parts('로그인됨', expiryText(st), ver(st)), 'ok'];
       case 'expiring': return [parts('곧 만료', expiryText(st), ver(st)), 'warn'];
       case 'expired': return [parts('만료됨 · 다시 로그인 필요', ver(st)), 'err'];
-      case 'rate_limited': return [parts('구독 한도에 도달함', ver(st)), 'warn'];
+      case 'rate_limited': {    // 리셋 시각(status.resets_at)이 있으면 "사용 한도에 도달함 · 12/15 14:17 리셋(6일 16시간 뒤)"
+        const U = window.WaskUsage;
+        return [parts(U && U.limitStatusText ? U.limitStatusText(st, U.nowSec()) : '사용 한도에 도달함', ver(st)), 'warn'];
+      }
       case 'policy_blocked': return [parts('사용할 수 없음'), 'err'];
       case 'unavailable':   // 이 빌드에 이 경로의 어댑터가 없다(사유 adapter_missing). 로그인·확인·선택 버튼은 모두 꺼진다
         return [str(st.message) || (st.reason === 'adapter_missing' ? (r.id === 'claude.oauth' ? '이 빌드에는 Claude 구독 연결 어댑터가 없습니다' : '이 빌드에는 이 경로의 연결 어댑터가 없습니다') : '이 빌드에서는 쓸 수 없음'), 'idle'];
