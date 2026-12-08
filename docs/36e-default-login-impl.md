@@ -76,7 +76,7 @@
 | `claude.cli` | `anthropic` | Claude · 로컬 CLI | `cli_web` | `ClaudeCliExecutor`(현행) | `claude_cli`(현행 그대로) | `default` | 가능 | `권장` 배지(A-07) |
 | `gemini.agy` | `google` | Gemini · agy | `cli_owned` | `AgyCliExecutor` | `gemini_agy.<해시 8자>` | `default` | 관문 통과 뒤 | `확인 전` 배지. hard_isolation=False |
 | `codex.cli` | `openai` | OpenAI · Codex | `cli_web` | `CodexCliExecutor` | `codex_cli.<해시 8자>` | `default` | 관문 통과 뒤 | `확인 전` 배지. hard_isolation=False |
-| `openai.siwc` | `openai` | OpenAI · ChatGPT 로그인(SIWC) | `oauth_pkce` | `SiwcLoopExecutor`(`LoopExecutor` + Responses 전송) | `openai_siwc.<해시 8자>` | `experimental` | 관문 통과 뒤(그 전에는 개발 스위치를 켤 때만 어댑터가 있다) | `실험`·`확인 전` 배지. hard_isolation=True. [36g](36g-direct-oauth-agent.md) |
+| `openai.siwc` | `openai` | OpenAI · ChatGPT 로그인(SIWC) | `oauth_pkce` | `SiwcLoopExecutor`(`LoopExecutor` + Responses 전송) | `openai_siwc.<해시 8자>` | `experimental` | W7 승인 뒤(그 전에는 `ADAPTERS` False 라 `unavailable`) | `실험` 배지. hard_isolation=True. [36g](36g-direct-oauth-agent.md) |
 
 - 표시 순서는 사용자가 지시에 쓴 순서다(A-06). 36 C12 의 "Claude(기본) → Codex → Gemini" 와 다르다.
 - 이 빌드에서 Route 별로 구현된 범위는 12절이다. `claude.oauth` 는 `ADAPTERS` 가 False 라 어떤 경로로도 쓸 수 없다.
@@ -882,7 +882,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | B1 연결 계층 코어 | 구현됨 | Route 넷, 모델 단계 표, Gate, 오류 분류, 상태 캐시, `selection`, `ConnectRuntime`, `/api/providers*`, 질의별 스냅샷, 실행기 주입(epoch `8260843b4b69`) |
 | B2 `claude.cli` | 구현됨 | 찾기(`.exe` 만 질의), 자식 환경 거부 목록, Job Object, 웹 로그인(창 없는 자식, `web_login.py`)과 창 없는 로그아웃, 상태 판정, 실패 뒤 재확인, 명령줄 한도 거부, 가짜 CLI(`testdata/fake_cli/`) |
 | B3a OAuth 엔진·vault·갱신·어댑터 | 엔진 구현, Claude 어댑터 보류 | 엔진(PKCE, 루프백, DPAPI vault, 갱신 coordinator)과 SIWC 어댑터 상수가 있다(36g). `claude.oauth` 는 어댑터 (나)가 없어 `unavailable`(`adapter_missing`) |
-| SIWC `openai.siwc`(36g W1~W5) | 구현(개발 스위치 전용) | Responses 전송·`SiwcLoopExecutor`·SIWC 인증 공급자·모델 목록 규칙. `ADAPTERS["openai.siwc"]=DEV_ONLY` 라 `WASK_DEV_UNGATED` 에 `openai.siwc` 가 없으면 `unavailable`(`adapter_missing`). 가짜 서버로만 시험했고 실제 호출 관문(W7) 전이다 |
+| SIWC `openai.siwc`(36g W1~W5) | 구현(어댑터 꺼 둠) | Responses 전송·`SiwcLoopExecutor`·SIWC 인증 공급자·모델 목록 규칙. `ADAPTERS["openai.siwc"]=False` 라 `unavailable`(`adapter_missing`)이고, W7 승인 뒤 `ADAPTERS["openai.siwc"]=True` 로 전환한다. 가짜 서버로만 시험했다 |
 | B3b Messages 전송·`ToolLoop`·도구 호스트 | 구현됨 | 모의 Messages 서버(`testdata/mock_messages.py`)로 시험. 인증 공급자가 없어 실제 질의에는 연결되지 않는다 |
 | B4 FE·가드·트레이 | 구현됨 | 모델 선택 보기, `guardSetup`, `모델 선택…` 메뉴, 상태 줄 |
 | B5 Codex | 구현됨 | 웹 OAuth 로그인(창 없는 자식 프로세스, 인증 주소 `url`, `login_state`·취소), 성공 뒤 상태 캐시 기록, 로그아웃은 터미널 `codex logout`, 실행기(허용 항목 형식 밖 이벤트는 `isolation_violation`), 가짜 codex(`testdata/fake_cli/fake_codex.py`). 관문 전이라 활성 경로로 고를 수 없다 |

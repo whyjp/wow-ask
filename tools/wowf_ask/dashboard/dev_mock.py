@@ -1143,7 +1143,7 @@ def prov_reset(scenario="first", q=None):
     adapter = one("adapter", "1" if scenario in ("oauth", "allok") else "0") == "1"
     st = {"claude.oauth": _pst("logged_out" if adapter else "unavailable"), "claude.cli": _pst("logged_in", "2.1.332", days),
           "gemini.agy": _pst("unknown", checked=False), "codex.cli": _pst("not_installed"),
-          "openai.siwc": dict(_pst("unavailable"), message="이 빌드에는 OpenAI · ChatGPT 로그인(SIWC) 연결 어댑터가 없습니다.")}   # 개발 스위치 전용(36g W7 전)
+          "openai.siwc": dict(_pst("unavailable"), message="이 빌드에는 OpenAI · ChatGPT 로그인(SIWC) 연결 어댑터가 없습니다.")}   # ADAPTERS False(36g W7 전)
     sel, acks = {"route": None, "models": {}, "efforts": {}}, {}
     if scenario == "ready":
         sel["route"] = "claude.cli"

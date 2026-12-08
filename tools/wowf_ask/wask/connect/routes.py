@@ -49,7 +49,7 @@ ROUTES: tuple = (
           auth_impl="wask.connect.codex_auth:CodexAuth", executor_impl="wask.executors.codex_cli:CodexCliExecutor",
           cache_id="codex_cli", policy="default", selectable=True, settings_provider="codex", notice="transfer",
           hard_isolation=False),
-    # SIWC(Sign in with ChatGPT) 직접 호출(36g D1). 실제 호출 관문(36g W7) 전에는 개발 스위치로만 열린다(ADAPTERS 의 DEV_ONLY, GATE None)
+    # SIWC(Sign in with ChatGPT) 직접 호출(36g D1). 실제 호출 관문(36g W7)의 사용자 승인 전에는 ADAPTERS 가 False 다
     Route(id="openai.siwc", provider="openai", label="OpenAI · ChatGPT 로그인(SIWC)", auth="oauth_pkce",
           auth_impl="wask.connect.siwc_auth:SiwcAuth", executor_impl="wask.executors.openai_responses:SiwcLoopExecutor",
           cache_id="openai_siwc", policy="experimental", selectable=True, settings_provider="codex", notice="transfer",
@@ -73,16 +73,13 @@ ROUTE_SIG_FILES: dict = {
 GATE: dict = {
     "codex.cli": None,      # B5 가 관문 뒤 이 행만 고친다
     "gemini.agy": None,     # B6 가 관문 뒤 이 행만 고친다
-    "openai.siwc": None,    # 36g W7(사용자 승인 뒤 실제 로그인·질의) 뒤 이 행만 고친다
 }
 
 # 이 빌드에 들어 있는 인증 어댑터(Route id → 있음 여부). False 인 Route 는 상태 `unavailable`(사유 `adapter_missing`)이고
 # 선택·로그인·추론 세 시점 모두 Gate 가 거부한다. 어댑터가 붙으면 이 값 하나만 True 로 바꾼다.
-# DEV_ONLY 는 어댑터가 있지만 개발 스위치(WASK_DEV_UNGATED 에 그 Route id)가 켜졌을 때만 있는 것으로 본다(실제 호출 관문 전: 로그인·추론도 닫힌다).
-DEV_ONLY = "dev_only"
 ADAPTERS: dict = {
     "claude.oauth": False,      # (나) 어댑터는 사용자 판단 전까지 만들지 않는다(B3a 보류)
-    "openai.siwc": DEV_ONLY,    # 36g W7 관문을 통과하면 True
+    "openai.siwc": False,       # 코드는 있다. 36g W7(사용자 승인 뒤 실제 로그인·질의 확인) 뒤 True 로 바꾼다
 }
 
 # 배지 코드(화면 문구는 FE 가 정한다): experimental 실험, recommended 권장, unverified 확인 전, active 사용 중
@@ -118,9 +115,8 @@ def gate_passed(route_id: str) -> bool:
 
 
 def adapter_missing(route_id: str) -> bool:
-    """이 빌드에 그 Route 의 인증 어댑터가 없는가(DEV_ONLY 는 개발 스위치가 꺼져 있으면 없음)."""
-    v = ADAPTERS.get(route_id)
-    return v is False or (v == DEV_ONLY and route_id not in _dev_ungated())
+    """이 빌드에 그 Route 의 인증 어댑터가 없는가."""
+    return ADAPTERS.get(route_id) is False
 
 
 def selectable(route: Route) -> bool:

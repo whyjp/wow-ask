@@ -1,7 +1,7 @@
 # 36g. CLI 설치 없는 OAuth 에이전트 방식: 조사 결과와 설계 방향
 
 ## 문서 정보
-- 작성: 2026-12-08, 갱신 2026-12-09. 상태: **OpenAI SIWC 경로(`openai.siwc`)는 W1~W5 가 구현돼 있고(브랜치 `feat/siwc`) 실제 호출 관문(W7) 전이라 개발 스위치로만 열린다. Claude·Google 방향은 사용자 결정 대기.**
+- 작성: 2026-12-08, 갱신 2026-12-09. 상태: **OpenAI SIWC 경로(`openai.siwc`)는 W1~W5 가 구현돼 있고(브랜치 `feat/siwc`) 실제 호출 관문(W7) 전이라 `routes.ADAPTERS["openai.siwc"]=False` 로 꺼 두었다(W7 승인 뒤 True 로 바꾼다). Claude·Google 방향은 사용자 결정 대기.**
 - 상위 문서: [36-public-beta-plan](36-public-beta-plan.md). 관련 부록: [36a](36a-harness-executor.md)(하네스·실행기 경계), [36b](36b-login.md)(로그인·자격 증명), [36e](36e-default-login-impl.md)(경로·모델 선택·OAuth 계층 3절), [36f](36f-playground.md)(playground), [33](33-distribution-and-fe-shell.md) 7.1(의존성 추가 기준).
 - 사용자 요구(2026-12-08): claude 외 제공자(codex, agy)는 CLI 설치를 전제하지 않고, 서비스 단일 바이너리 안의 에이전트(SDK 방식: 직접 API 호출과 최소 도구 루프)가 OAuth 로그인만으로 동작하길 기대한다. opencode·hermes·Aside·pi 가 하는 패턴과 같은 방식을 기대한다. claude 는 구독 로그인 제한 권고 때문에 CLI 기반이고, claude 도 Claude Code 클라이언트 모방 OAuth 로 기능 자체는 구현되길 기대한다(36e A-06).
 - 확정된 결정(사용자, 2026-12-08): **OpenAI 는 Sign in with ChatGPT(SIWC) OAuth 직접 호출을 기본 경로로 하고, codex CLI 는 옵션 경로로 내린다.** 순서는 CLI 경로의 도구·웹 호출 보완(`wowweb` 웹 도구, codex MCP 자동 승인, agy 내장 도구 처리)을 확인한 뒤 OAuth 구현을 이어 간다.
@@ -114,7 +114,7 @@
 - `executors/openai_responses.py`(`openai.siwc`): `ResponsesTransport`(SSE, 중립 블록 변환, 오류·한도 분류)와 `SiwcLoopExecutor`(`LoopExecutor` 하위 클래스, 클래스 속성 `caps`·`route_id`, wowweb 의 `WebFetch` 별칭, heartbeat, 한도 신호를 `extras["timing"]["limit"]` 에 싣는다) `[관찰]`.
 - `tool_host.py`: MCP 서버를 프로세스 안에서 디스패치하고 확인되지 않은 서버만 stdio 자식으로 띄운다. `FACTORIES` 에 wowweb 가 있다(질의마다 새 객체라 호출 상한도 질의 단위).
 - `connect/oauth/{pkce,receive,vault,refresh,adapters}.py`: 공용 엔진. 루프백 `127.0.0.1` 독점 묶기·한 번 받고 닫기·5분, DPAPI vault(평문 폴백 없음), 만료 5분 전 갱신·프로세스 안 단일 실행·잠금 파일·잠금 뒤 다시 읽기(CAS)·저장 뒤 반환, SIWC 어댑터 상수. `connect/siwc_auth.py`: 로그인·상태·로그아웃·자격 증명 공급·모델 목록 `[관찰]`.
-- `connect/routes.py`: `openai.siwc`(`oauth_pkce`, 실행기 `SiwcLoopExecutor`, 고지 `transfer.openai`, policy `experimental`). `ADAPTERS["openai.siwc"]=DEV_ONLY` 라 `WASK_DEV_UNGATED` 에 `openai.siwc` 가 없으면 상태 `unavailable`(`adapter_missing`)이고 선택·로그인·추론 모두 막힌다. `GATE["openai.siwc"]=None` 이라 스위치를 켜도 배지는 `unverified` 다. `ROUTE_SIG_FILES` 는 `loop.py`, `openai_responses.py`, `tool_host.py`, `oauth/adapters.py`, `wowweb_mcp.py`. `claude.oauth` 는 `ADAPTERS=False`(A-44) 그대로다.
+- `connect/routes.py`: `openai.siwc`(`oauth_pkce`, 실행기 `SiwcLoopExecutor`, 고지 `transfer.openai`, policy `experimental`). `ADAPTERS["openai.siwc"]=False` 라 상태 `unavailable`(`adapter_missing`)이고 선택·로그인·추론 모두 막힌다. W7 에서 사용자가 승인한 실제 로그인·질의를 확인한 뒤 이 값을 True 로 바꾼다(시험은 이 값을 True 로 패치해 가짜 서버로 돈다). `ROUTE_SIG_FILES` 는 `loop.py`, `openai_responses.py`, `tool_host.py`, `oauth/adapters.py`, `wowweb_mcp.py`. `claude.oauth` 는 `ADAPTERS=False`(A-44) 그대로다.
 - `connect/model_tiers.py`: `openai.siwc` 규칙(API 목록, `parse_siwc` = codex 목록 파서 + `supported_in_api` 거짓 제외, 계열 luna·sol·astra, 깊이 `param`, 모델 필수, 기본 단계는 미디엄).
 - `usage.py`: `openai.siwc` 는 수집기가 없어 `source=none`·`unsupported` 이고 보기에 `manage_url`(ChatGPT 사용량 화면)을 싣는다([36h](36h-subscription-usage.md)).
 - CLI 어댑터: `claude_cli.py`(유지), `codex_cli.py`(옵션 경로), `agy_cli.py`.
@@ -189,11 +189,11 @@
 |---|---|---|---|
 | W1 | ToolLoop 중립화 | 구현(중립 계약 = 현행 블록 모양, 변환은 전송) | 기존 루프 시험 회귀 없음 |
 | W2 | `openai_responses.py` | 구현 | 모의 Responses 서버(`testdata/mock_responses.py`): 본문 모양·미지원 필드, 도구 호출 왕복, 암호화 추론 되돌리기, 401 갱신, 429·`subscription_sharing_*` 분류, 스트림 중 실패, incomplete, 무이벤트 한도, 리다이렉트·출처 거부, 취소, heartbeat |
-| W3 | SIWC 인증, Route `openai.siwc` | 구현(개발 스위치 전용) | 모의 인증 서버(`testdata/mock_oauth.py`)와 가짜 브라우저: 등록·재로그인 파라미터, 교환 전 저장, state·client_id·nonce·계정 불일치, 플랜 scope 없음, 갱신 교체·CAS·단일 실행, `invalid_grant`, 폐기, 포트 점유, DPAPI 실패, 스위치 행렬 |
+| W3 | SIWC 인증, Route `openai.siwc` | 구현(`ADAPTERS` False 로 꺼 둠) | 모의 인증 서버(`testdata/mock_oauth.py`)와 가짜 브라우저: 등록·재로그인 파라미터, 교환 전 저장, state·client_id·nonce·계정 불일치, 플랜 scope 없음, 갱신 교체·CAS·단일 실행, `invalid_grant`, 폐기, 포트 점유, DPAPI 실패, `ADAPTERS` 스위치 행렬 |
 | W4 | `/v1/models` → `model_tiers` | 구현 | 가짜 목록(visibility·supported_in_api·깊이) |
 | W5 | wowweb 프로세스 안 생성 + `WebFetch` 별칭 | 구현 | 차단 대상·호출 상한·원래 이름 거부 |
 | W6 | `cli_locate` 가 동봉 claude 를 찾게 함(D2 결정 뒤) | 대기 | 가짜 설치 폴더 |
-| W7 | 실제 호출 관문 | 대기(사용자 승인) | SIWC 로그인 1회와 질의 3~5개(도구, 구조화 답, 웹, 취소, 한도 표시). 결과를 `routes.GATE` 에 기록하고 `ADAPTERS` 를 True 로 |
+| W7 | 실제 호출 관문 | 대기(사용자 승인) | SIWC 로그인 1회와 질의 3~5개(도구, 구조화 답, 웹, 취소, 한도 표시). 결과를 기록하고 `routes.ADAPTERS["openai.siwc"]` 를 True 로 |
 
 시험은 모두 127.0.0.1 가짜 서버로만 돈다. 시험 모듈은 네트워크 가드(`testdata/net_guard.py`)로 루프백 밖 이름 해석·접속을 막는다. 표시 조건(2.1)의 화면 문구("Continue with ChatGPT", "Using ChatGPT plan", "Manage usage")는 FE 묶음이 맡는다(D7).
 
