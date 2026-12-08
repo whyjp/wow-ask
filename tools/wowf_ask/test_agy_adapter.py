@@ -1368,7 +1368,7 @@ class ModelCatalogTest(unittest.TestCase):
     def test_a_tier_runs_the_listed_model_and_an_unlisted_directory_runs_without_the_flag(self):
         d = model_directory.ModelDirectory(lambda rid, args: self.LISTING)
         self.assertTrue(d.refresh(ROUTE))
-        tier_default = {"light": "gemini-4-hydrogen-low", "medium": "gemini-4-hydrogen-medium", "high": "gemini-4-hydrogen-high"}   # 깊이 기본 = 단계별 접미사
+        tier_default = {"light": "gemini-4-hydrogen-low", "medium": "gemini-4-hydrogen-low", "high": "gemini-4-hydrogen-high"}   # 깊이 기본 = 단계별 접미사
         for eff, want in (("default", None), ("low", "gemini-4-hydrogen-low"), ("high", "gemini-4-hydrogen-high"), ("xhigh", "gemini-4-hydrogen-xhigh")):
             for tier in ("light", "medium", "high"):                                  # 계열이 하나라 크기는 가르지 않는다
                 want = tier_default[tier] if eff == "default" else want

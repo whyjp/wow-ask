@@ -631,12 +631,12 @@
     if (!file) return h('span', { class: cls, 'aria-hidden': 'true', text: str(r.label).trim().charAt(0).toUpperCase() });
     return h('span', { class: `${cls} pv-ic-logo`, 'aria-hidden': 'true' }, h('img', { class: 'pv-ic-img', src: `/static/${file}`, alt: '', width: 20, height: 20 }));
   }
-  // 단계가 가리키는 모델 이름(작은 글씨). 해석하지 못했거나 기본 단계면 제공자 기본이라는 사실만 보인다. 모델이 필수인 경로(unresolved)는 확인 전이라고 보인다.
+  // 단계가 가리키는 모델 이름(작은 글씨). 해석하지 못했거나 기본 단계면 서버가 준 이름(없으면 제공자 기본)만 보인다. 모델이 필수인 경로(unresolved)는 확인 전이라고 보인다.
   function resText(m) {
     const x = m && m.resolved;
     if (!x || typeof x !== 'object') return '';
     if (x.source === 'unresolved') return '확인 전';
-    if (x.source === 'default' || x.source === 'fallback' || !x.model) return '제공자 기본';
+    if (x.source === 'default' || x.source === 'fallback' || !x.model) return str(x.label) || '제공자 기본';
     return str(x.label) || str(x.model);
   }
   // 고른 단계의 해석 상태 한 줄(모델을 못 찾았거나 목록이 낡았을 때만)
@@ -646,7 +646,7 @@
     const x = m && m.resolved;
     if (!x || typeof x !== 'object') return '';
     const parts = [];
-    if (x.source === 'fallback' && cur !== 'default') parts.push('고른 단계의 모델을 확인하지 못해 제공자 기본으로 실행됩니다.');
+    if (x.source === 'fallback' && cur !== 'default') parts.push(`고른 단계의 모델을 확인하지 못해 ${str(x.label) ? `${str(x.label)}로` : '제공자 기본으로'} 실행됩니다.`);   // 서버가 준 이름은 '…깊이'처럼 받침 없이 끝난다
     if (x.source === 'unresolved') parts.push('고른 단계의 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 받으세요. 그 전에는 질문이 거부됩니다.');
     if (x.stale) parts.push('모델 목록을 새로 받지 못했습니다.');
     return parts.join(' ');
