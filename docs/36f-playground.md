@@ -427,8 +427,8 @@
 
 ### 5.3 앵커 불변 논증과 영향 평가
 
-- 앵커 값(통합 브랜치 `a6a47b6`) `[관찰]`: `SYSTEM_PROMPT` sha12 `62daab772287`(`test_prompt_hashes` 통과), `CACHE_SCHEMA 2`, `EPOCH_SERVICE_NAMES` 본문 해시 **`5cda3634d7f72b34`**, 답 캐시 epoch(DB 없음, 빈 위키 폴더 재료) **`8260843b4b69`**(`test_playground` 의 `EPOCH_BASELINE`).
-- 36c 3.3·12절이 적은 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7`·`4adc5ed`·`51d0d53` 에서 같은 계산이 내는 값이다. 정리 커밋 `a88c39d`(stale 문서·이력 주석 제거, "동작 변경 없음") 이후의 본문 해시는 `5cda3634d7f72b34` 이고, 해시되는 메서드 본문의 주석이 지워진 것으로 보인다 `[추정]`. 통합 브랜치의 epoch `8260843b4b69` 는 36e B1 의 실행기 주입 커밋(`claude_runner.py`·`prompts.py`)을 포함한 값이다 `[관찰]`. 이 문서의 불변 조건은 "구현 착수 때의 기준 값에서 바뀌지 않는다"이고, 지금 기준은 위 `[관찰]` 값이다.
+- 앵커 값(통합 브랜치 `a6a47b6`) `[관찰]`: `SYSTEM_PROMPT` sha12 `62daab772287`(`test_prompt_hashes` 통과), `CACHE_SCHEMA 2`, `EPOCH_SERVICE_NAMES` 본문 해시 **`5cda3634d7f72b34`**, 답 캐시 epoch(DB 없음, 빈 위키 폴더 재료) **`d80aacc87d2d`**(`test_playground` 의 `EPOCH_BASELINE`).
+- 36c 3.3·12절이 적은 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7`·`4adc5ed`·`51d0d53` 에서 같은 계산이 내는 값이다. 정리 커밋 `a88c39d`(stale 문서·이력 주석 제거, "동작 변경 없음") 이후의 본문 해시는 `5cda3634d7f72b34` 이고, 해시되는 메서드 본문의 주석이 지워진 것으로 보인다 `[추정]`. epoch `d80aacc87d2d` 는 36e 의 실행기 주입(`claude_runner.py`·`prompts.py`)과 claude.cli 추론 깊이 인자(`executors/claude_cli.py`·`claude_runner.py`)를 포함한 값이다 `[관찰]`. 이 문서의 불변 조건은 "구현 착수 때의 기준 값에서 바뀌지 않는다"이고, 지금 기준은 위 `[관찰]` 값이다.
 - epoch 재료는 `CACHE_SCHEMA`, `EPOCH_FILES` 의 이름과 바이트, `service.py` 안 `EPOCH_SERVICE_NAMES` 의 소스 구간, DB 크기·수정 시각, 위키 최신 수정 시각이다 `[관찰]` `compute_cache_epoch`. G1~G3·G4a 는 이 가운데 어느 것도 바꾸지 않는다. 새 모듈은 `EPOCH_EXCLUDED` 에 넣는다(`test_cache_route.EpochMaterialTest` 가 새 모듈의 분류를 요구한다 `[관찰]` 주석).
 - 호출 순서: playground 질의도 `_work` 의 같은 순서(`_attribute` → `_finalize` → `_ground` → `cache.put`)를 지난다. 입구는 그 순서를 바꾸지 않고 큐에만 넣는다. 그래서 `CACHE_SCHEMA` 를 올릴 이유가 없다 `[추정]`.
 - 각 묶음 병합 전 확인 명령(36c 3.3 과 같은 식): `tools/wowf_ask` 에서 `python -X utf8 -m unittest test_prompt_hashes test_cache_route test_argv_golden test_rawloop_golden test_executor_boundary`, 그리고 36c 3.3 의 `EPOCH_SERVICE_NAMES` 본문 해시 한 줄 명령의 출력이 착수 때 기준 값(지금 `5cda3634d7f72b34`)과 같은지.

@@ -150,7 +150,7 @@ class Executor(Protocol):
 | 도구 목록 | `--tools` + `--allowedTools`(987-996) | `RunRequest.tools` | 넣고 빼는 논리(987-991)는 하네스의 `select_tools()`, 플래그 변환은 어댑터 |
 | MCP 서버 | `--mcp-config` JSON + `--strict-mcp-config`(793-799) | `RunRequest.mcp_servers` | JSON 형식과 플래그는 어댑터. 어떤 서버를 붙일지(46-54, 787-799 앞부분)는 하네스 |
 | 구조화 출력 | `--json-schema`(838, 1001) | `RunRequest.schema` | 플래그와 `StructuredOutput` 재시도 해석은 어댑터 |
-| 모델 | `--model haiku`(45) | `RunRequest.model` | 모델은 단계(`default`·`light`·`medium`·`high`)로 고르고 구체 모델은 연결 계층이 질의 때 정해 넣는다(36e 2.5). 어댑터는 `None` 이면 인자를 붙이지 않는다. 추론 깊이는 `RunRequest` 에 넣지 않는다: 실행 인자로 거는 어댑터(`codex_cli`)만 생성자·`for_runtime` 의 `effort` 로 받는다(36e 2.5 추론 깊이) |
+| 모델 | `--model haiku`(45) | `RunRequest.model` | 모델은 단계(`default`·`light`·`medium`·`high`)로 고르고 구체 모델은 연결 계층이 질의 때 정해 넣는다(36e 2.5). 어댑터는 `None` 이면 인자를 붙이지 않는다. 추론 깊이는 `RunRequest` 에 넣지 않는다: 실행 인자로 거는 어댑터(`codex_cli`, `claude_cli`)만 생성자·`for_runtime` 의 `effort` 로 받는다(`claude_cli.build_argv(req, effort=None)` 는 깊이가 없으면 이전 argv 와 같다)(36e 2.5 추론 깊이) |
 | 턴·예산 | `--max-turns`, `--max-budget-usd`(839, 1002-1006) | `max_turns`, `budget_usd` | 플래그는 어댑터. 지원하지 않는 CLI 는 하드 상한에 맡긴다 |
 | 제한시간 | `timeout`(하드 상한), `stall_limits`(워치독), 환경 변수 `MCP_TOOL_TIMEOUT`(1919, 2367) | 하드 상한·워치독은 하네스, `tool_timeout_s` | 환경 변수 이름은 어댑터 |
 | 취소 | `proc_holder` 의 Popen 과 `.kill()`(1898, `service.py` 1346-1355) | `CancelToken` | 프로세스 트리 종료는 어댑터(36b 7절) |
