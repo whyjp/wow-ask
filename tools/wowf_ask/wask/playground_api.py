@@ -4,9 +4,9 @@
 
 | 요청 | 종류 | 응답 |
 |---|---|---|
-| `POST /api/playground/ask` | 쓰기(본문 4KB, 키 한도 6회/60초) | 202 `{qid, session, status, queue, ctx_label, tools}` |
+| `POST /api/playground/ask` | 쓰기(본문 4KB, 키 한도 6회/60초) | 202 `{qid, session, status, queue, ctx_label, tools}` (`ctx` 없는 질의의 `ctx_label` 은 null, `options.local_data` 로 로컬 DB 도구를 뺀다) |
 | `POST /api/playground/cancel` `{"qid"}` | 쓰기(본문 256B) | 200 `{qid, result}` (`skipped`·`suppressed`·`finished`·`unknown`) |
-| `GET /api/playground/capabilities` | 읽기 | 지금 붙을 도구와 이유 |
+| `GET /api/playground/capabilities` | 읽기 | 지금 붙을 도구와 이유, 실행기 준비 상태(`executor.ready`·`reason`, `connect{ready, setup, routes[]}`), 로컬 데이터(`local_data{present, reason, toggle}`) |
 | `GET /api/playground/sessions` | 읽기 | `[{session, turns, last_qid, t}]`(질문 원문 없음) |
 | `GET /api/playground/trace/<qid>[?raw=1]` | 읽기 | `{qid, prompt, events[], truncated, dropped}` (입구가 낸 질의 ID 만, 그 밖은 404) |
 
@@ -14,7 +14,8 @@
 (`wask.playground_trace`). 이 모듈은 SSE 를 따로 열지 않는다.
 
 오류 응답은 `{"error": <코드>, "message": <한국어 한 줄>[, "field": <이름>]}` 이고 질문 원문을 되풀이하지 않는다.
-감사 로그(`wask.audit_log`)에는 action(`playground_ask`·`playground_cancel`)과 결과 코드만 남는다: 질문·질의 ID·세션 코드는 받는 자리가 없다.
+감사 로그(`wask.audit_log`)에는 action(`playground_ask`·`playground_cancel`)과 결과 코드, 경로를 지정한 ask 의 경로 id(`provider`)만 남는다:
+질문·질의 ID·세션 코드·모델은 받는 자리가 없다.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from collections import namedtuple
 from urllib.parse import parse_qs, urlsplit
 
 import wask.playground as playground
+from wask.connect import routes
 
 PREFIX = "/api/playground"
 ASK_BODY = 4 * 1024
@@ -86,6 +88,13 @@ def _ask(pg, body) -> tuple:
         return _err(playground.PlaygroundError("internal"))
 
 
+def _audit_route(body) -> str | None:
+    """감사 줄의 `provider` 자리에 넣을 경로 id: 매니페스트에 있는 id 만(질문·모델·그 밖의 값은 받는 자리가 없다)."""
+    opts = body.get("options") if isinstance(body, dict) else None
+    rid = opts.get("route") if isinstance(opts, dict) else None
+    return rid if routes.get(rid) is not None else None
+
+
 def _cancel(pg, body) -> tuple:
     if not isinstance(body, dict) or set(body) != {"qid"}:
         return _bad("body")
@@ -138,5 +147,6 @@ def handle(handler, method: str, path: str, body, req_id) -> bool:
     if w is None or pg is None:
         return False
     code, out = (_ask if w.action == "playground_ask" else _cancel)(pg, body)
-    handler.finish_write(w.action, req_id, code, out)
+    rid = _audit_route(body) if w.action == "playground_ask" else None
+    handler.finish_write(w.action, req_id, code, out, {"provider": rid} if rid else None)
     return True

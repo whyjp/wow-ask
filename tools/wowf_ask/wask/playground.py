@@ -5,7 +5,11 @@
 
 - `SlotGate`: `svc.slots` 를 감싸 playground 질의의 슬롯 쓰기를 버린다(슬롯 번호 0, 등록한 질의 ID).
 - `Entrance`: 세션·질의 ID 발급, 질의 조립·검증, 캐시·예산 판정, 큐 넣기, 취소(시작 전 건너뜀·결과 억제), 세션 이력.
-- `capabilities(svc)`: 지금 붙을 도구와 이유.
+  `options.route`(+`options.model`)가 있으면 접수 시점에 연결 계층(`svc.router.resolve`)으로 경로·모델·실행기를 한 번 고정해 `Job.route` 에 넣는다
+  (매 추론 전 Gate 를 지나지 못하면 409, 답 캐시는 읽지도 쓰지도 않는다, 36f P-17·P-24).
+  `ctx` 를 보내지 않은 질의는 가정 캐릭터 없이 자리표시자(`BARE`)로 하네스에 들어가고(하네스가 네 값을 필수로 받는다), 로컬 DB 도구의 캐릭터 고정 인자는 뺀다.
+  `options.local_data=false` 면 실행 함수 호출에서 `local_mcp` 를 뺀다(`_shaped`). 앵커 파일은 건드리지 않는다.
+- `capabilities(svc)`: 지금 붙을 도구와 이유, 실행기 준비 상태(`connect`: 활성 선택의 준비 여부와 경로별 Gate 결과), 로컬 데이터(`local_data`).
 - `python -m wask.playground ask "질문" [--fake] [--ctx race=Orc,...] [--json]`: 브라우저 없이 한 건을 처리한다.
 
 트레이스(`playground_trace.TraceStore`)는 입구가 질의의 `Job.route` 에 tap 을 넣어 모은다. HTTP·SSE 처리는 `wask.playground_api`(묶음 G2)다.
@@ -16,6 +20,7 @@ from __future__ import annotations
 import argparse
 import collections
 import dataclasses
+import functools
 import json
 import re
 import secrets
@@ -25,6 +30,10 @@ import time
 from pathlib import Path
 
 import wask.claude_runner as claude_runner
+from wask.connect import errors as connect_errors, routes as connect_routes
+from wask.connect.errors import ConnectError
+from wask.connect.gate import GateResult
+from wask.connect.runtime import adapter_missing_message, infer_code
 from wask.playground_trace import TraceStore, prompt_summary
 
 PREFIX = "PL0"                                   # 애드온 질의 ID 알파벳에는 0 과 L 이 없어 애드온이 이 접두를 만들 수 없다
@@ -41,12 +50,16 @@ PENDING_TOTAL = 4
 SESSIONS_MAX = 50
 GATE_GRACE_S = 10.0                              # 끝난 질의의 쓰기 차단을 유지하는 시간(진행 레코드의 늦은 쓰기)
 INTENTS = ("ask", "hunt", "growth")
-ASSUMED = {"race": "Human", "faction": "Alliance", "class": "WARRIOR", "level": 60}
+ASSUMED = {"race": "Human", "faction": "Alliance", "class": "WARRIOR", "level": 60}   # ctx 를 보냈지만 캐릭터 값이 빠진 항목의 기본값
+# ctx 를 보내지 않은 질의(질의-답변 채팅)가 하네스에 넣는 자리표시자. 하네스(`validate_query`·`build_prompt`)가 네 값을 필수로 받아
+# 줄을 항상 만들기 때문에 값을 비울 수 없다. 실제 종족·진영·직업이 아니라서 로컬 DB 도구의 고정 인자(--race 등)로는 넘기지 않는다.
+BARE = {"race": "Unknown", "faction": "Unknown", "class": "Unknown", "level": 60}
+PINNED_LOCAL_FLAGS = ("--faction", "--race", "--class", "--level")      # `AskService.local_mcp_for` 가 질의의 캐릭터로 붙이는 인자
 CTX_KEYS = ("race", "faction", "class", "level")
 META_KEYS = ("zone", "subzone", "xp", "spec")
 REQ_KEYS = ("session", "intent", "text", "ctx", "options")
 OPTION_DEFAULTS = {"cache_read": False, "cache_write": False, "persona": True, "followup": True,
-                   "route": None, "model": None}
+                   "route": None, "model": None, "local_data": True}
 CTX_LABEL_HEAD = "가정 캐릭터(게임 정보 아님)"
 FINAL = ("done", "error")
 
@@ -55,7 +68,7 @@ USES = ("_new_record", "_finish", "_nocache", "_jobs_cv", "jobs", "lock", "giveu
         "store", "cache", "cache_route", "cache_epoch", "cache_misses", "costs", "daily_usd", "paused", "persona",
         "names", "_apply_local", "_log_quests", "_link_sources", "_drop_ko_missing", "stats", "current", "slots",
         "local", "local_mcp", "wiki_mcp", "wowdb_cb", "lexicon", "_pass_wowdb", "_pass_local", "_pass_wiki",
-        "last_frame_t", "_say", "ask_fn", "deep_timeout", "start", "stop", "_snapshot_route", "bus")
+        "last_frame_t", "_say", "ask_fn", "deep_timeout", "start", "stop", "_snapshot_route", "bus", "router")
 
 MESSAGES = {
     "bad_query": "질문 형식이 올바르지 않습니다: {field}",
@@ -63,25 +76,47 @@ MESSAGES = {
     "busy": "이 대화의 앞 질문이 아직 끝나지 않았습니다.",
     "queue_full": "playground 대기 질문이 많습니다. 잠시 뒤 다시 보내세요.",
     "internal": "질문을 접수하지 못했습니다. 서비스 로그를 확인하세요.",
+    "setup_required": "연결 설정이 끝나지 않았습니다. 모델 선택에서 경로를 고르고 로그인하세요.",
+    "route_unsupported": "이 서비스에는 경로 지정을 받는 연결 계층이 없습니다.",
+    "invalid": "경로 지정 값이 올바르지 않습니다: {field}",
 }
-STATUS = {"bad_query": 400, "paused": 409, "busy": 409, "queue_full": 409, "internal": 500}
+STATUS = {"bad_query": 400, "paused": 409, "busy": 409, "queue_full": 409, "internal": 500, "setup_required": 409,
+          "route_unsupported": 409, "invalid": 400}
+GATE_STATUS = 409                                # 경로 지정 질의가 Gate 를 지나지 못한 거부(코드는 연결 계층의 것)
 FIELD_MAX = 40                                   # 오류 field 에 넣는 이름의 최대 길이(요청의 키 이름이 들어갈 수 있다)
 
 
 class PlaygroundError(Exception):
     """입구의 거부. code 는 docs/36f 2.2 의 오류 코드, status 는 HTTP 상태(G2 가 쓴다). 본문에 질문 원문을 넣지 않는다."""
 
-    def __init__(self, code: str, field: str | None = None):
+    def __init__(self, code: str, field: str | None = None, *, status: int | None = None, message: str | None = None,
+                 extra: dict | None = None):
         field = None if field is None else str(field)[:FIELD_MAX]
-        self.code, self.field, self.status = code, field, STATUS[code]
-        self.message = MESSAGES[code].format(field=field or "")
+        self.code, self.field = code, field
+        self.status = STATUS[code] if status is None else status
+        self.message = message or MESSAGES[code].format(field=field or "")
+        self.extra = dict(extra or {})           # 경로 id·사유·고지 식별자처럼 비밀이 아닌 값만
         super().__init__(self.message)
 
     def as_dict(self) -> dict:
         out = {"error": self.code, "message": self.message}
         if self.field:
             out["field"] = self.field
+        out.update(self.extra)
         return out
+
+    @classmethod
+    def gate(cls, route_id: str, reason: str, detail: dict | None = None) -> "PlaygroundError":
+        """경로 지정 질의가 매 추론 전 Gate 를 지나지 못했다: 409 와 연결 계층의 사유 코드(`wask/connect/errors.py`)를 그대로 쓴다.
+        고지가 없거나 낡아서 막힌 경우(Gate 가 `policy_blocked` 와 고지 정보를 함께 준다)는 `notice_required` 로 말한다."""
+        extra: dict = {"route": route_id}
+        code = infer_code(GateResult(False, reason or connect_errors.POLICY_BLOCKED, detail))
+        if code == "notice_required":
+            extra["notice"] = {"group": detail["group"], "key": detail.get("key"), "version": detail["version"]}
+        elif code == connect_errors.ADAPTER_MISSING:
+            return cls(code, status=GATE_STATUS, message=adapter_missing_message(route_id), extra=extra)
+        msg = connect_errors.MESSAGES.get(code) or connect_errors.API_MESSAGES.get(code) or "이 경로는 지금 사용할 수 없습니다."
+        return cls(code, status=GATE_STATUS, message=msg, extra=extra)
 
 
 def _service_module(svc):
@@ -159,6 +194,12 @@ class Session:
         self.active: str | None = None  # 대기·실행 중 질의 ID
         self.last_qid: str | None = None
         self.t = time.time()
+
+
+def _route_label(res) -> str:
+    """로그·화면용 `경로|모델` 한 토큰(카탈로그 값만 들어간다)."""
+    r = getattr(res, "route", None)
+    return f"{getattr(r, 'id', '-')}|{getattr(res, 'model', None) or '-'}"
 
 
 def ctx_label(q: dict, sv) -> str:
@@ -249,16 +290,21 @@ class Entrance:
             if k not in OPTION_DEFAULTS:
                 raise PlaygroundError("bad_query", f"options.{k}")
             if k in ("route", "model"):
-                if v is not None:          # 질의 단위 경로 지정은 36e B1 병합 뒤(묶음 G6)
+                if v is not None and not isinstance(v, str):
                     raise PlaygroundError("bad_query", f"options.{k}")
             elif not isinstance(v, bool):
                 raise PlaygroundError("bad_query", f"options.{k}")
             out[k] = v
+        if out["route"] is not None and connect_routes.get(out["route"]) is None:
+            raise PlaygroundError("invalid", "options.route")           # 매니페스트에 없는 경로 id
+        if out["model"] is not None and out["route"] is None:
+            raise PlaygroundError("bad_query", "options.model")         # 모델은 경로와 함께만 받는다
         return out
 
     @staticmethod
-    def _query_input(req: dict) -> dict:
-        """요청 → `validate_query` 입력. 컨텍스트 값은 하네스 규칙이 검사하고, 받는 메타는 지역·하위 지역·경험치·특성뿐이다(P-02)."""
+    def _query_input(req: dict) -> tuple:
+        """요청 → (`validate_query` 입력, ctx 없음 여부). 컨텍스트 값은 하네스 규칙이 검사하고, 받는 메타는 지역·하위 지역·경험치·특성뿐이다(P-02).
+        ctx 가 없거나 비어 있으면 ctx 없음(`bare`): 캐릭터 자리는 `BARE` 자리표시자이고 메타는 없다. ctx 를 보냈으면 빠진 캐릭터 값만 `ASSUMED` 로 채운다."""
         intent = req.get("intent", "ask")
         if intent not in INTENTS:
             raise PlaygroundError("bad_query", "intent")
@@ -270,10 +316,11 @@ class Entrance:
         for k in ctx:
             if k not in CTX_KEYS + META_KEYS + ("preset",):
                 raise PlaygroundError("bad_query", f"ctx.{k}")
+        bare = not ctx
         qi = {"intent": intent, "locale": "koKR"}
         for k in CTX_KEYS:
             v = ctx.get(k)
-            qi[k] = ASSUMED[k] if v is None or v == "" else v
+            qi[k] = (BARE if bare else ASSUMED)[k] if v is None or v == "" else v
         qi["meta"] = {k: ctx[k] for k in META_KEYS if ctx.get(k) not in (None, "")}
         if intent == "ask":
             text = req.get("text")
@@ -282,7 +329,7 @@ class Entrance:
             if len(text) > TEXT_MAX:
                 raise PlaygroundError("bad_query", "text")
             qi["text"] = text
-        return qi
+        return qi, bare
 
     def _session_for(self, code) -> Session:
         if code is None or code == "":
@@ -330,7 +377,7 @@ class Entrance:
             if k not in REQ_KEYS:
                 raise PlaygroundError("bad_query", k)
         opts = self._options(req)
-        qi = self._query_input(req)
+        qi, bare = self._query_input(req)
         with self._lock:
             self._reconcile()
             if svc.paused:              # 트레이의 "질문 처리 멈춤"을 존중한다(P-12)
@@ -353,6 +400,8 @@ class Entrance:
                 q = claude_runner.validate_query(qi)
             except claude_runner.QueryError as e:
                 raise PlaygroundError("bad_query", str(e).split(" ", 1)[0]) from None
+            self._guard_setup()
+            target = self._target(opts)     # 경로 지정 질의: 접수 시점의 경로·모델·실행기 스냅샷(P-24). 거부는 세션·질의 ID 를 만들기 전에
             s = self._session_for(code)
             qid = self._next_qid(s)
             self.gate.block(qid)        # _finish 에 닿을 수 있는 어느 경로보다 먼저
@@ -367,15 +416,17 @@ class Entrance:
                 txt = f" 질문 {len(q['text'])}자" if q.get("text") else ""
                 if q.get("history"):
                     txt += f" 이력 {len(q['history'])}턴"
+                if target is not None:
+                    txt += f" 경로 {_route_label(target)}"      # 경로 id 와 모델만(카탈로그 값)
                 svc._say(f"playground 질의 수신 {qid} {q['intent']}{txt}", pub=f"playground 질의 수신 {qid} {q['intent']}{txt}")
-                self._admit(qid, sid, q, key, t_recv, opts)
+                self._admit(qid, sid, q, key, t_recv, opts, target, bare)
             except Exception as e:
                 self._abort(qid, sid, q, key, t_recv, e)
                 raise PlaygroundError("internal") from e
             self._reconcile()
             return {"qid": qid, "session": s.code, "status": rec["status"],
                     "queue": {"pending": svc.jobs.qsize(), "running": 1 if svc.current else 0},
-                    "ctx_label": ctx_label(q, sv), "tools": capabilities(svc)["tools"]}
+                    "ctx_label": None if bare else ctx_label(q, sv), "tools": _tools(svc, opts)}
 
     def _abort(self, qid, sid, q, key, t_recv, exc) -> None:
         """접수 도중 예외: 기록을 오류(internal)로 끝내 세션·대기 수가 풀리게 한다. 큐에는 넣지 않은 상태다.
@@ -397,16 +448,56 @@ class Entrance:
         svc._nocache.discard(qid)
         self._reconcile()
 
-    def _admit(self, qid, sid, q, key, t_recv, opts) -> None:
-        """`on_q` 의 캐시 판정·예산·큐 넣기와 같은 순서. 맥락 의존 질의는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다(36f 2.1 의 7)."""
+    def _guard_setup(self) -> None:
+        """첫 실행 가드(36e A-05, 36f 8절): 연결 계층이 있고 준비 상태가 거짓이면 409 `setup_required`(사유는 `reason`).
+        경로를 지정한 질의에도 같이 적용한다. 연결 계층이 없는 서비스(가짜 실행기·시험)와 준비 상태를 내지 못하는 계층은 막지 않는다."""
+        fn = getattr(getattr(self.svc, "router", None), "readiness", None)
+        if fn is None:
+            return
+        try:
+            rd = fn()
+        except Exception as e:
+            raise PlaygroundError("internal") from e
+        if not rd["ready"]:
+            raise PlaygroundError("setup_required", extra={"reason": (rd.get("setup") or {}).get("reason")})
+
+    def _target(self, opts):
+        """`options.route`(+`model`)가 있으면 `ConnectRuntime.resolve` 로 스냅샷을 잡는다(없으면 None: 활성 선택으로 가는 기존 경로).
+        매 추론 전 Gate 를 지나지 못하면 409(`PlaygroundError.gate`), 카탈로그 밖 모델은 409 `invalid`. 다른 경로로 폴백하지 않는다."""
+        rid = opts["route"]
+        if rid is None:
+            return None
+        router = getattr(self.svc, "router", None)
+        resolve = getattr(router, "resolve", None)
+        if resolve is None:
+            raise PlaygroundError("route_unsupported")
+        try:
+            res = resolve(rid) if opts["model"] is None else resolve(rid, opts["model"])
+        except ConnectError as e:
+            if e.code == "unknown_route":
+                raise PlaygroundError("invalid", "options.route") from None
+            raise PlaygroundError(e.code if e.code in connect_errors.API_CODES else "internal", "options.model",
+                                  status=GATE_STATUS, message=e.message, extra={"route": rid}) from None
+        except Exception as e:
+            raise PlaygroundError("internal") from e
+        g = res.gate
+        if g is not None and not g.passed:
+            raise PlaygroundError.gate(rid, g.reason, g.detail)
+        return res
+
+    def _admit(self, qid, sid, q, key, t_recv, opts, target=None, bare=False) -> None:
+        """`on_q` 의 캐시 판정·예산·큐 넣기와 같은 순서. 맥락 의존 질의는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다(36f 2.1 의 7).
+        경로를 지정한 질의(`target`)도 옵션과 무관하게 읽지도 쓰지도 않는다(P-17: 서비스의 `cache_route` 는 하나라 다른 경로의 답과 섞이면 안 된다).
+        로컬 데이터를 끈 질의도 같다(캐시 키·서명에 도구 구성이 없어 켠 질의의 답과 섞이면 안 된다)."""
         svc, sv = self.svc, self.sv
         ctx_dep = bool(q.get("history")) or bool(q.get("thread")) or \
             (q["intent"] == "ask" and bool(q.get("state_index")))
-        if ctx_dep or not opts["cache_write"]:
+        no_cache = target is not None or not opts["local_data"]
+        if ctx_dep or no_cache or not opts["cache_write"]:
             svc._nocache.add(qid)       # _work 의 cache.put 이 이 집합을 본다
-        route = self._route(qid, q)     # 접수 시점의 경로 스냅샷(`on_q` 와 같다). 실행기 호출에 tap 이 붙는다
+        route = self._route(qid, q, target, opts, bare)     # 접수 시점의 경로 스냅샷(`on_q` 와 같다). 실행기 호출에 tap 이 붙는다
         hit = None
-        read = not ctx_dep and opts["cache_read"]
+        read = not ctx_dep and not no_cache and opts["cache_read"]
         if read:
             hit = svc.cache.get(key, sig=sv.answer_sig(route.cache_route, q), epoch=svc.cache_epoch)
         has_text = "text" in q
@@ -433,18 +524,25 @@ class Entrance:
             svc.jobs.put(sv.Job(qid, sid, q, key, SLOT, t_recv, route=route))
             svc._jobs_cv.notify()
 
-    def _route(self, qid: str, q: dict):
-        """경로 스냅샷. 트레이스 저장소가 있으면 항목을 만들고(프롬프트 요약 포함) 실행기 호출에 tap 을 붙인 사본을 돌려준다.
+    def _route(self, qid: str, q: dict, target=None, opts=None, bare=False):
+        """경로 스냅샷. 경로를 지정한 질의는 접수 때 잡은 `target`, 아니면 활성 선택의 스냅샷이다.
+        실행 함수는 `_shaped`(로컬 DB 도구 인자 손질)로 감싸고, 트레이스 저장소가 있으면 항목을 만들고(프롬프트 요약과 경로 id·모델 포함)
+        그 바깥에 tap 을 붙인 사본을 돌려준다.
         경로의 실행 함수는 연결 계층이 있으면 `Resolved.ask_fn`, 없으면 `svc.ask_fn` 이라 `Job.route` 로 잡아야 어느 쪽이든 닿는다."""
-        route = self.svc._snapshot_route()
+        route = target if target is not None else self.svc._snapshot_route()
+        opts = opts or OPTION_DEFAULTS
+        if bare or not opts["local_data"]:
+            route = dataclasses.replace(route, ask_fn=_shaped(route.ask_fn, bare, opts["local_data"]))
         tr = self.tracer
         if tr is None:
             return route
         try:
-            tools = [t["name"] for t in capabilities(self.svc)["tools"] if t["active"]]
+            tools = [t["name"] for t in _tools(self.svc, opts) if t["active"]]
             summary = prompt_summary(q, tools, tr.user_re)
         except Exception:               # 요약 실패가 질의를 막지 않는다
             summary = None
+        rid = getattr(getattr(route, "route", None), "id", None)
+        summary = {**(summary or {}), "route": rid, "model": getattr(route, "model", None), "pinned": target is not None}
         tr.begin(qid, summary)
         return dataclasses.replace(route, ask_fn=tr.tap(qid, route.ask_fn))
 
@@ -493,15 +591,69 @@ class Entrance:
         return None
 
 
+# ---------------------------------------------------------------- 로컬 DB 도구 손질
+def _unpinned(cfg):
+    """wowlocal 실행 설정에서 질의의 캐릭터로 고정하는 인자(--faction·--race·--class·--level 과 값)를 뺀 사본.
+    고정되면 모델이 도구 인자로 준 값이 무시되므로, 실제 캐릭터가 없는 질의에서는 자리표시자가 도구를 고정하면 안 된다."""
+    if not isinstance(cfg, dict):
+        return cfg
+    out, args, i = dict(cfg), list(cfg.get("args") or []), 0
+    kept = []
+    while i < len(args):
+        if args[i] in PINNED_LOCAL_FLAGS:
+            i += 2
+            continue
+        kept.append(args[i])
+        i += 1
+    out["args"] = kept
+    return out
+
+
+def _shaped(ask_fn, bare: bool, local_data: bool):
+    """실행 함수 호출의 `local_mcp` 를 질의 옵션에 맞춘다: 로컬 데이터를 껐으면 뺀다(wowlocal 도구도, 그 서버가 필요한 사전 조회도 없다),
+    ctx 가 없으면 캐릭터 고정 인자를 뺀다. 다른 인자는 손대지 않고, 없던 `local_mcp` 를 만들어 넣지도 않는다."""
+    @functools.wraps(ask_fn)
+    def shaped(q, *args, **kw):
+        if "local_mcp" in kw:
+            if not local_data:
+                kw = {k: v for k, v in kw.items() if k != "local_mcp"}
+            elif bare:
+                kw = {**kw, "local_mcp": _unpinned(kw["local_mcp"])}
+        return ask_fn(q, *args, **kw)
+    return shaped
+
+
 # ---------------------------------------------------------------- 도구 표시
 TOOL_LABELS = {"wowdb": "웹 DB", "wowlocal": "로컬 DB", "wowwiki": "위키", "wowfstate": "내 정보", "wowgame": "게임 조회",
                "web": "웹 검색"}
 NOT_ACCEPTED = "실행기가 이 도구를 받지 않습니다"
 LOCAL_FIRST_NOTE = "로컬 우선 모드: 로컬 자료로 충분한 질문에서는 뺍니다"
+LOCAL_DATA_OFF = "이 질문에서 로컬 데이터 사용을 껐습니다"
+
+
+def _connect_view(svc) -> dict | None:
+    """연결 계층의 준비 상태(`ConnectRuntime.readiness`: `/api/providers` 와 같은 계산). 연결 계층이 없으면 None(가짜 실행기·헤드리스).
+    계산이 실패하면 준비 안 됨(`unknown`)으로 낸다."""
+    fn = getattr(getattr(svc, "router", None), "readiness", None)
+    if fn is None:
+        return None
+    try:
+        rd = fn()
+        return {"ready": bool(rd["ready"]), "setup": dict(rd["setup"]), "routes": [dict(r) for r in rd["routes"]]}
+    except Exception:
+        return {"ready": False, "setup": {"needed": True, "reason": "unknown"}, "routes": []}
+
+
+def _tools(svc, opts: dict) -> list:
+    """이 질의에 붙을 도구 표: 현재 표에서 로컬 데이터를 껐으면 wowlocal 만 끈 것으로 바꾼다."""
+    tools = capabilities(svc)["tools"]
+    if opts.get("local_data", True):
+        return tools
+    return [{**t, "active": False, "reason": LOCAL_DATA_OFF} if t["name"] == "wowlocal" else t for t in tools]
 
 
 def capabilities(svc) -> dict:
-    """지금 붙을 도구와 이유(docs/36f 2.8). 서비스 객체의 실제 값을 읽기만 한다."""
+    """지금 붙을 도구와 이유(docs/36f 2.8), 실행기 준비 상태(2.9). 서비스 객체의 실제 값을 읽기만 한다."""
     sv = _service_module(svc)
     route, _, model = str(svc.cache_route).partition("|")
     unset = getattr(sv, "ROUTE_UNSET", "-")
@@ -534,10 +686,13 @@ def capabilities(svc) -> dict:
         wowwiki = tool("wowwiki", False, "위키 폴더가 없습니다")
     web = tool("web", True)
     web["reason"] = LOCAL_FIRST_NOTE if local_first else ""
+    local_data = {"present": wowlocal["active"], "reason": wowlocal["reason"] or None, "toggle": True}
     age = None if svc.last_frame_t is None else time.time() - svc.last_frame_t
     return {"executor": {"route_id": None if route in ("", unset) else route,
                          "model": None if model in ("", unset) else model,
                          "fake": route == getattr(sv, "FAKE_ROUTE_ID", "fake")},
+            "connect": _connect_view(svc),
+            "local_data": local_data,
             "game": {"connected": age is not None and age <= sv.GAME_CONNECTED_SEC},
             "tools": [wowdb, wowlocal, wowwiki,
                       tool("wowfstate", False, "playground 에는 플레이어 프로필이 없습니다"),
@@ -723,7 +878,8 @@ def main(argv=None, out=None) -> int:
         else:
             print(f"{row['qid']} {row['status']} conf={row['conf']} {row['ms']}ms 도구 {sum(row['tool_counts'].values())}회"
                   + (f" 오류={row['error']}" if row["error"] else ""), file=out)
-            print(r["ctx_label"], file=out)
+            if r["ctx_label"]:
+                print(r["ctx_label"], file=out)
             for ln in row["lines"]:
                 print(f"- {ln}", file=out)
         return 0 if row["ok"] else 1

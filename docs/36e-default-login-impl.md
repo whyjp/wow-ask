@@ -615,7 +615,7 @@ settings_store  ◀── (검증기 주입) ── service
 | 서버 경로 | `/api/providers*` | `/api/playground/*` 전부(`ask`, `cancel`, `sessions`, `trace/<qid>`, `capabilities`)를 36f 의 `wask/playground.py` 가 처리한다. `dashboard_server.py` 에는 `API_EXTENSIONS` 목록에 한 줄을 더한다(G2, B1 뒤. 이 브랜치의 목록은 `[connect_api, playground_api]` 이고, HTTP 처리는 `wask/playground_api.py`, 서비스 입구는 `wask/playground.py`(G1)다). 쓰기 두 경로는 W1~W7 판정 뒤에 넘어온다(6.1 위임 지점) |
 | SSE | `/api/stream` 의 기존 이벤트와 `state` 의 `connect` 요약 | 이벤트 이름 `pg_trace` 하나만 더한다(G2). `_stream` 은 버스 이벤트를 이름과 상관없이 흘리므로 서버 수정 없이 버스 publish 만으로 된다(36f 가 확인). 보기 파일은 `onSse` 로 받는다 |
 | 설정 | `settings.json` 의 `selection`, `ack.notice`, `ack.transfer` | 설정 키를 쓰지 않는다. playground 토글은 요청 본문과 화면의 `localStorage`(`wowf-pg-*`) |
-| 질의별 경로 지정 | `resolve(route, model)` | G6 이 tap 래퍼의 Route 분기에서 부른다(이 브랜치의 `playground.py` 는 경로 지정 값을 아직 받지 않는다) |
+| 질의별 경로 지정 | `resolve(route, model)`, `readiness()` | 입구가 접수 때 `resolve(route, model)` 스냅샷을 `Job.route` 에 넣고 Gate 거부를 409 로 돌려준다(G6, 36f 3.4). `readiness()` 는 `/api/providers` 의 `ready`·`setup` 과 같은 계산에 경로별 추론 전 Gate 결과를 더해 `capabilities.connect` 로 간다 |
 | 쓰기 보안 | P5a 의 `WRITE_ROUTES`·`write_guard` | 같은 조건을 쓴다 |
 | 새 파일 등록 | B1 이 36e 파일만 등록한다 | 36f 파일(`wask/playground.py`, CSS)은 36f 묶음이 `EPOCH_EXCLUDED`·wheel 골든에 넣는다(정렬된 자리) |
 
@@ -724,7 +724,7 @@ settings_store  ◀── (검증기 주입) ── service
 - 대시보드 주소: 콘솔의 `[ask] 대시보드: http://127.0.0.1:<포트>/` 줄, 또는 `<쓰기 위치>\service.json`. 포트는 18000 부터 첫 빈 포트라 실행마다 바뀔 수 있다. 브라우저로 그 주소를 연다.
 - 로그 위치: 서비스 로그는 `%LOCALAPPDATA%\wask\logs`(dev 변형 `wask-dev`), 쓰기 감사는 `<쓰기 위치>\ask\audit.jsonl`, 설정은 `<쓰기 위치>\ask\settings.json`.
 - **이 빌드에서 할 수 있는 단계**: 0(A), 0b(옵션 없는 `wask app`), C1, X1 의 로그인·상태, G1, G2 의 `연결 확인`, 그리고 C2 의 사용 선택 단추와 게임 질문(B). 연결 해제(`⋯` 메뉴)는 `claude.cli`(터미널 `claude auth logout`)와 `codex.cli`(터미널 `codex logout`)에서 된다. X·G 단계는 설치된 실제 CLI 가 있어야 하고 유료 관문 단계(G2 의 `연결 확인`은 모델 호출 1회)는 사용자 승인 뒤에만 한다.
-- **이 빌드에서 할 수 없는 단계**: X2 와 C2 의 playground 질문(`?view=playground` 보기 없음(G3), 질의별 경로 지정 없음(G6)), codex·agy 로 질문 실행(두 경로 모두 관문 전이라 활성 경로로 고를 수 없다), O1~O3(`claude.oauth` 가 `unavailable`, `adapter_missing` 이라 `+ 추가` 에서 고를 수 없다), agy 로그아웃(서비스가 501 `not_implemented` 를 주고 화면은 `연결 해제` 를 사유 문구와 함께 꺼서 보인다. 명령 이름 미확인, K-05 `[미검증]`).
+- **이 빌드에서 할 수 없는 단계**: X2 와 C2 의 playground 질문(`?view=playground` 보기 없음(G3), 질의별 경로 지정은 G6 병합 전에는 없음), codex·agy 로 질문 실행(두 경로 모두 관문 전이라 활성 경로로 고를 수 없다), O1~O3(`claude.oauth` 가 `unavailable`, `adapter_missing` 이라 `+ 추가` 에서 고를 수 없다), agy 로그아웃(서비스가 501 `not_implemented` 를 주고 화면은 `연결 해제` 를 사유 문구와 함께 꺼서 보인다. 명령 이름 미확인, K-05 `[미검증]`).
 - **주의**: 브라우저 승인 화면과 터미널 창에는 코드·주소·계정 정보가 보인다. 화면 공유나 녹화를 끄고 하고, 코드·토큰을 대화나 이슈에 붙여 넣지 않는다. 로그에는 비밀이 남지 않아야 하므로 실패 보고에는 감사 줄과 오류 코드만 보낸다.
 
 | 단계 | 할 일 | 기대 화면 | 실패하면 볼 것 |
@@ -790,7 +790,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-40 | 도구 호스트 후속 | 도구 인자의 `input_schema` 사전 검사는 보류(서버 오류 본문으로 대신). `tool_host_factory` 가 `ctx.spawn` 의 `runner_kw()["popen"]` 으로 stdio 자식을 띄우는 경로를 서비스 실행에서 확인하지 않았다 `[미검증]` | `tool_host.py`, `executors/loop.py` | B3b 후속 | 열림 | 구현 중 발견 |
 | A-41 | 사용자 지정 CLI 경로의 우선순위 | 지정 경로가 **가장 먼저**이고, 지정했는데 쓸 수 없으면 다른 곳을 뒤지지 않고 설치 안 됨(36b 5절의 마지막 순서는 PATH 의 다른 CLI 가 지정 경로를 가리는 문제가 있다) | `connect/cli_locate.py`, 36b 5절 | B2 | 열림(구현이 이 값을 따른다) | 구현 중 발견 |
 | A-42 | 첫 실행 가드의 `나중에` 키 | 키가 설정 문서 전체 `rev` 라 선택과 무관한 설정 저장에도 가드가 다시 뜬다. 선택 관련 값만 키로 삼으면 줄어든다 | `app.js` `guardTarget`, `providers.js` `later()` | B4 | 열림 | 구현 중 발견, A-05 |
-| A-43 | playground 의 `internal` 500 과 `Job.route` None 대체 | 입구가 접수 도중 예외를 `internal`(500)로 끝내고 세션·대기 수를 푼다. `Job.route` 가 None 인 Job 은 `_job_route` 가 부를 때마다 새 스냅샷을 잡아 접수 시점 고정이 없다. 경로 지정 질의는 G6 몫 | `playground.py`, `service.py` `_job_route`, 36f P-24 | G6 | 열림 | 구현 중 발견 |
+| A-43 | playground 의 `internal` 500 과 `Job.route` None 대체 | 입구가 접수 도중 예외를 `internal`(500)로 끝내고 세션·대기 수를 푼다. 입구가 낸 Job 은 접수 때 잡은 스냅샷(경로 지정 질의는 `resolve(route, model)` 의 것)을 `Job.route` 에 넣어 접수 시점 고정이 걸린다. `Job.route` 가 None 인 Job(입구 밖에서 직접 만든 Job)만 `_job_route` 가 부를 때마다 새 스냅샷을 잡는다 | `playground.py`, `service.py` `_job_route`, 36f P-24 | G6 | 열림 | 구현 중 발견 |
 | A-44 | `claude.oauth` 어댑터(B3a) | 사용자 판단 전까지 만들지 않는다. `routes.ADAPTERS["claude.oauth"]=False` 라 상태 `unavailable`, 선택·로그인·질의 모두 `adapter_missing`. 켜는 방법은 어댑터가 붙은 뒤 이 값 하나를 True 로 바꾸는 것 | `routes.py`, `connect/oauth/*`, `claude_oauth_auth.py` | B3a | 열림(사용자 판단 대기) | 1.2 iii, A-14, A-36 |
 | A-45 | 위험 고지 문안과 36d 7.3 의 차이 | 코드 문안(`notice.claude.oauth`, 버전 `36e-risk-1`)에는 36d 7.3 이 "반드시 넣는다"고 한 Anthropic 의 금지 문구 요약과 원문 링크가 없다. 외부 전송 고지(`transfer.openai`·`transfer.google`, 버전 `36d-7.2-1`)는 한 줄 초안이다 | `connect/notices.py`, 36d 7.2·7.3 | B3a·B5·B6 병합 전 | 열림 | A-09 |
 | A-46 | `Route.auth` 의 웹 로그인 값 | `cli_web`(CLI 가 브라우저 OAuth 를 수행하고 와스크는 창 없는 자식 프로세스로 돌린다). `codex.cli`·`gemini.agy` 가 쓰고 `login_kind` 는 `oauth_pkce`·`cli_web` 이면 `browser` 다. Route id 목록 상수는 두지 않는다 | `routes.py` 한 줄 | 통합 | 닫힘 | A-16 |
@@ -830,4 +830,4 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 
 - 이 빌드에서 질의가 실제로 가는 경로는 `claude.cli` 뿐이다. 선택이 없으면 `claude.cli` 와 서비스 `--model`(기본 `haiku`)을 쓴다(A-04).
 - `routes.GATE` 의 `codex.cli`·`gemini.agy` 는 `None`(확인 전)이라 활성 경로로 고를 수 없다.
-- 36f 의 서비스 입구(G1, `wask/playground.py`)와 대시보드 API(G2, `wask/playground_api.py`, `API_EXTENSIONS=[connect_api, playground_api]`)는 들어 있고 보기(G3, `?view=playground`)는 없다. 질의별 경로 지정(G6)은 `playground.py` 가 받지 않는다. 연결 해제(`/api/providers/<id>/logout`)는 `gemini.agy` 에서 501 `not_implemented` 이고 화면은 그 경로의 `연결 해제` 를 사유와 함께 꺼서 보인다(`providers.js` 의 `NO_LOGOUT`. 카드에 로그아웃 지원 필드가 없어 경로 id 로 판정한다. 벤더 로그아웃 명령 이름 확인(K-05)이 끝나면 목록에서 뺀다).
+- 36f 의 서비스 입구(G1, `wask/playground.py`)와 대시보드 API(G2, `wask/playground_api.py`, `API_EXTENSIONS=[connect_api, playground_api]`)는 들어 있고 보기(G3, `?view=playground`)는 없다. 질의별 경로 지정(G6)은 `feat/g6` 에서 `playground.py` 가 받는다. 연결 해제(`/api/providers/<id>/logout`)는 `gemini.agy` 에서 501 `not_implemented` 이고 화면은 그 경로의 `연결 해제` 를 사유와 함께 꺼서 보인다(`providers.js` 의 `NO_LOGOUT`. 카드에 로그아웃 지원 필드가 없어 경로 id 로 판정한다. 벤더 로그아웃 명령 이름 확인(K-05)이 끝나면 목록에서 뺀다).
