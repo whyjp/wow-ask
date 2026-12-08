@@ -62,6 +62,8 @@ OPTION_DEFAULTS = {"cache_read": False, "cache_write": False, "persona": True, "
                    "route": None, "model": None, "local_data": True}
 CTX_LABEL_HEAD = "가정 캐릭터(게임 정보 아님)"
 FINAL = ("done", "error")
+DETAIL_RE = re.compile(r"^[a-z]{2,8}:[A-Za-z0-9._:?\-]{1,64}\Z")   # 어댑터의 오류 상세(`executors.base.err_detail`)의 모양
+_CODE_BAD = re.compile(r"[^A-Za-z0-9._:()\- ?]")             # 로그·트레이스에 올리는 오류 코드에서 뺄 문자(본문이 섞여도 한 줄로)
 
 # 입구가 부르는 AskService 멤버. 이름이 바뀌면 test_playground 가 먼저 실패한다(docs/36f P-06)
 USES = ("_new_record", "_finish", "_nocache", "_jobs_cv", "jobs", "lock", "giveups", "_kill_active", "_recs",
@@ -534,6 +536,8 @@ class Entrance:
         if bare or not opts["local_data"]:
             route = dataclasses.replace(route, ask_fn=_shaped(route.ask_fn, bare, opts["local_data"]))
         tr = self.tracer
+        if dataclasses.is_dataclass(route):      # 실패한 호출의 오류 코드·오류 상세를 로그와 트레이스에 qid 와 함께 남긴다
+            route = dataclasses.replace(route, ask_fn=_failure_noted(route.ask_fn, self.svc, tr, qid))
         if tr is None:
             return route
         try:
@@ -622,6 +626,37 @@ def _shaped(ask_fn, bare: bool, local_data: bool):
                 kw = {**kw, "local_mcp": _unpinned(kw["local_mcp"])}
         return ask_fn(q, *args, **kw)
     return shaped
+
+
+def failure_view(res) -> "tuple[str, str | None] | None":
+    """실패한 실행 결과의 (오류 코드, 오류 상세). 성공이거나 dict 가 아니면 None. 코드는 60자까지, 상세는 어댑터가 `timing.err_detail` 에 실은
+    `<종류>:<이름>` 모양일 때만(그 밖의 값은 버린다: 기록·로그에 임의 문자열이 올라가지 않게)."""
+    if not isinstance(res, dict) or res.get("ok"):
+        return None
+    err = _CODE_BAD.sub("?", str(res.get("error") or "error"))[:60]
+    timing = res.get("timing")
+    detail = timing.get("err_detail") if isinstance(timing, dict) else None
+    return err, (detail if isinstance(detail, str) and DETAIL_RE.match(detail) else None)
+
+
+def _failure_noted(ask_fn, svc, tracer, qid: str):
+    """실행 함수를 감싸 실패한 호출마다 서비스 로그 한 줄(`질의 실패 <qid> 코드[ 상세]`)과 트레이스 이벤트(`failure`)를 남긴다.
+    서비스가 마무리 때 쓰는 `오류(<코드>) <qid>` 줄에는 상세가 없어서, 같은 qid 로 한 줄을 더 둔다(질의 기록의 log 에도 같이 붙는다).
+    결과는 그대로 돌려주고, 기록 쪽 오류는 질의에 영향을 주지 않는다."""
+    @functools.wraps(ask_fn)
+    def noted(q, *args, **kw):
+        res = ask_fn(q, *args, **kw)
+        try:
+            v = failure_view(res)
+            if v is not None:
+                err, detail = v
+                svc._say(f"질의 실패 {qid} {err}" + (f" {detail}" if detail else ""), level="error")
+                if tracer is not None:
+                    tracer.add(qid, {"type": "failure", "ok": False, "subtype": err, "err_detail": detail}, kw.get("tier"))
+        except Exception:
+            pass
+        return res
+    return noted
 
 
 # ---------------------------------------------------------------- 도구 표시

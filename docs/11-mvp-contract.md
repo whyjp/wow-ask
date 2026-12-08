@@ -1045,6 +1045,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 | `usage` | dict(int) | `result.usage`(질의 전체 합): `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, 그리고 `cache_creation` 이 있으면 `cache_1h_tokens`, `cache_5m_tokens`. `result` 가 없으면 메시지별 사용량 합으로 대신하고 1시간/5분 구분은 없다 |
 | `host_cpu_pct` | int(0~100), 없을 수 있음 | spawn→init 동안의 시스템 전체 CPU 사용률. Windows 의 `GetSystemTimes` 로 구하고(프로세스를 띄우지 않음) 다른 플랫폼은 키가 없다 |
 | `exit` | dict | result 수신부터 프로세스 종료까지(아래). `result` 를 받은 실행에만 있다 |
+| `err_detail` | 문자열(`<종류>:<이름>`, 최대 70자), 실패한 실행에만 | 디버깅용 오류 상세. 실행기(agy·codex 어댑터)가 격리 위반 때 위반한 것의 이름만 싣는다: `tool:<도구 이름>`(agy, 허용 밖 도구), `item:<항목 형식>`(codex). 이름은 64자까지, 영숫자와 `._-:` 밖의 글자는 `?` 로 바꾼다. 인자·경로·질문·모델 출력은 담지 않는다(도구 이름은 질문·계정 정보가 아니다). 하네스는 해석하지 않고 `timing` 에 그대로 싣는다 |
 
 `exit` 의 키: `mode`(`early` 반환 뒤 정리, `wait` 옛 방식), `eof_ms`(result→stdout 종료), `wait_ms`(result→프로세스 종료), `code`(종료 코드), `killed`(grace 를 넘겨 강제 종료함), `post_events`, `post_types`, `post_stderr_bytes`, `pipe_open`(프로세스 종료 뒤에도 파이프가 열려 있음, 파이프를 쥔 자식이 남았다는 신호), `error`, `done`.
 - `mode=early` 인 `exit` 는 반환 시점에 `done=false`, 나머지 값 null 이다. 정리 스레드가 **같은 dict 를 제자리에서** 채우고 `done` 을 마지막에 true 로 바꾼다(키는 처음부터 있어 직렬화 중 크기가 변하지 않는다). 서비스는 `done` 이 false 인 채로 질의 기록을 저장했으면, 끝난 뒤 같은 `qid` 로 한 줄을 더 저장한다(최대 15초 기다리고, 끝나지 않으면 더하지 않는다. 정리 스레드의 최악 시간은 grace 5초 + 강제 종료 뒤 대기 5초 + 파이프 배출 join 2초×2 = 14초다). 읽는 쪽은 같은 `qid` 의 **마지막 줄**을 쓴다(`qhistory.RecordFile.load`). `queries.jsonl` 을 줄 단위로 직접 집계하는 스크립트는 qid 로 중복을 거른다.
