@@ -373,6 +373,21 @@ class DirectoryTest(unittest.TestCase):
         self.assertEqual([p.name for p in self.tmp.iterdir()], ["model_cache.json"])              # 임시 파일이 남지 않는다
         self.assertNotIn("base_instructions", path.read_text(encoding="utf-8"))
 
+    def test_supported_depths_survive_the_cache_file_and_unreadable_ones_are_ignored(self):
+        path = self.tmp / "model_cache.json"
+        clk = Clock(5000.0)
+        directory(Lister(CODEX_LV), clk, path).refresh(CODEX)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual({m["id"]: m["levels"] for m in doc["routes"][CODEX]["models"]}["gpt-6-luna"], ["low", "medium", "high"])
+        d = directory(Lister(None), clk, path)                                                    # 새 프로세스: 파일에서 읽는다
+        self.assertEqual(d.resolve_pair(CODEX, "light", "high")[1].value, "high")
+        self.assertEqual(d.resolve_pair(CODEX, "light", "xhigh")[1].source, "fallback")           # luna 는 xhigh 를 지원하지 않는다는 사실이 파일에 남았다
+        for bad in ("x", 3, [3, None]):
+            doc["routes"][CODEX]["models"][0]["levels"] = bad
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            d2 = directory(Lister(None), clk, path)
+            self.assertEqual(d2.resolve_pair(CODEX, "medium", "high")[1].source, "fallback", bad)   # 읽을 수 없는 값은 모르는 것으로 본다
+
     def test_a_new_process_reads_the_cache_file_as_cache_and_refreshes(self):
         path = self.tmp / "model_cache.json"
         clk = Clock(5000.0)

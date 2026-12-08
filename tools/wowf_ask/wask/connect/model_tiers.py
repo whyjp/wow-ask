@@ -412,8 +412,6 @@ def resolve_pair(route_id: str, tier: str, effort: str = EFFORT_DEFAULT, entries
                 model, label, kind = e.id, e.label, "listed"
     if ask_ok is None:
         return model, label, kind, None, bad
-    if rule.effort_mode != "param":
-        return model, label, kind, None, "fallback"
     if rule.list_args:
         ok = ask_ok in allowed_levels(route_id, entries, model)
     else:
