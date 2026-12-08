@@ -1,5 +1,5 @@
-"""`gemini.agy` 인증 공급자(docs/36e 4.3, 36b 6.3). `agy` 에는 상태 명령도 로그인·로그아웃 하위 명령도 없다(`agy --help` 의 하위 명령은 acp, agent(s), changelog,
-conversations, help, install, mcp, mic-serve, models, plugin(s), remote-control, update, usage 뿐이다 `[관찰 agy 1.5.26]`).
+"""`gemini.agy` 인증 공급자(docs/36e 4.3, 36b 6.3). `agy` 에는 상태 명령과 로그아웃 하위 명령이 없다(`agy --help` 의 하위 명령은 acp, agent(s), changelog,
+conversations, help, install, mcp, mic-serve, models, plugin(s), remote-control, update, usage 뿐이다 `[관찰 agy 1.5.26]`). 로그인은 `agy acp --login` 으로 한다.
 
 - **상태는 `unknown` 으로 시작하고 질의 결과로 바뀐다**(가): 질의가 성공하면 `logged_in`, `authentication required` 로 끝나면 `logged_out`.
   실행기가 실행 끝에 `outcome_sink(상태 캐시)` 가 돌려준 함수를 불러 알린다(`AgyCliExecutor.for_runtime`). 추가 호출은 없다.
@@ -7,12 +7,17 @@ conversations, help, install, mcp, mic-serve, models, plugin(s), remote-control,
   로, 서비스 시작 때의 확인은 agy 제외로 건너뛴다). 그래서 `status()` 는 `--version`(모델 호출 아님)을 확인한 뒤 **가장 짧은 `agy -p` 를 한 번** 돌린다.
   동시에 여러 번 불려도 호출은 한 번이고 결과를 같이 쓴다. 보기(`GET /api/providers`)·로그인·로그아웃·폴링은 이 호출을 만들지 않는다.
   호출은 모델 호출 1회가 한도에서 차감되고 Google 로 요청이 간다(버튼에 그 사실을 적는다. C13).
-- **로그인은 터미널 방식이다**(`Route.auth` 는 `cli_owned`). `agy` 는 로그인을 인자 없는 대화형 실행에서만 한다: 비로그인 상태의 인쇄 모드(`-p`)는
-  `not logged in and no controlling terminal; cannot complete interactive login` 으로 거부하고, 대화형 안에 `/login`·`/logout` 슬래시 명령이 있다 `[관찰 바이너리 문구]`.
-  그래서 와스크는 새 터미널 창(`ctx.terminal`)에서 인자 없는 `agy` 를 열고 사용자가 그 안에서 로그인한다(CLI 가 브라우저 OAuth 를 연다). 그 입출력을 읽지 않는다.
-  끝났는지는 알 수 없으므로 사용자가 `연결 확인`(모델 호출 1회)을 눌러 확인한다. 상태 명령이 없어 runtime 은 `logging_in` 상태를 두지 않고 폴링하지 않는다.
-  `in_progress()` 는 터미널을 연 뒤 `LOGIN_WINDOW_S` 동안, 또는 연결 확인이 로그인됨을 보기 전까지만 참이다(영구히 막지 않는다).
-  창 없이 가상 콘솔(ConPTY)로 대화형을 몰고 가는 안은 36e 4.3 의 설계 메모에만 있다(구현하지 않는다).
+- **로그인은 창 없는 웹 로그인에 승인 코드를 붙여 넣는 방식이다**(`Route.auth` 는 `cli_web`, 공용 흐름 `web_login.WebLoginAuth`, `receive` 는 `paste`).
+  와스크는 `agy acp --login` 을 창 없는 자식(`CREATE_NO_WINDOW`, stdin 파이프, 잡 오브젝트 없이)으로 실행한다. CLI 는 TTY 없이도 stdout 에
+  `Open this link in a browser to log in with Google:` 다음 줄에 Google 인증 주소(`redirect_uri` 는 원격 페이지 antigravity.google/oauth-callback)를 내고
+  `Then paste the authorization code, or the full URL of the page you land on, and press Enter:` 로 stdin 을 기다린다 `[관찰 agy 1.5.26]`.
+  로컬 포트를 열지 않고 브라우저도 열지 않는다: 화면이 주소를 링크로 보이고, 사용자가 Google 동의 뒤 받은 코드(또는 도착 주소)를 "승인 코드" 칸에 붙여 넣으면
+  `login_code()` 가 stdin 에 한 번 쓰고 닫는다. 코드 값은 어디에도 남기지 않는다. 토큰은 CLI 가 저장한다(와스크는 읽지 않는다).
+  실패 사유(`_classify_line`): `invalid_grant` → `invalid_code`, 그 밖의 `token exchange failed` → `token_exchange_failed`,
+  `login cancelled`(코드 없이 stdin 이 닫힘) → `cancelled`, 그 밖의 0 이 아닌 종료 → `login_failed` `[관찰 문구]`. 와스크 쪽 취소·5분 시간 초과는 흐름 상태 cancelled·timeout 이다.
+  성공 판정(`_confirm_status`): 종료 코드 0 뒤 **`agy usage --json` 한 번**(모델 호출 아님, 로그인이 필요한 무료 읽기)이 종료 코드 0 이고 `status` 가 `SUCCESS` 면
+  `logged_in` 이고 상태 캐시에 쓴다. 그 밖은 `failed`(`login_failed`)다. 연결 확인(`agy -p`)은 부르지 않는다. 격리 위반 차단 중에는 로그인이 차단을 풀지 않는다.
+  성공 때의 종료 코드 0, 저장 위치(Windows 자격 증명 관리자 `gemini:antigravity`), 이미 로그인된 상태에서의 덮어쓰기 동작은 실제 로그인으로 확인하지 않았다 `[미검증]`.
 - **로그아웃은 지원하지 않는다**(501 `not_implemented`): 로그아웃 하위 명령이 없고 대화형 `/logout` 뿐이다. 화면은 "agy 를 실행해 /logout 을 입력하세요" 로 안내한다.
 - **격리 위반 뒤에는 서비스가 살아 있는 동안 차단한다**(`policy_blocked`, 사유 `isolation_violation`). 상태 캐시의 값은 TTL(300초)이 지나거나 `연결 확인`이
   덮으면 사라지므로, 이 객체의 `blocked` 가 따로 기억하고 실행기가 실행 전에 본다(`AgyCliExecutor` 의 `is_blocked`). 다른 결과로 풀리지 않는다.
@@ -29,17 +34,25 @@ import subprocess
 import tempfile
 import threading
 
+import json
+import re
+
 import wask.wask_paths as wask_paths
-from wask.connect import child_env, cli_locate, errors, spawn
+from wask.connect import child_env, cli_locate, errors, spawn, web_login
 from wask.connect.cli_locate import CliLocator, CliSpec, Located
 from wask.connect.errors import ConnectError
 from wask.connect.jobobj import CREATE_NO_WINDOW
-from wask.connect.status import BaseAuth, RouteStatus
+from wask.connect.status import RouteStatus
 from wask.executors import agy_cli
 
 AGY = CliSpec("agy", ("agy",), (1, 0, 0), (1, 5, 26))
-DISPLAY_LOGIN = "agy"                   # 터미널 창에서 인자 없이 실행하는 명령(로그인은 그 대화형 안에서 한다)
-LOGIN_WINDOW_S = 60.0                   # 터미널을 연 뒤 login.in_progress 로 보는 시간
+LOGIN_ARGS = ("acp", "--login")         # 창 없는 로그인(주소 출력 뒤 stdin 으로 승인 코드를 받는다)
+USAGE_ARGS = ("usage", "--json")        # 로그인 확인용 무료 읽기(모델 호출 아님)
+USAGE_TIMEOUT_S = 20.0
+# 출력 줄 → 실패 사유 코드(먼저 맞는 것). 줄 원문은 두지 않는다
+FAIL_MARKERS = ((re.compile(r"invalid_grant", re.I), "invalid_code"),
+                (re.compile(r"token exchange failed", re.I), "token_exchange_failed"),
+                (re.compile(r"login cancelled", re.I), "cancelled"))
 CHECK_TIMEOUT_S = 45.0                  # 연결 확인 호출의 프로세스 한도(`--print-timeout` 30초보다 길다)
 CHECK_WAIT_S = 60.0                     # 진행 중인 확인을 기다리는 쪽의 한도
 OUTPUT_MAX = 64 * 1024
@@ -99,13 +112,26 @@ class _Flight:
         self.result: RouteStatus | None = None
 
 
-class AgyAuth(BaseAuth):
+def usage_ok(returncode, text) -> bool:
+    """`agy usage --json` 결과가 로그인된 계정의 응답인가(종료 코드 0, JSON 의 `status` 가 `SUCCESS`). 나머지 값은 읽지 않는다."""
+    if returncode != 0 or not isinstance(text, str):
+        return False
+    try:
+        doc = json.loads(text[:OUTPUT_MAX])
+    except ValueError:
+        return False
+    return isinstance(doc, dict) and doc.get("status") == "SUCCESS"
+
+
+class AgyAuth(web_login.WebLoginAuth):
     route_id = "gemini.agy"
+    cli_name = AGY.name
+    login_args = LOGIN_ARGS
+    thread_tag = "agy"
+    receive = web_login.RECEIVE_PASTE
 
     def __init__(self, ctx, *, locator: CliLocator | None = None, spawner: "spawn.ChildSpawner | None" = None, cache=None):
         super().__init__(ctx)
-        self._lock = threading.Lock()
-        self._login_at: float | None = None       # 터미널을 연 시각(in_progress 창)
         self._cache = cache
         self._blocked: str | None = None
         self._flight: _Flight | None = None
@@ -168,8 +194,6 @@ class AgyAuth(BaseAuth):
             if self.blocked:                     # 차단 중에는 다른 결과로 풀리지 않는다
                 return
             if code == "ok":
-                with self._lock:
-                    self._login_at = None
                 cache.set(self.route_id, RouteStatus("logged_in", prev.version, None, now, self._env_keys(), prev.notes))
             elif code == errors.AUTH_REQUIRED:
                 cache.set(self.route_id, RouteStatus("logged_out", prev.version, None, now, self._env_keys(), prev.notes))
@@ -232,38 +256,36 @@ class AgyAuth(BaseAuth):
         doc = agy_cli.parse_json_output((cp.stdout or "")[:OUTPUT_MAX])
         verdict = agy_cli.result_state(doc, (cp.stderr or "")[-agy_cli.STDERR_KEEP:])     # 종료 코드로 판단하지 않는다
         if verdict == "ok":
-            with self._lock:
-                self._login_at = None
             return RouteStatus("logged_in", ins.version, checked_at=now, env_keys=env_keys, notes=notes)
         if verdict == "auth":
             return RouteStatus("logged_out", ins.version, checked_at=now, env_keys=env_keys, notes=notes)
         return RouteStatus("unknown", ins.version, checked_at=now, env_keys=env_keys, notes=(*notes, NOTE_CHECK_FAILED))
 
-    # ---------- 로그인(터미널) ----------
-    def login(self) -> dict:
-        """새 터미널 창에서 인자 없는 `agy` 를 연다. 로그인은 사용자가 그 대화형 안에서 한다(와스크는 입출력을 읽지 않는다)."""
-        loc, term = self._loc, self.ctx.terminal
-        if loc is None:
-            raise ConnectError(501, "not_implemented")
-        located = loc.find()
-        if located is None:
-            raise ConnectError(409, "not_installed")
-        if term is None:
-            raise ConnectError(501, "terminal_unavailable", command=DISPLAY_LOGIN)
-        term((*located.argv,), display=DISPLAY_LOGIN)          # 열 수 없으면 ConnectError(501, terminal_unavailable{command})
-        with self._lock:
-            self._login_at = self._now()
-        return {"kind": "terminal", "command": DISPLAY_LOGIN}
+    # ---------- 로그인(창 없는 `agy acp --login` + 승인 코드 붙여 넣기: web_login.WebLoginAuth) ----------
+    def _login_parts(self) -> tuple:
+        loc, sp = self._loc, self._sp
+        if loc is None or sp is None:
+            return None, None
+        return loc, spawn.ChildSpawner(loc, environ=sp.environ, popen_cls=subprocess.Popen)    # 잡 오브젝트 없음(취소·시간 초과는 트리를 끝낸다)
+
+    def _classify_line(self, line: str) -> str | None:
+        for rx, code in FAIL_MARKERS:
+            if rx.search(line or ""):
+                return code
+        return None
+
+    def _confirm_status(self):
+        """`agy usage --json` 한 번으로 로그인됨을 확인한다(연결 확인의 모델 호출을 하지 않는다). 차단 중이면 상태를 바꾸지 않는다(None: 실패)."""
+        if self.blocked:
+            return None
+        loc, sp = self._loc, self._sp
+        located = loc.find() if loc is not None else None
+        if located is None or sp is None:
+            return None
+        pr = sp.probe(located, USAGE_ARGS, timeout=USAGE_TIMEOUT_S)
+        prev = self.status_cache.get(self.route_id) if self.status_cache is not None else RouteStatus()
+        state = "logged_in" if usage_ok(pr.returncode, pr.stdout) else "unknown"
+        return RouteStatus(state, prev.version, None, self._now(), self._env_keys(), prev.notes)
 
     def logout(self) -> dict:
         raise ConnectError(501, "not_implemented")             # 로그아웃 하위 명령이 없다(대화형 `/logout` 뿐)
-
-    def in_progress(self) -> bool:
-        with self._lock:
-            t = self._login_at
-            if t is None:
-                return False
-            if self._now() - t >= LOGIN_WINDOW_S:
-                self._login_at = None
-                return False
-            return True

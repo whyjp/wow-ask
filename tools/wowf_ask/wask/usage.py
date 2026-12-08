@@ -157,7 +157,8 @@ def _blocking(w: dict) -> bool:
 
 
 def _in_scope(w: dict, fam) -> bool:
-    return w.get("scope") is None or w.get("scope") == fam
+    """지금 모델 계열의 창인가. 모델 계열을 모르면(agy 기본 모델 등) 모든 창이 그 계열이다(묶음을 접어 숨기지 않고 경고도 모든 창을 본다)."""
+    return fam is None or w.get("scope") is None or w.get("scope") == fam
 
 
 def pick_binding(windows: list, model=None, route=None):

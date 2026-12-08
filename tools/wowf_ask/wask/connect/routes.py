@@ -21,7 +21,7 @@ class Route:
     id: str                 # "claude.cli"
     provider: str           # "anthropic" | "openai" | "google". 고지와 "한 질의 한 회사" 의 단위
     label: str              # 카드 제목
-    auth: str               # "cli_owned"(터미널 로그인: 대화형 CLI 를 새 터미널 창에서 연다) | "cli_web"(CLI 가 브라우저 OAuth 를 수행, 창 없는 자식) | "oauth_pkce"
+    auth: str               # "cli_web"(CLI 가 브라우저 OAuth 를 수행, 창 없는 자식. 받기 방식 loopback·paste 는 공급자가 정한다) | "oauth_pkce"
     auth_impl: str          # 인증 공급자 "wask.connect.claude_cli_auth:ClaudeCliAuth"
     executor_impl: str      # 실행기 "wask.executors.claude_cli:ClaudeCliExecutor"
     cache_id: str           # 답 캐시 경로 id. 새 경로는 runtime 이 해시 8자를 붙인다
@@ -41,7 +41,7 @@ ROUTES: tuple = (
           auth_impl="wask.connect.claude_cli_auth:ClaudeCliAuth", executor_impl="wask.executors.claude_cli:ClaudeCliExecutor",
           cache_id="claude_cli", policy="default", selectable=True, settings_provider="claude", notice=None,
           hard_isolation=True),
-    Route(id="gemini.agy", provider="google", label="Gemini · agy", auth="cli_owned",
+    Route(id="gemini.agy", provider="google", label="Gemini · agy", auth="cli_web",
           auth_impl="wask.connect.agy_auth:AgyAuth", executor_impl="wask.executors.agy_cli:AgyCliExecutor",
           cache_id="gemini_agy", policy="default", selectable=True, settings_provider="gemini", notice="transfer",
           hard_isolation=False),
@@ -58,9 +58,35 @@ DEFAULT_ROUTE = "claude.cli"        # 선택이 없을 때 질의 경로(현행 
 ROUTE_SIG_FILES: dict = {
     "claude.oauth": ("wask/executors/loop.py", "wask/executors/anthropic_messages.py", "wask/tool_host.py",
                      "wask/connect/oauth/adapters.py"),
-    "codex.cli": ("wask/executors/codex_cli.py", "wask/wowweb_mcp.py"),
+    "codex.cli": ("wask/executors/codex_cli.py", "wask/executors/codex_appserver.py", "wask/wowweb_mcp.py"),
     "gemini.agy": ("wask/executors/agy_cli.py", "wask/wowweb_mcp.py"),
 }
+
+# codex.cli 의 전송(docs/36a 4.3): exec(`codex exec --json`, 기본) | appserver(`codex app-server` JSON-RPC, 개발 환경 변수로만 켠다).
+# 전송은 같은 Route 의 실행 방식이라 새 Route 를 만들지 않는다. 답 캐시 서명의 경로 자리에는 전송 이름이 섞인다(`sig_variant`).
+CODEX_TRANSPORT_ENV = "WASK_CODEX_TRANSPORT"
+CODEX_TRANSPORTS = ("exec", "appserver")
+CODEX_APPSERVER_IMPL = "wask.executors.codex_appserver:CodexAppServerExecutor"
+
+
+def codex_transport(environ=None) -> str:
+    """codex.cli 의 전송. 환경 변수 값이 목록에 없으면 기본 exec."""
+    v = (os.environ if environ is None else environ).get(CODEX_TRANSPORT_ENV, "").strip().lower()
+    return v if v in CODEX_TRANSPORTS else "exec"
+
+
+def executor_impl(route: Route, environ=None) -> str:
+    """Route 의 실행기 `모듈:이름`. codex.cli 는 전송에 따라 고른다."""
+    if route.id == "codex.cli" and codex_transport(environ) == "appserver":
+        return CODEX_APPSERVER_IMPL
+    return route.executor_impl
+
+
+def sig_variant(route_id: str, environ=None) -> str:
+    """답 캐시 서명 해시에 섞는 실행 방식 이름(기본 전송이면 빈 문자열: 서명 모양은 그대로)."""
+    if route_id == "codex.cli" and codex_transport(environ) != "exec":
+        return codex_transport(environ)
+    return ""
 
 # 유료 관문 통과 기록(36e 4.4). 관문이 필요한 Route 만 키로 둔다. 값 None 은 "확인 전". 통과하면 {"versions": "a..b", "date": "YYYY-MM-DD"}.
 GATE: dict = {

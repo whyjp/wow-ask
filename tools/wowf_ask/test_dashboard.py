@@ -633,11 +633,27 @@ class ProvidersViewTest(unittest.TestCase):
         self.assertEqual(m.prov_view()["setup"], {"needed": True, "reason": "logged_out"})     # 로그인이 남았다
         code, body = m.prov_post("/api/providers/claude.cli/login", {})                  # claude 로그인은 웹(창 없는 자식)
         self.assertEqual((code, body["kind"], body["receive"]), (202, "browser", "loopback"))
-        code, body = m.prov_post("/api/providers/gemini.agy/login", {})                  # agy 로그인은 터미널(인자 없는 agy)
-        self.assertEqual((code, body["kind"], body["command"]), (202, "terminal", "agy"))
-        m.prov_reset("ready", {"termfail": ["1"]})
-        code, body = m.prov_post("/api/providers/gemini.agy/login", {})
-        self.assertEqual((code, body["error"], body["command"]), (501, "terminal_unavailable", "agy"))
+        code, body = m.prov_post("/api/providers/gemini.agy/login", {})                  # agy 로그인은 창 없는 로그인 + 승인 코드 붙여 넣기
+        self.assertEqual((code, body["kind"], body["receive"]), (202, "browser", "paste"))
+        self.assertTrue(body["url"].startswith("https://accounts.google.com/"))
+
+    def test_mock_agy_paste_login_flow(self):
+        m = self.mock
+        for code_text, want, err in (("4/0Agood", "succeeded", None), ("bad", "failed", "invalid_code"), ("tokenfail", "failed", "token_exchange_failed")):
+            with self.subTest(code_text):
+                m.prov_reset("ready")
+                body = m.prov_post("/api/providers/gemini.agy/login", {})[1]
+                lid = body["login_id"]
+                self.assertEqual(m.prov_login_state("gemini.agy", lid)[1]["state"], "awaiting_code")
+                self.assertEqual(m.prov_post(f"/api/providers/gemini.agy/login/{lid}/code", {"code": code_text}), (200, {"schema": 1, "state": "exchanging"}))
+                m.PROV["logins"][lid]["t0"] -= 5
+                st = m.prov_login_state("gemini.agy", lid)[1]
+                self.assertEqual((st["state"], st.get("error_code")), (want, err))
+                self.assertEqual(m.prov_view()["routes"][2]["status"]["state"] == "logged_in", want == "succeeded")
+        m.prov_reset("ready", {"agyurl": ["0"]})                                          # CLI 가 주소를 내지 않는 경우(화면은 수동 로그인 안내)
+        body = m.prov_post("/api/providers/gemini.agy/login", {})[1]
+        self.assertNotIn("url", body)
+        self.assertNotIn("url", m.prov_login_state("gemini.agy", body["login_id"])[1])
 
     def test_mock_login_url_and_web_options(self):
         m = self.mock
@@ -925,8 +941,13 @@ class ViewRegistryNodeTests(unittest.TestCase):
         logout = js.split("async function logout(r)", 1)[1].split("async function copyCommand", 1)[0]
         self.assertIn("errLine(res, LOGOUT_ERR)", logout)           # 로그아웃 문맥의 501 은 로그인용 문구를 쓰지 않는다
         self.assertIn("res.ok && b.kind === 'cli'", logout)          # 창 없이 로그아웃한 CLI 경로(claude)는 oauth 의 "보관한 로그인 정보를 지웠습니다" 문구를 쓰지 않는다
-        self.assertIn("'gemini.agy': '열린 터미널 창의 agy 에서", js)       # agy 터미널 로그인 안내
-        self.assertIn("TERMINAL_LOGIN_NOTE[r.id]", js)
+        self.assertNotIn("TERMINAL_LOGIN_NOTE", js)                    # agy 로그인은 터미널이 아니다(창 없는 로그인 + 승인 코드)
+        self.assertIn("'gemini.agy': '창 없는 로그인이 되지 않으면 터미널에서 `agy` 를 실행해 Google 계정으로 로그인한 뒤 `연결 확인` 버튼을 누르세요.", js)   # 수동 로그인 안내
+        hint = js.split("function manualHint(r, f)", 1)[1].split("function flowBox", 1)[0]
+        self.assertIn("['failed', 'timeout'].includes(f.state)", hint)
+        self.assertIn("f.receive === 'paste' && f.state === 'awaiting_code' && !f.url", hint)
+        for code in ("invalid_code", "token_exchange_failed", "cancelled"):
+            self.assertRegex(js.split("const LOGIN_ERR = {", 1)[1].split("};", 1)[0], code + ": '")
         self.assertRegex(js, r"LOGOUT_ERR = \{\s*not_implemented: '이 경로는 와스크에서 로그아웃할 수 없습니다\.")
 
     def test_first_enabled_and_outside_click(self):

@@ -60,8 +60,11 @@ class RunDefaults:
     timeout: float | None = 180
 
 
-def _sig8(names, src_dir: Path) -> str:
+def _sig8(names, src_dir: Path, variant: str = "") -> str:
+    """경로 서명 해시 8자: 재료 파일의 이름과 바이트. 실행 방식 이름(`variant`, codex 전송)이 있으면 앞에 섞는다(없으면 이전 값 그대로)."""
     h = hashlib.sha256()
+    if variant:
+        h.update(b"variant\0" + variant.encode("utf-8") + b"\0")
     for name in sorted(names):
         h.update(name.encode("utf-8") + b"\0")
         try:
@@ -214,9 +217,11 @@ class ConnectRuntime:
         names = routes.ROUTE_SIG_FILES.get(route.id)
         if not names:
             return route.cache_id
-        if route.id not in self._sig:
-            self._sig[route.id] = _sig8(names, self.src_dir)
-        return f"{route.cache_id}.{self._sig[route.id]}"
+        variant = routes.sig_variant(route.id)
+        key = (route.id, variant)
+        if key not in self._sig:
+            self._sig[key] = _sig8(names, self.src_dir, variant)
+        return f"{route.cache_id}.{self._sig[key]}"
 
     def auth(self, route_id: str) -> BaseAuth:
         """Route 의 인증 공급자(한 번 만들어 둔다). 모듈이 아직 없으면 BaseAuth(상태 unknown, 로그인은 not_implemented)."""
@@ -473,10 +478,21 @@ class ConnectRuntime:
             pass
         return res
 
+    def codex_rate_limit_sink(self) -> Callable:
+        """codex app-server 의 `account/rateLimits/updated` 알림(params)을 사용량 창으로 바꿔 사용량 저장소에 넣는 함수(docs/36h, 실행기에 주입한다)."""
+        def sink(params):
+            if not self.usage.enabled or not isinstance(params, dict):
+                return
+            from wask import usage_sources
+            ws = usage_sources.parse_codex_rate_limits({"rateLimits": params.get("rateLimits")})
+            if ws:
+                self.usage.feed_event("codex.cli", ws)
+        return sink
+
     def build_executor(self, route: Route, model, proc_holder=None, effort=None):
         """Route 의 실행기. 클래스가 `for_runtime(rt, *, route, model, proc_holder)` 를 가져야 한다(B3b·B5·B6 가 채운다). 깊이를 실행 인자로 거는 실행기(`effort` 를
         받는 `for_runtime`)에만 `effort=` 를 넘긴다(깊이가 없으면 호출 모양은 그대로). 아직 없거나 준비되지 않았으면 None."""
-        cls = _load(route.executor_impl)
+        cls = _load(routes.executor_impl(route))      # codex.cli 는 전송(exec | appserver)에 따라 실행기가 다르다
         make = getattr(cls, "for_runtime", None)
         if make is None:
             return None
@@ -521,6 +537,19 @@ class ConnectRuntime:
         except Exception:
             return None
 
+    def _limit_family(self, route_id: str, lim):
+        """모델 계열을 모를 때(agy 기본 모델): 한도의 리셋 시각과 맞는 사용량 창의 묶음(scope). 모르면 None(경로 전체를 막는다)."""
+        from wask import usage as _usage
+        try:
+            e = self.usage.store.get(route_id) or {}
+        except Exception:
+            return None
+        if not lim.resets_at:
+            return None
+        near = [w for w in e.get("windows") or [] if w.get("scope") and w.get("resets_at") and abs(w["resets_at"] - lim.resets_at) <= _usage.MATCH_RESET_S]
+        scopes = {w["scope"] for w in near}
+        return scopes.pop() if len(scopes) == 1 else None
+
     def _limit_refusal(self, route_id: str, model):
         """한도 차단 중이면 부르지 않고 돌려줄 결과(`limit.held` 참), 아니면 None. 차단 뒤에 받은 사용량 조회 값이 한도 아님을 보이면 풀고 None."""
         fam = self._family(route_id, model)
@@ -554,7 +583,7 @@ class ConnectRuntime:
             self.limit_hold.clear(route_id)
             self._clear_limit_status(route_id)
         if lim is not None and not held and lim.reason != limit_hold.limits.OVERLOADED:
-            self.limit_hold.note(route_id, self._family(route_id, model), lim)
+            self.limit_hold.note(route_id, self._family(route_id, model) or self._limit_family(route_id, lim), lim)
             now = self.clock()
             prev = self.status.get(route_id)
             if prev.state != "rate_limited":
@@ -693,7 +722,7 @@ class ConnectRuntime:
             raise ConnectError(409, "login_in_progress")
         out = a.login()
         if out.get("kind") == "terminal" and route_id not in NO_STATUS_COMMAND:
-            # 상태 명령이 있는 Route 만: 상태 명령이 없는 Route(agy)는 `logging_in` 을 둘 수도 풀 수도 없어 카드가 멈춘다. 그 Route 는 사용자의 `연결 확인` 이 상태를 정한다
+            # 상태 명령이 있는 Route 만: 상태 명령이 없는 Route 는 `logging_in` 을 둘 수도 풀 수도 없어 카드가 멈춘다
             self.status.set(route_id, RouteStatus("logging_in", checked_at=self.clock()))
             self.start_poll(route_id, done=lambda st: st.state not in ("logged_out", "unknown", "logging_in"))
         return out

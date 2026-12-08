@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -139,6 +140,70 @@ class SpillReplayTest(unittest.TestCase):
         end = next(e for e in events if e["type"] == "tool_end")
         self.assertEqual((end["body"], end["body_kind"]), (BODY, "full"))
         self.assertFalse(next(e for e in events if e["type"] == "final")["is_error"])
+
+    def feed_until_spill_done(self, h, pr, edit=None):
+        """정본 줄을 넘긴 단계의 DONE 줄까지 넣는다. → (그 DONE 줄이 낸 도구 이벤트, 남은 줄)."""
+        lines = h.lines(edit)
+        for k, d in enumerate(lines):
+            got = pr.feed(d)
+            su = d.get("step_update") or {}
+            if str(su.get("step_index")) == SPILL_SID and str(su.get("state")).upper() in agy_cli.DONE_STATES:
+                return [e for e in got if e["type"] in ("tool_start", "tool_end")], lines[k + 1:]
+        self.fail("정본에 넘긴 단계의 DONE 줄이 없다")
+
+    def test_an_already_written_file_ends_the_tool_on_its_done_line(self):
+        h = Home(self)
+        h.spill()
+        pr = RawEventParser(agy_cli.allowed_names(("WebFetch",)), web_fetch=True, spill_root=h.root)
+        got, rest = self.feed_until_spill_done(h, pr)
+        self.assertEqual([(e["type"], e["body"]) for e in got if e["type"] == "tool_end"], [("tool_end", BODY)],
+                         "다음 줄을 기다리면 하네스가 그동안 도구 진행 중으로 보고 도구 단계 한도로 멈춤 판정을 한다")
+        evs = [e for d in rest if agy_cli.event_kind(d) != "result" for e in pr.feed(d)] + pr.flush()
+        self.assertEqual(ends(evs), [], "같은 도구 끝을 두 번 내지 않는다")
+        self.assertIsNone(pr.violation, "모델의 그 파일 읽기는 계속 허용된다")
+
+    def test_an_already_written_file_of_a_failed_step_ends_the_tool_as_failed(self):
+        h = Home(self)
+        h.spill()
+
+        def failed(d):
+            su = d.get("step_update")
+            if su and str(su.get("step_index")) == SPILL_SID and su.get("state") == "DONE":
+                su["state"] = "ERROR"
+            return d
+        pr = RawEventParser(agy_cli.allowed_names(("WebFetch",)), web_fetch=True, spill_root=h.root)
+        got, _rest = self.feed_until_spill_done(h, pr, failed)
+        self.assertEqual([(e["ok"], e["body"]) for e in ends(got)], [(False, BODY)])
+
+    def test_a_file_written_after_the_done_line_is_read_on_the_next_line(self):
+        h = Home(self)
+        pr = RawEventParser(agy_cli.allowed_names(("WebFetch",)), web_fetch=True, spill_root=h.root)
+        got, rest = self.feed_until_spill_done(h, pr)
+        self.assertEqual(ends(got), [])
+        h.spill()
+        self.assertEqual([(e["id"], e["body"]) for e in ends(pr.feed(rest[0]))], [(SPILL_SID, BODY)])
+
+    def test_a_file_still_growing_on_the_done_line_waits_for_the_next_line(self):
+        h = Home(self)
+        p = h.spill(body=BODY[:100])
+
+        def grow(_s):
+            p.write_bytes(BODY.encode("utf-8"))
+        pr = RawEventParser(agy_cli.allowed_names(("WebFetch",)), web_fetch=True, spill_root=h.root)
+        with mock.patch.object(agy_cli.time, "sleep", grow):
+            got, _rest = self.feed_until_spill_done(h, pr)
+        self.assertEqual(ends(got), [], "쓰는 중인 파일을 반쯤 읽지 않는다")
+        self.assertEqual([e["body"] for e in ends(pr.flush())], [BODY])
+
+    def test_settled_read_refuses_empty_missing_and_out_of_place_files(self):
+        h = Home(self)
+        self.assertIsNone(agy_cli.read_spill_settled(h.root, CID, SPILL_SID, 0))
+        h.spill(body=b"")
+        self.assertIsNone(agy_cli.read_spill_settled(h.root, CID, SPILL_SID, 0))
+        h.spill()
+        self.assertEqual(agy_cli.read_spill_settled(h.root, CID, SPILL_SID, 0), BODY)
+        self.assertIsNone(agy_cli.read_spill_settled(h.root, CID, "../2", 0))
+        self.assertIsNone(agy_cli.read_spill_settled(None, CID, SPILL_SID, 0))
 
     def run_lines(self, h, lines):
         stream = h.home / "stream.jsonl"
