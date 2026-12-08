@@ -457,8 +457,8 @@ class AgyUsageShapeTest(unittest.TestCase):
             self.assertNotIn("conv-secret", json.dumps(ws))
 
     def test_unknown_model_shows_every_group_and_binds_the_earliest_reset(self):
-        v = U.view("gemini.agy", self.entry(), now=self.NOW, model=None)
-        self.assertEqual(len(v["windows"]), 4)                                         # 기본 모델(계열 모름): 묶음을 접어 숨기지 않는다
+        v = U.view("gemini.agy", self.entry(g_5h=0.99), now=self.NOW, model=None)
+        self.assertEqual(len(v["windows"]), 4)                                         # 기본 모델(계열 모름): 쓰지 않은(0%) 묶음·주간 창도 접어 숨기지 않는다
         self.assertEqual(v["binding"], [w["id"] for w in v["windows"] if w["scope"] == "gemini" and U.window_secs(w["id"]) == 18000][0])
         self.assertFalse(U.at_limit(v))
         vg = U.view("gemini.agy", self.entry(), now=self.NOW, model="Gemini 3 Pro")
