@@ -204,12 +204,16 @@ class ArgvTest(unittest.TestCase):
         rig.run()
         self.assertEqual(rig.recorded()["instructions"], req.system)
 
-    def test_schema_file_is_the_request_schema_verbatim(self):
+    def test_schema_file_is_the_strict_conversion_of_the_request_schema(self):
         rig, rec = self.run_ok()
-        self.assertEqual(rec["schema"], json.dumps(SCHEMA, ensure_ascii=False))
-        rig = Rig(self, "exec_ok", schema=prompts.SCHEMA)
-        rig.run()
-        self.assertEqual(json.loads(rig.recorded()["schema"]), prompts.SCHEMA)
+        self.assertEqual(rec["schema"], json.dumps(cx.to_strict(SCHEMA), ensure_ascii=False))
+        self.assertNotEqual(json.loads(rec["schema"]), SCHEMA)
+        for name in ("SCHEMA", "FAST_SCHEMA", "SALVAGE_SCHEMA", "VERIFY_SCHEMA"):
+            orig = getattr(prompts, name)
+            rig = Rig(self, "exec_ok", schema=orig)
+            rig.run()
+            self.assertEqual(json.loads(rig.recorded()["schema"]), cx.to_strict(orig), name)
+            self.assertEqual(rig.finals()[0]["subtype"] in ("success", "bad_output"), True, name)   # 가짜 Codex 의 엄격 검사를 통과했다(turn.failed 아님)
 
     def test_no_schema_no_flag_and_no_instructions_no_override(self):
         rig = Rig(self, "exec_no_schema_text", schema=None, system="", tools=(), servers=())
@@ -522,6 +526,8 @@ class ClassifyMessageTest(unittest.TestCase):
             cx.E_AUTH_REQUIRED: ("not logged in", "please log in again", "login required", "sign in first", "Unauthorized", "HTTP 401", "authentication failed",
                                  "token expired"),
             cx.E_TRANSIENT_NETWORK: ("network down", "connection reset", "timed out", "request timeout", "stream disconnected", "dns failure", "HTTP 502", "HTTP 503"),
+            cx.E_ADAPTER_SCHEMA: ("Invalid schema for response_format 'codex_output_schema': 'schema.additionalProperties' is required",
+                                  '{"error":{"message":"x","code":"invalid_json_schema"},"status":400}'),
             "turn_failed": ("", None, "something odd happened", "HTTP 500", 42),
         }
         for want, texts in table.items():
@@ -531,6 +537,11 @@ class ClassifyMessageTest(unittest.TestCase):
     def test_rate_limit_wins_over_auth_and_network_words(self):
         self.assertEqual(cx.classify_message("429 unauthorized connection"), cx.E_RATE_LIMITED)
         self.assertEqual(cx.classify_message("401 network"), cx.E_AUTH_REQUIRED)
+
+    def test_schema_rejection_is_not_folded_into_other_classes(self):
+        # 문구에 401·429·network 같은 단어가 섞여 있어도 어댑터 결함으로 가른다
+        self.assertEqual(cx.classify_message('invalid_json_schema status 400 401 429 network login'), cx.E_ADAPTER_SCHEMA)
+        self.assertNotEqual(cx.E_ADAPTER_SCHEMA, "turn_failed")
 
     def test_only_the_head_of_the_text_is_read(self):
         self.assertEqual(cx.classify_message("x" * 2000 + "usage limit"), "turn_failed")

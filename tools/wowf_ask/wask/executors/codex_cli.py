@@ -7,7 +7,9 @@
 실행(36b 6.2): `codex exec --json --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules -s read-only -C <빈 작업 폴더> [--output-schema <파일>] [-m <모델>]`
 `-c model_instructions_file=<임시 파일> -c web_search="disabled" -c features.shell_tool=false -c approval_policy="never"` 와 MCP 서버마다
 `-c mcp_servers.<이름>={command=…, args=[…], env={…}, enabled_tools=[…], startup_timeout_sec=…, tool_timeout_sec=…}`. 프롬프트는 stdin 으로 준다(`-`, Windows 명령줄 한도를 피한다).
-시스템 프롬프트(`RunRequest.system`)는 바이트 그대로 임시 파일에 쓴다. 스키마(`RunRequest.schema`)는 바꾸지 않고 그대로 쓴다(Codex 가 받는지는 관문에서 확인한다 `[미검증]`).
+시스템 프롬프트(`RunRequest.system`)는 바이트 그대로 임시 파일에 쓴다. 스키마(`RunRequest.schema`)는 OpenAI 엄격 구조화 출력 규칙에 맞게 변환해 쓴다(`to_strict`: 모든 object 에
+`additionalProperties:false`, 모든 속성을 `required` 로(원래 선택이던 속성은 널 허용 유니온), 타입 없는 속성은 `STRICT_FILL` 표의 모양으로 채운다. 표에 없는 타입 없는 속성이면
+`schema_unsupported` 로 시작을 거부한다). 응답은 원래 스키마 기준으로 널을 지우고 검증한다(`strip_nulls`, `conforms`). 원래 스키마 객체는 바꾸지 않는다.
 임시 파일은 작업 폴더 밖 임시 폴더에 있고 프로세스가 끝난 뒤 지운다. 인자 값은 TOML 로 인코딩한다(`toml_str`, 시험이 tomllib 로 되읽는다).
 
 이벤트 대응(docs/results/providers/event-mapping.md 3.2, 모두 `[미검증]`: 실제 출력은 보지 못했다):
@@ -43,6 +45,8 @@ E_RATE_LIMITED = "rate_limited"
 E_TRANSIENT_NETWORK = "transient_network"
 E_ISOLATION_VIOLATION = "isolation_violation"
 E_UNSUPPORTED = "unsupported_capability"
+E_SCHEMA_UNSUPPORTED = "schema_unsupported"      # 하네스 스키마를 엄격 스키마로 바꿀 수 없다(어댑터 결함, 시작 거부)
+E_ADAPTER_SCHEMA = "invalid_json_schema"         # Codex 가 보낸 스키마를 거부했다(turn.failed, 어댑터 결함)
 SPAWN_REFUSALS = ("cli_missing", "cli_unsupported_install", "cmdline_too_long")
 
 MCP_STARTUP_S = 20                  # stdio 서버 기동 한도(Codex 기본 10초는 로컬 DB 서버가 처음 뜰 때 빠듯할 수 있다 `[설계 판단]`)
@@ -171,8 +175,11 @@ def normalize_usage(u) -> dict | None:
 
 
 def classify_message(msg) -> str:
-    """`turn.failed` 의 메시지·종료 뒤 stderr 에서 분류만 뽑는다(문구 원문은 남기지 않는다). 문구는 확인하지 못했다 `[미검증]`. 모르면 `turn_failed`."""
+    """`turn.failed` 의 메시지·종료 뒤 stderr 에서 분류만 뽑는다(문구 원문은 남기지 않는다). 모르면 `turn_failed`.
+    스키마 거부(`invalid_json_schema`)는 인증·한도와 무관한 어댑터 결함이라 먼저 가른다(문구의 숫자 `400` 등이 다른 분류에 걸리지 않게)."""
     low = str(msg or "")[:2000].lower()
+    if "invalid_json_schema" in low or "invalid schema for response_format" in low:
+        return E_ADAPTER_SCHEMA
     if any(k in low for k in ("usage limit", "rate limit", "rate_limit", "too many requests", "quota", "429")):
         return E_RATE_LIMITED
     if any(k in low for k in ("not logged in", "log in", "login", "sign in", "unauthorized", "401", "authentication", "token expired")):
@@ -180,6 +187,116 @@ def classify_message(msg) -> str:
     if any(k in low for k in ("network", "connection", "timed out", "timeout", "stream disconnected", "dns", "502", "503")):
         return E_TRANSIENT_NETWORK
     return "turn_failed"
+
+
+# ---------------------------------------------------------------- 스키마: 하네스 → Codex 엄격 구조화 출력
+class SchemaUnsupported(ValueError):
+    """엄격 스키마로 바꿀 수 없는 노드. `path` 는 그 노드의 경로(예: `report.sections`)."""
+
+    def __init__(self, path: str):
+        super().__init__(f"schema unsupported at {path or '<root>'}")
+        self.path = path
+
+
+# 하네스 스키마에서 타입이 없는 속성의 채움 표(경로 → 소비 쪽 모양, answer_clean.clean_report·clean_sources 가 읽는 모양).
+# 속성 설명문(description)은 원래 노드의 것을 그대로 두고 모양만 채운다. 표에 없는 타입 없는 속성은 변환 오류다(조용히 통과하지 않는다).
+_STR = {"type": "string"}
+_STR_LIST = {"type": "array", "items": _STR}
+STRICT_FILL = {
+    "report.title": _STR,
+    "report.headline": _STR,
+    "report.sections": {"type": "array", "items": {"type": "object", "required": ["heading", "items"],
+                                                    "properties": {"heading": _STR, "items": _STR_LIST}}},
+    "report.table": {"type": "object", "required": ["title", "columns", "rows"],
+                     "properties": {"title": _STR, "columns": _STR_LIST, "rows": {"type": "array", "items": _STR_LIST}}},
+    "report.caveats": _STR_LIST,
+    "sources": {"type": "array", "items": {"type": "object", "required": ["title", "url"],
+                                           "properties": {"title": _STR, "url": _STR}}},
+}
+_KEEP_KEYS = frozenset({"type", "description", "enum", "properties", "required", "items", "additionalProperties", "maxLength", "maxItems"})
+# 엄격 모드가 받는 것을 실제 codex 0.172 로 확인한 길이 제한은 maxLength·maxItems 다(관찰). 확인하지 못한 검증 키워드는 지우고 설명문에만 남긴다
+# (서버 후처리 clamp_lines·clean_report 가 한도를 지킨다).
+_LIMIT_KEYS = frozenset({"minLength", "minItems", "minimum", "maximum", "pattern", "format", "uniqueItems"})
+
+
+def _nullable(node: dict) -> dict:
+    t = node["type"]
+    node["type"] = (list(t) if isinstance(t, list) else [t]) + ([] if (isinstance(t, list) and "null" in t) or t == "null" else ["null"])
+    if "enum" in node and None not in node["enum"]:
+        node["enum"] = list(node["enum"]) + [None]
+    return node
+
+
+def _strict_node(src, path: str, nullable: bool) -> dict:
+    if not isinstance(src, dict):
+        raise SchemaUnsupported(path)
+    node = dict(src)
+    if "type" not in node:                                  # 타입 없는 속성: 채움 표에서 모양을 찾는다
+        fill = STRICT_FILL.get(path)
+        if fill is None:
+            raise SchemaUnsupported(path)
+        desc = node.get("description")
+        node = json.loads(json.dumps(fill))
+        if desc:
+            node["description"] = desc
+    note = [f"{k}={node.pop(k)}" for k in sorted(_LIMIT_KEYS & node.keys())]
+    if note:
+        node["description"] = (str(node.get("description") or "") + " (" + ", ".join(note) + ")").strip()
+    if set(node) - _KEEP_KEYS:
+        raise SchemaUnsupported(path)
+    t = node.get("type")
+    if t == "object":
+        props, req = node.get("properties"), node.get("required") or []
+        if not isinstance(props, dict) or not isinstance(req, list) or set(req) - set(props) or node.get("additionalProperties", False) is not False:
+            raise SchemaUnsupported(path)
+        node["properties"] = {k: _strict_node(v, f"{path}.{k}" if path else k, k not in req) for k, v in props.items()}
+        node["required"] = list(props)
+        node["additionalProperties"] = False
+    elif t == "array":
+        node["items"] = _strict_node(node.get("items"), path + "[]", False)
+    elif t not in ("string", "boolean", "integer", "number"):
+        raise SchemaUnsupported(path)
+    return _nullable(node) if nullable else node
+
+
+def to_strict(schema) -> dict:
+    """하네스 스키마 → Codex(OpenAI 엄격 구조화 출력) 스키마. 순수 함수: 입력은 바꾸지 않는다(복사). 바꿀 수 없으면 SchemaUnsupported."""
+    if not isinstance(schema, dict) or schema.get("type") != "object":
+        raise SchemaUnsupported("")
+    return _strict_node(schema, "", False)
+
+
+def strip_nulls(data, schema):
+    """엄격 스키마가 만든 널(원래 스키마에서 선택이던 속성의 null)을 지워 하네스가 늘 보던 모양(키 없음)으로 되돌린다. 원래 스키마 기준."""
+    if isinstance(data, dict):
+        props = schema.get("properties") if isinstance(schema, dict) else None
+        props = props if isinstance(props, dict) else {}
+        req = set(schema.get("required") or ()) if isinstance(schema, dict) else set()
+        return {k: strip_nulls(v, props.get(k)) for k, v in data.items() if not (v is None and k not in req)}
+    if isinstance(data, list):
+        items = schema.get("items") if isinstance(schema, dict) else None
+        return [strip_nulls(x, items) for x in data]
+    return data
+
+
+_PY_TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int, "number": (int, float)}
+
+
+def conforms(data, schema) -> bool:
+    """원래 스키마의 type·enum·required·properties·items 만 보는 검증(타입 없는 노드는 통과)."""
+    if not isinstance(schema, dict) or "type" not in schema:
+        return True
+    want = _PY_TYPES.get(schema["type"])
+    if want is None or not isinstance(data, want) or (isinstance(data, bool) and schema["type"] in ("integer", "number")):
+        return False
+    if "enum" in schema and data not in schema["enum"]:
+        return False
+    if isinstance(data, dict):
+        props = schema.get("properties") or {}
+        return all(k in data for k in schema.get("required") or ()) and all(conforms(v, props.get(k)) for k, v in data.items())
+    if isinstance(data, list):
+        return all(conforms(x, schema.get("items")) for x in data)
+    return True
 
 
 def _result_body(item: dict) -> str:
@@ -290,7 +407,8 @@ def final_event(parser: EventParser, schema, ms: int) -> dict:
             data = json.loads(text) if isinstance(text, str) else None
         except ValueError:
             data = None
-        if not isinstance(data, dict):
+        data = strip_nulls(data, schema)
+        if not isinstance(data, dict) or not conforms(data, schema):
             return {**base, "is_error": True, "subtype": "bad_output", "data": None, "text": None}
         return {**base, "is_error": False, "subtype": "success", "data": data, "text": None}
     return {**base, "is_error": False, "subtype": "success", "data": None, "text": text or ""}
@@ -378,12 +496,14 @@ class CodexCliExecutor:
                 instr.write_bytes(req.system.encode("utf-8"))
             if req.schema is not None:
                 schema = tmp / "schema.json"
-                schema.write_text(json.dumps(req.schema, ensure_ascii=False), encoding="utf-8")
+                schema.write_text(json.dumps(to_strict(req.schema), ensure_ascii=False), encoding="utf-8")
             workdir = req.workdir
             if workdir is None:
                 workdir = tmp / "work"
                 workdir.mkdir()
             argv = build_argv(req, workdir=workdir, instructions_path=instr, schema_path=schema)
+        except SchemaUnsupported:
+            return self._error("no_result", E_SCHEMA_UNSUPPORTED)
         except (ValueError, OSError):
             return self._error("no_result", E_UNSUPPORTED)
         kw = {"creationflags": _CREATE_NO_WINDOW} if sys.platform == "win32" else {}

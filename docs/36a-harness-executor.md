@@ -232,7 +232,7 @@ docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남
 | 경로 | owns_tool_loop | structured | partial | tool_events | web | hard_isolation | cost |
 |---|---|---|---|---|---|---|---|
 | `claude.cli` | True | schema | True | True | client | True | usd `[관찰: 현행]` |
-| `codex.cli` | True | schema(`--output-schema`, strict 제약 `[미검증]`) | `[미검증]` | `[미검증]` 코드 모드에서 MCP 호출이 개별 이벤트로 오는지 | none(내장 웹 검색을 끈다) | False(셸 차단 여부 `[미검증]`) | tokens |
+| `codex.cli` | True | schema(`--output-schema`, 엄격 구조화 출력이라 어댑터가 스키마를 변환한다, 36b 6.2 `[관찰]`) | `[미검증]` | `[미검증]` 코드 모드에서 MCP 호출이 개별 이벤트로 오는지 | none(내장 웹 검색을 끈다) | False(셸 차단 여부 `[미검증]`) | tokens |
 | `gemini.agy` | True | schema(`--json-schema` `[인용]`) | `[미검증]` | `step_update` 이벤트 `[인용]`, 도구 단위인지 `[미검증]` | none `[설계 판단]` | False(읽기 전용 프리셋 없음 `[인용]`) | `usage` 필드 `[인용]`, USD `[미검증]` |
 | `openai.siwc`(실험) | False | schema `[추정]` | True `[추정]` | True(ToolLoop 가 낸다) | none | True(준 함수만 보인다) | tokens |
 | `claude.oauth`(실험, 36e B3a·B3b) | False | schema `[추정]` | True `[추정]` | True | none | True | tokens |
