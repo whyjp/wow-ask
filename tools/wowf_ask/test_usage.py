@@ -651,14 +651,77 @@ class AttachTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {U.ENV_OFF: "0"}):
             self.assertFalse(tc.runtime(None).usage.enabled)
 
-    def test_popen_is_wrapped_when_enabled(self):
-        from wask.connect.runtime import ConnectRuntime
+    def test_popen_is_wrapped_when_enabled_and_event_reaches_store(self):
         rt = tc.runtime(None)
+
+        class P:
+            stdout = io.StringIO('{"type":"system"}\n' + claude_line("seven_day", util=0.5) + "\n")
         sp = mock.Mock()
-        sp.runner_kw = lambda: {"popen": lambda *a, **k: None}
+        sp.runner_kw = lambda: {"popen": lambda *a, **k: P()}
         rt.ctx = mock.Mock(spawn=sp)
-        self.assertIn("popen", rt.spawn_kw())
-        self.assertNotEqual(rt.spawn_kw()["popen"], sp.runner_kw()["popen"])
+        popen = rt.spawn_kw()["popen"]
+        proc = popen(["claude", "--output-format", "stream-json"])
+        self.assertIsInstance(proc.stdout, S.TeeLines)
+        self.assertEqual(len(list(proc.stdout)), 2)
+        e = rt.usage.store.get("claude.cli")                    # 합성 줄이 실제 런타임 배선(경로 id·허브)을 거쳐 저장소에 닿는다
+        self.assertEqual((e["source"], e["windows"][0]["id"], e["windows"][0]["used_pct"]), ("event", "week", 50))
+
+    def test_executor_style_consumption_is_unchanged(self):
+        raw = ['{"type":"system"}\n', claude_line() + "\n", '{"type":"result"}\n']
+        got = []
+        tee = S.TeeLines(io.StringIO("".join(raw)), got.append)
+        out = []
+        for line in iter(tee):                                   # 실행기·정리 스레드가 쓰는 방식
+            out.append(line)
+        self.assertEqual(out, raw)
+        with S.TeeLines(io.StringIO("x\n"), got.append) as t2:
+            self.assertEqual(t2.readline(), "x\n")
+        self.assertEqual(len(got), 1)
+
+
+class DefaultCollectorsTest(unittest.TestCase):
+    """연결 계층 배선: 가짜 찾기·생성 래퍼로 codex·agy 인자를 확인하고 벤더 프로세스를 띄우지 않는다."""
+
+    class Loc:
+        argv = ("C:/fake/codex.exe",)
+        query_ok = True
+
+    class Spawner:
+        def __init__(self):
+            self.calls = []
+
+        def open_pipe(self, located, args):
+            self.calls.append(("open_pipe", tuple(located.argv), tuple(args)))
+            return FakeProc([{"id": 1, "result": {}}, {"id": 2, "result": CodexParserTest.RL}])
+
+        def probe(self, located, args, timeout=None):
+            self.calls.append(("probe", tuple(located.argv), tuple(args)))
+            return mock.Mock(returncode=0, stdout=json.dumps(AGY))
+
+    def test_codex_and_agy_argv_and_results(self):
+        sp = self.Spawner()
+        auth = mock.Mock(locator=mock.Mock(find=lambda: DefaultCollectorsTest.Loc()), spawner=sp)
+        rt = tc.runtime(None)
+        rt.auth = lambda rid: auth
+        with tc.adapter_present("codex.cli"), tc.adapter_present("gemini.agy"):
+            cols = S.default_collectors(rt)
+        self.assertEqual(set(cols), {"claude.cli", "codex.cli", "gemini.agy"})
+        self.assertEqual([w["id"] for w in cols["codex.cli"].collect()], ["5h", "week"])
+        self.assertEqual(cols["gemini.agy"].collect()[0]["id"], "week")
+        self.assertEqual(sp.calls[0], ("open_pipe", ("C:/fake/codex.exe",), ("app-server", "--stdio")))
+        self.assertEqual(sp.calls[1][2], ("usage", "--json"))
+
+    def test_not_located_or_not_query_ok_collects_nothing(self):
+        for loc in (None, mock.Mock(argv=("x.cmd",), query_ok=False)):
+            sp = self.Spawner()
+            auth = mock.Mock(locator=mock.Mock(find=lambda loc=loc: loc), spawner=sp)
+            rt = tc.runtime(None)
+            rt.auth = lambda rid, a=auth: a
+            with tc.adapter_present("codex.cli"), tc.adapter_present("gemini.agy"):
+                cols = S.default_collectors(rt)
+            self.assertIsNone(cols["codex.cli"].collect())
+            self.assertIsNone(cols["gemini.agy"].collect())
+            self.assertEqual(sp.calls, [])
 
 
 class NoForbiddenValuesTest(unittest.TestCase):

@@ -108,6 +108,13 @@ class TeeLines:
         self._tap(line)
         return line
 
+    def __enter__(self):
+        self._f.__enter__()
+        return self
+
+    def __exit__(self, *a):
+        return self._f.__exit__(*a)
+
     def __getattr__(self, name):
         return getattr(self._f, name)
 
