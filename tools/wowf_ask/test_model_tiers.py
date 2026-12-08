@@ -123,7 +123,7 @@ class ClassifyTest(unittest.TestCase):
     def test_agy_two_families_use_the_family_table_and_unlisted_families_fall_back(self):
         text = agy_text("gemini-4-hydrogen-low", "gemini-4-hydrogen-medium", "gemini-4-helium-low", "gemini-4-helium-medium", "gemini-4-helium-high")
         entries = mt.parse_listing(AGY, text)
-        self.assertEqual(mt.resolve_pair(AGY, "medium", "default", entries)[:3], (None, None, "fallback"))       # 표가 비어 있으면 가르지 못한다
+        self.assertEqual(mt.resolve_pair(AGY, "medium", "default", entries)[:3], (None, None, "fallback"))       # 표에 없는 단계는 가르지 못한다
         rule = mt.RULES[AGY]
         table = dict(rule.group_tiers)
         try:
@@ -134,6 +134,23 @@ class ClassifyTest(unittest.TestCase):
             self.assertEqual(mt.resolve_pair(AGY, "medium", "low", entries)[:3], (None, None, "fallback"))                     # 표에 없는 크기는 풀지 않는다
         finally:
             object.__setattr__(rule, "group_tiers", table)
+
+    def test_agy_current_three_family_listing_maps_light_to_hydrogen_and_high_to_neon(self):
+        """[관찰 agy 1.5.26] 목록: neon·carbon·hydrogen 세 계열(각 깊이 접미사)과 버전 없는 Orchestrator 항목. 가벼움=hydrogen, 높음=neon,
+        carbon 은 표에 없어 보통 단계는 제공자 기본으로 둔다. 크기·깊이가 모두 기본이면 모델 인자를 붙이지 않는다(현행 기본)."""
+        text = agy_text("gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-neon-medium", "gemini-4-neon-low",
+                        "gemini-4-carbon-medium", "gemini-4-carbon-high", "gemini-4-carbon-low",
+                        "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low",
+                        "gemini-pro-orchestrator-neon", "gemini-pro-orchestrator", "claude-sonnet-5-5-low")
+        entries = mt.parse_listing(AGY, text)
+        self.assertNotIn("gemini-pro-orchestrator-neon", [e.id for e in entries])
+        self.assertEqual(mt.RULES[AGY].group_tiers, {"hydrogen": mt.LIGHT, "neon": mt.HIGH})
+        self.assertEqual(picks(AGY, text), {"light": "gemini-4-hydrogen-medium", "high": "gemini-4-neon-medium"})
+        self.assertEqual(mt.resolve_pair(AGY, "light", "low", entries)[0], "gemini-4-hydrogen-low")
+        self.assertEqual(mt.resolve_pair(AGY, "high", "xhigh", entries)[0], "gemini-4-neon-xhigh")
+        self.assertEqual(mt.resolve_pair(AGY, "medium", "low", entries)[:3], (None, None, "fallback"))
+        self.assertEqual(mt.resolve_pair(AGY, "default", "default", entries), (None, None, "default", None, "default"))
+        self.assertEqual(mt.resolve_pair(AGY, "default", "low", entries)[:3], (None, None, "fallback"))      # 계열이 여럿이면 크기 기본에 깊이만 걸 수 없다
 
     def test_agy_newest_version_wins_for_the_same_family_and_depth(self):
         text = agy_text("gemini-4-hydrogen-high", "gemini-5-hydrogen-high", "gemini-4.5-hydrogen-high", "gemini-5-hydrogen-low")

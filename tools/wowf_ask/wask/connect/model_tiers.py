@@ -108,11 +108,14 @@ RULES: dict = {
                       # 깊이: `-c model_reasoning_effort="<값>"`. 허용 값은 고른 모델의 supported_reasoning_levels(codex 가 max·ultra 도 주지만 두 번째 축은 xhigh 까지만 낸다)
                       effort_mode="param", efforts=("low", "medium", "high", "xhigh")),
     # `agy models`(읽기 전용): `<id>\t<표시명>` 줄. id `gemini-<버전>-<계열>-<깊이>`: 계열이 모델 크기이고 접미사(low·medium·high·xhigh)가 추론 깊이다.
-    # 계열→단계 표(group_tiers)는 비어 있다: 지금 계열이 하나뿐이라 모든 단계가 그 계열로 풀리고(sole_group_all_tiers), 계열이 둘 이상이 되면
-    # 이 표에 "계열 이름": 단계 를 더한다(표에 없는 계열은 풀지 않는다 = 제공자 기본). 크기를 고르고 깊이가 default 면 접미사 medium 을 쓴다.
+    # 계열→단계 표: hydrogen 가벼움, neon 높음. 목록에 계열이 셋(neon·carbon·hydrogen)이라 표 없이는 어느 단계도 풀리지 않는다[관찰 agy 1.5.26].
+    # 크기는 같은 질문 묶음에서 잰 시간·생각 토큰으로 정했다(hydrogen-low 10~45초, neon-high 40~146초 [관찰 gemspeed]. 제공자가 크기를 밝히지 않아 [미검증]).
+    # carbon 은 넣지 않는다(크기를 가를 근거가 없고 low 깊이에서 도구 호출이 가장 많았다): 보통 단계는 풀리지 않아 제공자 기본이다.
+    # 표에 없는 계열은 풀지 않는다(= 제공자 기본). 목록에 계열이 하나뿐이면 모든 단계가 그 계열이다(sole_group_all_tiers). 크기를 고르고 깊이가 default 면 접미사 medium.
     "gemini.agy": Rule(list_args=("models",), parser="agy",
                        id_re=re.compile(rf"^gemini-{_VER}-(?P<group>[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*?)-(?P<effort>[a-z]+)$"),
-                       group_tiers={}, sole_group_all_tiers=True, effort_mode="suffix", efforts=("low", "medium", "high", "xhigh"), default_effort="medium"),
+                       group_tiers={"hydrogen": LIGHT, "neon": HIGH}, sole_group_all_tiers=True, effort_mode="suffix",
+                       efforts=("low", "medium", "high", "xhigh"), default_effort="medium"),
     # Anthropic Models API(`GET /v1/models`): `{"data":[{id, display_name, created_at}]}`. id 는 `claude-<계열>-<버전>[-<날짜>]` 또는 `claude-<버전>-<계열>[-<날짜>]`
     # (날짜는 8자리 숫자, 버전은 `4`·`4-5` 처럼 `-` 로 잇는다). haiku 가벼움, sonnet 보통, opus 높음. 표에 없는 계열(fable 등)은 어느 단계에도 넣지 않는다.
     # Messages API 는 모델이 필수라 기본 단계도 라이트 단계를 따른다(예전 기본이 가장 작은 계열이었다). 해석하지 못하면 실행하지 않는다.
