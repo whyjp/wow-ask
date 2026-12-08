@@ -14,7 +14,7 @@
 3. `claude.cli`·`codex.cli` 는 CLI 가 브라우저 OAuth 를 직접 수행하고, 와스크는 로그인 명령을 창 없는 자식 프로세스로 돌려 CLI 가 출력한 https 인증 주소(형식 검증)만 `url` 로 FE 에 넘긴다(4.2, 4.3, 36b 5절). 토큰은 CLI 가 보관하고 와스크는 읽지 않는다. `gemini.agy` 는 로그인 하위 명령이 없고 인자 없는 대화형 `agy` 안에서만 로그인하므로 새 터미널 창에서 `agy` 를 열고 와스크는 그 입출력을 읽지 않는다(4.3).
 4. Codex·`agy` 는 유료 관문(36b 6.2·6.3)을 사용자가 라이브로 확인하기 전까지 `확인 전` 배지를 달고 **활성 경로로 고를 수 없다.** 시험은 36f playground 의 경로 지정으로 한다. 두 경로의 인증 공급자와 실행기는 구현돼 있고 가짜 CLI 로 시험한다. 실제 CLI 의 로그인 명령·출력 형식은 `[미검증]` 이다(12절).
 6. 선택은 질의 **접수 시점의 스냅샷**으로 질의 경로에 반영된다. 답 캐시 서명의 `경로|모델` 도 그 스냅샷에서 나온다.
-7. 앵커(통합 브랜치 `a6a47b6`): `SYSTEM_PROMPT` sha12 `62daab772287`, `EPOCH_SERVICE_NAMES` 본문 해시 `5cda3634d7f72b34`, `CACHE_SCHEMA` 2. **답 캐시 epoch(DB·위키 제외 재료)는 `d80aacc87d2d`** 이고, 이 값은 claude.cli 추론 깊이 인자(`--effort`)를 더한 커밋(`executors/claude_cli.py`·`claude_runner.py`)이 정한다(2.5절 추론 깊이, 2.8절). 그 밖의 묶음은 epoch 재료 파일을 고치지 않는다. 같은 값이 `docs/11` 45절 릴리스 메모에 있다 `[관찰]`.
+7. 앵커(통합 브랜치 `a6a47b6`): `SYSTEM_PROMPT` sha12 `62daab772287`, `EPOCH_SERVICE_NAMES` 본문 해시 `5cda3634d7f72b34`, `CACHE_SCHEMA` 2. **답 캐시 epoch(DB·위키 제외 재료)는 `7d230aed7757`** 이고, 이 값은 에포크 묶음(도구 서버 하드닝, claude.cli 추론 깊이, 퀘스트 답 골격·report 채움, 퀘스트 소제목 정규화)이 정한다(2.5절 추론 깊이, 2.8절, `docs/36a` 6.3·9.1절). 그 밖의 묶음은 epoch 재료 파일을 고치지 않는다. 같은 값이 `docs/11` 45절 릴리스 메모에 있다 `[관찰]`.
 8. 구현은 B1(인터페이스 고정) 뒤 B2·B3a·B3b·B4 가 병렬이고, B5·B6 는 B2 뒤다. 36e 쪽에서 공유 파일(`service.py`, `dashboard_server.py`, `app.js`, `settings_store.py`, `EPOCH_EXCLUDED`, wheel 골든)을 고치는 묶음은 **B1 과 B4 뿐**이고, 36f 묶음과의 순서는 7.2절이다. 아침 시험은 통합 브랜치 `integ/p5-login` 으로 한다(7.3절).
 
 ## 1. 범위와 전제
@@ -326,7 +326,7 @@ class ConnectRuntime:
 | `SYSTEM_PROMPT` sha12 | `62daab772287` | 그대로. 새 접미는 별도 상수 |
 | `EPOCH_SERVICE_NAMES` 본문 해시 | `5cda3634d7f72b34` | 그대로. B1 의 `service.py` 변경은 24개 이름 밖이다 |
 | `CACHE_SCHEMA` | 2 | 그대로. 서명 모양(`경로|모델|cache_sig`)과 호출 순서를 바꾸지 않는다 |
-| 답 캐시 epoch(DB·위키 제외 재료) | `d80aacc87d2d` | **claude.cli 추론 깊이 인자를 더한 커밋이 정한 값이다.** `executors/claude_cli.py`·`claude_runner.py` 가 `EPOCH_FILES` 에 있기 때문이다. 이후 모든 커밋에서 그대로여야 하고 이후 묶음의 수용 기준에 이 값을 쓴다. `docs/11` 45절 릴리스 메모에 같은 값이 있다. 이 값으로 처음 실행하면 답 캐시가 한 번 비워진다 `[관찰]` |
+| 답 캐시 epoch(DB·위키 제외 재료) | `7d230aed7757` | **에포크 묶음(도구 서버 하드닝, claude.cli 추론 깊이, 퀘스트 답 골격·report 채움, 퀘스트 소제목 정규화)이 정한 값이다.** 고친 파일이 모두 `EPOCH_FILES` 에 있기 때문이다. 이후 모든 커밋에서 그대로여야 하고 이후 묶음의 수용 기준에 이 값을 쓴다. `docs/11` 45절 릴리스 메모에 같은 값이 있다. 이 값으로 처음 실행하면 답 캐시가 한 번 비워진다 `[관찰]` |
 | `claude.cli` 서명 | `claude_cli|haiku|…` | 선택 없음(기본 단계)이면 그대로. 모델 자리는 해석한 모델이고 목록형 Route 의 해석 못 한 값은 `~default`(2.5절) |
 
 - epoch 를 지키는 대안은 `ask_stream` 을 새 모듈에 복제하는 것뿐인데, 하네스 로직을 두 벌로 만들어 결정 5 를 어긴다. 기각한다(A-01).
@@ -881,7 +881,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 
 | 묶음 | 상태 | 이 빌드의 동작 `[관찰]` |
 |---|---|---|
-| B1 연결 계층 코어 | 구현됨 | Route 넷, 모델 단계 표, Gate, 오류 분류, 상태 캐시, `selection`, `ConnectRuntime`, `/api/providers*`, 질의별 스냅샷, 실행기 주입(epoch `8260843b4b69`) |
+| B1 연결 계층 코어 | 구현됨 | Route 넷, 모델 단계 표, Gate, 오류 분류, 상태 캐시, `selection`, `ConnectRuntime`, `/api/providers*`, 질의별 스냅샷, 실행기 주입 |
 | B2 `claude.cli` | 구현됨 | 찾기(`.exe` 만 질의), 자식 환경 거부 목록, Job Object, 웹 로그인(창 없는 자식, `web_login.py`)과 창 없는 로그아웃, 상태 판정, 실패 뒤 재확인, 명령줄 한도 거부, 가짜 CLI(`testdata/fake_cli/`) |
 | B3a OAuth 엔진·vault·갱신·어댑터 | **빈 틀(보류)** | 모듈은 4줄 `docstring` 뿐. `claude.oauth` 는 `unavailable`(`adapter_missing`) |
 | B3b Messages 전송·`ToolLoop`·도구 호스트 | 구현됨 | 모의 Messages 서버(`testdata/mock_messages.py`)로 시험. 인증 공급자가 없어 실제 질의에는 연결되지 않는다 |
