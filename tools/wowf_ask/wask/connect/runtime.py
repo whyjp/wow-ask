@@ -149,6 +149,8 @@ class ConnectRuntime:
         self._poll_lock = threading.Lock()
         self._auth_lock = threading.Lock()
         self._sig: dict = {}
+        from wask import usage as _usage       # 구독 사용량(docs/36h): 저장소·수집 조정. 연결 계층이 질의 경로의 popen 과 질의 끝을 알려 준다
+        self.usage = _usage.attach(self)
 
     # ---------- 공통 ----------
     def _doc(self) -> dict:
@@ -344,7 +346,11 @@ class ConnectRuntime:
     def spawn_kw(self) -> dict:
         """claude_runner.ask 의 popen·runner 주입(B2 가 자식 환경·Job Object 래퍼를 넘긴다). 비어 있으면 현행 그대로."""
         sp = self.ctx.spawn
-        return dict(sp.runner_kw()) if sp is not None and hasattr(sp, "runner_kw") else {}
+        kw = dict(sp.runner_kw()) if sp is not None and hasattr(sp, "runner_kw") else {}
+        if "popen" in kw and self.usage.enabled:      # claude 의 rate_limit_event 줄만 읽는 중계(원래 줄은 그대로 흐른다)
+            from wask import usage_sources
+            kw["popen"] = usage_sources.wrap_popen(kw["popen"], lambda ws: self.usage.feed_event(CLAUDE_CLI, ws))
+        return kw
 
     def claude_cli_ask(self, model) -> Callable:
         """claude.cli: 서비스가 쓰던 claude_runner.ask 호출 그대로(인자·순서 같음)."""
@@ -443,6 +449,7 @@ class ConnectRuntime:
 
     def _note_result(self, route_id: str, res):
         """질의 결과를 경로 상태에 반영한다: 구독 한도(rate_limited)면 카드가 보이게 상태를 rate_limited 로(질의는 막지 않는다)."""
+        self.usage.note_result(route_id, res)
         if isinstance(res, dict) and not res.get("ok") and res.get("error_kind") == errors.RATE_LIMITED:
             prev = self.status.get(route_id)
             self.status.set(route_id, RouteStatus("rate_limited", version=prev.version, expires_at=prev.expires_at,

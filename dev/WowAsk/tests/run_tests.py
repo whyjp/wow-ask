@@ -917,7 +917,7 @@ def sc_resize():
     check("resize: 최소 폭에서 칩 4개 모두 표시, 2줄로 줄바꿈, 창 안", u.chipRows == 2
           and all(u.chips[k]._shown is True and rect_of(m, u.chips[k], u.h)[2] <= u.w for k in ("hunt", "growth", "ex1", "ex2"))
           and rect_of(m, u.chips.ex2, u.h)[1] < rect_of(m, u.chips.hunt, u.h)[1])
-    check("resize: 칩 줄이 늘어난 만큼 대화 영역 축소", abs(u.chatH - (520 - 64 - 110 - 34 - 6)) < 0.5, str(u.chatH))
+    check("resize: 칩 줄이 늘어난 만큼 대화 영역 축소", abs(u.chatH - (520 - 64 - A(m).ui.kit.Y_PREVIEW - 34 - 6)) < 0.5, str(u.chatH))
     check("resize: (이전 단언 유지) 칩이 창 폭 안", all(rect_of(m, u.chips[k], u.h)[2] <= u.w for k in ("hunt", "growth", "ex1", "ex2")
                                                if u.chips[k]._shown))
     u.frame.SetSize(u.frame, 5000, 5000)
@@ -9429,6 +9429,343 @@ def sc_locale_setting():
     check("locale_setting: ko 와 en 의 전송 프레임(HELLO/Q/…)이 같다", len(sigs["ko"]) >= 3 and sigs["ko"] == sigs["en"],
           str([(a, b) for a, b in zip(sigs["ko"], sigs["en"]) if a != b][:2]))
 
+def to_lua(m, v):
+    """파이썬 값을 Lua 값으로(문자열은 mock 의 latin-1 표기로, 목록은 1 부터)."""
+    if isinstance(v, dict):
+        return m.lua.table_from({L(k): to_lua(m, x) for k, x in v.items()})
+    if isinstance(v, (list, tuple)):
+        return m.lua.table_from([to_lua(m, x) for x in v])
+    if isinstance(v, str):
+        return L(v)
+    return v
+
+
+def usage_rec(now, **over):
+    """계약(docs/11 46절)의 usage 필드 한 개. 기본은 claude 이벤트 값 42%."""
+    r = {"route": "claude.cli", "provider": "Claude", "model": "Claude Haiku 5.5", "tier": "light", "tier_label": "라이트",
+         "effort": "medium", "effort_label": "중간", "state": "ok", "source": "event", "as_of": now - 120, "stale": False,
+         "binding": "5h", "pct": 42, "level": "ok",
+         "windows": [{"id": "5h", "label": "5시간", "pct": 42, "resets": now + 5400, "status": "ok", "passed": False},
+                     {"id": "7d", "label": "주간", "pct": 20, "resets": now + 3 * 86400, "status": "ok", "passed": False}]}
+    r.update(over)
+    return {k: v for k, v in r.items() if v is not None}
+
+
+def sc_usage():
+    print("[usage] 구독 사용량 줄: 받기 검증·저장, 상태별 글·막대, 임계 색, 오래됨, 툴팁, 최소 폭, 영어, 투명 모드, 모듈 없음")
+    m = new_mock("usage", Backend(default={"delay": 0.5}))
+    boot(m)
+    m.slash("")
+    a, u = A(m), A(m).ui
+    now = int(a.Epoch())
+    K = u.kit
+    C = K.C
+
+    def note(rec):
+        return a.NoteUsage(to_lua(m, rec))
+
+    def clean(rec):
+        c = m.to_py(a.UsageClean(to_lua(m, rec)))
+        if isinstance(c.get("windows"), dict):   # Lua 목록은 {1:…, 2:…} 로 온다
+            c["windows"] = [c["windows"][k] for k in sorted(c["windows"])]
+        return c
+
+    def view():
+        a.RefreshUsage()
+        return text(u.usageText), text(u.usagePct), text(u.usageNote), u.usageFill
+
+    def fill_rgb(fill):
+        vc = fill._vc
+        return tuple(round(float(vc[i]), 2) for i in (1, 2, 3)) if vc is not None else None
+
+    def rgb(c):
+        return tuple(round(float(c[i]), 2) for i in (1, 2, 3))
+
+    # --- 처음: 값이 없다 -> 막대 없이 회색 "사용량 정보 없음"
+    check("usage: 줄이 만들어지고 보인다(입력 줄 아래, 상태 줄 위)", u.usageRow is not None and u.usageRow._shown is True)
+    t0, p0, n0, f0 = view()
+    check("usage: 값이 없으면 막대와 퍼센트 없이 '사용량 정보 없음'(회색)", n0 == "사용량 정보 없음" and u.usageNote._shown is not False and u.usagePct._shown is False
+          and f0._shown is False and t0 == "" and rgb(u.usageNote._tc) == rgb(C.dim), str((t0, p0, n0)))
+    check("usage: Y 상수 — 상태 줄 < 사용량 줄 < 입력 줄 < 칩 줄(겹침 없음)",
+          K.Y_STATUS + K.ROW_STATUS <= K.Y_USAGE and K.Y_USAGE + K.ROW_USAGE <= K.Y_INPUT and K.Y_INPUT + K.ROW_INPUT <= K.Y_CHIPS and K.Y_CHIPS + K.ROW_CHIPS <= K.Y_PREVIEW,
+          str((K.Y_STATUS, K.Y_USAGE, K.Y_INPUT, K.Y_CHIPS, K.Y_PREVIEW)))
+    check("usage: 줄 위치는 창 왼쪽 아래 (PAD, Y_USAGE)", u.usageRow._point[1] == "BOTTOMLEFT" and u.usageRow._point[4] == K.PAD and u.usageRow._point[5] == K.Y_USAGE, str(u.usageRow._point))
+
+    # --- 검증: 못 받는 모양은 거절하고 마지막 값 유지
+    check("usage: 표가 아니거나 알 수 없는 state 는 거절(false)", note({"state": "weird"}) is False and a.NoteUsage(None) is False and a.NoteUsage(L("문자열")) is False and a.UsageClean(7) is None)
+    check("usage: 거절하면 저장하지 않는다", m.to_py(m.g.WowAskDB).get("usageLast") is None and S(m).usage is None)
+    c = clean(usage_rec(now, pct=140, accountEmail="x@example.com", route="a|cFFFF0000b", windows=[{"id": f"w{i}", "label": "주간", "pct": i, "extra": "x"} for i in range(9)]))
+    check("usage: 퍼센트는 0~100 으로 자르고 모르는 필드(개인정보 자리)는 버린다", c["pct"] == 100 and "accountEmail" not in c and all("extra" not in w for w in c["windows"]), str(c))
+    check("usage: 창은 최대 6개, 문자열의 | 와 제어 문자는 뺀다", len(c["windows"]) == 6 and c["route"] == "acFFFF0000b", str((len(c["windows"]), c["route"])))
+    c = clean(usage_rec(now, pct=-5, as_of=-3, level="bogus", source="weird", windows=[{"label": "x", "pct": "9"}, "no", {"pct": 5}]))
+    check("usage: 음수 퍼센트·시각·알 수 없는 level/source 는 버리고(source 는 none), 모양이 틀린 창은 건너뛴다",
+          c.get("pct") is None and c.get("as_of") is None and c.get("level") is None and c["source"] == "none" and len(c.get("windows", [])) == 1, str(c))
+    long_name = "가" * 100
+    check("usage: 긴 문자열은 40자로 자른다", len(clean(usage_rec(now, model=long_name))["model"]) == 40)
+
+    # --- 저장과 복원
+    check("usage: 정상 값 받기 true, S.usage 와 WowAskDB.usageLast 에 저장", note(usage_rec(now)) is True and S(m).usage is not None, "")
+    db = m.to_py(m.g.WowAskDB)
+    check("usage: usageLast 에는 허용 필드만(개인정보 없음), 값이 같다", db["usageLast"]["pct"] == 42 and db["usageLast"]["provider"] == "Claude" and "accountEmail" not in db["usageLast"], str(db.get("usageLast")))
+    check("usage: 받을 수 없는 값은 마지막 값을 지우지 않는다", a.NoteUsage(None) is False and S(m).usage is not None and a.NoteUsage(to_lua(m, {"state": "weird"})) is False and m.to_py(m.g.WowAskDB)["usageLast"]["pct"] == 42)
+
+    # --- 표시: ok 42%
+    t, p, n, f = view()
+    check("usage: ok 42% — 글 `Claude / Claude Haiku 5.5 / 중간`, 퍼센트 `42%`, 안내 없음", t == "Claude / Claude Haiku 5.5 / 중간" and p == "42%" and u.usageNote._shown is False and f._shown is True, str((t, p, n)))
+    check("usage: 막대 길이는 폭 x 퍼센트(80 x 42% = 33), 배경은 전체 폭", f._w == 33 and u.usageBg._w == 80 and u.usageBg._shown is True, str((f._w, u.usageBg._w)))
+    check("usage: 42% 는 ok 색, 흐리지 않음(알파 1)", fill_rgb(f) == rgb(C.ok) and (u.usageText._alpha or 1) == 1 and f._vc[4] == 1, str(fill_rgb(f)))
+    # --- 임계 색
+    for pct, want, why in ((69, "ok", "69%"), (70, "warn", "70%(주의 경계)"), (89, "warn", "89%"), (90, "danger", "90%(위험 경계)"), (100, "danger", "100%")):
+        note(usage_rec(now, pct=pct, level=None))
+        t, p, n, f = view()
+        col = {"ok": C.ok, "warn": C.warn, "danger": C.errBorder}[want]
+        check(f"usage: {why} -> {want} 색(level 이 없으면 퍼센트로 계산), 글 `{pct}%`", fill_rgb(f) == rgb(col) and p == f"{pct}%" and f._w == max(1, int(80 * pct / 100)), str((fill_rgb(f), p, f._w)))
+    note(usage_rec(now, pct=10, level="danger"))
+    t, p, n, f = view()
+    check("usage: 서비스가 준 level 이 있으면 그것을 쓴다", fill_rgb(f) == rgb(C.errBorder))
+    note(usage_rec(now, pct=0, level=None))
+    t, p, n, f = view()
+    check("usage: 0% 도 막대 한 칸(최소 1)과 `0%`", p == "0%" and f._w == 1)
+
+    # --- 오래됨: 흐리게
+    note(usage_rec(now, as_of=now - 3600))
+    t, p, n, f = view()
+    check("usage: 이벤트 값이 30분보다 오래되면 흐리게(글 알파 .55, 막대 알파 .5)", u.usageText._alpha == 0.55 and u.usagePct._alpha == 0.55 and f._vc[4] == 0.5, str((u.usageText._alpha, f._vc[4])))
+    note(usage_rec(now, as_of=now - 1200, source="command"))
+    t, p, n, f = view()
+    check("usage: 명령형 값은 15분 기준(20분이면 오래됨)", u.usageText._alpha == 0.55)
+    note(usage_rec(now, as_of=now - 1200, source="event"))
+    t, p, n, f = view()
+    check("usage: 이벤트 값은 20분이면 아직 신선", (u.usageText._alpha or 1) == 1)
+    note(usage_rec(now, as_of=now - 5, stale=True))
+    t, p, n, f = view()
+    check("usage: 서비스가 stale 이라 하면 흐리게", u.usageText._alpha == 0.55)
+    note(usage_rec(now, windows=[{"id": "5h", "label": "5시간", "pct": 42, "resets": now - 10, "passed": True}]))
+    t, p, n, f = view()
+    check("usage: 기준 창이 리셋된 뒤 새 값이 없으면(passed) 흐리게", u.usageText._alpha == 0.55)
+
+    # --- 모델/추론 빠짐
+    note(usage_rec(now, model=None, effort=None, effort_label=None))
+    t, p, n, f = view()
+    check("usage: 모델이 없으면 단계 라벨, 추론단계가 없으면 `—`", t == "Claude / 라이트 / —", t)
+    note(usage_rec(now, model=None, tier_label=None, effort_label=None))
+    t, p, n, f = view()
+    check("usage: 모델도 단계 라벨도 없으면 제공자와 `—` 만", t == "Claude / —", t)
+
+    # --- 막대가 없는 상태들
+    for st, key in (("empty", "empty"), ("unsupported", "unsupported"), ("not_ready", "not_ready")):
+        note(usage_rec(now, state=st, pct=None, level=None, windows=None, as_of=None, source="none", effort_label=None))
+        t, p, n, f = view()
+        check(f"usage: state={st} -> 막대 없음, 회색 '사용량 정보 없음', 제공자/모델/추론은 그대로 `{t}`",
+              n == "사용량 정보 없음" and f._shown is False and u.usagePct._shown is False and t == "Claude / Claude Haiku 5.5 / — /" and u.usageGeom.noteX > 0, str((t, p, n)))
+    note(usage_rec(now, pct=None, level=None))
+    t, p, n, f = view()
+    check("usage: ok 인데 퍼센트를 모르면 막대 없음", n == "사용량 정보 없음" and f._shown is False)
+    note(usage_rec(now, state="unsupported", provider=None, model=None, tier_label=None, effort_label=None, pct=None, windows=None))
+    t, p, n, f = view()
+    check("usage: 제공자·모델을 모르는 미지원은 안내만(글 비어 있음, 안내가 맨 앞)", t == "" and n == "사용량 정보 없음" and u.usageGeom.noteX == 0)
+
+    # --- 툴팁
+    note(usage_rec(now, windows=[{"id": "5h", "label": "5시간", "pct": 95, "resets": now + 5400, "status": "danger", "passed": False},
+                                  {"id": "7d", "label": "주간", "pct": 20, "resets": now - 60, "passed": True},
+                                  {"id": "7d_opus", "label": "주간 Opus", "pct": 71}], binding="5h", pct=95, level=None, as_of=now - 600))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage: 툴팁 제목과 첫 줄(제공자 / 모델 / 추론)", tt[0] == "text:구독 사용량" and tt[1] == "line:Claude / Claude Haiku 5.5 / 중간", str(tt[:3]))
+    check("usage: 툴팁 창 줄 `라벨  NN%  리셋까지 N시간 M분`, 기준 창 표시", "line:5시간  95%  리셋까지 1시간 30분  기준" in tt, str(tt))
+    check("usage: 지난 창은 `리셋됨(확인 전)`(0% 로 보이지 않음)", "line:주간  20%  리셋됨(확인 전)" in tt, str(tt))
+    check("usage: 리셋 시각을 모르는 창은 퍼센트만", "line:주간 Opus  71%" in tt, str(tt))
+    check("usage: `N분 전 값`과 이벤트 안내", "line:10분 전 값" in tt and "line:다른 곳에서 쓴 사용량은 반영되지 않을 수 있습니다" in tt, str(tt))
+    check("usage: 오래되지 않았으면 오래됨 안내 없음", "line:오래된 값일 수 있습니다" not in tt)
+    note(usage_rec(now, as_of=now - 7200, source="command"))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage: 오래된 값이면 안내 줄, 명령형이면 `다른 곳에서…` 안내 없음", "line:오래된 값일 수 있습니다" in tt and "line:2시간 전 값" in tt and not any("다른 곳에서" in x for x in tt), str(tt))
+    note(usage_rec(now, windows=[{"id": "7d", "label": "주간", "pct": 5, "resets": now + 2 * 86400 + 3 * 3600}], binding="7d", pct=5, level=None))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage: 하루 넘게 남으면 `N일 M시간`", any("리셋까지 2일 3시간" in x for x in tt), str(tt))
+    note(usage_rec(now, state="unsupported", pct=None, windows=None, as_of=None, source="none"))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage: 미지원 툴팁은 안내만", "line:사용량 정보 없음" in tt and "line:이 경로는 사용량을 알 수 없습니다" in tt, str(tt))
+    note(usage_rec(now, state="not_ready", pct=None, windows=None, as_of=None, source="none"))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage: not_ready 툴팁 `곧 받아옵니다`", "line:곧 받아옵니다" in tt, str(tt))
+    u.usageRow._scripts.OnEnter(u.usageRow)
+    u.usageRow._scripts.OnLeave(u.usageRow)
+    check("usage: 마우스를 올리면 툴팁, 벗어나면 숨김(Lua 에러 없음)", m.mock.tt and not m.lua_errors, str(m.lua_errors[:2]))
+
+    # --- 경고 표시(warn): 막대에 보이지 않는 다른 창이 90% 이상일 때만 오는 참 값
+    check("usage(warn): 참 값만 받는다(1·\"true\"·false 는 버림)", clean(usage_rec(now, warn=True)).get("warn") is True
+          and all("warn" not in clean(usage_rec(now, warn=v)) for v in (1, "true", False, "yes")) and "warn" not in clean(usage_rec(now)))
+    note(usage_rec(now, warn=True))
+    t, p, n, f = view()
+    g = u.usageGeom
+    check("usage(warn): 퍼센트 오른쪽에 위험 색 `!` 가 보이고 줄 안에서 겹치지 않는다",
+          text(u.usageWarn) == "!" and u.usageWarn._shown is True and rgb(u.usageWarn._tc) == rgb(C.errBorder) and p == "42%"
+          and g.barX + g.barW <= g.pctX and g.pctX + g.pctW <= g.warnX and g.warnX + g.warnW <= g.w, str({k: g[k] for k in ("barX", "pctX", "pctW", "warnX", "warnW", "w")}))
+    note(usage_rec(now))
+    t, p, n, f = view()
+    check("usage(warn): 값이 없으면 `!` 를 숨기고 칸도 차지하지 않는다", u.usageWarn._shown is False and u.usageGeom.warnX is None
+          and u.usageGeom.barX + u.usageGeom.barW <= u.usageGeom.pctX and u.usageGeom.pctX + u.usageGeom.pctW == u.usageGeom.w)
+    note(usage_rec(now, warn=True, state="empty", pct=None, level=None, windows=None))
+    t, p, n, f = view()
+    check("usage(warn): 막대가 없는 상태에서는 `!` 도 없다", u.usageWarn._shown is False)
+    note(usage_rec(now, warn=True, as_of=now - 7200))
+    view()
+    check("usage(warn): 오래된 값이면 `!` 도 같이 흐리게", u.usageWarn._alpha == 0.55)
+    note(usage_rec(now, warn=True))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage(warn): 툴팁에 `다른 창이 거의 찼습니다` 한 줄", tt.count("line:다른 창이 거의 찼습니다") == 1, str(tt))
+    note(usage_rec(now))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage(warn): warn 이 없으면 그 줄이 없다", not any("다른 창이 거의 찼" in x for x in tt), str(tt))
+
+    # --- 기준 창은 서비스가 준 binding 을 따른다(퍼센트가 큰 창이 아니다)
+    note(usage_rec(now, binding="5h", pct=10, level=None, windows=[{"id": "5h", "label": "5시간", "pct": 10, "resets": now + 600},
+                                                                   {"id": "7d", "label": "주간", "pct": 91, "resets": now + 86400}]))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    t, p, n, f = view()
+    check("usage(기준): 5시간(10%)이 기준 표시, 91% 주간에는 표시 없음, 막대는 10%",
+          "line:5시간  10%  리셋까지 10분  기준" in tt and "line:주간  91%  리셋까지 1일 0시간" in tt and p == "10%" and f._w == 8, str((tt, p, f._w)))
+    note(usage_rec(now, binding="7d", pct=91, level=None, windows=[{"id": "5h", "label": "5시간", "pct": 10, "resets": now + 600},
+                                                                   {"id": "7d", "label": "주간", "pct": 91, "resets": now + 86400}]))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage(기준): binding 이 바뀌면 표시도 따라간다(애드온이 다시 고르지 않는다)", "line:주간  91%  리셋까지 1일 0시간  기준" in tt and "line:5시간  10%  리셋까지 10분" in tt, str(tt))
+
+    # --- 창 개수 가변(1~6)과 아무 문자열 라벨
+    for n_win in (1, 2, 6):
+        ws = [{"id": f"w{i}", "label": f"창{i}", "pct": 10 + i, "resets": now + 600 * (i + 1)} for i in range(n_win)]
+        note(usage_rec(now, binding="w0", pct=10, level=None, windows=ws))
+        a.UsageTip(u.usageRow)
+        tt = [U(x) for x in lua_list(m.mock.tt)]
+        check(f"usage(창 {n_win}개): 툴팁 창 줄이 {n_win}개이고 첫 창이 기준", sum(1 for x in tt if x.startswith("line:창")) == n_win and any(x.startswith("line:창0  10%") and x.endswith("기준") for x in tt), str(tt))
+    note(usage_rec(now, binding="seven_day_fable_5", pct=25, level=None, windows=[
+        {"id": "seven_day_fable_5", "label": "seven_day_fable_5", "pct": 25, "resets": now + 3600}, {"id": "m180", "label": "3시간", "pct": 5},
+        {"id": "x", "label": "GPT X 주간", "pct": 7}, {"id": "y", "label": "100%% %s %d {x} |cFF붉|r", "pct": 1}, {"id": "z", "label": "가" * 40, "pct": 2}]))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage(라벨): 모르는 종류는 원문 그대로, 코덱스식 `3시간`·`GPT X 주간` 도 그대로", "line:seven_day_fable_5  25%  리셋까지 1시간 0분  기준" in tt and "line:3시간  5%" in tt and "line:GPT X 주간  7%" in tt, str(tt))
+    check("usage(라벨): 서식 문자와 색 이스케이프가 든 라벨도 오류 없이 지나가고(| 는 제거), 긴 라벨은 24자로 자른다",
+          any(x.startswith("line:100%% %s %d {x} cFF붉r  1%") for x in tt) and any(x == "line:" + "가" * 24 + "  2%" for x in tt) and not m.lua_errors, str((tt, m.lua_errors[:2])))
+    t, p, n, f = view()
+    check("usage(라벨): 창이 달라져도 막대 줄은 기준 창 값(25%)", p == "25%")
+
+    # --- 최소 폭과 긴 이름: 겹치지 않고 추론단계를 먼저 줄인다
+    note(usage_rec(now, model="Claude Opus 5.5 Extended Thinking Preview", effort_label="아주아주긴추론단계이름"))
+    u.frame.SetSize(u.frame, a.MIN_W, a.MIN_H)
+    t, p, n, f = view()
+    g = u.usageGeom
+    avail = a.MIN_W - 2 * K.PAD
+    check("usage: 최소 폭(640) — 줄 폭은 창 안(폭 - 2 PAD)", g.w == avail and u.usageRow._w == avail, str(g.w))
+    check("usage: 최소 폭 — 글·막대·퍼센트가 겹치지 않고 줄 안에 든다", g.textX + g.textW <= g.barX and g.barX + g.barW <= g.pctX and g.pctX + g.pctW <= g.w, str({k: g[k] for k in ("textX", "textW", "barX", "barW", "pctX", "pctW", "w")}))
+    check("usage: 최소 폭 — 글이 칸에 맞는다(글자 폭 <= 칸)", u.usageText.GetStringWidth(u.usageText) <= g.textW, str((u.usageText.GetStringWidth(u.usageText), g.textW)))
+    check("usage: 폭이 넉넉하면 줄이지 않는다", t == "Claude / Claude Opus 5.5 Extended Thinking Preview / 아주아주긴추론단계이름" or "…" in t, t)
+    u.frame.SetSize(u.frame, a.MIN_W, a.MIN_H)
+    note(usage_rec(now, model="Claude Opus 5.5 Extended Thinking Preview", effort_label="아주아주아주아주아주긴추론단계이름이다"))
+    t, p, n, f = view()
+    check("usage: 모자라면 추론단계부터 줄인다(모델은 그대로, 끝에 …)", t.startswith("Claude / Claude Opus 5.5 Extended Thinking Previe / ") and t.endswith("…"), t)
+    note(usage_rec(now, model="가" * 40, effort_label="아주긴이름"))
+    t, p, n, f = view()
+    check("usage: 추론단계를 더 줄일 수 없으면 모델을 줄인다(…)", t.startswith("Claude / 가가가") and "…" in t.split(" / ")[1] and u.usageText.GetStringWidth(u.usageText) <= u.usageGeom.textW, t)
+    note(usage_rec(now, state="empty", pct=None, windows=None, model="Claude Opus 5.5 Extended Thinking Preview Of The Long Name Variant Number Two Even Longer Than Before And Before"))
+    t, p, n, f = view()
+    g = u.usageGeom
+    check("usage: 막대 없는 줄도 최소 폭 안에서 겹치지 않는다", g.textX + g.textW <= g.noteX and g.noteX + g.noteW <= g.w + 1, str({k: g[k] for k in ("textW", "noteX", "noteW", "w")}))
+    u.frame.SetSize(u.frame, a.WIN_W, a.WIN_H)
+
+    # --- 영어
+    note(usage_rec(now, windows=[{"id": "5h", "label": "5시간", "pct": 40, "resets": now + 3600}, {"id": "7d", "label": "주간(추가 포함)", "pct": 20, "passed": True},
+                                  {"id": "zz", "label": "알 수 없는 창", "pct": 1}], binding="5h", pct=40, level=None, effort_label="높음", tier_label="하이", model=None))
+    m.slash("lang en")
+    t, p, n, f = view()
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage(en): 줄 글 `Claude / High / High`(단계·추론 라벨 번역)", t == "Claude / High / High", t)
+    check("usage(en): 툴팁 번역 — 5 hours / Weekly (incl. extra) / 리셋 문구", "line:5 hours  40%  Resets in 1h 0m  limiting" in tt and "line:Weekly (incl. extra)  20%  Reset (not yet confirmed)" in tt and tt[0] == "text:Subscription usage", str(tt))
+    check("usage(en): 모르는 창 라벨은 그대로 통과", "line:알 수 없는 창  1%" in tt, str(tt))
+    note(usage_rec(now, state="unsupported", pct=None, windows=None, as_of=None, source="none", tier_label="기본", model=None, effort_label="기본"))
+    t, p, n, f = view()
+    check("usage(en): 막대 없는 줄 `No usage info`, `기본` 은 문맥 키(Default model / Default effort)", n == "No usage info" and t == "Claude / Default model / Default effort /", str((t, n)))
+    note(usage_rec(now, warn=True))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage(en): 경고 줄 `Another window is nearly full`", "line:Another window is nearly full" in tt, str(tt))
+    note(usage_rec(now, state="unsupported", pct=None, windows=None, as_of=None, source="none", tier_label="기본", model=None, effort_label="기본"))
+    t, p, n, f = view()
+    hl = hangul_leaks(m)
+    check("usage(en): 사용량 줄과 툴팁에 한글이 남지 않는다(서비스 라벨은 번역됨)", not [x for x in hl if "사용량" in x or "리셋" in x or "기본" in x], str(hl[:5]))
+    m.slash("lang ko")
+    t, p, n, f = view()
+    check("usage(ko): 한국어로 돌아오면 `기본 모델`", n == "사용량 정보 없음" and "기본 모델" in t, t)
+
+    # --- 영어 표 완전성(서비스 라벨 포함)
+    en = m.to_py(a.EN)
+    need = ["구독 사용량", "사용량 정보 없음", "이 경로는 사용량을 알 수 없습니다", "곧 받아옵니다", "아직 받은 값이 없습니다. 질문을 한 번 하면 채워집니다", "리셋됨(확인 전)",
+            "리셋까지 %s", "기준", "다른 창이 거의 찼습니다", "%s 값", "오래된 값일 수 있습니다", "다른 곳에서 쓴 사용량은 반영되지 않을 수 있습니다", "%s일 %s시간", "%s시간 %s분", "%s분", "기본 모델", "기본 추론",
+            "5시간", "주간", "주간 Opus", "주간 Sonnet", "주간(추가 포함)", "일간", "월간", "라이트", "미디엄", "하이", "낮음", "중간", "높음", "최고"]
+    miss = [k for k in need if not en.get(k)]
+    check("usage(en): 줄·툴팁·서비스 라벨(창, 단계, 추론)의 영어 항목이 모두 있다", not miss, str(miss))
+
+    # --- 투명 모드: 숨김, 해제하면 다시
+    note(usage_rec(now))
+    view()
+    m.slash("ghost")
+    m.advance(0.3)
+    check("usage(ghost): 투명 모드에서는 줄을 숨긴다", u.usageRow._shown is False)
+    m.slash("ghost")
+    m.advance(0.3)
+    check("usage(ghost): 해제하면 다시 보인다", u.usageRow._shown is True and text(u.usagePct) == "42%")
+
+    # --- 질의 경로: 끝난 레코드의 usage 가 줄에 반영되고 진행 중 값은 그대로
+    now2 = int(a.Epoch()) + 5
+    rec = usage_rec(now2, pct=77, as_of=now2, windows=[{"id": "5h", "label": "5시간", "pct": 77, "resets": now2 + 3600, "status": "warn", "passed": False}], level="warn")
+    be = Backend(default={"delay": 1.0, "extra": {"usage": rec}})
+    m2 = new_mock("usage_flow", be)
+    boot(m2)
+    m2.slash("")
+    a2, u2 = A(m2), A(m2).ui
+    check("usage(질의): 처음엔 값 없음", u2.usageNote._shown is not False and text(u2.usageNote) == "사용량 정보 없음")
+    ask_click(m2, "growth")
+    wait_idle(m2)
+    m2.advance(1)
+    a2.RefreshUsage()
+    check("usage(질의): 끝난 레코드의 usage 가 줄에 반영된다(77%, 주의 색)", text(u2.usagePct) == "77%" and S(m2).usage is not None and m2.to_py(m2.g.WowAskDB).get("usageLast", {}).get("pct") == 77, str((text(u2.usagePct), S(m2).usage)))
+    sv = sv_source(m2)
+    common("usage(질의)", m2)
+    # 재접속: 저장된 마지막 값으로 복원(질문 없이)
+    m3 = new_mock("usage_restore", Backend(default={"delay": 1.0}))
+    boot(m3, sv)
+    m3.slash("")
+    a3, u3 = A(m3), A(m3).ui
+    a3.RefreshUsage()
+    check("usage(복원): 재접속하면 WowAskDB.usageLast 로 줄이 채워진다", text(u3.usagePct) == "77%" and text(u3.usageText).startswith("Claude"), str((text(u3.usagePct), text(u3.usageText))))
+    m3.slash("reset")
+    common("usage(복원)", m3)
+
+    # --- 옛 서비스(usage 필드 없음)는 마지막 값을 유지
+    check("usage(옛 서비스): usage 없는 레코드는 값을 지우지 않는다", a.NoteUsage(None) is False and S(m).usage is not None)
+
+    # --- 모듈이 없어도 창은 만들어진다(새 TOC 파일인데 /reload 만 한 경우)
+    m4 = new_mock("usage_absent", Backend(default={"delay": 0.5}))
+    boot(m4)
+    for k in ("BuildUsage", "LayoutUsage", "RefreshUsage", "NoteUsage"):
+        m4.lua.execute(L(f"WowAsk.{k} = nil"))
+    m4.slash("")
+    a4, u4 = A(m4), A(m4).ui
+    ask_click(m4, "growth")
+    wait_idle(m4)
+    u4.frame.SetSize(u4.frame, a4.MIN_W, a4.MIN_H)
+    check("usage(모듈 없음): 창은 그대로 만들어지고 사용량 줄만 빠진다", u4.frame is not None and u4.usageRow is None and u4.input is not None and S(m4).busy is False)
+    common("usage(모듈 없음)", m4)
+    common("usage", m)
+
 
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
@@ -9450,7 +9787,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage)]
 
 
 def main():

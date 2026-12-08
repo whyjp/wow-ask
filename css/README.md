@@ -25,6 +25,7 @@ CSS를 MIT로 가져다 쓸 때도 글꼴은 OFL 조건을 따릅니다.
 | `faction-horde.css` | 호드 진영 색. `<html data-faction="horde">`일 때만 걸립니다. 토큰 덮어쓰기와 토큰으로 못 닿는 색 몇 개뿐입니다. | 읽음 | 읽음 |
 | `dashboard.css` | 대시보드 보기(질문 상세, 이력, 통계, 콘솔, 메모리, 파이프라인)와 상단 줄 고정 폭, 보기 전환 | 읽음 | - |
 | `dashboard-providers.css` | 모델 선택 보기(카드 2x2, 안내 대화상자, 로그인 진행 칸)와 상단 `모델 선택 필요` 배지 | 읽음 | - |
+| `dashboard-usage.css` | 구독 사용량 표시(상단 요약 줄, 제공자 카드의 사용량 블록과 모든 창, 기준 표시와 경고 표시, playground 선택 줄의 작은 막대) | 읽음 | - |
 | `dashboard-playground.css` | playground 채팅 보기(경로·모델 선택 바, 대화 열, 하단 입력창, 로컬 데이터 스위치) | 읽음 | - |
 | `landing.css` | 랜딩 소개, 절 패널, 표, 그림, 설치 명령 복사 줄, 언어 전환, 탭 줄 반응형 | - | 읽음 |
 | `landing-reset.css` | 랜딩 바탕 초기화(가장 먼저 읽음) | - | 읽음 |
@@ -32,7 +33,7 @@ CSS를 MIT로 가져다 쓸 때도 글꼴은 OFL 조건을 따릅니다.
 | `assets/fonts/` | Wanted Sans 서브셋 woff2 세 개와 `OFL.txt` | 서버가 서빙 | `fonts.css` 변환본에 들어감 |
 
 읽는 순서가 중요합니다.
-`fonts.css` -> `wow.css` -> 페이지 전용 파일(`dashboard.css`와 `dashboard-providers.css`와 `dashboard-playground.css`, 또는 `landing.css`) -> `faction-horde.css` 순서입니다.
+`fonts.css` -> `wow.css` -> 페이지 전용 파일(`dashboard.css`와 `dashboard-providers.css`와 `dashboard-playground.css`와 `dashboard-usage.css`, 또는 `landing.css`) -> `faction-horde.css` 순서입니다.
 랜딩은 맨 앞에 `landing-reset.css`를 더 읽습니다.
 
 ## 다른 페이지에서 쓰기

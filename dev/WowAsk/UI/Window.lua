@@ -18,6 +18,15 @@ local function qpCall(name, ...)
   return nil
 end
 
+-- 구독 사용량 줄(UI/Usage.lua)도 TOC 에 새로 추가된 파일이다. 없으면 창은 그대로 만들어지고 이 줄만 빠진다.
+local function usageCall(name, ...)
+  local fn = A[name]
+  if type(fn) == "function" then
+    local ok, err = pcall(fn, ...)
+    if not ok then A.ReportError(err) end
+  end
+end
+
 ---------------------------------------------------------------------------
 -- 창 크기
 ---------------------------------------------------------------------------
@@ -470,6 +479,7 @@ function A.BuildWindow()
   buildChips(f)
   buildInputRow(f)
   buildStatusRow(f)
+  usageCall("BuildUsage", f)   -- 입력 줄 아래 구독 사용량 줄 (UI/Usage.lua)
   call(f, "SetScript", "OnShow", function()
     if type(A.EnsureOnScreen) == "function" then A.EnsureOnScreen(f) end   -- 엔진 클램프를 쓰지 않으므로 화면이 바뀌었으면 안으로
     A.ReapplyZ(); A.Layout(); A.RefreshSafe()
@@ -592,6 +602,7 @@ function A.Layout()
     call(U.memShield, "SetPoint", "TOPLEFT", f, "TOPLEFT", 1, -SHIELD_TOP)
     call(U.memShield, "SetSize", w - 2, U.h - SHIELD_TOP - 1)
   end
+  usageCall("LayoutUsage")
   A.LayoutThreadPanel()
   qpCall("LayoutQuestPicker")
   A.LayoutChat()
@@ -677,6 +688,7 @@ function A.Refresh()
   A.RefreshThreads()
   if (left == 0) ~= (U.noticeShift and true or false) then A.Layout() end   -- 복구 버튼이 생기거나 사라질 때만
   setEnabled(U.recover, not A.InCombat())
+  usageCall("RefreshUsage")
   -- 전송 미리보기 (조회 중이면 실제로 보낸 내용)
   if U.previewOpen then
     local pv, pt

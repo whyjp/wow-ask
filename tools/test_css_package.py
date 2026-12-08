@@ -161,7 +161,7 @@ class SameSourceTest(unittest.TestCase):
     def test_dashboard_links_the_package(self):
         html = (REPO / "tools" / "wowf_ask" / "dashboard" / "index.html").read_text(encoding="utf-8")
         names = [h.rsplit("/", 1)[1] for h in LINK_RE.findall(html)]
-        self.assertEqual(names, ["fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "dashboard-playground.css", "faction-horde.css"])
+        self.assertEqual(names, ["fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "dashboard-playground.css", "dashboard-usage.css", "faction-horde.css"])
         for n in names:
             self.assertTrue((CSS / n).is_file(), n)
         self.assertEqual(list((REPO / "tools" / "wowf_ask" / "dashboard").rglob("*.css")), [])
@@ -266,7 +266,7 @@ class DashboardServesSourceTest(unittest.TestCase):
 
     def test_css_and_assets_come_from_source(self):
         self.assertEqual(self.ds.CSS_DIR.resolve(), CSS.resolve())
-        for n in ("fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "dashboard-playground.css", "faction-horde.css"):
+        for n in ("fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "dashboard-playground.css", "dashboard-usage.css", "faction-horde.css"):
             self.assertEqual(self.get(f"/static/{n}"), (200, (CSS / n).read_bytes()), n)
         self.assertEqual(self.get("/static/assets/tex-leather.svg"), (200, (CSS / "assets" / "tex-leather.svg").read_bytes()))
         status, body = self.get("/static/assets/fonts/WantedSans-Regular.subset.woff2")

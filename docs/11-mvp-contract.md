@@ -1877,3 +1877,25 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 - 설치 환경의 로컬 DB 는 `%LOCALAPPDATA%\wask\db\<데이터 버전>\` 에 풀린 것이고 그 크기·수정 시각이 `epoch` 재료라, 같은 데이터를 다시 풀면 답 캐시가 한 번 비워진다.
 - 경로·모델은 연결 계층(`docs/36e` 2.7)이 질의 접수 때 잡은 스냅샷에서 온다. 선택(`settings.json` 의 `selection`)이 없으면 `claude_cli` 와 `--model` 값이라 서명이 이 절의 앞 설명과 같다. `claude.cli` 에 모델을 고르면 그 모델이 `--model` 보다 우선한다. 새 경로(`claude.oauth`, `codex.cli`, `gemini.agy`)의 경로 자리는 `<경로 id>.<어댑터 파일 해시 8자>` 이고, 그 어댑터 파일은 전역 지문 재료가 아니다(바뀌면 그 경로의 답만 적중하지 않는다).
 - 릴리스 메모(36e B1): 실행기 주입(`claude_runner.ask`·`ask_stream` 의 `executor` 인자, `prompts.WEB_OFF_PROMPT`)이 지문 재료 파일을 고치므로 이 판을 처음 실행하면 답 캐시가 한 번 비워진다. DB·위키를 뺀 재료의 지문은 `8260843b4b69` 다. `SYSTEM_PROMPT`(sha12 `62daab772287`), `EPOCH_SERVICE_NAMES` 본문 해시(`5cda3634d7f72b34`), `CACHE_SCHEMA`(2)는 그대로다.
+
+## 46. 개정 v13.21: 슬롯 필드 `usage` 구독 사용량 (2026-12-08, 프레임 변경 없음, 슬롯 선택 필드만 추가)
+
+설계와 제공자별 사실은 [36h](36h-subscription-usage.md). 서비스가 끝난 레코드(`status` 가 `ok` 또는 `error`)에 선택 필드 `usage` 를 얹는다. 진행(`part`)·빈 레코드에는 없다. 옛 애드온은 모르는 필드를 무시하고, 옛 서비스의 레코드에는 이 필드가 없어 애드온은 마지막으로 받은 값을 유지한다.
+
+```lua
+usage = {
+  route = "claude.cli", provider = "Claude", model = "Claude Haiku 5.5",   -- model: 해석한 모델 표시명(없으면 생략)
+  tier = "light", tier_label = "라이트",                                    -- 모델 단계(default·light·medium·high)와 한국어 라벨
+  effort = "medium", effort_label = "중간",                                 -- 추론 깊이(선택에 efforts 가 있을 때만)
+  state = "ok",            -- ok | empty | unsupported | not_ready
+  source = "event",        -- event | command | none
+  as_of = 1733000000, stale = false,
+  binding = "5h", pct = 42, level = "ok",   -- binding: 막대에 보일 창(리셋이 가장 이른 창, 한도에 닿은 창이 있으면 그 창). level: ok | warn | danger (70% 주의, 90% 위험, binding 창 기준), 퍼센트를 모르면 생략
+  warn = true,             -- 막대에 보이지 않는 다른 창이 90% 이상이거나 한도에 닿았을 때만 있다
+  windows = { { id = "5h", label = "5시간", pct = 42, resets = 1733003600, status = "ok", passed = false }, ... },
+}
+```
+- 값은 정수와 짧은 문자열뿐이다(`label` 은 한국어 원문 또는 제공자가 준 종류 이름 원문, 알려진 라벨은 애드온이 `L()` 키로 번역하고 나머지는 그대로 보인다). 창 종류와 개수는 구독마다 다르다(최대 6개, 1개일 수 있다). `pct`·`resets`·`status` 는 모르면 생략한다. `passed` 가 true 인 창은 리셋 시각이 지났으나 새 값을 못 받은 창이다(0% 로 간주하지 않는다).
+- 개인정보·계정 정보를 싣지 않는다. 필드 전체 크기는 약 600 B 이하다.
+- 애드온(A): `A.NoteUsage(rec.usage)` 가 읽고 `WowAskDB.usageLast` 에 남긴다. 표시는 `UI/Usage.lua`(계약 36h 6절).
+- 서비스(B): `wask/usage.py` 의 `slot_field(route 선택 정보)`, 등록은 `slots.set_extra`.

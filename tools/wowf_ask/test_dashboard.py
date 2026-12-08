@@ -258,7 +258,7 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(css_dir, Path(__file__).resolve().parents[2] / "css")   # 저장소의 와스크 CSS 원천을 읽는다
         html = (root / "index.html").read_text(encoding="utf-8")
         sheets = re.findall(r'<link rel="stylesheet" href="/static/([^"]+)">', html)
-        self.assertEqual(sheets, ["fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "dashboard-playground.css", "faction-horde.css"])
+        self.assertEqual(sheets, ["fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "dashboard-playground.css", "dashboard-usage.css", "faction-horde.css"])
         self.assertEqual(list(root.glob("*.css")), [], "dashboard/ 에 CSS 사본을 두지 않는다(원천은 css/)")
         refs = set(re.findall(r"/static/([A-Za-z0-9_./-]+)", html))
         for f in sheets:  # CSS 안의 상대 url() 은 /static/ 기준으로 풀린다
@@ -518,7 +518,8 @@ class ProvidersViewTest(unittest.TestCase):
         self.assertIn("providers: () => {}", self.app)                       # mark() 가 던지지 않는다
         self.assertIn('<script src="/static/providers.js" defer></script>', self.html)
         self.assertLess(self.html.index("/static/app.js"), self.html.index("/static/providers.js"))   # 등록부가 먼저
-        self.assertEqual(self.html.count("<script"), 3)
+        self.assertLess(self.html.index("/static/usage.js"), self.html.index("/static/providers.js"))   # 사용량 읽기가 보기보다 먼저
+        self.assertEqual(self.html.count("<script"), 4)                      # app.js, usage.js, providers.js, playground.js
         # 쓰기는 P5a 의 writeFetch 로만(fetch 직접 POST 없음)
         self.assertEqual(self.pjs.count("fetch("), 1)                       # 직접 fetch 는 읽기(jget) 하나뿐
         self.assertIn("window.WaskDash.writeFetch(url, {", self.pjs)
@@ -1759,6 +1760,273 @@ class PlaygroundViewTest(unittest.TestCase):
         self.assertEqual(m.pg_caps()["local_data"]["present"], False)
         self.assertTrue(m.pg_caps()["local_data"]["reason"])
         m.pg_reset({})
+
+
+class UsageViewTest(unittest.TestCase):
+    """구독 사용량(docs/36h 7절) 화면: usage.js 의 순수 구간(node), CSP·문구 규칙, 배선, 목업 /api/usage."""
+
+    NAMES = ("usage",)
+
+    @classmethod
+    def setUpClass(cls):
+        import re
+        import shutil as _sh
+        cls.node = _sh.which("node")
+        cls.root = ds.STATIC_DIR
+        cls.js = (cls.root / "usage.js").read_text(encoding="utf-8")
+        cls.css = (ds.CSS_DIR / "dashboard-usage.css").read_text(encoding="utf-8")
+        cls.html = (cls.root / "index.html").read_text(encoding="utf-8")
+        cls.pjs = (cls.root / "providers.js").read_text(encoding="utf-8")
+        cls.pg = (cls.root / "playground.js").read_text(encoding="utf-8")
+        cls.blocks = {m.group(1): m.group(2) for m in re.finditer(r"// @pure-start (\w+)[^\n]*\n(.*?)// @pure-end \1", cls.js, re.S)}
+        sys.path.insert(0, str(cls.root))
+        import dev_mock
+        cls.mock = dev_mock
+
+    @classmethod
+    def tearDownClass(cls):
+        sys.path.remove(str(cls.root))
+
+    def _run(self, body):
+        import subprocess
+        if not self.node:
+            self.skipTest("node 없음")
+        self.assertEqual(set(self.blocks), set(self.NAMES))
+        script = self.blocks["usage"] + "\nprocess.stdout.write(JSON.stringify((() => {\n" + body + "\n})()));\n"
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "case.js"
+            f.write_text(script, encoding="utf-8")
+            r = subprocess.run([self.node, str(f)], cwd=d, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    # ---- 순수 구간
+    def test_level_boundaries(self):
+        r = self._run("""
+          const L = (p, s) => levelOf(p, s);
+          return { a: [L(0), L(69), L(70), L(89), L(90), L(100), L(null)],
+                   fallback: [L(null, 'warn'), L(null, 'full'), L(null, 'ok'), L(null, null), L(undefined, 'full')],
+                   pctWins: L(50, 'full'),
+                   txt: [pctText(42.4, 'ok'), pctText(100, 'full'), pctText(null, 'full'), pctText(null, 'warn'), pctText(null, null), pctText(130, null), pctText(-3, null)],
+                   bar: [barValue(42.4), barValue(null, 'full'), barValue(null, 'warn'), barValue(null, null), barValue(250), barValue(-4)] };""")
+        self.assertEqual(r["a"], ["ok", "ok", "warn", "warn", "danger", "danger", "none"])          # 70 은 주의, 90 은 위험, 모르면 없음
+        self.assertEqual(r["fallback"], ["warn", "danger", "ok", "none", "danger"])                 # 퍼센트를 모르면 창 상태로
+        self.assertEqual(r["pctWins"], "ok")                                                         # 퍼센트가 있으면 퍼센트가 이긴다
+        self.assertEqual(r["txt"], ["42%", "100%", "한도 도달", "주의", "—", "100%", "0%"])
+        self.assertEqual(r["bar"], [42, 100, 70, 0, 100, 0])
+
+    def test_time_text(self):
+        r = self._run("""
+          const now = 1000000;
+          return { remain: [fmtRemain(now + 2 * 3600 + 13 * 60, now), fmtRemain(now + 3 * 3600, now), fmtRemain(now + 5 * 60 + 30, now), fmtRemain(now + 20, now),
+                            fmtRemain(now + 4 * 86400 + 3600, now), fmtRemain(now + 2 * 86400, now), fmtRemain(now - 1, now), fmtRemain(now, now), fmtRemain(null, now), fmtRemain(now + 5, null)],
+                   ago: [fmtAgo(now - 12 * 60, now), fmtAgo(now - 3600, now), fmtAgo(now - 3600 - 5 * 60, now), fmtAgo(now - 10, now), fmtAgo(now + 100, now), fmtAgo(now - 2 * 86400, now), fmtAgo(null, now)] };""")
+        self.assertEqual(r["remain"], ["2시간 13분 뒤", "3시간 뒤", "5분 뒤", "1분 안에 리셋", "4일 1시간 뒤", "2일 뒤", "리셋됨(확인 전)", "리셋됨(확인 전)", "", ""])
+        self.assertEqual(r["ago"], ["12분 전 값", "1시간 전 값", "1시간 5분 전 값", "방금 받은 값", "방금 받은 값", "2일 전 값", ""])
+
+    def test_reset_passed_and_ordering(self):
+        r = self._run("""
+          const now = 1000000;
+          const v = { route: 'codex.cli', state: 'ok', provider: 'Codex', binding: 'week', as_of: now - 200, source: 'command', stale: false,
+            windows: [ { id: '5h', label: '5시간', used_pct: 95, resets_at: now - 60, status: 'warn', reset_passed: true, scope: null },
+                       { id: 'week', label: '주간', used_pct: 31, resets_at: now + 5 * 86400, status: 'ok', reset_passed: false, scope: null } ] };
+          const m = viewModel(v, now);
+          const allPassed = viewModel({ route: 'codex.cli', state: 'ok', provider: 'Codex', binding: null, windows: [v.windows[0]], pct: null }, now);
+          const order = orderWindows([{ id: 'a' }, { id: 'b' }, { id: 'c' }, null, 5]).map((w) => w.id);
+          return { main: m.main && m.main.id, mainPct: m.text, ids: m.windows.map((w) => w.id), passed: m.windows[0].passed, passedLevel: m.windows[0].level,
+                   passedText: [m.windows[0].pctText, m.windows[0].remain, m.windows[0].value], summary: summaryText(v, now), title: titleText(v, now),
+                   allPassed: [allPassed.main, allPassed.message, summaryText({ route: 'codex.cli', state: 'ok', provider: 'Codex', binding: null, windows: [v.windows[0]] }, now)],
+                   order, orderNone: orderWindows(null), basis: m.windows.map((w) => w.basis) };""")
+        self.assertEqual(r["main"], "week")                      # 리셋 지난 창은 binding 이 아니다(서비스가 binding 에서 뺀다)
+        self.assertEqual(r["mainPct"], "31%")
+        self.assertEqual(r["ids"], ["5h", "week"])               # 서비스가 준 순서 그대로(막대 창은 기준 표시로 알린다)
+        self.assertEqual(r["basis"], [False, True])
+        self.assertTrue(r["passed"])
+        self.assertEqual(r["passedLevel"], "none")               # 마지막 값(95%)을 위험으로 칠하지 않는다
+        self.assertEqual(r["passedText"], ["—", "리셋됨(확인 전)", 0])
+        self.assertEqual(r["summary"], "Codex · 31%")
+        self.assertIn("주간 31% · 5일 뒤 · 기준", r["title"])
+        self.assertIn("5시간 — · 리셋됨(확인 전)", r["title"])
+        self.assertIn("3분 전 값", r["title"])
+        self.assertEqual(r["allPassed"], [None, "모든 창이 리셋됐습니다(새 값을 받기 전)", ""])
+        self.assertEqual(r["order"], ["a", "b", "c"])
+        self.assertEqual(r["orderNone"], [])
+
+    def test_binding_is_taken_from_service_and_warn_badge(self):
+        r = self._run("""
+          const now = 1000000;
+          const W = (id, label, pct, ro, extra) => Object.assign({ id, label, used_pct: pct, resets_at: now + ro, status: null, reset_passed: false, scope: null }, extra || {});
+          // 5시간 20%(리셋 이름), 주간 91%: 막대는 서비스가 정한 5시간, 퍼센트가 큰 주간을 고르지 않는다
+          const v = { route: 'claude.cli', state: 'ok', provider: 'Claude', binding: '5h', warn: true, level: 'ok', pct: 20, source: 'event', as_of: now - 30,
+                      windows: [W('5h', '5시간', 20, 7000), W('week', '주간', 91, 300000), W('seven_day_fable_5', 'seven_day_fable_5', 25, 300000)] };
+          const m = viewModel(v, now);
+          const noWarn = viewModel(Object.assign({}, v, { warn: false }), now);
+          const wrongWarn = viewModel(Object.assign({}, v, { warn: 'yes', binding: null }), now);
+          return { main: m.main.id, text: m.text, level: m.level, warn: m.warn, noWarn: noWarn.warn, wrongWarn: wrongWarn.warn,
+                   basis: m.windows.map((w) => w.basis), labels: m.windows.map((w) => w.label), pcts: m.windows.map((w) => w.pctText),
+                   levels: m.windows.map((w) => w.level), summary: summaryText(v, now), summaryNo: summaryText(Object.assign({}, v, { warn: false }), now),
+                   title: titleText(v, now).split('\\n') };""")
+        self.assertEqual((r["main"], r["text"], r["level"]), ("5h", "20%", "ok"))     # 막대 색은 막대에 보이는 창의 퍼센트
+        self.assertTrue(r["warn"])
+        self.assertFalse(r["noWarn"])
+        self.assertFalse(r["wrongWarn"])                                             # true 만 경고(문자열·막대 창 없음은 아니다)
+        self.assertEqual(r["basis"], [True, False, False])
+        self.assertEqual(r["labels"], ["5시간", "주간", "seven_day_fable_5"])        # 모르는 창 종류는 원문 라벨 그대로
+        self.assertEqual(r["pcts"], ["20%", "91%", "25%"])
+        self.assertEqual(r["levels"], ["ok", "danger", "ok"])                        # 창마다 자기 퍼센트로 색
+        self.assertEqual(r["summary"], "Claude · 20% !")
+        self.assertEqual(r["summaryNo"], "Claude · 20%")
+        self.assertIn("다른 창이 90% 이상입니다", r["title"])
+        self.assertTrue(r["title"][0].endswith("기준"))
+        self.assertFalse(any(t.endswith("기준") for t in r["title"][1:3]))
+
+    def test_variable_window_count_and_unknown_pct(self):
+        r = self._run("""
+          const now = 1000000;
+          const mk = (n) => ({ route: 'codex.cli', state: 'ok', provider: 'Codex', binding: 'w0', warn: false, windows: Array.from({ length: n }, (_, i) =>
+            ({ id: 'w' + i, label: i === 1 ? '3시간' : '창' + i, used_pct: i === 2 ? null : 10 * i, resets_at: now + 100 * (i + 1), status: null, reset_passed: false, scope: null })) });
+          const counts = [1, 2, 3, 6].map((n) => viewModel(mk(n), now).windows.length);
+          const m = viewModel(mk(3), now);
+          const bare = viewModel({ route: 'x', state: 'ok', binding: 'a', windows: [{ id: 'a' }, { id: 'b', used_pct: null }] }, now);
+          return { counts, labels: m.windows.map((w) => w.label), pcts: m.windows.map((w) => w.pctText), levels: m.windows.map((w) => w.level),
+                   bare: [bare.main && bare.main.pctText, bare.windows.map((w) => w.label), bare.windows.map((w) => w.remain)] };""")
+        self.assertEqual(r["counts"], [1, 2, 3, 6])
+        self.assertEqual(r["labels"], ["창0", "3시간", "창2"])
+        self.assertEqual(r["pcts"], ["0%", "10%", "—"])                              # 사용량을 모르는 창은 줄표(가득 찬 것으로 그리지 않는다)
+        self.assertEqual(r["levels"], ["ok", "ok", "none"])
+        self.assertEqual(r["bare"], ["—", ["a", "b"], ["", ""]])                     # 필드가 빠진 창도 오류 없이
+
+    def test_state_messages_and_stale(self):
+        r = self._run("""
+          const now = 1000000;
+          const M = (o) => viewModel(Object.assign({ route: 'claude.cli', provider: 'Claude', windows: [], binding: null }, o), now);
+          return { unsupported: M({ route: 'claude.oauth', state: 'unsupported' }).message, notReady: M({ route: 'gemini.agy', state: 'not_ready' }).message,
+                   emptyEvent: M({ state: 'empty', source: 'event' }).message, emptyCmd: M({ route: 'codex.cli', state: 'empty', source: 'command' }).message,
+                   emptyAgy: M({ route: 'gemini.agy', state: 'empty' }).message, okNoWin: M({ state: 'ok' }).message,
+                   sumEmpty: summaryText({ route: 'claude.cli', state: 'empty' }, now), sumUnsup: summaryText({ route: 'claude.oauth', state: 'unsupported' }, now),
+                   stale: M({ state: 'ok', stale: true, as_of: now - 2400, source: 'event', binding: '5h', windows: [{ id: '5h', label: '5시간', used_pct: 42, resets_at: now + 600, status: 'ok' }] }),
+                   titleMsg: titleText({ route: 'claude.cli', state: 'empty', source: 'event' }, now), nullV: viewModel(null, now).state, pick: [pickRoute({ routes: [{ route: 'a' }, { route: 'b' }] }, 'b'), pickRoute({ routes: [] }, 'x'), pickRoute(null, 'x')] };""")
+        self.assertEqual(r["unsupported"], "이 경로는 사용량을 알 수 없습니다")
+        self.assertEqual(r["notReady"], "로그인하면 사용량을 보입니다")
+        self.assertEqual(r["emptyEvent"], "아직 받은 값이 없습니다. 질문을 한 번 하면 채워집니다")
+        self.assertEqual(r["emptyCmd"], "곧 받아옵니다")
+        self.assertEqual(r["emptyAgy"], "곧 받아옵니다")
+        self.assertEqual(r["okNoWin"], "받은 창이 없습니다")
+        self.assertEqual((r["sumEmpty"], r["sumUnsup"]), ("", ""))
+        st = r["stale"]
+        self.assertTrue(st["stale"])
+        self.assertEqual((st["asOf"], st["level"], st["text"]), ("40분 전 값", "ok", "42%"))
+        self.assertIn("질문 중에 받은 값", st["eventNote"])
+        self.assertEqual(r["titleMsg"], "아직 받은 값이 없습니다. 질문을 한 번 하면 채워집니다")
+        self.assertEqual(r["nullV"], "")
+        self.assertEqual(r["pick"], [{"route": "b"}, None, None])
+
+    # ---- 규칙·배선
+    def test_files_follow_the_csp_rules(self):
+        import re
+        for name, text in (("usage.js", self.js), ("dashboard-usage.css", self.css)):
+            for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "setAttribute('style'", ".style.", "cssText", "EventSource"):
+                self.assertNotIn(bad, text, f"{name}: {bad}")
+            self.assertNotIn("칩", text, name)
+            self.assertIsNone(re.search(r"https?://", text), name)
+            self.assertNotIn("@import", text)
+            for old in ("예전에는", "이제 "):
+                self.assertNotIn(old, text, name)
+        self.assertNotIn("style:", self.js)                                  # h() 속성으로 인라인 스타일을 넣지 않는다
+        self.assertEqual(self.js.count("fetch("), 1)                       # 읽기 한 곳(GET /api/usage)
+        self.assertNotIn("writeFetch", self.js)
+        self.assertNotIn("<style", self.js)
+        for tok in ("계정", "이메일", "토큰"):                             # 화면에는 계정·플랜·토큰 값을 쓰지 않는다
+            self.assertNotIn(tok, self.js.split("// @pure-end usage", 1)[1], tok)
+
+    def test_script_parses(self):
+        import shutil as _sh
+        import subprocess
+        node = _sh.which("node")
+        if not node:
+            self.skipTest("node 없음")
+        for name in ("usage.js", "providers.js", "playground.js"):
+            r = subprocess.run([node, "--check", str(self.root / name)], capture_output=True, text=True, encoding="utf-8", timeout=30)
+            self.assertEqual(r.returncode, 0, f"{name}: {r.stderr}")
+
+    def test_wiring(self):
+        self.assertIn('<script src="/static/usage.js" defer></script>', self.html)
+        self.assertLess(self.html.index("/static/app.js"), self.html.index("/static/usage.js"))
+        self.assertLess(self.html.index("/static/usage.js"), self.html.index("/static/providers.js"))
+        self.assertLess(self.html.index("/static/usage.js"), self.html.index("/static/playground.js"))
+        self.assertLess(self.html.index("dashboard-playground.css"), self.html.index("dashboard-usage.css"))
+        self.assertLess(self.html.index("dashboard-usage.css"), self.html.index("faction-horde.css"))
+        self.assertIn('id="usage-line"', self.html)
+        self.assertLess(self.html.index('id="game"'), self.html.index('id="usage-line"'))
+        self.assertLess(self.html.index('id="usage-line"'), self.html.index('id="running"'))
+        self.assertEqual(self.js.count("POLL_MS = 20000"), 1)
+        self.assertIn("document.hidden", self.js)                              # 보이지 않는 동안은 읽지 않는다
+        self.assertIn("window.WaskUsage = Object.freeze(", self.js)
+        for fn in ("subscribe", "unsubscribe", "get:"):
+            self.assertIn(fn, self.js.split("window.WaskUsage = Object.freeze(", 1)[1])
+        # 카드와 playground 는 usage.js 가 없어도 그려진다(전역 확인 뒤에만 쓴다), 서명에 사용량이 들어간다
+        self.assertIn("window.WaskUsage", self.pjs)
+        self.assertIn("P.usage && [P.usage.routes", self.pjs)
+        self.assertIn("usageBlock(r),", self.pjs)
+        self.assertIn("e.usage", self.pg)
+        self.assertIn("function renderUsage()", self.pg)
+        self.assertEqual(self.pjs.count("fetch("), 1)                          # 사용량 읽기는 usage.js 한 곳, 카드는 직접 읽지 않는다
+        self.assertEqual(self.pg.count("fetch("), 1)
+
+    def test_css_uses_tokens_only(self):
+        import re
+        self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b", self.css), "색 값은 토큰만")
+        self.assertNotIn("rgb(", self.css)
+        for tok in ("--bar-ok", "--warn", "--err", "--muted", "--line"):
+            self.assertIn(tok, self.css)
+        self.assertIn("#usage-line[hidden]", self.css)
+        self.assertIn(".us-warn", self.css)
+        self.assertIn(".us-win-basis", self.css)
+        self.assertIn(".pg-usage[hidden]", self.css)
+
+    # ---- 목업
+    def test_mock_usage_covers_every_state(self):
+        m = self.mock
+        m.USAGE["scenario"] = "ok"
+        v = m.usage_view()
+        self.assertEqual(v["schema"], 1)
+        self.assertEqual([r["route"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli"])
+        by = {r["route"]: r for r in v["routes"]}
+        self.assertEqual(by["claude.oauth"]["state"], "unsupported")
+        cc = by["claude.cli"]
+        self.assertEqual((cc["state"], cc["source"], cc["binding"]), ("ok", "event", "5h"))
+        self.assertEqual([w["id"] for w in cc["windows"]][:2], ["5h", "week"])
+        self.assertEqual((cc["pct"], cc["level"], cc["warn"]), (20, "ok", True))        # 막대는 가까운 5시간 20%, 주간 91% 는 경고 표시
+        self.assertIn("seven_day_fable_5", [w["id"] for w in cc["windows"]])
+        self.assertTrue(by["gemini.agy"]["stale"])
+        self.assertEqual(len(by["gemini.agy"]["windows"]), 4)
+        self.assertIn(None, [w["used_pct"] for w in by["gemini.agy"]["windows"]])        # 사용량 모름 창
+        self.assertFalse(by["gemini.agy"]["warn"])
+        self.assertTrue(any(w["reset_passed"] for w in by["codex.cli"]["windows"]))
+        self.assertEqual(len(by["codex.cli"]["windows"]), 3)
+        self.assertEqual(by["codex.cli"]["binding"], "m180")                             # 리셋이 지난 창은 빼고 가장 이른 창
+        m.USAGE["scenario"] = "empty"
+        e = {r["route"]: r for r in m.usage_view()["routes"]}
+        self.assertEqual((e["claude.cli"]["state"], e["codex.cli"]["state"], e["gemini.agy"]["state"]), ("empty", "empty", "not_ready"))
+        m.USAGE["scenario"] = "state"
+        s = {r["route"]: r for r in m.usage_view()["routes"]}
+        self.assertEqual((s["claude.cli"]["pct"], s["claude.cli"]["level"]), (None, "warn"))
+        self.assertEqual((s["codex.cli"]["pct"], s["codex.cli"]["level"], s["codex.cli"]["binding"]), (100, "danger", "5h"))
+        self.assertEqual((s["gemini.agy"]["binding"], s["gemini.agy"]["level"], s["gemini.agy"]["warn"]), ("week", "danger", False))     # 한도에 닿은 창이 이긴다(막대 창이 그 창이라 경고 표시는 없다)
+        m.USAGE["scenario"] = "ok"
+        for r in v["routes"]:                                                    # 응답 모양: 계정·토큰 필드 없음
+            self.assertEqual(set(r), {"route", "provider", "model", "tier", "tier_label", "effort", "effort_label", "as_of", "source", "stale", "state", "windows", "binding", "pct", "level", "warn"})
+            for w in r["windows"]:
+                self.assertEqual(set(w), {"id", "label", "used_pct", "resets_at", "status", "reset_passed", "scope"})
+
+    def test_mock_serves_usage_and_static(self):
+        import re
+        src = (self.root / "dev_mock.py").read_text(encoding="utf-8")
+        self.assertIn('"usage.js": "text/javascript; charset=utf-8"', src)
+        self.assertIn('"dashboard-usage.css"', src)
+        self.assertIn('if p == "/api/usage":', src)
+        self.assertIn("/api/__mock/usage", src)
+        self.assertIsNotNone(re.search(r'CSS_FILES = \(.*"dashboard-playground\.css", "dashboard-usage\.css", "faction-horde\.css"\)', src))
 
 
 class PlaygroundNodeTests(unittest.TestCase):

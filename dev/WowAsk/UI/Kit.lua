@@ -31,8 +31,8 @@ local CHIP = 24   -- 참조 칩(24x24 아이콘 버튼)
 A.SLOT_WARN = 24   -- 남은 슬롯 경고 기준: 1Q-N답(20.3) 중간 답 폴링이 질문당 슬롯을 더 써서 약 두 질문분
 A.THR_PW, A.THR_GAP, A.THR_TAB_W = 160, 16, 12   -- 좌측 대화 목록 패널 폭, 대화 영역과의 간격(접기 탭이 들어간다), 접기 탭 폭 (24.4)
 -- 하단 줄 y (창 아래에서)
-local Y_STATUS, Y_INPUT, Y_CHIPS, Y_PREVIEW = 10, 40, 76, 110
-local ROW_STATUS, ROW_INPUT, ROW_CHIPS, ROW_PREVIEW = 24, 28, 28, 44
+local Y_STATUS, Y_USAGE, Y_INPUT, Y_CHIPS, Y_PREVIEW = 10, 36, 58, 94, 128   -- 사용량 줄(Y_USAGE)은 입력 줄 바로 아래, 상태 줄 위
+local ROW_STATUS, ROW_USAGE, ROW_INPUT, ROW_CHIPS, ROW_PREVIEW = 24, 18, 28, 28, 44
 
 -- 색 토큰: 값은 Core/Theme.lua 의 표 한 곳에서 온다. C 는 표 하나로 유지하고(다른 파일이 참조를 들고 있다) 테마가 바뀌면 안의 값만 바꾼다.
 local T = A.Theme
@@ -351,10 +351,12 @@ U.kit = {
   SHIELD_TOP = SHIELD_TOP,
   PAD = PAD,
   Y_STATUS = Y_STATUS,
+  Y_USAGE = Y_USAGE,
   Y_INPUT = Y_INPUT,
   Y_CHIPS = Y_CHIPS,
   Y_PREVIEW = Y_PREVIEW,
   ROW_STATUS = ROW_STATUS,
+  ROW_USAGE = ROW_USAGE,
   ROW_INPUT = ROW_INPUT,
   ROW_CHIPS = ROW_CHIPS,
   ROW_PREVIEW = ROW_PREVIEW,

@@ -28,13 +28,13 @@ WowAsk/                  폴더 이름은 그대로(게임이 읽는 애드온 �
 ├── State/                상태 수집과 STATE 프레임(`State.lua`)
 ├── UI/                   창과 화면(공용 도구는 `Kit.lua` 가 `A.ui.kit` 으로 내놓는다)
 │                         `Kit.lua` 도구·상수 · `Drag.lua` 창 이동·크기조절·dragdebug · `Window.lua` 창 골격·레이아웃·갱신 · `Bubbles.lua` 말풍선 · `Refs.lua` 참조 버튼·링크·툴팁
-│                         `Scroll.lua` 스크롤바 · `Launcher.lua` 실행 아이콘 · `Memory.lua` 기억 탭 본문(설정 창 안) · `License.lua` 라이선스 탭 본문(설정 창 안) · `Ghost.lua` 투명 모드 · `Threads.lua` 스레드 패널·삭제 확인 · `QuestPicker.lua` 퀘스트 고르기(입력줄 옆 버튼·팝업)
+│                         `Scroll.lua` 스크롤바 · `Launcher.lua` 실행 아이콘 · `Memory.lua` 기억 탭 본문(설정 창 안) · `License.lua` 라이선스 탭 본문(설정 창 안) · `Ghost.lua` 투명 모드 · `Usage.lua` 구독 사용량 줄 · `Threads.lua` 스레드 패널·삭제 확인 · `QuestPicker.lua` 퀘스트 고르기(입력줄 옆 버튼·팝업)
 ├── Media/                아이콘 TGA
 ├── Fonts/                Wanted Sans Regular TTF, OFL.txt, NOTICE.txt (`tools/gen_addon_fonts.py` 로 생성, TOC 에는 없다)
 └── tests/                lupa mock, 가짜 백엔드, 시나리오 테스트
 ```
 
-TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collect, UI(Kit, Window, Bubbles, Refs, Scroll, Launcher, Memory, Persona, License, Settings, Ghost, Threads, QuestPicker), Main` 이다(앞 파일이 만든 `WowAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
+TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collect, UI(Kit, Window, Usage, Bubbles, Refs, Scroll, Launcher, Memory, Persona, License, Settings, Ghost, Threads, QuestPicker), Main` 이다(앞 파일이 만든 `WowAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
 **파일 위치를 바꾸면 TOC 의 파일 목록이 달라지므로 게임에서 `/reload` 만으로는 반영되지 않는다. 클라이언트를 다시 시작해야 한다.**
 
 ## v10.0 대화 스레드와 메모리 분리 (계약 24절, 26.2, 9.7) — 새 Lua 파일 없음
@@ -201,6 +201,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 | `UI/Memory.lua` | 기억 탭 본문(`A.BuildMemoryTab(body)`, 설정 창이 만든 프레임에 채운다). 기억 탭은 설정 창의 탭으로만 열린다(제목 줄에 기억 버튼은 없다. 탭 버튼 또는 `/wask 설정 기억` = `A.ToggleSettings("memory")`) |
 | `UI/License.lua` | 라이선스 탭 본문(`A.BuildLicenseTab(body)`, 설정 창이 만든 프레임에 채운다). 한 번에 4항목, 휠과 이전/다음으로 넘김, 출처는 읽기 전용 입력칸(복사용). 항목은 `Core/LicenseData.lua`(생성 파일) |
 | `UI/InfoTab.lua` | 정보 탭 본문(`U.buildInfoTab(parent)`), 읽기 전용 복사용 입력칸 |
+| `UI/Usage.lua` | 구독 사용량 한 줄(입력 줄 아래, 상태 줄 위). `A.NoteUsage(rec.usage)` 가 받은 값을 검증해 `S.usage`·`WowAskDB.usageLast` 에 두고, 줄(`제공자 / 모델 / 추론단계 / [막대] NN%`)과 툴팁(창별 사용률·리셋까지 시간·몇 분 전 값)을 그린다. 계약 docs/11 46절 |
 | `UI/Ghost.lua` | 투명 모드(읽기 전용) |
 | `UI/Threads.lua` | 좌측 스레드 패널, 접기 탭, 삭제 확인 팝업, 이름 바꾸기 |
 | `UI/QuestPicker.lua` | 입력 칸 왼쪽 `퀘스트` 버튼과 보유 퀘스트 팝업(지역 헤더별), 선택하면 입력줄 커서 위치에 퀘스트 링크 삽입(`A.QuestPickerName/Groups/Compose/Insert/Label`, `A.QuestDiffKey/QuestDiffColor/QuestLinkMake`, `A.OpenQuestPicker`) |
@@ -565,3 +566,10 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
   - race_theme(v13.7 종족 색: 종족별 팔레트 선택, 진영·알 수 없는 종족·읽지 못함 폴백, 공통(저장된 off 포함)·직접 선택·저장값 검증, 설정 버튼과 슬래시, 열린 창 즉시 반영(투명 모드·창 크기 포함), 의미 색 불변, 대비비 4.5:1, 보라 계열 없음, `race-palettes.json` 이 Lua 표와 일치)
   - font(v13.8 글꼴: 기본 전체 공통 글꼴, 와스크 글꼴 선택·저장, 크기 보존, 기호 칸, `SetFont` 실패 대체와 재시도, 설정 구역, 슬래시, 저장값 방어)
   - indent, indent_plain, indent_guard(v13.2 들여쓰기·걸이식 줄바꿈), format, format_edge, format_growth, format_status(v13.4 답 서식: 목록·머리말·금액 색, 빈 줄 간격, 링크·버튼·투명 모드·창 크기 유지)
+
+## 구독 사용량 줄 (계약 46절) — 새 파일 `UI/Usage.lua`
+- **받기**: 서비스가 끝난 레코드(`ok`/`error`)에 얹는 `usage` 를 `Query.lua` poll 이 `A.NoteUsage(rec.usage)`(pcall)로 넘긴다. `A.UsageClean` 이 허용 필드만 이름으로 골라 읽고(문자열 40자·`|` 와 제어 문자 제거, 퍼센트 0~100, 창 6개 상한, 모르는 필드 버림) 받을 수 없는 모양이면 마지막 값을 그대로 둔다. 저장은 `S.usage` 와 `WowAskDB.usageLast`(재접속 복원).
+- **줄**: 위치는 입력 줄 바로 아래, 상태 줄 위(`K.Y_USAGE`, `K.ROW_USAGE`; 입력·칩·미리보기 줄이 그만큼 올라갔다). 글이 모자라면 추론단계, 모델, 제공자 순으로 줄인다(`…`). 막대 색은 70% 이상 주의(`C.warn`), 90% 이상 위험(`C.errBorder`), 그 밖은 `C.ok`(`level` 이 없으면 퍼센트로 계산). 막대에 보이는 창(`binding`)은 서비스가 고른 값을 그대로 쓴다(리셋이 가장 이른 창, 한도에 닿은 창이 있으면 그 창. 애드온이 다시 고르지 않는다). 서비스가 `warn` 을 주면(다른 창이 90% 이상) 퍼센트 오른쪽에 위험 색 `!` 가 붙는다(그 칸만큼 글 칸이 줄어든다). 이벤트 값 30분, 명령형 값 15분이 지났거나 `stale`·기준 창 리셋 뒤면 흐리게 그린다. 값이 없거나 `empty`·`unsupported`·`not_ready` 면 막대 없이 회색 `사용량 정보 없음`(제공자·모델·추론단계를 알면 앞에 둔다). 추론단계를 모르면 `—`. 투명 모드에서는 숨긴다.
+- **툴팁**: 창은 1~6개이고 라벨은 서비스가 준 문자열 그대로다(모르는 종류는 원문, 24자 상한). 창마다 `라벨  NN%  리셋까지 N시간 M분`(지났으면 `리셋됨(확인 전)`, 막대의 창에는 `기준`), `warn` 이면 `다른 창이 거의 찼습니다`, `N분 전 값`, 오래됨 안내, 이벤트 값이면 `다른 곳에서 쓴 사용량은 반영되지 않을 수 있습니다`.
+- **번역**: 서비스가 한국어로 보내는 창·단계·추론 라벨은 `L(라벨)` 로 번역하고(`Locale/En_UI.lua`) 모르는 라벨은 그대로 통과한다. 단계·추론의 `기본` 은 설정 탭 `기본`(General)과 뜻이 달라 `기본 모델`·`기본 추론` 키로 보인다.
+- `UI/Usage.lua` 가 로드되지 않아도 창은 만들어지고 이 줄만 빠진다(`Window.lua` 의 `usageCall`). 새 TOC 파일이라 /reload 만으로는 로드되지 않는다(클라이언트 재시작).

@@ -42,6 +42,15 @@ class SlotError(OSError):
     pass
 
 
+_EXTRA = None   # 끝난 레코드에 덧붙일 값을 만드는 함수 하나(store, record) -> record. 연결 계층이 등록한다(구독 사용량, docs/36h 5절)
+
+
+def set_extra(fn) -> None:
+    """write_window 가 서비스의 decorate 뒤에 부르는 함수를 등록한다(None 이면 해제). 하나만 둔다(나중에 등록한 것이 이긴다)."""
+    global _EXTRA
+    _EXTRA = fn
+
+
 def slot_key(n: int) -> str:
     if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= N_SLOTS:
         raise ValueError(f"slot out of range: {n!r}")
@@ -239,6 +248,11 @@ class SlotStore:
         decorate(record)->record 가 있으면 쓰기 직전에 한 번 적용한다(서비스가 끝난 레코드에 덧붙일 값이 있을 때)."""
         if self.decorate is not None:
             record = self.decorate(record)
+        if _EXTRA is not None:
+            try:
+                record = _EXTRA(self, record)
+            except Exception:       # 덧붙이는 값의 오류가 답 쓰기를 막지 않는다
+                pass
         ok, errs = [], []
         for n in self.window(start, count):
             try:

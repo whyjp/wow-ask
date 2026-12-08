@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 import sys  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import wask.usage as _usage  # noqa: E402  (사용량 목업이 서비스와 같은 binding·경고 판정을 쓴다)
 import wask.persona as persona_mod  # noqa: E402  (페르소나 설정 화면 개발용 메모리 저장소)
 
 PERSONA_STORE = persona_mod.PersonaStore(None)
@@ -32,9 +33,9 @@ MOCK_TOKEN = "dev-mock-token"             # 개발용 고정 토큰(실서버는
 
 HERE = Path(__file__).resolve().parent
 CSS = HERE.parents[2] / "css"   # 와스크 CSS 원천(실서버 dashboard_server.CSS_DIR 과 같은 폴더)
-STATIC = {"app.js": "text/javascript; charset=utf-8", "providers.js": "text/javascript; charset=utf-8", "playground.js": "text/javascript; charset=utf-8", "wask-icon.svg": "image/svg+xml", "wask-icon-horde.svg": "image/svg+xml",
+STATIC = {"app.js": "text/javascript; charset=utf-8", "usage.js": "text/javascript; charset=utf-8", "providers.js": "text/javascript; charset=utf-8", "playground.js": "text/javascript; charset=utf-8", "wask-icon.svg": "image/svg+xml", "wask-icon-horde.svg": "image/svg+xml",
           "logo-claude.svg": "image/svg+xml", "logo-openai.svg": "image/svg+xml", "logo-gemini.svg": "image/svg+xml"}
-CSS_FILES = ("fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "dashboard-playground.css", "faction-horde.css")
+CSS_FILES = ("fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "dashboard-playground.css", "dashboard-usage.css", "faction-horde.css")
 RACE_OVERRIDE = ""      # --race Orc 처럼 raceFile 토큰으로 질문 상세의 race 를 덮어쓴다(종족 자동 판별 확인용)
 FACTION_OVERRIDE = ""   # --faction Horde|Alliance 로 모든 가짜 질문 상세의 faction 을 덮어쓴다(진영 색 자동 확인용)
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; "
@@ -1038,6 +1039,57 @@ def profile_summary(p):
             "cats": cats, "notes": p["notes"], "wants": p["wants"]}
 
 
+# ---------------------------------------------------------------- 구독 사용량 목업(docs/36h 8절)
+# 실제 서비스의 GET /api/usage 와 같은 모양이다. 창 목록에서 binding·pct·level·warn·reset_passed 를 계산하는 것은 서비스의 wask.usage.view 를 그대로 쓴다
+# (막대에 보일 창은 리셋이 가장 이른 창, 한도에 닿은 창이 있으면 그 창). 시계는 요청 시각 기준이다. 시나리오는 GET /api/__mock/usage?s=<이름> 로 바꾼다(목업에만 있다).
+#   s=ok     claude.cli 5시간 20%·주간 91%(막대는 5시간, 경고 표시)·주간 모델 한도·모르는 창 종류(이벤트), codex.cli 5시간 리셋 지남·3시간 12%·주간 31%(명령),
+#            gemini.agy 창 넷(5시간·주간 묶음 둘, 하나는 사용량 모름, 오래됨), claude.oauth 미지원
+#   s=empty  claude.cli·codex.cli 아직 받은 값 없음, gemini.agy 로그인 전(not_ready), claude.oauth 미지원
+#   s=state  claude.cli 퍼센트 모르는 상태만(주의), codex.cli 5시간 한도 도달(막대는 그 창), gemini.agy 5시간 30%·주간 한도 도달(막대는 주간)
+#   s=404    /api/usage 가 404(사용량을 모르는 서비스)
+USAGE = {"scenario": "ok"}
+USAGE_PROVIDER = {"claude.oauth": "Claude", "claude.cli": "Claude", "gemini.agy": "Gemini", "codex.cli": "Codex"}
+
+
+def _uwin(wid, label, pct, resets_in, status=None, scope=None):
+    now = int(time.time())
+    w = {"id": wid, "used_pct": pct, "resets_at": None if resets_in is None else now + resets_in, "status": status, "scope": scope}
+    if wid not in _usage.WINDOW_LABELS:
+        w["label"] = label
+    return w
+
+
+def _uroute(rid, state, windows=(), source="none", age=None, model=None, **_kw):
+    now = int(time.time())
+    entry = {"as_of": None if age is None else now - age, "source": source, "windows": list(windows)} if windows else None
+    v = _usage.view(rid, entry, now=now, model=model, supported=state != "unsupported", ready=state != "not_ready")
+    v.update(provider=USAGE_PROVIDER[rid], model=model, tier="deep", tier_label="기본", effort=None, effort_label=None)
+    return v
+
+
+def usage_view():
+    sc = USAGE["scenario"]
+    five, week = ("5h", "5시간"), ("week", "주간")
+    if sc == "empty":
+        routes = [_uroute("claude.oauth", "unsupported"), _uroute("claude.cli", "empty", source="event"),
+                  _uroute("gemini.agy", "not_ready"), _uroute("codex.cli", "empty", source="command")]
+    elif sc == "state":
+        routes = [_uroute("claude.oauth", "unsupported"),
+                  _uroute("claude.cli", "ok", [_uwin(*five, None, 3600, "warn")], "event", 30),
+                  _uroute("gemini.agy", "ok", [_uwin(*five, 30, 3600), _uwin(*week, 100, 3 * 86400, "full")], "command", 120),
+                  _uroute("codex.cli", "ok", [_uwin(*five, 100, 1500, "full"), _uwin(*week, 64, 3 * 86400)], "command", 90)]
+    else:
+        routes = [_uroute("claude.oauth", "unsupported"),
+                  _uroute("claude.cli", "ok", [_uwin(*five, 20, 2 * 3600 + 13 * 60, "ok"), _uwin(*week, 91, 4 * 86400 + 3600, "warn"),
+                                              _uwin("week_opus", "주간 Opus", 71, 4 * 86400 + 3600, "warn", scope="opus"),
+                                              _uwin("seven_day_fable_5", "seven_day_fable_5", 25, 4 * 86400 + 3600, "ok")], "event", 45, model="Sonnet 5.5"),
+                  _uroute("gemini.agy", "ok", [_uwin("gemini-5h", "Gemini Models 5시간", 10, 3 * 3600), _uwin("gemini-weekly", "Gemini Models 주간", 50, 6 * 86400),
+                                              _uwin("claude-gpt-5h", "Claude and GPT models 5시간", None, 4 * 3600),
+                                              _uwin("claude-gpt-weekly", "Claude and GPT models 주간", 0, 6 * 86400)], "command", 40 * 60),
+                  _uroute("codex.cli", "ok", [_uwin(*five, 95, -60), _uwin("m180", "3시간", 12, 2 * 3600), _uwin(*week, 31, 5 * 86400 + 7200)], "command", 200)]
+    return {"schema": 1, "now": int(time.time()), "active": "claude.cli", "routes": routes}
+
+
 # ---------------------------------------------------------------- 모델 선택 목업(docs/36e 6.1, 8.5)
 # 실제 서비스의 /api/providers* 와 같은 모양을 준다. Route·모델·안내 문안은 wask.connect 의 상수를 그대로 쓴다(화면 문구가 서비스와 같아진다).
 # 시나리오는 GET /api/__mock/providers?s=<이름>&... 로 바꾼다(이 경로는 목업에만 있다). 쓰기는 메모리 상태만 바꾼다. 실제 로그인·호출은 없다.
@@ -1754,6 +1806,11 @@ class Handler(BaseHTTPRequestHandler):
             q = parse_qs(u.query)
             prov_reset((q.get("s") or ["first"])[0], q)
             return self._json({"ok": True, "scenario": PROV["scenario"]})
+        if p == "/api/__mock/usage":           # 목업 전용: 사용량 시나리오 바꾸기(위 설명)
+            USAGE["scenario"] = (parse_qs(u.query).get("s") or ["ok"])[0]
+            return self._json({"ok": True, "scenario": USAGE["scenario"]})
+        if p == "/api/usage":
+            return self._json({"error": "not found"}, 404) if USAGE["scenario"] == "404" else self._json(usage_view())
         if p == "/api/providers":
             return self._json(prov_view()) if prov_enabled() else self._json({"error": "not found"}, 404)
         m = re.fullmatch(r"/api/providers/([a-z]+\.[a-z]+)/login/([A-Za-z0-9_-]{8,64})", p)

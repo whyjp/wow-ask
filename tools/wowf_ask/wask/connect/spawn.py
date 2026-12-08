@@ -163,6 +163,15 @@ class ChildSpawner:
                 return Probe(None, error=type(e).__name__)
             return Probe(p.returncode, (out or "")[:PROBE_STDOUT_MAX])
 
+    def open_pipe(self, located: cli_locate.Located, args: Sequence[str]):
+        """`<찾은 실행 파일> args…` 를 표준 입출력 파이프로 띄워 돌려준다(JSON-RPC 한 번 읽기용. 창 없음, 같은 자식 환경, Job Object). 못 띄우면 None."""
+        env = child_env.build(self.environ, cli=self.cli).env
+        try:
+            return self._popen_cls([*located.argv, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
+                                   text=True, encoding="utf-8", errors="replace", creationflags=jobobj.CREATE_NO_WINDOW)
+        except OSError:
+            return None
+
 
 def build_auth_context(paths=None, settings=None, clock=None, environ=None, *, locator=None, spawner=None,
                        terminal_fn=None) -> AuthContext:

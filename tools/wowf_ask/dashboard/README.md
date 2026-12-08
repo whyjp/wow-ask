@@ -5,11 +5,12 @@
 ## 파일
 | 파일 | 역할 |
 |---|---|
-| `index.html` | 뼈대. `/static/fonts.css`, `wow.css`, `dashboard.css`, `dashboard-providers.css`, `dashboard-playground.css`, `faction-horde.css`, `app.js`, `providers.js`, `playground.js`만 불러온다(인라인 스크립트·스타일 없음) |
+| `index.html` | 뼈대. `/static/fonts.css`, `wow.css`, `dashboard.css`, `dashboard-providers.css`, `dashboard-playground.css`, `dashboard-usage.css`, `faction-horde.css`, `app.js`, `usage.js`, `providers.js`, `playground.js`만 불러온다(인라인 스크립트·스타일 없음) |
 | `app.js` | 바닐라 JS. SSE(`/api/stream`) 구독, 보기 렌더, SVG 차트, 첫 실행 가드, 보기 등록부 `window.WaskDash`(`registerView`, `writeFetch`, `onSse`) |
+| `usage.js` | 구독 사용량(`GET /api/usage`, docs/36h). 보기를 만들지 않고 읽기 한 곳(20초 폴링, 보이는 동안)과 막대·블록 그리기를 `window.WaskUsage` 로 내놓는다. 상단 요약 줄(`#usage-line`)을 직접 채운다. 막대에 보이는 창은 서비스가 준 `binding`(다음 한도에 가장 가까운 창, 한도에 닿은 창이 있으면 그 창)을 그대로 쓰고 다시 고르지 않는다. 카드에는 모든 창(퍼센트·리셋까지 남은 시간)과 기준 표시를 보이고, 서비스의 `warn` 이 참이면 막대 옆에 작은 경고 표시를 붙인다. 목업 시나리오는 `/api/__mock/usage?s=ok\|empty\|state\|404` |
 | `providers.js` | 모델 선택 보기(`?view=providers`). `WaskDash.registerView('providers', …)` 로 등록하고 자기 `EventSource` 를 열지 않는다 |
 | `playground.js` | playground 채팅 보기(`?view=playground`). `WaskDash.registerView('playground', …)` 로 등록하고 `WaskDash.onSse` 로 이벤트(`query`, `stage`, `progress`, `part`, `answer`)를 받는다. 화면 판단(요청 본문, 키 동작, 경로 선택, 오류 문구, 로컬 데이터 표시, 질문 상태)은 `@pure-start` 구간이라 node 로 시험한다 |
-| CSS·에셋·글꼴 | 이 폴더에 없다. 저장소의 와스크 CSS 원천 `css/`(`fonts.css`, `wow.css`, `dashboard.css`, `dashboard-providers.css`, `dashboard-playground.css`, `faction-horde.css`, `assets/`, `assets/fonts/`)를 서버가 `/static/` 으로 그대로 서빙한다. 구성은 `css/README.md`, 구조는 `docs/35-css-package.md` |
+| CSS·에셋·글꼴 | 이 폴더에 없다. 저장소의 와스크 CSS 원천 `css/`(`fonts.css`, `wow.css`, `dashboard.css`, `dashboard-providers.css`, `dashboard-playground.css`, `dashboard-usage.css`, `faction-horde.css`, `assets/`, `assets/fonts/`)를 서버가 `/static/` 으로 그대로 서빙한다. 구성은 `css/README.md`, 구조는 `docs/35-css-package.md` |
 | `wask-icon.svg`, `wask-icon-horde.svg` | 로고(파비콘, 상단 바). 진영 색에 따라 `app.js` 가 고른다. `tools/brand/make_icons.py` 로 생성 |
 | `dev_mock.py` | 서버 없이 화면을 개발하는 가짜 API/SSE (표준 라이브러리). 모델 선택 시나리오는 `--providers <first\|ready\|oauth\|allok\|404>` 또는 실행 중 `/api/__mock/providers?s=…&set=<경로>:<상태>` 로 바꾼다. `adapter=0\|1` 은 claude.oauth 어댑터 유무(0 이면 상태 `unavailable`·사유 `adapter_missing`, 기본은 first·ready 에서 0, oauth·allok 에서 1) |
 
