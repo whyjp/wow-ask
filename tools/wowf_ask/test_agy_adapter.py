@@ -125,9 +125,9 @@ class PureFunctionTest(unittest.TestCase):
                          schema={"type": "object"}, model="m", tier="deep")
         self.assertEqual(agy_cli.argv_for(req, mcp_path="M", settings_path="S"),
                          ["agy", "-p", "[시스템 지침]\nSYS\n\n[요청]\nQ", "--output-format", "stream-json", "--json-schema", '{"type": "object"}',
-                          "--print-timeout", "180", "--sandbox", "--settings", "S", "--mcp-config", "M", "--model", "m"])
+                          "--print-timeout", "180s", "--sandbox", "--settings", "S", "--mcp-config", "M", "--model", "m"])
         bare = RunRequest(system="", prompt="Q", model=None)
-        self.assertEqual(agy_cli.argv_for(bare), ["agy", "-p", "Q", "--output-format", "stream-json", "--print-timeout", "180", "--sandbox"])
+        self.assertEqual(agy_cli.argv_for(bare), ["agy", "-p", "Q", "--output-format", "stream-json", "--print-timeout", "180s", "--sandbox"])
 
     def test_model_flag_only_when_a_model_is_given(self):
         for m, want in ((None, False), ("", False), ("gem", True)):

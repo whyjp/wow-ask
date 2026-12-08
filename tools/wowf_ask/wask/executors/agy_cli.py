@@ -77,7 +77,7 @@ def argv_for(req, *, mcp_path: str | None = None, settings_path: str | None = No
     cmd = [CLI, "-p", compose_prompt(req), "--output-format", "stream-json"]
     if req.schema is not None:
         cmd += [FLAG_SCHEMA, json.dumps(req.schema, ensure_ascii=False)]
-    cmd += ["--print-timeout", str(int(print_timeout)), FLAG_SANDBOX]
+    cmd += ["--print-timeout", f"{int(print_timeout)}s", FLAG_SANDBOX]
     if settings_path:
         cmd += [FLAG_SETTINGS, settings_path]
     if mcp_path:
@@ -105,7 +105,7 @@ def prepare(req, run_dir: str | os.PathLike) -> list:
 
 def check_argv(run_dir: str | os.PathLike) -> list:
     """연결 확인용 가장 짧은 호출(agy_auth 가 쓴다). 질의와 같은 안전 장치(빈 폴더, 거부 규칙, sandbox)를 쓴다."""
-    return [CLI, "-p", CHECK_PROMPT, "--output-format", "json", "--print-timeout", str(CHECK_PRINT_TIMEOUT_S), FLAG_SANDBOX,
+    return [CLI, "-p", CHECK_PROMPT, "--output-format", "json", "--print-timeout", f"{CHECK_PRINT_TIMEOUT_S}s", FLAG_SANDBOX,
             FLAG_SETTINGS, write_settings(run_dir)]
 
 
