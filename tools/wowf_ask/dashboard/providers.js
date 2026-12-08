@@ -43,6 +43,7 @@
     not_eligible: '고른 경로는 아직 활성 경로로 쓸 수 없습니다.',
     unavailable: '고른 경로를 이 빌드에서는 쓸 수 없습니다.',
     adapter_missing: '고른 경로를 이 빌드에서는 쓸 수 없습니다.',
+    model_unresolved: '고른 모델 단계에 맞는 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 다시 받으세요.',
   };
   // 서비스 오류 코드 -> 한 줄 안내. 모르는 코드는 서비스가 준 한 줄 메시지, 그것도 없으면 상태 코드만 보인다
   const API_ERR = {
@@ -58,6 +59,7 @@
     bad_code: '코드 형식이 맞지 않습니다. 다시 붙여 넣어 주세요.',
     not_implemented: '이 경로의 로그인은 아직 준비되지 않았습니다.',     // 로그인 문맥. 로그아웃은 LOGOUT_ERR 가 먼저 받는다
     adapter_missing: '이 빌드에는 이 경로의 연결 어댑터가 없습니다.',
+    model_unresolved: '고른 모델 단계에 맞는 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 다시 받으세요.',
     bad_token: '요청 토큰이 맞지 않습니다. 페이지를 새로 고치세요.',
   };
   const LOGIN_ERR = {
@@ -615,10 +617,11 @@
     if (!file) return h('span', { class: cls, 'aria-hidden': 'true', text: str(r.label).trim().charAt(0).toUpperCase() });
     return h('span', { class: `${cls} pv-ic-logo`, 'aria-hidden': 'true' }, h('img', { class: 'pv-ic-img', src: `/static/${file}`, alt: '', width: 20, height: 20 }));
   }
-  // 단계가 가리키는 모델 이름(작은 글씨). 해석하지 못했거나 기본 단계면 제공자 기본이라는 사실만 보인다. 고정 표 경로(fixed)는 보이지 않는다.
+  // 단계가 가리키는 모델 이름(작은 글씨). 해석하지 못했거나 기본 단계면 제공자 기본이라는 사실만 보인다. 모델이 필수인 경로(unresolved)는 확인 전이라고 보인다.
   function resText(m) {
     const x = m && m.resolved;
-    if (!x || typeof x !== 'object' || x.source === 'fixed') return '';
+    if (!x || typeof x !== 'object') return '';
+    if (x.source === 'unresolved') return '확인 전';
     if (x.source === 'default' || x.source === 'fallback' || !x.model) return '제공자 기본';
     return str(x.label) || str(x.model);
   }
@@ -630,6 +633,7 @@
     if (!x || typeof x !== 'object') return '';
     const parts = [];
     if (x.source === 'fallback' && cur !== 'default') parts.push('고른 단계의 모델을 확인하지 못해 제공자 기본으로 실행됩니다.');
+    if (x.source === 'unresolved') parts.push('고른 단계의 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 받으세요. 그 전에는 질문이 거부됩니다.');
     if (x.stale) parts.push('모델 목록을 새로 받지 못했습니다.');
     return parts.join(' ');
   }

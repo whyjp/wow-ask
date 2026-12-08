@@ -218,14 +218,24 @@ class ConnectRuntime:
         return models.default_model(route.id)
 
     def _resolution(self, route_id: str, tier) -> model_tiers.Resolution:
-        """단계 → 실행할 모델(기다리지 않는다: 지금 있는 목록으로 풀고, 없으면 모델 인자 없음). 기본 단계의 서비스 `--model` 은 규칙 표가 정한다."""
-        if not model_tiers.tiered(route_id):
-            return model_tiers.Resolution(tier, None, model_tiers.SRC_FIXED)
-        sd = self.defaults.model if model_tiers.RULES[route_id].service_default else None
+        """단계 → 실행할 모델(기다리지 않는다: 지금 있는 목록으로 풀고, 없으면 모델 인자 없음, 모델이 필수인 Route 는 unresolved). 기본 단계의 서비스 `--model` 은 규칙 표가 정한다.
+        어댑터가 없는 Route 는 목록을 부르지 않고 unresolved 로 둔다(자격 증명이 없다)."""
+        rule = model_tiers.RULES.get(route_id)
+        miss = model_tiers.SRC_UNRESOLVED if rule is not None and rule.requires_model else model_tiers.SRC_FALLBACK
+        if rule is None:
+            return model_tiers.Resolution(None, None, miss)
+        if rule.requires_model and routes.adapter_missing(route_id):
+            return model_tiers.Resolution(None, None, miss)
+        sd = self.defaults.model if rule.service_default else None
         try:
             return self.model_dir.resolve(route_id, tier, sd)
-        except Exception:            # 해석 실패가 질의를 막지 않는다
-            return model_tiers.Resolution(None, None, model_tiers.SRC_FALLBACK, True)
+        except Exception:            # 해석 실패가 질의를 막지 않는다(모델이 필수인 Route 만 질의를 거부한다)
+            return model_tiers.Resolution(None, None, miss, True)
+
+    def _unresolved(self, route_id: str, rs: model_tiers.Resolution) -> bool:
+        """모델 인자가 필수인 Route(claude.oauth)인데 단계를 모델로 풀지 못했다."""
+        rule = model_tiers.RULES.get(route_id)
+        return rule is not None and rule.requires_model and rs.model is None
 
     def _sig_model(self, route_id: str, model):
         """답 캐시 서명의 모델 자리. 해석한 모델 id(모델이 갱신되면 바뀐다). 목록형 Route 에서 해석하지 못했거나 기본이면 `~default`(단계 이름이 아니다)."""
@@ -234,11 +244,17 @@ class ConnectRuntime:
         return model
 
     def _list_models(self, route_id: str, args: tuple):
-        """목록형 Route 의 읽기 전용 목록 명령을 실행해 출력을 돌려준다(실패는 None). 찾기·자식 환경(인증 변수 제거)·Job Object 는 그 Route 의 인증 공급자가
+        """목록형 Route 의 목록을 받아 출력 문자열을 돌려준다(실패는 None). CLI 형은 읽기 전용 목록 명령을 실행하고 API 형(claude.oauth)은 인증 공급자의 `list_models` 를 부른다. 찾기·자식 환경(인증 변수 제거)·Job Object 는 그 Route 의 인증 공급자가
         가진 locator·spawner 를 그대로 쓴다(질의 경로와 같은 규칙: `.cmd` 설치 거부, 명령줄 상한). 모델 호출도 로그인도 없다."""
         if routes.adapter_missing(route_id):
             return None
         a = self.auth(route_id)
+        if model_tiers.RULES[route_id].fetch == "api":     # HTTP 목록: 자격 증명을 가진 인증 공급자가 요청하고 응답 본문만 돌려준다(토큰은 이 모듈에 오지 않는다)
+            try:
+                out = a.list_models(model_directory.LIST_TIMEOUT_S)
+            except Exception:
+                return None
+            return out if isinstance(out, str) else None
         loc, sp = getattr(a, "locator", None), getattr(a, "spawner", None)
         if loc is None or sp is None:
             return None
@@ -273,7 +289,7 @@ class ConnectRuntime:
                 raise ConnectError(422, "invalid")
         rs = self._resolution(r.id, tier)
         m = rs.model
-        g = self._infer_gate(r, doc)
+        g = self._infer_gate(r, doc, rs)
         if g.passed and route is None and not routes.selectable(r):    # 활성 선택인데 활성 경로로 고를 수 없는 Route(관문 전)
             g = GateResult(False, errors.POLICY_BLOCKED, {"cause": "not_eligible"})
         sig_m = self._sig_model(r.id, m)
@@ -287,9 +303,17 @@ class ConnectRuntime:
         return Resolved(route=r, model=m, cache_route=cr, ask_fn=fn, gate=g,
                         tier=tier if model_tiers.tiered(r.id) else None, resolution=rs.view())
 
-    def _infer_gate(self, r: Route, doc: dict) -> GateResult:
-        """매 추론 전 Gate(2.4). `resolve` 와 `readiness` 가 같은 계산을 쓴다(selectable 은 보지 않는다, A-17)."""
-        return gate.check_infer(r.id, doc, self.disabled(doc), self.status.get(r.id), self.unavailable())
+    def _infer_gate(self, r: Route, doc: dict, rs: model_tiers.Resolution | None = None) -> GateResult:
+        """매 추론 전 Gate(2.4). `resolve` 와 `readiness` 가 같은 계산을 쓴다(selectable 은 보지 않는다, A-17).
+        모델 인자가 필수인 Route(claude.oauth)는 나머지 검사를 통과한 뒤 단계를 모델로 풀었는지도 본다(`model_unresolved`)."""
+        g = gate.check_infer(r.id, doc, self.disabled(doc), self.status.get(r.id), self.unavailable())
+        rule = model_tiers.RULES.get(r.id)
+        if g.passed and rule is not None and rule.requires_model:
+            if rs is None:
+                rs = self._resolution(r.id, self._model_for(r, doc))
+            if self._unresolved(r.id, rs):
+                return GateResult(False, errors.MODEL_UNRESOLVED)
+        return g
 
     def readiness(self) -> dict:
         """playground 입구가 읽는 준비 상태(36f 2.9). 캐시만 읽는다(서브프로세스 없음).
@@ -443,6 +467,9 @@ class ConnectRuntime:
         for reason in _SETUP_STATES:
             if st == reason:
                 return {"needed": True, "reason": reason}
+        rule = model_tiers.RULES.get(active)
+        if rule is not None and rule.requires_model and self._unresolved(active, self._resolution(active, self._model_for(r, doc))):
+            return {"needed": True, "reason": errors.MODEL_UNRESOLVED}      # 고른 단계를 모델로 풀지 못했다(선택은 되지만 질의는 거부된다)
         return {"needed": False, "reason": None}
 
     def providers_view(self) -> dict:

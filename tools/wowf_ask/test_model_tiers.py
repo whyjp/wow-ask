@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -31,7 +32,7 @@ from wask.executors.base import RunRequest  # noqa: E402
 from wask.settings_store import SettingsStore  # noqa: E402
 
 TMP_ROOT = os.environ.get("WASK_TEST_TMP") or None
-CODEX, AGY, CLAUDE = "codex.cli", "gemini.agy", "claude.cli"
+CODEX, AGY, CLAUDE, OAUTH = "codex.cli", "gemini.agy", "claude.cli", "claude.oauth"
 
 
 # ---------------------------------------------------------------- 표본 출력
@@ -47,6 +48,22 @@ def codex_json(*items) -> str:
 
 CODEX_NOW = codex_json("gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", ("gpt-reserve", "hide"), "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol",
                        "gpt-6-luna", ("gpt-5.6-sol", "hide"), ("gpt-5.6-terra", "hide"), "gpt-5.6-luna", ("codex-auto-review", "hide"))
+
+
+def oauth_json(*items) -> str:
+    """Models API 응답 모양. items: id 또는 (id, created_at)."""
+    data = []
+    for it in items:
+        mid, created = (it, None) if isinstance(it, str) else it
+        row = {"type": "model", "id": mid, "display_name": mid.upper()}
+        if created is not None:
+            row["created_at"] = created
+        data.append(row)
+    return json.dumps({"data": data, "has_more": False, "first_id": None, "last_id": None})
+
+
+OAUTH_NOW = oauth_json(("claude-opus-5-1", "2026-10-01T00:00:00Z"), ("claude-sonnet-5-5", "2026-11-01T00:00:00Z"), ("claude-haiku-5-5", "2026-11-01T00:00:00Z"),
+                       ("claude-sonnet-5-0", "2026-06-01T00:00:00Z"), ("claude-fable-5-2", "2026-12-01T00:00:00Z"))
 
 
 def agy_text(*ids, banner=True) -> str:
@@ -122,14 +139,16 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(mt.resolve_static(CODEX, "high", listed)[::2], ("gpt-6.2-astra", "listed"))
         self.assertEqual(mt.resolve_static(CODEX, "high", None), (None, None, "fallback"))
         self.assertEqual(mt.resolve_static(CODEX, "nope", listed), (None, None, "fallback"))
-        self.assertEqual(mt.resolve_static("claude.oauth", "light"), (None, None, "fallback"))
+        self.assertEqual(mt.resolve_static("claude.oauth", "light"), (None, None, "unresolved"))      # 모델이 필수인 Route: 해석 못 하면 unresolved
 
     def test_legacy_values_move_to_tiers(self):
         rows = [(CLAUDE, "haiku", "light"), (CLAUDE, "sonnet", "medium"), (CLAUDE, "opus", "high"), (CLAUDE, "claude-opus-5-5", "high"),
                 (CLAUDE, "high", "high"), (CLAUDE, None, None), (CLAUDE, "gpt", None), (CLAUDE, 3, None),
                 (CODEX, None, "default"), (CODEX, "gpt-6-sol", "medium"), (CODEX, "default", "default"),
                 (AGY, "gemini-4-hydrogen-low", "light"), (AGY, "gemini-4-hydrogen-medium", "medium"), (AGY, "gemini-4-hydrogen-high", "high"),
-                (AGY, "gemini-4-hydrogen-xhigh", None), (AGY, None, None), (AGY, "x", None), ("claude.oauth", "claude-opus-5-5", None)]
+                (AGY, "gemini-4-hydrogen-xhigh", None), (AGY, None, None), (AGY, "x", None),
+                ("claude.oauth", "claude-opus-5-5", "high"), ("claude.oauth", "claude-haiku-5-5", "light"), ("claude.oauth", "claude-sonnet-4-5-20250929", "medium"),
+                ("claude.oauth", "haiku", "light"), ("claude.oauth", "high", "high"), ("claude.oauth", None, None), ("claude.oauth", "claude-fable-5-2", None)]
         for rid, old, want in rows:
             self.assertEqual(mt.legacy_tier(rid, old), want, (rid, old))
         self.assertEqual(mt.exact_alias_tier(CLAUDE, "haiku"), "light")
@@ -138,22 +157,21 @@ class ClassifyTest(unittest.TestCase):
 
     def test_models_table_has_no_hardcoded_tiered_model_ids(self):
         """단계 Route 의 선택지는 모두 단계 id 이고 모델 id 가 없다. 고정 표는 claude.oauth 하나뿐이다."""
-        for rid in (CLAUDE, CODEX, AGY):
+        for rid in (CLAUDE, CODEX, AGY, OAUTH):
             self.assertEqual([m.id for m in models.models_for(rid)], ["default", "light", "medium", "high"])
             self.assertEqual([m.label for m in models.models_for(rid)], ["기본", "라이트", "미디엄", "하이"])
             self.assertEqual(models.default_model(rid), "default")
-        self.assertEqual(set(models.FIXED), {"claude.oauth"})
+        self.assertFalse(hasattr(models, "FIXED"))
         src = (HERE / "wask/connect/models.py").read_text(encoding="utf-8")
-        body = re.sub(r"FIXED: dict = \{.*?\n\}\n", "", src, flags=re.S)                  # claude.oauth 의 고정 표만 뺀다
-        self.assertNotEqual(body, src)
-        self.assertIsNone(re.search(r"gpt-|gemini-|haiku|sonnet|opus|claude-", body))
+        self.assertIsNone(re.search(r"gpt-|gemini-|haiku|sonnet|opus|claude-\d|claude-[a-z]+-\d", src))      # 어느 Route 의 모델 id 도 없다
 
     def test_view_shape(self):
         for m in models.view(CODEX):
             self.assertEqual(set(m), {"id", "label", "class", "default", "resolved"})
             self.assertEqual(set(m["resolved"]), {"model", "label", "source", "stale"})
-        v = models.view("claude.oauth")
-        self.assertEqual(v[0]["resolved"], {"model": "claude-haiku-5-5", "label": None, "source": "fixed", "stale": False})
+        v = models.view(OAUTH)
+        self.assertEqual({m["id"]: m["resolved"]["source"] for m in v}, {"default": "unresolved", "light": "unresolved", "medium": "unresolved", "high": "unresolved"})
+        self.assertEqual(models.view(CODEX)[0]["resolved"]["source"], "default")
         calls = []
         models.view(CODEX, lambda rid, tier: calls.append((rid, tier)) or mt.Resolution(tier, tier, "live"))
         self.assertEqual(calls, [(CODEX, t) for t in mt.TIERS])
@@ -279,12 +297,12 @@ class DirectoryTest(unittest.TestCase):
         self.assertEqual((d.resolve(CODEX, "light").source, d.pending), ("fallback", []))
 
     def test_start_refreshes_every_listing_route_in_the_background(self):
-        lister = Lister(lambda rid: CODEX_NOW if rid == CODEX else AGY_NOW)
+        lister = Lister(lambda rid: {CODEX: CODEX_NOW, AGY: AGY_NOW}.get(rid, OAUTH_NOW))
         d = directory(lister)
-        d.start([CLAUDE, CODEX, AGY, "claude.oauth"])
+        d.start([CLAUDE, CODEX, AGY, OAUTH])
         self.assertEqual(lister.calls, [])
         d.run()
-        self.assertEqual(lister.calls, [(CODEX, ("debug", "models")), (AGY, ("models",))])        # 읽기 전용 명령만, 별칭형은 부르지 않는다
+        self.assertEqual(lister.calls, [(CODEX, ("debug", "models")), (AGY, ("models",)), (OAUTH, ("GET", "/v1/models"))])    # 읽기 전용 목록만, 별칭형은 부르지 않는다
         self.assertEqual((d.resolve(AGY, "high").model, d.resolve(CODEX, "light").model), ("gemini-4-hydrogen-high", "gpt-6-luna"))
 
     def test_single_flight_with_real_threads(self):
@@ -506,7 +524,7 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(by(CODEX)["medium"], {"model": "gpt-6.2-sol", "label": "GPT-6.2-SOL", "source": "live", "stale": False})
         self.assertEqual(by(CODEX)["default"]["source"], "default")
         self.assertEqual(by(AGY)["high"], {"model": None, "label": None, "source": "fallback", "stale": False})   # 아직 받지 못했다
-        self.assertEqual(rows["claude.oauth"]["models"][0]["resolved"]["source"], "fixed")        # 고정 표 Route
+        self.assertEqual({m["id"]: m["resolved"]["source"] for m in rows[OAUTH]["models"]}["light"], "unresolved")     # 어댑터가 없는 Route: 조회하지 않고 unresolved
         self.assertEqual(self.lister.calls, [(CODEX, ("debug", "models"))])                       # providers_view 는 조회하지 않는다(예약만)
 
     def test_providers_view_does_not_wait_for_a_slow_listing(self):
@@ -583,6 +601,218 @@ else:
 '''
 
 
+# ---------------------------------------------------------------- claude.oauth: Models API 목록 + 단계
+import contextlib  # noqa: E402
+
+
+@contextlib.contextmanager
+def oauth_adapter_present():
+    """어댑터가 붙은 빌드를 흉내 낸다(routes.ADAPTERS 한 값만 뒤집는다)."""
+    old = routes.ADAPTERS.get(OAUTH)
+    routes.ADAPTERS[OAUTH] = True
+    try:
+        yield
+    finally:
+        routes.ADAPTERS[OAUTH] = old
+
+
+class OauthClassifyTest(unittest.TestCase):
+    def test_both_id_shapes_and_dated_snapshots_parse(self):
+        rows = [("claude-opus-4-1-20250805", ((4, 1), "opus")), ("claude-sonnet-4-20250514", ((4,), "sonnet")),
+                ("claude-3-5-haiku-20241022", ((3, 5), "haiku")), ("claude-3-opus-20240229", ((3,), "opus")),
+                ("claude-haiku-5-5", ((5, 5), "haiku")), ("claude-sonnet-4-5-20250929", ((4, 5), "sonnet")), ("claude-fable-5-2", ((5, 2), "fable"))]
+        for mid, want in rows:
+            self.assertEqual(mt.describe(OAUTH, mid), want, mid)
+        for bad in ("gpt-6-sol", "claude", "claude-opus", "claude-opus-x", "claude-opus-4-20250514-x", "opus-4", None, 5):
+            self.assertIsNone(mt.describe(OAUTH, bad), bad)
+
+    def test_pick_takes_the_latest_created_per_family_and_ignores_unknown_families(self):
+        self.assertEqual(picks(OAUTH, OAUTH_NOW), {"light": "claude-haiku-5-5", "medium": "claude-sonnet-5-5", "high": "claude-opus-5-1"})   # fable 은 단계 밖
+
+    def test_created_at_decides_when_both_have_it_otherwise_the_version_number(self):
+        self.assertEqual(picks(OAUTH, oauth_json(("claude-opus-5-1", "2026-01-01T00:00:00Z"), ("claude-opus-4-9", "2026-12-01T00:00:00Z")))["high"],
+                         "claude-opus-4-9")                                                       # 출시 시각이 우선
+        self.assertEqual(picks(OAUTH, oauth_json("claude-opus-4-9", "claude-opus-5-1", "claude-opus-5-0"))["high"], "claude-opus-5-1")   # 시각이 없으면 버전
+        self.assertEqual(picks(OAUTH, oauth_json("claude-opus-5-1", ("claude-opus-4-9", "2026-12-01T00:00:00Z")))["high"], "claude-opus-5-1")  # 한쪽만 있으면 버전
+        same = oauth_json(("claude-sonnet-4-5", "2026-03-01T00:00:00Z"), ("claude-sonnet-4-6", "2026-03-01T00:00:00Z"))
+        self.assertEqual(picks(OAUTH, same)["medium"], "claude-sonnet-4-6")                         # 시각이 같으면 버전
+        tie = oauth_json("claude-haiku-5-5", "claude-haiku-5-5-20261101")
+        self.assertEqual(picks(OAUTH, tie)["light"], "claude-haiku-5-5")                            # 완전히 같으면 먼저 나온 것
+
+    def test_default_tier_follows_light_only_for_routes_that_need_a_model(self):
+        entries = mt.parse_listing(OAUTH, OAUTH_NOW)
+        self.assertEqual(mt.resolve_static(OAUTH, "default", entries)[::2], ("claude-haiku-5-5", "listed"))
+        self.assertEqual(mt.resolve_static(OAUTH, "default", None), (None, None, "unresolved"))
+        self.assertEqual(mt.resolve_static(OAUTH, "high", None), (None, None, "unresolved"))
+        self.assertEqual(mt.resolve_static(OAUTH, "nope", entries), (None, None, "fallback"))
+        self.assertEqual(mt.resolve_static(CODEX, "default", mt.parse_listing(CODEX, CODEX_NOW)), (None, None, "default"))   # 다른 Route 는 그대로
+
+    def test_parse_anthropic_shapes(self):
+        e = mt.parse_listing(OAUTH, oauth_json(("claude-haiku-5-5", "2026-11-01T00:00:00Z")))
+        self.assertEqual((e[0].id, e[0].label, e[0].created), ("claude-haiku-5-5", "CLAUDE-HAIKU-5-5", 1793491200.0))
+        self.assertEqual(mt.parse_anthropic(json.dumps([{"id": "claude-opus-5-1"}]))[0], mt.Entry("claude-opus-5-1", "claude-opus-5-1", None))   # 최상위 배열도
+        for bad in (None, "", "not json", "{}", json.dumps({"data": []}), json.dumps({"data": "x"}), json.dumps({"data": [{"id": "a b"}, {"nope": 1}, 3]}), json.dumps(5)):
+            self.assertIsNone(mt.parse_anthropic(bad), bad)
+        kept = mt.parse_listing(OAUTH, json.dumps({"data": [{"id": "claude-fable-5-2"}, {"id": "other"}]}))
+        self.assertEqual([x.id for x in kept], ["claude-fable-5-2"])                                # id 모양이 맞는 항목만 둔다(단계에 안 맞는 계열도 저장, 고르지 않는다)
+        self.assertEqual(mt.pick(OAUTH, kept), {})
+        for v, want in (("2026-11-01T00:00:00+09:00", 1793458800.0), (1793491200, 1793491200.0), ("garbage", None), (True, None), (0, None), (-5, None), ({}, None)):
+            self.assertEqual(mt._created(v), want, v)
+
+    def test_legacy_oauth_values_are_migrated_by_word(self):
+        self.assertEqual(selection.lenient({"route": OAUTH, "models": {OAUTH: "claude-haiku-5-5"}}), {"route": OAUTH, "models": {OAUTH: "light"}})
+        self.assertEqual(selection.lenient({"route": None, "models": {OAUTH: "claude-opus-5-5"}})["models"], {OAUTH: "high"})
+        self.assertEqual(selection.lenient({"route": None, "models": {OAUTH: "weird"}})["models"], {})
+        with self.assertRaises(selection.SelectionInvalid):
+            selection.normalize({"route": None, "models": {OAUTH: "claude-haiku-5-5"}})           # 쓰기 경로는 단계만
+        self.assertEqual(selection.normalize({"route": OAUTH, "models": {OAUTH: "medium"}})["models"], {OAUTH: "medium"})
+
+
+class OauthDirectoryTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="wowf_models_oa_", dir=TMP_ROOT))
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+
+    def test_every_tier_including_default_resolves_from_the_live_list(self):
+        d = directory(Lister(OAUTH_NOW))
+        self.assertEqual(d.resolve(OAUTH, "high").source, "unresolved")                            # 받기 전: 기다리지 않고 unresolved
+        d.run()
+        got = {t: d.resolve(OAUTH, t) for t in mt.TIERS}
+        self.assertEqual({t: r.model for t, r in got.items()},
+                         {"default": "claude-haiku-5-5", "light": "claude-haiku-5-5", "medium": "claude-sonnet-5-5", "high": "claude-opus-5-1"})
+        self.assertEqual({r.source for r in got.values()}, {"live"})
+
+    def test_failure_keeps_the_last_list_and_marks_it_stale_a_missing_list_stays_unresolved(self):
+        clock = Clock()
+        lister = Lister(OAUTH_NOW)
+        d = directory(lister, clock)
+        d.refresh(OAUTH)
+        lister.out = None
+        clock.t += model_directory.TTL_S + 1
+        r = d.resolve(OAUTH, "high")
+        self.assertEqual((r.model, r.source, r.stale), ("claude-opus-5-1", "cache", True))
+        d2 = directory(Lister(None))
+        d2.resolve(OAUTH, "high")
+        d2.run()
+        self.assertEqual(d2.resolve(OAUTH, "high").source, "unresolved")
+
+    def test_cache_file_keeps_ids_labels_and_created_only_and_reloads(self):
+        path = self.tmp / "model_cache.json"
+        d = directory(Lister(OAUTH_NOW), path=path)
+        d.refresh(OAUTH)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        rows = doc["routes"][OAUTH]["models"]
+        self.assertEqual({k for r in rows for k in r}, {"id", "label", "created"})
+        self.assertEqual(set(doc["routes"][OAUTH]), {"fetched_at", "models"})
+        d2 = directory(Lister(None), path=path)
+        r = d2.resolve(OAUTH, "high")
+        self.assertEqual((r.model, r.source), ("claude-opus-5-1", "cache"))
+        self.assertEqual(d2.entries(OAUTH)[0].created, 1790812800.0)                                # 시각도 되살린다(최신 판정에 쓴다)
+
+
+class OauthRuntimeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="wowf_models_or_", dir=TMP_ROOT))
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+
+    def rt(self, out=OAUTH_NOW, **kw):
+        self.lister = Lister(out)
+        self.d = directory(self.lister)
+        st = store(self.tmp)
+        st.set_ack("notice", OAUTH, "36e-risk-1")
+        rt = ConnectRuntime(st, None, cache_route=sv.cache_route, environ={}, runner=GuardRunner(), model_dir=self.d, **kw)
+        rt._auth[OAUTH] = LoggedIn(rt.ctx)
+        return rt
+
+    def test_resolved_tier_runs_with_the_listed_model_and_signs_it(self):
+        rt = self.rt()
+        with oauth_adapter_present():
+            self.d.refresh(OAUTH)
+            rt.select(OAUTH, "default", rt._doc()["rev"])
+            r = rt.resolve(OAUTH, "high")
+            self.assertEqual((r.gate.passed, r.model, r.tier, r.resolution["source"]), (True, "claude-opus-5-1", "high", "live"))
+            self.assertRegex(r.cache_route, r"^claude_oauth\.[0-9a-f]{8}\|claude-opus-5-1$")
+            self.assertEqual(rt.resolve(OAUTH).model, "claude-haiku-5-5")                           # 기본 단계는 라이트를 따른다
+            self.assertEqual(rt.providers_view()["setup"], {"needed": False, "reason": None})
+
+    def test_unresolved_is_selectable_but_refused_with_model_unresolved(self):
+        rt = self.rt(None)
+        with oauth_adapter_present():
+            doc = rt.select(OAUTH, "high", rt._doc()["rev"])
+            self.assertEqual(doc["selection"], {"route": OAUTH, "model": "high"})                   # 선택은 된다
+            r = rt.resolve(OAUTH)
+            self.assertEqual((r.gate.passed, r.gate.reason, r.model), (False, "model_unresolved", None))
+            res = r.ask_fn({})
+            self.assertEqual((res["ok"], res["error_kind"]), (False, "model_unresolved"))
+            self.assertTrue(r.cache_route.endswith("|~default"))
+            self.assertTrue(errors.skip_salvage(res))
+            v = rt.providers_view()
+            self.assertEqual((v["ready"], v["setup"]["reason"]), (False, "model_unresolved"))
+            self.assertEqual(rt.state_summary(), {"route": OAUTH, "ready": False, "reason": "model_unresolved"})
+            card = next(x for x in v["routes"] if x["id"] == OAUTH)
+            self.assertEqual(card["gate"], {"passed": True, "reason": None})                       # 선택 시점 관문은 통과
+            self.assertEqual({m["resolved"]["source"] for m in card["models"]}, {"unresolved"})
+            row = next(x for x in rt.readiness()["routes"] if x["id"] == OAUTH)
+            self.assertEqual((row["ready"], row["reason"]), (False, "model_unresolved"))
+            self.lister.out = OAUTH_NOW                                                             # 목록을 받으면 풀린다
+            self.d.refresh(OAUTH)
+            self.assertTrue(rt.resolve(OAUTH).gate.passed)
+            self.assertEqual(rt.providers_view()["setup"]["reason"], None)
+
+    def test_login_problems_are_reported_before_an_unresolved_model(self):
+        rt = self.rt(None)
+        with oauth_adapter_present():
+            rt.select(OAUTH, "light", rt._doc()["rev"])
+            rt.status.set(OAUTH, RouteStatus("logged_out", checked_at=1e18))
+            self.assertEqual(rt.providers_view()["setup"]["reason"], "logged_out")
+            self.assertEqual(rt.resolve(OAUTH).gate.reason, "auth_required")
+
+    def test_without_an_adapter_nothing_is_listed_and_the_route_stays_unresolved(self):
+        rt = self.rt()
+        self.assertTrue(routes.adapter_missing(OAUTH))
+        r = rt.resolve(OAUTH, "light")
+        self.assertEqual((r.gate.reason, r.resolution["source"], r.model), ("adapter_missing", "unresolved", None))
+        rt.providers_view()
+        rt.start_background_checks().join(5)
+        self.d.run()
+        self.assertNotIn(OAUTH, [c[0] for c in self.lister.calls])                                  # 자격 증명이 없으니 조회를 시도하지 않는다
+        self.assertEqual(self.d.pending, [])
+
+    def test_the_credentialed_auth_provider_fetches_and_failures_become_none(self):
+        rt = ConnectRuntime(None, None, cache_route=sv.cache_route, environ={}, runner=GuardRunner(), model_dir=ModelDirectory(None))
+        seen = []
+
+        class Auth(BaseAuth):
+            def list_models(self, timeout):
+                seen.append(timeout)
+                return OAUTH_NOW
+        rt._auth[OAUTH] = Auth(rt.ctx)
+        with oauth_adapter_present():
+            self.assertEqual(rt._list_models(OAUTH, ("GET", "/v1/models")), OAUTH_NOW)
+            self.assertEqual(seen, [model_directory.LIST_TIMEOUT_S])
+
+            class Boom(BaseAuth):
+                def list_models(self, timeout):
+                    raise RuntimeError("secret-token-123")
+            rt._auth[OAUTH] = Boom(rt.ctx)
+            self.assertIsNone(rt._list_models(OAUTH, ("GET", "/v1/models")))                        # 예외는 밖으로 나오지 않는다
+            rt._auth[OAUTH] = BaseAuth(rt.ctx)
+            self.assertIsNone(rt._list_models(OAUTH, ("GET", "/v1/models")))                        # 기본 공급자는 조회하지 않는다
+        self.assertIsNone(rt._list_models(OAUTH, ("GET", "/v1/models")))                            # 어댑터 없음
+
+    def test_the_playground_route_error_carries_the_code_and_a_one_line_message(self):
+        from wask import playground
+        e = playground.PlaygroundError.gate(OAUTH, "model_unresolved")
+        self.assertEqual((e.code, e.status, e.as_dict()["route"]), ("model_unresolved", playground.GATE_STATUS, OAUTH))
+        self.assertEqual(e.message, errors.MESSAGES["model_unresolved"])
+        self.assertNotIn("\n", e.message)
+
+    def test_no_model_id_literal_for_any_route_remains_in_the_connect_code(self):
+        for name in ("models.py", "runtime.py", "selection.py", "model_directory.py", "routes.py"):
+            src = (HERE / "wask" / "connect" / name).read_text(encoding="utf-8")
+            self.assertIsNone(re.search(r"claude-(haiku|sonnet|opus)-\d|gpt-\d|gemini-\d", src), name)
+
+
 class BoundaryTest(unittest.TestCase):
     """`_list_models` 가 실제로 자식 프로세스를 만든다(가짜 스크립트). 인증 변수는 자식 환경에서 빠지고, 시간 초과·실패·큰 출력은 None 이다."""
 
@@ -630,6 +860,9 @@ class BoundaryTest(unittest.TestCase):
         script = self.tmp / "env_script.py"
         script.write_text("import os, sys\nsys.stdout.write(','.join(sorted(k for k in os.environ if k.startswith(('ANTHROPIC_', 'OPENAI_', 'CODEX_API')))) + '|' + str('PATH' in os.environ))\n", encoding="utf-8")
         env = {**os.environ, "OPENAI_API_KEY": "sentinel", "ANTHROPIC_API_KEY": "sentinel", "CODEX_API_KEY": "sentinel"}
+        patched = unittest.mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sentinel", "ANTHROPIC_API_KEY": "sentinel", "CODEX_API_KEY": "sentinel"})
+        patched.start()                                                                              # 상속하는 프로세스 환경에도 둔다(걸러 내지 않으면 자식에 새어 나간다)
+        self.addCleanup(patched.stop)
         rt = ConnectRuntime(None, None, cache_route=sv.cache_route, environ=env, runner=GuardRunner(), model_dir=ModelDirectory(None))
         loc = codex_auth.CodexLocator(environ=env, custom=[sys.executable, str(script)])
         rt._auth[CODEX] = codex_auth.CodexAuth(rt.ctx, locator=loc, spawner=codex_auth.CodexSpawner(loc, environ=env))

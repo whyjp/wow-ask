@@ -279,7 +279,7 @@
 | 409 | `setup_required`(`reason`) | 활성 선택의 준비 상태가 거짓(36e `setup.reason`: `no_selection`, `logged_out`, `not_installed` 등) |
 | 409 | `route_unsupported` | 연결 계층이 없는 서비스(가짜 실행기·헤드리스)에서 경로를 지정했다 |
 | 409 | `invalid`(`field=options.model`, `route`) | 그 경로의 단계 id 가 아닌 값 |
-| 409 | `adapter_missing`, `policy_blocked`, `cli_missing`, `cli_version_unsupported`, `auth_required`(`route`) | 매 추론 전 Gate 거부. 36e 2.3 의 분류 코드를 그대로 쓴다 |
+| 409 | `adapter_missing`, `policy_blocked`, `cli_missing`, `cli_version_unsupported`, `auth_required`, `model_unresolved`(`route`) | 매 추론 전 Gate 거부. 36e 2.3 의 분류 코드를 그대로 쓴다 |
 | 409 | `notice_required`(`route`, `notice{group, key, version}`) | 고지 확인이 없거나 문안 버전이 낡았다(Gate 는 `policy_blocked` 와 고지 정보를 함께 주고 입구가 이렇게 말한다) |
 
 - `selectable=false`(관문 전) 경로도 이 지정으로는 쓸 수 있다(Gate 의 추론 전 검사는 `selectable` 을 보지 않는다, 36e A-17). 어댑터가 없는 경로는 어느 길로도 막힌다. 다른 경로로 폴백하지 않는다.

@@ -126,7 +126,7 @@ class Route:
 
 준비 판정(`GET /api/providers` 의 `ready`, `setup`):
 
-- `setup.needed=true` 이고 `reason` 은 다음 순서로 첫 번째 해당 값이다: `no_selection`(설정에 `selection.route` 없음) → `adapter_missing`(선택 경로의 어댑터가 이 빌드에 없음) → `not_eligible`(손으로 고친 설정의 관문 전 경로) → `notice_required`(선택 경로의 고지 확인 없음) → `not_installed` → `version_unsupported` → `policy_blocked`(차단 스위치가 걸린 경로는 상태를 이 값으로 본다) → `logged_out` → `expired` `[관찰 runtime._setup]`.
+- `setup.needed=true` 이고 `reason` 은 다음 순서로 첫 번째 해당 값이다: `no_selection`(설정에 `selection.route` 없음) → `adapter_missing`(선택 경로의 어댑터가 이 빌드에 없음) → `not_eligible`(손으로 고친 설정의 관문 전 경로) → `notice_required`(선택 경로의 고지 확인 없음) → `not_installed` → `version_unsupported` → `policy_blocked`(차단 스위치가 걸린 경로는 상태를 이 값으로 본다) → `logged_out` → `expired` → `model_unresolved`(모델 인자가 필수인 경로가 고른 단계를 모델로 풀지 못함, 2.5절) `[관찰 runtime._setup]`.
 - `unknown`·`expiring`·`logging_in`·`rate_limited` 는 `setup.needed=false` 다. 행에 안내만 보인다(`agy` 는 첫 질의 전까지 늘 `unknown` 이므로 막으면 영원히 막힌다).
 - 모든 경로의 `status` 객체에는 `state`, `reason`, `message`, `version`, `expires_at`, `checked_at`, `env_keys`, `notes` 키가 항상 있다(값이 없으면 `null` 또는 빈 목록). `notes` 는 실행을 막지 않는 경고 코드(예: `version_above_tested`, `cli_unsupported_install`)다 `[관찰 status.RouteStatus.view]`.
 - 어댑터 유무는 `wask/connect/routes.py` 의 `ADAPTERS`(Route id → 있음 여부) 한 곳에서 정한다. `False` 인 Route 는 선택·로그인·추론 세 시점의 Gate 가 모두 `adapter_missing` 으로 거부하고, `ack` 를 뺀 `select`·`login`·`check`·`logout`·`login/{id}/code`·`login/{id}/cancel` 은 409 `adapter_missing` 이다(로그인 상태 조회 GET 은 흐름이 없어 404 `not_found`) `[관찰]`.
@@ -148,11 +148,12 @@ class Route:
 | `stalled`, `timeout`, `bad_output`, `cancelled` | 하네스(현행) | 현행. `gemini.agy` 는 salvage 없이 폴백(A-18) | 현행 |
 | `transient_network` | oauth HTTP 연결 실패 | 첫 응답 전에만 1회 재시도 | |
 | `adapter_missing` | 이 빌드에 그 Route 의 인증 어댑터가 없음(`routes.ADAPTERS`) | 실행 전 차단, salvage 없음 | "이 빌드에는 고른 경로의 연결 어댑터가 없습니다"와 모델 선택으로 가는 안내 |
+| `model_unresolved` | 모델 인자가 필수인 Route(`claude.oauth`)가 고른 단계를 모델로 풀지 못함(목록 없음, 그 단계에 맞는 모델 없음) | 실행 전 차단, salvage 없음. 선택은 된다 | "고른 모델 단계에 맞는 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 다시 받아 보세요" |
 | `cmdline_too_long` | 조립한 명령줄이 Windows 한도(32,767자)를 넘음(`claude.cli`) | 실행하지 않음. **salvage 는 건너뛰지 않는다**(증거 요약만의 짧은 요청은 될 수 있다) | "질문이 너무 길어…" |
 | `cli_unsupported_install` | `.cmd`·`.bat`·확장자 없는 래퍼 설치(npm 설치 등). 질의 경로는 `.exe` 만 받는다 | 실행하지 않음, salvage 도 같은 CLI 라 건너뜀 | "claude.exe 로 설치된 Claude Code 가 필요합니다"(상태·로그인은 된다) |
 | `login_cancelled`, `login_timeout`, `login_state_mismatch` | PKCE 흐름 | 질의와 무관 | 로그인 행 |
 
-- 질의 결과 dict 에 `error_kind` 를 더하는 것은 `connect/runtime.py` 의 ask 래퍼다. 서비스는 `error_kind ∈ errors.SALVAGE_SKIP = {auth_required, rate_limited, policy_blocked, cli_missing, cli_version_unsupported, adapter_missing, cli_unsupported_install}` 이면 salvage 를 건너뛴다(B1 이 `AskService._salvage` 첫머리에 한 줄, A-29). `cmdline_too_long` 은 이 집합에 없다 `[관찰 errors.py]`.
+- 질의 결과 dict 에 `error_kind` 를 더하는 것은 `connect/runtime.py` 의 ask 래퍼다. 서비스는 `error_kind ∈ errors.SALVAGE_SKIP = {auth_required, rate_limited, policy_blocked, cli_missing, cli_version_unsupported, adapter_missing, cli_unsupported_install, isolation_violation, model_unresolved}` 이면 salvage 를 건너뛴다(B1 이 `AskService._salvage` 첫머리에 한 줄, A-29). `cmdline_too_long` 은 이 집합에 없다 `[관찰 errors.py]`.
 - 실패 뒤 상태 재확인: CLI 가 로그인을 소유하는 경로(`cli_owned`·`cli_web`)의 질의가 `no result`·`exit N` 으로 끝나면 상태 명령을 한 번(제공자당 10초에 1회 한도 안에서) 다시 돌린다. 로그아웃·만료면 `auth_required`, 로그인됨이면 그대로 "알 수 없는 실행 오류"다. Claude 의 경우 36b 6.1 의 "`--bare` 기본값 변경 의심"을 함께 기록한다.
 - 화면 문구는 `app.js` 의 `ERRORS` 표에 B4 가 한 번 더한다.
 
@@ -162,7 +163,7 @@ class Route:
 
 | 시점 | 검사 | 실패 코드 |
 |---|---|---|
-| 선택 | Route 가 매니페스트에 있는가(`invalid`). 이 빌드에 어댑터가 있는가(`adapter_missing`). 차단 스위치(`routes.disabled`, `WASK_DISABLE_ROUTES`). `selectable`(관문 통과). 모델이 그 Route 의 선택지(단계 id, 고정 표 Route 는 모델 id)에 있는가. 고지 확인 기록(`ack.notice.<route>` 또는 `ack.transfer.<provider>`)의 문안 버전이 현재와 같은가. 검사 순서는 이 문장의 순서다 | `invalid`, `adapter_missing`, `policy_blocked`, `not_eligible`, `notice_required` |
+| 선택 | Route 가 매니페스트에 있는가(`invalid`). 이 빌드에 어댑터가 있는가(`adapter_missing`). 차단 스위치(`routes.disabled`, `WASK_DISABLE_ROUTES`). `selectable`(관문 통과). 모델이 그 Route 의 선택지(단계 id)에 있는가. 고지 확인 기록(`ack.notice.<route>` 또는 `ack.transfer.<provider>`)의 문안 버전이 현재와 같은가. 검사 순서는 이 문장의 순서다 | `invalid`, `adapter_missing`, `policy_blocked`, `not_eligible`, `notice_required` |
 | 로그인 전 | 어댑터 유무. 차단 스위치. **위험 고지가 필요한 Route(`notice=risk`)만** 고지 확인. CLI 면 설치·최소 버전(상태 캐시 기준). 환경의 인증 변수는 경고만(자식 환경에서 뺀다) | `adapter_missing`, `policy_blocked`, `notice_required`, `not_installed`, `version_unsupported` |
 | 토큰 교환 전(oauth) | `state`·경로·일회성, 교환 주소가 `Bind.token_url`, redirect URI 일치 | 교환하지 않고 폐기 |
 | 매 추론 전 | 어댑터 유무, Route 켜짐(차단 스위치), 고지 문안 버전(없거나 낡았으면 `policy_blocked`, 고지 정보를 함께 돌려준다), 인증 상태(`logged_out`·`expired` 는 `auth_required`, `not_installed` 는 `cli_missing`). `unknown`·`expiring`·`logging_in` 이면 막지 않는다. 등급이 요구하는 능력, oauth 면 추론 주소가 `Bind.inference_origins` 안인가는 해당 어댑터(B3a)와 전송 계층이 본다 | 2.3절 분류 |
@@ -177,32 +178,39 @@ class Route:
 
 | 단계 id | 화면 | `class` | 뜻 |
 |---|---|---|---|
-| `default` | 기본 | `cli_default` | 제공자 기본. 모델 인자를 붙이지 않는다(`claude.cli` 만 서비스 `--model` 값, 기본 `haiku` 별칭) |
+| `default` | 기본 | `cli_default` | 제공자 기본. 모델 인자를 붙이지 않는다(`claude.cli` 만 서비스 `--model` 값, 기본 `haiku` 별칭). 모델 인자가 필수인 `claude.oauth` 는 라이트 단계를 따른다 |
 | `light` | 라이트 | `fast` | 가볍고 빠른 쪽 |
 | `medium` | 미디엄 | `standard` | 보통 |
 | `high` | 하이 | `deep` | 깊은 쪽 |
 
 기본 단계가 선택이 없을 때의 값이다. 하네스의 tier(`deep`, `fast`, `salvage`, `verify`)와 다른 축이고 **고른 단계 하나를 서비스가 부르는 모든 tier(deep, fast, salvage)에 쓴다**(A-10. verify 는 서비스가 부르지 않는다, A-35). P5a 설정의 `tiers`(tier 별 제공자·모델)는 이 문서의 화면이 쓰지 않는다. `tiers` 가 비어 있지 않으면 runtime 은 무시하고 활성 행에 "고급 설정의 tier 별 지정은 아직 반영하지 않습니다"를 보인다.
 
-**해석 규칙은 데이터 표 하나다**(`model_tiers.RULES`). 코드 분기는 규칙의 종류(별칭형, 목록형)만 가른다.
+**해석 규칙은 데이터 표 하나다**(`model_tiers.RULES`). 코드 분기는 규칙의 종류(별칭형, 목록형)와 목록을 받는 길(읽기 전용 명령, API)만 가른다. 모든 Route 가 이 표를 쓰고 코드에 모델 id 가 있는 Route 는 없다.
 
 | Route | 종류 | 단계 → 모델 | 근거 |
 |---|---|---|---|
 | `claude.cli` | 별칭형 | `light`=`haiku`, `medium`=`sonnet`, `high`=`opus` 별칭. 조회하지 않는다. 기본 단계는 서비스 `--model` | claude CLI 의 `--model` 별칭은 항상 최신 모델로 풀린다(도움말) `[관찰]` |
 | `codex.cli` | 목록형 | `codex debug models` 의 `visibility` 가 `list` 인 항목. slug `gpt-<버전>-<계열>` 에서 계열 `luna`=`light`, `sol`=`medium`, `astra`=`high` | 읽기 전용 명령, 로그인·모델 호출 없음 `[관찰]`. 같은 계열이 버전만 달리 여러 개 남아 있다(구형 포함) `[관찰]`. `terra` 계열과 표에 없는 계열은 어느 단계에도 넣지 않는다 |
 | `gemini.agy` | 목록형 | `agy models` 의 `<id>\t<표시명>` 줄. id `gemini-<버전>-<계열>-<강도>` 에서 강도 `low`=`light`, `medium`=`medium`, `high`=`high`. `xhigh` 는 어느 단계에도 넣지 않는다 | 읽기 전용 명령 `[관찰 agy 1.5.26]`. 진행 안내("Fetching available models...")는 stderr 로 나온다 `[관찰]` |
-| `claude.oauth` | 고정 표 | 단계 규칙이 없다. 고정 id 표(`models.FIXED`)를 그대로 쓴다 | 이 빌드에 어댑터가 없어 고를 수 없다(`routes.ADAPTERS`). 이 경로를 만들 때는 Models API 목록 조회로 같은 단계 해석을 쓴다 `[미검증: 목록 조회와 구독 토큰으로 쓸 수 있는 모델은 K-04 에서 확인한다]` |
+| `claude.oauth` | API 목록형 | Anthropic Models API(`GET /v1/models`) 응답의 `data[]`(`id`, `display_name`, `created_at`). id `claude-<계열>-<버전>[-<날짜>]` 또는 `claude-<버전>-<계열>[-<날짜>]` 에서 계열 `haiku`=`light`, `sonnet`=`medium`, `opus`=`high`. 표에 없는 계열(예: `fable`)은 어느 단계에도 넣지 않는다. 같은 계열 중 **`created_at` 이 가장 늦은 것**(어느 한쪽이라도 없거나 같으면 id 의 버전 숫자가 가장 높은 것). 기본 단계는 라이트 단계를 따른다 | 목록 요청은 인증 공급자의 `list_models(timeout)` 이 저장된 자격 증명으로 보내고 응답 본문만 돌려준다(토큰은 이 조회기 밖으로 나오지 않고 로그·예외 문구·캐시 파일에 남지 않는다). 이 빌드는 어댑터가 없어(`routes.ADAPTERS` False) 조회를 시도하지 않고 `unresolved` 로 둔다. 응답 필드 이름과 페이지 한도(`limit`), 구독 OAuth 토큰으로 이 요청이 허용되는지와 쓸 수 있는 모델은 `[미검증]`(K-04, 아침 O2 에서 확인) |
 
-목록형의 고르기(`model_tiers.pick`): 같은 단계에 대응하는 항목 중 **버전이 가장 높은 것**을 고른다(숫자 비교, `6.2` > `6.1` > `6`; 같으면 목록에서 먼저 나온 것). 숨김 항목, 표에 없는 계열·강도, id 모양이 다른 줄은 무시한다. 새 버전이 나오면 표를 고치지 않아도 자동으로 고르고, 구형만 남으면 남은 것 중 최신을 고른다. **계열→단계 표**(`RULES[...].group_tiers`)는 제공자가 새 계열을 낼 때만 한 줄 고친다(`[미검증]`: 계열이 실제로 가볍다·깊다는 품질 차이는 호출로 확인하지 않았다. 이름과 제공자 설명 문구에서 정했다).
+목록형의 고르기(`model_tiers.pick`): 같은 단계에 대응하는 항목 중 **가장 최신**을 고른다. 항목에 출시 시각(`created_at`)이 있는 Route(`claude.oauth`)는 둘 다 시각이 있고 다르면 늦은 것, 아니면 **버전이 가장 높은 것**(숫자 비교, `6.2` > `6.1` > `6`)이고, 모두 같으면 목록에서 먼저 나온 것이다. 숨김 항목, 표에 없는 계열·강도, id 모양이 다른 줄은 무시한다. 새 버전이 나오면 표를 고치지 않아도 자동으로 고르고, 구형만 남으면 남은 것 중 최신을 고른다. **계열→단계 표**(`RULES[...].group_tiers`)는 제공자가 새 계열을 낼 때만 한 줄 고친다(`[미검증]`: 계열이 실제로 가볍다·깊다는 품질 차이는 호출로 확인하지 않았다. 이름과 제공자 설명 문구에서 정했다).
 
 **조회·저장**(`wask/connect/model_directory.py` `ModelDirectory`):
 
 - 목록 명령 실행은 그 Route 인증 공급자의 찾기·생성 규칙을 그대로 쓴다(`.cmd` 설치 거부, 인증 변수를 뺀 자식 환경, Job Object, 명령줄 상한). 창을 만들지 않고 시간 제한 10초, 출력 4MB 상한이다(codex 목록은 안내문이 길어 800KB 가 넘는다 `[관찰]`). 실패(CLI 없음, 시간 초과, 큰 출력, 파싱 불가)는 마지막 성공 값을 그대로 둔다.
-- 유효 기간(TTL)은 6시간이고, 실패 직후 60초는 다시 부르지 않는다. 메모리와 쓰기 위치의 `ask/model_cache.json`(`settings.json` 옆)에 모델 id·표시명·조회 시각만 저장한다(비밀 없음, 임시 파일 뒤 교체로 원자적 쓰기, 깨진 파일은 무시하고 지우지 않는다).
+- 유효 기간(TTL)은 6시간이고, 실패 직후 60초는 다시 부르지 않는다. 메모리와 쓰기 위치의 `ask/model_cache.json`(`settings.json` 옆)에 모델 id·표시명·출시 시각(있으면)·조회 시각만 저장한다(비밀 없음, 임시 파일 뒤 교체로 원자적 쓰기, 깨진 파일은 무시하고 지우지 않는다).
 - **질의 경로는 기다리지 않는다.** 질의·`GET /api/providers` 는 메모리 값만 읽고, 값이 없거나 TTL 이 지났으면 백그라운드 스레드로 갱신을 예약한다(Route 당 하나, 단일 비행). 서비스 시작 때도 백그라운드로 한 번 받는다(`start_background_checks`; 차단한 Route 와 어댑터 없는 Route 는 부르지 않는다). 사용자의 명시 동작만 동기 조회를 한 번 한다: 처음 고를 때(`select`, 받은 목록이 없을 때만)와 `연결 확인`(`check`).
-- 해석 결과 `resolved = {model, label, source, stale}`: `source` 는 `alias`(별칭), `live`(이 프로세스가 받은 목록, 유효 기간 안), `cache`(이전에 받은 목록: 저장 파일이거나 유효 기간이 지났다), `fallback`(해석하지 못해 모델 인자 없음), `default`(기본 단계), `fixed`(고정 표). `stale` 은 목록을 새로 받지 못했다(유효 기간이 지났거나 마지막 조회가 실패)는 뜻이다.
+- 해석 결과 `resolved = {model, label, source, stale}`: `source` 는 `alias`(별칭), `live`(이 프로세스가 받은 목록, 유효 기간 안), `cache`(이전에 받은 목록: 저장 파일이거나 유효 기간이 지났다), `fallback`(해석하지 못해 모델 인자 없음), `default`(기본 단계), `unresolved`(모델 인자가 필수인 Route 가 풀지 못했다. 아래). `stale` 은 목록을 새로 받지 못했다(유효 기간이 지났거나 마지막 조회가 실패)는 뜻이다.
 
 **연결**: `models.models_for/default_model/valid_model/view` 는 단계 id 기준이다. `runtime._model_for` 는 고른 단계(기억된 값, 없으면 `default`)를 돌려주고 `runtime.resolve` 가 `ModelDirectory` 로 구체 모델을 풀어 `Resolved.model`(구체 id, 해석 못 하면 `None`)·`Resolved.tier`·`Resolved.resolution` 에 넣는다. 실행기·어댑터 계약은 그대로다(`req.model` 은 문자열 또는 `None`, 어댑터는 `None` 이면 `-m`·`--model` 을 붙이지 않는다). `options.model`(playground)과 `POST /api/providers/select` 의 `model` 은 단계 id 를 받고, `claude.cli` 는 예전 별칭 `haiku`·`sonnet`·`opus` 도 받아 단계로 옮긴다. 답 캐시 서명의 모델 자리는 **해석된 모델 id** 이고(`claude.cli` 기본은 현행 `claude_cli|haiku` 그대로), 목록형 Route 에서 해석하지 못했거나 기본 단계면 `~default` 다(단계 이름이 아니다). 제공자가 새 모델을 내면 서명이 바뀌어 옛 모델이 만든 답을 재사용하지 않는다.
+
+**모델이 필수인 Route(`claude.oauth`)는 폴백이 다르다.** Messages API 는 `model` 이 필수라 "모델 인자 없이 실행"이 불가능하다(`Rule.requires_model`). 단계를 모델로 풀지 못하면(어댑터 없음, 목록을 받지 못함, 그 단계에 맞는 계열이 없음) 예외를 내지 않고 질의를 실행하지 않는다.
+
+- 선택은 된다(선택 시점 관문은 단계 id 만 본다). 경로 카드에서는 그 단계의 해석 상태가 `unresolved`(화면 "확인 전")다.
+- `runtime._infer_gate` 가 매 추론 전 관문 통과 뒤에 해석 여부를 본다: 해석하지 못했으면 `model_unresolved`(새 질의 오류 분류, `errors.MODEL_UNRESOLVED`, salvage 건너뜀)이고 그 질의는 `ok=False` 와 이 분류로 끝난다(`adapter_missing` 거부와 같은 방식). playground 의 경로 지정은 409 `model_unresolved`, `readiness()` 의 그 경로 `reason` 도 같은 값이다.
+- 활성 경로이면 준비 상태 `setup` 의 사유도 `model_unresolved` 다(로그인·고지 사유가 있으면 그것이 먼저). 목록을 받으면(백그라운드, 시작 때, `연결 확인`) 저절로 풀린다. 어댑터가 없는 동안은 `adapter_missing` 이 먼저이고 조회는 시도하지 않는다.
+- 제공자 쪽 목록 요청은 `BaseAuth.list_models(timeout) -> str | None`(기본 `None`) 로 주입한다. 인증 정보는 그 공급자의 기존 규칙(vault)을 따르고 이 계약은 토큰을 받거나 돌려주지 않는다.
 
 예전에 저장된 모델 값(`claude.cli` 의 `haiku`·`sonnet`·`opus`, `gemini-*` 의 강도, `codex.cli` 의 `null`)은 읽을 때 단계로 옮기고(`selection.lenient`), 옮길 수 없는 값(`xhigh` 등)은 그 Route 의 기억을 버려 기본 단계로 돌아간다. 쓰기 경로(`selection.normalize`)는 단계 id 만 받는다.
 
@@ -214,7 +222,7 @@ P5a 의 `settings.json`(schema 1) `[관찰 366a9e2 settings_store.py]` 에 아�
 {
   "schema": 1, "rev": 7, "updated_at": 1796300000,
   "default_provider": "claude",
-  "selection": {"route": "claude.cli", "models": {"claude.cli": "light", "codex.cli": "high", "claude.oauth": "claude-haiku-5-5"}},
+  "selection": {"route": "claude.cli", "models": {"claude.cli": "light", "codex.cli": "high", "claude.oauth": "default"}},
   "tiers": {}, "fallback": {"enabled": false, "provider": null}, "limits": {"daily_usd": null, "daily_tokens": null},
   "ack": {
     "notice":   {"claude.oauth": {"version": "36e-risk-1", "at": 1796300000}},
@@ -223,7 +231,7 @@ P5a 의 `settings.json`(schema 1) `[관찰 366a9e2 settings_store.py]` 에 아�
 }
 ```
 
-- `selection.route`: Route id 또는 `null`. `selection.models`: Route id → 그 Route 의 모델 단계 id(`default`·`light`·`medium`·`high`, 고정 표 Route 는 모델 id. 경로를 바꿨다가 돌아와도 고른 단계를 기억한다. 구체 모델은 2.5절 대로 질의 때 푼다).
+- `selection.route`: Route id 또는 `null`. `selection.models`: Route id → 그 Route 의 모델 단계 id(`default`·`light`·`medium`·`high`. 경로를 바꿨다가 돌아와도 고른 단계를 기억한다. 구체 모델은 2.5절 대로 질의 때 푼다).
 - `default_provider` 는 선택 API 가 `Route.settings_provider` 로 함께 쓴다(P5a 의 `KNOWN_PROVIDERS` 를 바꾸지 않는다).
 - `ack.notice.<route>`: 선택 전에 받는 위험 고지 확인(`claude.oauth`). `ack.transfer.<provider>`: Claude 가 아닌 회사로 질의가 간다는 외부 전송 고지(22 3.4, 36d 7절). 키 이름 규칙 `^[a-z]+(\.[a-z]+)?$`.
 - 비밀은 없다. 계정 핸들도 넣지 않는다(oauth 의 계정 핸들은 vault 레코드에만).
@@ -253,7 +261,7 @@ class Resolved:
     cache_route: str            # service.cache_route(cache_id, 해석한 모델 또는 "~default") 결과. 답 캐시 조회·저장에 그대로 쓴다
     ask_fn: Callable            # claude_runner.ask 와 같은 키워드를 받는 함수(서비스의 _accepts 검사를 그대로 통과)
     gate: GateResult | None
-    tier: str | None = None             # 고른 모델 단계(고정 표 Route 와 정적 스냅샷은 None)
+    tier: str | None = None             # 고른 모델 단계(정적 스냅샷은 None)
     resolution: dict | None = None      # {model, label, source, stale}. playground 트레이스 요약의 tier·model_source
 
 class ConnectRuntime:
@@ -575,7 +583,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 |---|---|---|---|
 | `wask/connect/__init__.py` | 패키지 표시 | B1 | 제외 |
 | `wask/connect/routes.py` | Route 매니페스트, `ROUTE_SIG_FILES`, `GATE` | B1(행 넷), B5·B6(`GATE` 자기 행) | 제외 |
-| `wask/connect/models.py` | 모델 단계 표(단계 id 선택지, `claude.oauth` 고정 표) | B1 | 제외(해석한 모델 id 는 서명에 들어간다) |
+| `wask/connect/models.py` | 모델 단계 표(단계 id 선택지) | B1 | 제외(해석한 모델 id 는 서명에 들어간다) |
 | `wask/connect/model_tiers.py` | 단계 정의, 제공자별 해석 규칙 표, 목록 파서·고르기(순수 함수) | 단계 해석 | 제외(해석한 모델 id 는 서명에 들어간다) |
 | `wask/connect/model_directory.py` | 제공자 모델 목록 조회·TTL·저장(`model_cache.json`), 단계 → 모델 | 단계 해석 | 제외(해석한 모델 id 는 서명에 들어간다) |
 | `wask/connect/gate.py` | Policy Gate 순수 함수 | B1 | 제외 |
@@ -784,7 +792,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-08 | `claude.oauth` 를 활성 경로로 고를 수 있는가, 고지의 강도 | 고를 수 있다. 선택·로그인 전에 위험 고지 확인 한 번(36b 12 의 "막지 않는 안내"보다 강함) | 막지 않는 안내로 바꾸면 `notice_required` 코드 제거 | B1·B4 | 열림 | U2, 36b 12, 결정 10 |
 | A-09 | 위험 고지 범위 | 36 Q6 권고(약관 금지 문구·집행 이력·계정 위험, 자격 증명 읽기 범위는 B7 때) | `notices.py` 문안, 버전 올리면 재확인 | B3a 병합 전 | 열림 | Q6(C32 iii) |
 | A-10 | 모델 단계와 tier | 단계 `기본/라이트/미디엄/하이`(`default`·`light`·`medium`·`high`)는 모든 Route 공통 화면 라벨이고 구체 모델은 질의 때 제공자 목록으로 푼다(2.5절). 고른 단계 하나를 모든 tier 에, P5a `tiers` 는 화면에서 쓰지 않음 | tier 별 지정을 켜면 runtime·화면·설정 검증 확장 | B1 | 열림 | U2 |
-| A-11 | `claude.oauth` 기본 모델 | `claude-haiku-5-5`(현행 비용대. 이 Route 만 고정 id 표 `models.FIXED`, 2.5절) | 표 한 줄 | B1 | 열림 | |
+| A-11 | `claude.oauth` 기본 단계 | 기본 단계는 라이트 단계를 따른다(`Rule.default_tier`, 가장 작은 계열 = 현행 비용대). 모델 id 는 코드에 없고 Models API 목록에서 푼다(2.5절) | 규칙 한 줄 | B1 | 열림 | |
 | A-12 | OAuth 전송 방식 | 표준 라이브러리, 비스트리밍 먼저, `anthropic` 패키지 미사용 | SDK 를 넣으면 docs/33 7.1 기록과 의존 추가 컨펌 | B3b | 열림 | 1.2 iii |
 | A-13 | OAuth 코드 받기 방식 | 루프백과 붙여넣기 둘 다 지원, 어댑터가 고른다 | 하나로 줄이면 `receive.py`·FE 입력 칸 | B3a | 열림 | 36b 13 표 |
 | A-14 | 어댑터 (나)의 값(식별자·헤더·접두·scope)의 출처와 위치 | 문서·로그에 쓰지 않고 `adapters.py` 한 모듈의 상수, 구현 전 확인(K-01~K-04) | 없음 | B3a 착수 전 | 열림 | 36b 13 |
@@ -802,7 +810,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-26 | 36 7.3 Q21 의 귀속 | 2026-12-08 지시가 "OAuth 는 선택지로 동작"을 정한 것으로 읽음 | 36 7.3, 36b 9.1 문장 | B8 | 확정(2026-12-08, 지시자 결정). B8 이 36 7.3 Q21 과 36b 9.1 에 반영 | Q21 |
 | A-27 | Q22(게시 계정의 두 답) | 36e 와 무관. 영향 없음 | 없음 | 해당 없음 | 열림(36e 밖) | Q22 |
 | A-28 | 구독 경로의 비용 표시 | 단가표 추정(`cost_estimated`), 일일 한도 그대로 적용 | 한도를 끄면 `CostLog` 분기 | B3b | 열림 | |
-| A-29 | salvage 건너뛰기 | `errors.SALVAGE_SKIP`: `auth_required`·`rate_limited`·`policy_blocked`·`cli_missing`·`cli_version_unsupported`·`adapter_missing`·`cli_unsupported_install`. `cmdline_too_long` 은 건너뛰지 않는다 | 집합 한 줄 | B1 | 열림 | 36b 8 |
+| A-29 | salvage 건너뛰기 | `errors.SALVAGE_SKIP`: `auth_required`·`rate_limited`·`policy_blocked`·`cli_missing`·`cli_version_unsupported`·`adapter_missing`·`cli_unsupported_install`·`isolation_violation`·`model_unresolved`. `cmdline_too_long` 은 건너뛰지 않는다 | 집합 한 줄 | B1 | 열림 | 36b 8 |
 | A-30 | 선택을 쓰는 길 | `POST /api/providers/select` 만, `PUT /api/settings` 로는 못 바꿈 | 열면 Gate 검사가 두 곳 | B1 | 열림 | |
 | A-31 | `claude.oauth` 의 `expired` 판정 | 갱신이 `invalid_grant` 일 때만 | access 만료를 따로 보이면 상태 값 추가 | B3a | 열림 | 36b 10.2 |
 | A-32 | 터미널 | `wt` 우선, 없으면 `cmd /k`, 창을 남김 | 닫히게 하면 결과를 못 봄 | B2 | 열림 | |
@@ -826,7 +834,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | K-01 | Anthropic OAuth 승인·토큰·폐기 주소 | 구현 전 확인 `[미검증]` | `adapters.py` | B3a 착수 전 | 조사 중 | 36b 13 |
 | K-02 | 클라이언트 식별자(어댑터 (가) 등록 정보, (나) 값) | 구현 전 확인 `[미검증]`. 저장소 문서에 적지 않는다 | `adapters.py` | B3a 착수 전 | 조사 중 | 36b 13 |
 | K-03 | scope 와 승인 뒤 코드 전달 방식(루프백·붙여넣기) | 구현 전 확인 `[미검증]` | `adapters.py`, `receive.py` | B3a 착수 전 | 조사 중 | 36b 13 |
-| K-04 | OAuth 토큰으로 Messages 를 부를 때 필요한 요청 조건과 쓸 수 있는 모델 id | 구현 전 확인 `[미검증]`, 아침 O2 에서 확인 | `anthropic_messages.py`, `models.py` | B3b 착수 전 | 조사 중 | 36b 13 |
+| K-04 | OAuth 토큰으로 Messages 를 부를 때 필요한 요청 조건, `GET /v1/models` 가 이 토큰으로 허용되는지와 응답 필드·페이지 한도, 쓸 수 있는 모델 | 구현 전 확인 `[미검증]`, 아침 O2 에서 확인 | `anthropic_messages.py`, `model_tiers.py` 의 `claude.oauth` 규칙 | B3b 착수 전 | 조사 중 | 36b 13 |
 | K-05 | 벤더 로그아웃 명령 이름(claude, codex, agy) | claude 는 `claude auth logout`(`claude auth --help` 의 하위 명령 목록에 있는 것을 확인), codex 는 `codex logout` 상수로 두었고 실행해 확인하지 않았다 `[미검증]`. agy 에는 `auth` 하위 명령이 없고 로그아웃은 대화형 안의 `/logout` 이라 와스크가 대신 실행하지 않는다(501 `not_implemented`) `[관찰 agy --help]` | `*_auth.py` 상수 | B2·B5·B6 | 열림 | |
 | K-06 | `agy --help` 의 상태 하위 명령 | 없다(`agy --help` 1.5.26 의 하위 명령은 `mcp`·`models` 등이고 `auth`·상태 명령이 없다). 상태는 `unknown` 으로 시작해 `연결 확인`(모델 호출 1회)이 정한다 `[관찰]` | `agy_auth.py` | B6 | 닫힘 | 36b 6.3 라 |
 

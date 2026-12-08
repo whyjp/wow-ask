@@ -69,7 +69,7 @@
     not_installed: '고른 경로의 CLI 가 설치돼 있지 않습니다.', version_unsupported: '고른 경로의 CLI 버전이 지원 범위 밖입니다.',
     policy_blocked: '고른 경로를 지금 쓸 수 없습니다.', logged_out: '고른 경로에 로그인하지 않았습니다.', expired: '고른 경로의 로그인이 만료됐습니다.',
     unknown: '모델 경로의 상태를 확인하지 못했습니다.', not_eligible: '고른 경로는 아직 활성 경로로 쓸 수 없습니다.',
-    unavailable: '고른 경로를 이 빌드에서는 쓸 수 없습니다.', adapter_missing: '고른 경로를 이 빌드에서는 쓸 수 없습니다.',
+    unavailable: '고른 경로를 이 빌드에서는 쓸 수 없습니다.', adapter_missing: '고른 경로를 이 빌드에서는 쓸 수 없습니다.', model_unresolved: '고른 모델 단계에 맞는 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 다시 받으세요.',
     auth_required: '고른 경로에 로그인하지 않았습니다.', cli_missing: '고른 경로의 CLI 를 찾지 못했습니다.', cli_version_unsupported: '고른 경로의 CLI 버전이 지원 범위 밖입니다.',
   };
   const stateText = (st) => STATE_TEXT[st && st.state] || `확인하지 못한 상태(${str(st && st.state) || '없음'})`;
@@ -90,10 +90,10 @@
   // 고를 수 있지만 보내면 서버가 거부할 수 있는 상태
   const routeWarn = (r, cr) => (r.selectable === true && (BAD_STATES.indexOf(r.status && r.status.state) >= 0 || (cr && cr.ready === false))
     ? '이 경로는 지금 상태에서 질문을 거부할 수 있습니다.' : '');
-  // 단계가 가리키는 모델 이름(제공자 기본이면 그 사실만, 고정 표 경로는 모델 id)
+  // 단계가 가리키는 모델 이름(제공자 기본이면 그 사실만, 모델이 필수인 경로가 풀지 못했으면 확인 전)
   function resolvedText(x) {
     if (!x || typeof x !== 'object') return '';
-    if (x.source === 'fixed') return str(x.model);
+    if (x.source === 'unresolved') return '확인 전';
     if (x.source === 'default' || x.source === 'fallback' || !x.model) return '제공자 기본';
     return str(x.label) || str(x.model);
   }
@@ -174,6 +174,7 @@
   // 경로를 지정한 질문이 서버에서 거부될 때(409)의 코드별 문구. link 는 문구 옆에 붙일 이동 링크의 종류다.
   const ROUTE_ERR = {
     adapter_missing: ['이 빌드에는 고른 경로의 연결 어댑터가 없습니다. 다른 경로를 고르세요.', 'providers'],
+    model_unresolved: ['고른 모델 단계에 맞는 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 다시 받으세요.', 'providers'],
     policy_blocked: ['고른 경로를 지금 사용할 수 없습니다. 모델 선택에서 상태를 확인하세요.', 'providers'],
     notice_required: ['고른 경로의 전송 안내를 아직 확인하지 않았습니다. 전송 안내를 확인한 뒤 다시 보내세요.', 'notice'],
     cli_missing: ['고른 경로의 CLI 를 찾지 못했습니다. 모델 선택에서 설치 안내를 확인하세요.', 'providers'],
@@ -224,6 +225,7 @@
     ['cli_missing', '고른 경로의 CLI 를 찾지 못했습니다. 모델 선택 화면에서 설치 안내를 확인하세요.'],
     ['cmdline_too_long', '질문이 너무 길어 CLI 명령줄 한도를 넘었습니다. 질문을 줄여 다시 시도하세요.'],
     ['adapter_missing', '이 빌드에는 고른 경로의 연결 어댑터가 없습니다. 모델 선택 화면에서 다른 경로를 고르세요.'],
+    ['model_unresolved', '고른 모델 단계에 맞는 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 다시 받으세요.'],
     ['unsupported_capability', '고른 경로의 실행기가 아직 이 기능을 지원하지 않습니다.'],
     ['isolation_violation', '허용하지 않은 도구 사용이 감지되어 결과를 버렸습니다.'],
     ['transient_network', '네트워크 연결에 실패했습니다. 잠시 후 다시 질문하세요.'],

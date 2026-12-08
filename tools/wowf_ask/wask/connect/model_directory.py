@@ -1,10 +1,10 @@
-"""제공자 모델 목록 조회·저장(docs/36e 2.5). 목록형 Route(`codex.cli`, `gemini.agy`)의 모델 목록을 읽기 전용 명령으로 받아 두고, 단계를 모델로 푼다.
+"""제공자 모델 목록 조회·저장(docs/36e 2.5). 목록형 Route(`codex.cli`, `gemini.agy`: 읽기 전용 명령, `claude.oauth`: Models API)의 모델 목록을 받아 두고, 단계를 모델로 푼다.
 
 - **질의 경로는 기다리지 않는다.** `resolve` 는 지금 메모리에 있는 값만 읽는다. 값이 없거나 유효 기간(TTL)이 지났으면 백그라운드 스레드로 갱신을
   시작하고(Route 당 한 번에 하나, 단일 비행) 이번 질의는 있는 값(없으면 fallback = 모델 인자 없음)으로 간다.
   동기 조회(`refresh`)는 사용자의 명시 동작(선택·`연결 확인`)에서만 부른다.
 - 조회 실패(없는 CLI, 시간 초과, 출력이 너무 큼, 파싱 불가)는 마지막 성공 값을 그대로 둔다. 예외를 밖으로 내지 않는다. 실패 직후에는 `RETRY_S` 동안 다시 부르지 않는다.
-- 저장: 메모리와 `model_cache.json`(모델 id·표시명·조회 시각만, 비밀 없음, 원자적 쓰기). 읽기에서 깨진 파일은 무시한다(지우지 않는다).
+- 저장: 메모리와 `model_cache.json`(모델 id·표시명·출시 시각(있으면)·조회 시각만, 비밀 없음, 원자적 쓰기). 읽기에서 깨진 파일은 무시한다(지우지 않는다).
 - 목록 명령의 실행(찾기·자식 환경·프로세스 생성)은 호출자가 준 `lister(route_id, args) -> 출력 문자열 | None` 이 맡는다. 이 모듈은 프로세스를 만들지 않는다.
   시계와 스레드 시작 함수도 주입할 수 있다(시험).
 """
@@ -90,8 +90,9 @@ class ModelDirectory:
             entries = []
             for it in items[:mt.LIST_MAX]:
                 if isinstance(it, dict) and isinstance(it.get("id"), str) and mt.describe(rid, it["id"]) is not None:
-                    lab = it.get("label")
-                    entries.append(mt.Entry(it["id"], lab if isinstance(lab, str) and lab else it["id"]))
+                    lab, cr = it.get("label"), it.get("created")
+                    entries.append(mt.Entry(it["id"], lab if isinstance(lab, str) and lab else it["id"],
+                                            float(cr) if isinstance(cr, (int, float)) and not isinstance(cr, bool) and cr > 0 else None))
             if entries:
                 st = self._state(rid)
                 st.entries, st.fetched_at, st.from_file = tuple(entries), min(float(at), now), True
@@ -100,7 +101,8 @@ class ModelDirectory:
         if self.cache_path is None:
             return
         doc = {"schema": CACHE_SCHEMA, "routes": {
-            rid: {"fetched_at": st.fetched_at, "models": [{"id": e.id, "label": e.label} for e in st.entries]}
+            rid: {"fetched_at": st.fetched_at, "models": [{"id": e.id, "label": e.label, **({"created": e.created} if e.created is not None else {})}
+                                                       for e in st.entries]}
             for rid, st in self._st.items() if st.entries and st.fetched_at is not None}}
         tmp = self.cache_path.with_name(self.cache_path.name + ".tmp")
         try:
@@ -121,8 +123,9 @@ class ModelDirectory:
 
     def resolve(self, route_id: str, tier: str, service_default: str | None = None) -> mt.Resolution:
         """단계 → 모델. 기다리지 않는다. 목록이 필요한데 없거나 낡았으면 갱신을 시작해 두고 지금 값(없으면 fallback)으로 답한다."""
+        rule = mt.RULES.get(route_id)
         model, label, kind = mt.resolve_static(route_id, tier, self.entries(route_id) if mt.is_listing(route_id) else None, service_default)
-        if not mt.is_listing(route_id) or tier == mt.DEFAULT:
+        if not mt.is_listing(route_id) or (tier == mt.DEFAULT and not (rule is not None and rule.default_tier)):
             return mt.Resolution(model, label, kind)
         self.ensure_fresh(route_id)
         with self._lock:
@@ -132,7 +135,7 @@ class ModelDirectory:
             stale = bool(st.failed_at is not None or aged)
             if kind == "listed":
                 return mt.Resolution(model, label, mt.SRC_LIVE if (not st.from_file and not aged) else mt.SRC_CACHE, stale)
-        return mt.Resolution(None, None, mt.SRC_FALLBACK, stale)
+        return mt.Resolution(None, None, mt.SRC_UNRESOLVED if rule is not None and rule.requires_model else mt.SRC_FALLBACK, stale)
 
     def ensure_fresh(self, route_id: str) -> bool:
         """값이 없거나 TTL 이 지났으면 백그라운드 갱신을 시작한다(이미 진행 중이거나 실패 직후면 하지 않는다). 시작했으면 True."""

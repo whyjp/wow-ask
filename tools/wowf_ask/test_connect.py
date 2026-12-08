@@ -97,6 +97,19 @@ def tearDownModule():
     assert not SPAWNED, f"벤더 CLI 실행 시도: {SPAWNED}"
 
 
+OAUTH_LIST = json.dumps({"data": [
+    {"type": "model", "id": "claude-opus-5-1", "display_name": "Opus 5.1", "created_at": "2026-10-01T00:00:00Z"},
+    {"type": "model", "id": "claude-haiku-5-5", "display_name": "Haiku 5.5", "created_at": "2026-11-01T00:00:00Z"},
+    {"type": "model", "id": "claude-sonnet-5-5", "display_name": "Sonnet 5.5", "created_at": "2026-11-01T00:00:00Z"}]})
+
+
+def oauth_dir(text=OAUTH_LIST):
+    """claude.oauth 의 모델 목록을 가짜 조회기가 주는 ModelDirectory(백그라운드 갱신은 그 자리에서 실행한다). id 는 시험의 표본이다."""
+    d = model_directory.ModelDirectory(lambda rid, args: text if rid == "claude.oauth" else None, spawn_thread=lambda f: f())
+    d.refresh("claude.oauth")                                   # 첫 질의부터 풀리게 미리 받아 둔다
+    return d
+
+
 @contextlib.contextmanager
 def adapter_present(route_id="claude.oauth"):
     """어댑터가 붙은 빌드를 흉내 낸다(routes.ADAPTERS 한 값만 뒤집는다)."""
@@ -158,8 +171,9 @@ class GateTableTest(unittest.TestCase):
             ("claude.cli", None, {}, frozenset(), (False, "invalid")),
             ("nope.route", "light", {}, frozenset(), (False, "invalid")),
             ("claude.cli", "light", {}, frozenset({"claude.cli"}), (False, "policy_blocked")),
-            ("claude.oauth", "claude-haiku-5-5", {}, frozenset(), (False, "notice_required")),
-            ("claude.oauth", "claude-haiku-5-5", risk, frozenset(), (True, None)),
+            ("claude.oauth", "light", {}, frozenset(), (False, "notice_required")),
+            ("claude.oauth", "light", risk, frozenset(), (True, None)),
+            ("claude.oauth", "claude-haiku-5-5", risk, frozenset(), (False, "invalid")),      # 모델 id 는 선택지가 아니다(단계만)
             ("claude.oauth", "haiku", risk, frozenset(), (False, "invalid")),
             ("codex.cli", "default", acked_doc(("transfer", "openai")), frozenset(), (False, "not_eligible")),
             ("gemini.agy", "high", {}, frozenset(), (False, "not_eligible")),
@@ -168,7 +182,7 @@ class GateTableTest(unittest.TestCase):
             with self.subTest(route=rid, model=m):
                 g = gate.check_select(rid, m, doc, dis)
                 self.assertEqual((g.passed, g.reason), want)
-        g = gate.check_select("claude.oauth", "claude-haiku-5-5", {"ack": {"notice": {"claude.oauth": {"version": "old"}}}})
+        g = gate.check_select("claude.oauth", "light", {"ack": {"notice": {"claude.oauth": {"version": "old"}}}})
         self.assertEqual((g.reason, g.detail["group"], g.detail["version"]), ("notice_required", "notice", "36e-risk-1"))
 
     def test_select_after_gate_passes_for_transfer_route(self):
@@ -250,7 +264,8 @@ class ErrorsTest(unittest.TestCase):
         self.assertIsNone(errors.classify({"ok": True, "error_kind": "auth_required"}))
         self.assertEqual(errors.classify({"ok": False, "error_kind": "rate_limited"}), "rate_limited")
         self.assertEqual(errors.SALVAGE_SKIP, {"auth_required", "rate_limited", "policy_blocked", "cli_missing",
-                                               "cli_version_unsupported", "adapter_missing", "cli_unsupported_install", "isolation_violation"})
+                                               "cli_version_unsupported", "adapter_missing", "cli_unsupported_install", "isolation_violation",
+                                               "model_unresolved"})
         self.assertTrue(errors.skip_salvage({"error_kind": "auth_required"}))
         self.assertFalse(errors.skip_salvage({"error_kind": "stalled"}))
 
@@ -355,8 +370,9 @@ class RuntimeTest(unittest.TestCase):
     def test_new_routes_cache_id_has_adapter_hash(self):
         rt = runtime(store(self.tmp))
         self.assertRegex(rt.resolve("codex.cli").cache_route, r"^codex_cli\.[0-9a-f]{8}\|~default$")
+        rt = runtime(store(self.tmp), model_dir=oauth_dir())
         with adapter_present():
-            self.assertRegex(rt.resolve("claude.oauth", "claude-opus-5-5").cache_route, r"^claude_oauth\.[0-9a-f]{8}\|claude-opus-5-5$")
+            self.assertRegex(rt.resolve("claude.oauth", "high").cache_route, r"^claude_oauth\.[0-9a-f]{8}\|claude-opus-5-1$")
 
     def test_inference_gate_refuses_without_running(self):
         rt = runtime(store(self.tmp))
@@ -396,7 +412,7 @@ class RuntimeTest(unittest.TestCase):
 
     def _setup_reason_order(self):
         st = store(self.tmp)
-        rt = runtime(st)
+        rt = runtime(st, model_dir=oauth_dir())
         v = rt.providers_view()
         self.assertEqual((v["ready"], v["setup"]), (False, {"needed": True, "reason": "no_selection"}))
         self.assertEqual([x["id"] for x in v["routes"]], [r.id for r in routes.ROUTES])
@@ -630,10 +646,10 @@ class AdapterMissingTest(unittest.TestCase):
 
     def test_gate_three_points(self):
         un = frozenset({"claude.oauth"})
-        self.assertEqual(gate.check_select("claude.oauth", "claude-haiku-5-5", self.risk, frozenset(), un).reason, "adapter_missing")
+        self.assertEqual(gate.check_select("claude.oauth", "light", self.risk, frozenset(), un).reason, "adapter_missing")
         self.assertEqual(gate.check_login("claude.oauth", self.risk, unavailable=un).reason, "adapter_missing")
         self.assertEqual(gate.check_infer("claude.oauth", self.risk, unavailable=un).reason, "adapter_missing")
-        self.assertTrue(gate.check_select("claude.oauth", "claude-haiku-5-5", self.risk).passed)    # 입력이 없으면 통과(순수 함수)
+        self.assertTrue(gate.check_select("claude.oauth", "light", self.risk).passed)    # 입력이 없으면 통과(순수 함수)
 
     def test_runtime_refuses_every_path(self):
         st = store(self.tmp)
@@ -673,7 +689,7 @@ class AdapterMissingTest(unittest.TestCase):
         st = store(self.tmp)
         st.set_ack("notice", "claude.oauth", "36e-risk-1")
         with adapter_present():
-            rt = runtime(st)
+            rt = runtime(st, model_dir=oauth_dir())
             self.assertEqual(rt.select("claude.oauth", None, 1)["selection"]["route"], "claude.oauth")
             self.assertTrue(rt.providers_view()["ready"])
 
