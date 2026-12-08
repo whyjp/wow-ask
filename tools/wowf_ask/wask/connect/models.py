@@ -110,7 +110,7 @@ def view(route_id: str, resolve=None) -> list:
             res = mt.Resolution(None, None, mt.SRC_DEFAULT if m.id == mt.DEFAULT and not mt.RULES[route_id].requires_model else miss)
         rv = res.view()
         fb = mt.RULES[route_id].fallback_label if route_id in mt.RULES else None
-        if fb and rv.get("model") is None and rv.get("source") in (mt.SRC_DEFAULT, mt.SRC_FALLBACK):
+        if fb and rv.get("model") is None:
             rv["label"] = fb                     # 모델 인자 없이 도는 방식이 제공자 기본과 다른 Route(agy 의 --effort low)는 그 이름을 보인다
         out.append({"id": m.id, "label": m.label, "class": m.cls, "default": m.default, "resolved": rv})
     return out

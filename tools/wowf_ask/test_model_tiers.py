@@ -131,6 +131,8 @@ class ClassifyTest(unittest.TestCase):
         only_neon_low = mt.parse_listing(AGY, agy_text("gemini-4-neon-low", "gemini-4-neon-xhigh", "gemini-4-hydrogen-low"))
         self.assertEqual(mt.resolve_pair(AGY, "high", "default", only_neon_low)[0], "gemini-4-hydrogen-low",
                          "높음의 neon high·medium 이 없으면 xhigh 로 올라가지 않고 가벼운 쪽으로 간다")
+        neon_mid = mt.parse_listing(AGY, agy_text("gemini-4-neon-low", "gemini-4-neon-medium", "gemini-4-neon-xhigh", "gemini-4-hydrogen-low"))
+        self.assertEqual(mt.resolve_pair(AGY, "high", "default", neon_mid)[0], "gemini-4-neon-medium", "높음은 neon high 가 없으면 medium")
         no_hydrogen = mt.parse_listing(AGY, agy_text("gemini-4-neon-high", "gemini-4-carbon-low", "gemini-4-neon-low"))
         self.assertEqual(mt.resolve_pair(AGY, "default", "default", no_hydrogen)[0], "gemini-4-neon-low")      # 가벼운 계열이 없으면 단계 표 순서의 다음 계열 low
         self.assertEqual(mt.resolve_pair(AGY, "default", "default", mt.parse_listing(AGY, agy_text("gemini-4-x-high")))[:3], (None, None, "fallback"))
@@ -605,6 +607,8 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(by(CODEX)["default"]["source"], "default")
         self.assertEqual(by(AGY)["high"], {"model": None, "label": "제공자 기본 모델의 낮은 깊이", "source": "fallback", "stale": False})   # 아직 받지 못했다: --effort low 로 돈다
         self.assertEqual(by(CODEX)["default"]["label"], None)                                                  # 폴백 이름이 없는 Route 는 그대로
+        listed = models.view(AGY, lambda rid, t: mt.Resolution("gemini-4-hydrogen-low", "Gemini 4 Hydrogen (Low)", "live"))
+        self.assertEqual({m["resolved"]["label"] for m in listed}, {"Gemini 4 Hydrogen (Low)"})                 # 모델을 풀었으면 폴백 이름을 쓰지 않는다
         self.assertEqual({m["id"]: m["resolved"]["source"] for m in rows[OAUTH]["models"]}["light"], "unresolved")     # 어댑터가 없는 Route: 조회하지 않고 unresolved
         self.assertEqual(self.lister.calls, [(CODEX, ("debug", "models"))])                       # providers_view 는 조회하지 않는다(예약만)
 
