@@ -218,6 +218,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual((r["cost_usd"], seen["timeout"]), (0.01, 99))
         self.assertIsNotNone(seen["state_mcp"])
         self.assertEqual(seen["q"]["text"], "질문")
+        self.assertEqual(r["report"], {"caveats": []})       # 형태 수렴 측정(headline·sections 수)이 읽는다
 
     def test_state_error_skips_without_calling(self):
         called = []
