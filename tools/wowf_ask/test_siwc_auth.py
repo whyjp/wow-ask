@@ -475,6 +475,27 @@ class RouteGateTest(unittest.TestCase):
         self.assertTrue(routes.adapter_missing("claude.oauth"))
 
 
+class UsageLinkTest(unittest.TestCase):
+    def test_manage_usage_link(self):
+        from wask import usage
+        from wask.executors import openai_responses as orr
+        self.assertEqual(usage.MANAGE_LINKS["openai.siwc"], orr.MANAGE_USAGE_URL)
+        self.assertEqual(usage.PROVIDER_SHORT["openai.siwc"], "ChatGPT")
+
+        class Store(usage.UsageHub):
+            def __init__(self):
+                self.collectors, self.store, self.clock = {}, usage.UsageStore(), time.time
+
+            def describe(self, route):
+                return {}
+
+            def ready(self, route):
+                return True
+        v = Store().view("openai.siwc")
+        self.assertEqual((v["state"], v["source"], v["manage_url"]), ("unsupported", "none", orr.MANAGE_USAGE_URL))
+        self.assertNotIn("manage_url", Store().view("codex.cli"))
+
+
 class ModelTierTest(unittest.TestCase):
     """W4: SIWC 목록 → 단계·깊이. 모델 id 를 코드에 두지 않고 계열(luna·sol·astra)과 supported_reasoning_levels 로 푼다."""
     LIST = json.dumps({"models": [

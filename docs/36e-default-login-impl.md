@@ -68,7 +68,7 @@
 
 ## 2. 제공자 모델
 
-### 2.1 Route 넷
+### 2.1 Route
 
 | Route id | 제공자(`provider`) | 표시 이름 | 인증 | 실행기 | 답 캐시 경로 id | 정책 | 활성 선택 | 비고 |
 |---|---|---|---|---|---|---|---|---|
@@ -76,6 +76,7 @@
 | `claude.cli` | `anthropic` | Claude · 로컬 CLI | `cli_web` | `ClaudeCliExecutor`(현행) | `claude_cli`(현행 그대로) | `default` | 가능 | `권장` 배지(A-07) |
 | `gemini.agy` | `google` | Gemini · agy | `cli_owned` | `AgyCliExecutor` | `gemini_agy.<해시 8자>` | `default` | 관문 통과 뒤 | `확인 전` 배지. hard_isolation=False |
 | `codex.cli` | `openai` | OpenAI · Codex | `cli_web` | `CodexCliExecutor` | `codex_cli.<해시 8자>` | `default` | 관문 통과 뒤 | `확인 전` 배지. hard_isolation=False |
+| `openai.siwc` | `openai` | OpenAI · ChatGPT 로그인(SIWC) | `oauth_pkce` | `SiwcLoopExecutor`(`LoopExecutor` + Responses 전송) | `openai_siwc.<해시 8자>` | `experimental` | 관문 통과 뒤(그 전에는 개발 스위치를 켤 때만 어댑터가 있다) | `실험`·`확인 전` 배지. hard_isolation=True. [36g](36g-direct-oauth-agent.md) |
 
 - 표시 순서는 사용자가 지시에 쓴 순서다(A-06). 36 C12 의 "Claude(기본) → Codex → Gemini" 와 다르다.
 - 이 빌드에서 Route 별로 구현된 범위는 12절이다. `claude.oauth` 는 `ADAPTERS` 가 False 라 어떤 경로로도 쓸 수 없다.
@@ -332,7 +333,7 @@ class ConnectRuntime:
 
 ## 3. Claude OAuth 경로 (`claude.oauth`)
 
-**구현 상태.** B3b(전송 계층 `anthropic_messages.py`, `loop.py` 의 `ToolLoop`·`LoopExecutor`, `tool_host.py`, `testdata/mock_messages.py`)는 구현돼 있다. B3a 의 모듈(`connect/oauth/{pkce, receive, vault, refresh, adapters}.py`)은 4줄짜리 빈 틀이고 `claude_oauth_auth.py` 는 `BaseAuth` 를 잇기만 한다. 어댑터 (나)(사례와 같은 방식)는 사용자 판단 전까지 만들지 않는다(`routes.ADAPTERS["claude.oauth"]=False`, A-44). 그래서 이 빌드에서 `claude.oauth` 는 로그인할 수 없고, 아래 3.2~3.4절은 B3a 가 지킬 설계이며 코드가 아니다. `LoopExecutor.for_runtime` 은 인증 공급자의 `credential_provider() -> (credentials, refresh)` 와 `rt.tool_host_factory` 가 없으면 `NotImplementedError` 로 거절하고, runtime 은 그 질의를 `unsupported_capability` 로 끝낸다 `[관찰]`.
+**구현 상태.** B3b(전송 계층 `anthropic_messages.py`, `loop.py` 의 `ToolLoop`·`LoopExecutor`, `tool_host.py`, `testdata/mock_messages.py`)는 구현돼 있다. B3a 의 공용 엔진(`connect/oauth/{pkce, receive, vault, refresh, adapters}.py`)은 구현돼 있고 지금 쓰는 곳은 `openai.siwc`([36g](36g-direct-oauth-agent.md), `connect/siwc_auth.py`)다. 아래 3.2~3.4절의 흐름(루프백 5분·한 번 받기, DPAPI vault·평문 폴백 없음, 만료 5분 전 갱신·단일 실행·잠금 파일)이 그 엔진에 그대로 있다. `claude_oauth_auth.py` 는 `BaseAuth` 를 잇기만 하고 어댑터 (나)(사례와 같은 방식)는 사용자 판단 전까지 만들지 않는다(`routes.ADAPTERS["claude.oauth"]=False`, A-44). 그래서 이 빌드에서 `claude.oauth` 는 로그인할 수 없다. `LoopExecutor.for_runtime` 은 인증 공급자의 `credential_provider() -> (credentials, refresh)` 와 `rt.tool_host_factory` 가 없으면 `NotImplementedError` 로 거절하고, runtime 은 그 질의를 `unsupported_capability` 로 끝낸다 `[관찰]`.
 
 ### 3.1 구성 요소
 
@@ -880,7 +881,8 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 |---|---|---|
 | B1 연결 계층 코어 | 구현됨 | Route 넷, 모델 단계 표, Gate, 오류 분류, 상태 캐시, `selection`, `ConnectRuntime`, `/api/providers*`, 질의별 스냅샷, 실행기 주입(epoch `8260843b4b69`) |
 | B2 `claude.cli` | 구현됨 | 찾기(`.exe` 만 질의), 자식 환경 거부 목록, Job Object, 웹 로그인(창 없는 자식, `web_login.py`)과 창 없는 로그아웃, 상태 판정, 실패 뒤 재확인, 명령줄 한도 거부, 가짜 CLI(`testdata/fake_cli/`) |
-| B3a OAuth 엔진·vault·갱신·어댑터 | **빈 틀(보류)** | 모듈은 4줄 `docstring` 뿐. `claude.oauth` 는 `unavailable`(`adapter_missing`) |
+| B3a OAuth 엔진·vault·갱신·어댑터 | 엔진 구현, Claude 어댑터 보류 | 엔진(PKCE, 루프백, DPAPI vault, 갱신 coordinator)과 SIWC 어댑터 상수가 있다(36g). `claude.oauth` 는 어댑터 (나)가 없어 `unavailable`(`adapter_missing`) |
+| SIWC `openai.siwc`(36g W1~W5) | 구현(개발 스위치 전용) | Responses 전송·`SiwcLoopExecutor`·SIWC 인증 공급자·모델 목록 규칙. `ADAPTERS["openai.siwc"]=DEV_ONLY` 라 `WASK_DEV_UNGATED` 에 `openai.siwc` 가 없으면 `unavailable`(`adapter_missing`). 가짜 서버로만 시험했고 실제 호출 관문(W7) 전이다 |
 | B3b Messages 전송·`ToolLoop`·도구 호스트 | 구현됨 | 모의 Messages 서버(`testdata/mock_messages.py`)로 시험. 인증 공급자가 없어 실제 질의에는 연결되지 않는다 |
 | B4 FE·가드·트레이 | 구현됨 | 모델 선택 보기, `guardSetup`, `모델 선택…` 메뉴, 상태 줄 |
 | B5 Codex | 구현됨 | 웹 OAuth 로그인(창 없는 자식 프로세스, 인증 주소 `url`, `login_state`·취소), 성공 뒤 상태 캐시 기록, 로그아웃은 터미널 `codex logout`, 실행기(허용 항목 형식 밖 이벤트는 `isolation_violation`), 가짜 codex(`testdata/fake_cli/fake_codex.py`). 관문 전이라 활성 경로로 고를 수 없다 |
