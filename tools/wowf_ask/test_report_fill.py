@@ -44,10 +44,9 @@ class FillReportTest(unittest.TestCase):
         self.assertEqual(rep["sections"], [{"heading": "A", "items": ["요점"]}])
 
     def test_limits_and_token_safe_cut(self):
-        long = "가" * 130 + " {q:12345} 끝"
+        long = "가" * 133 + " {q:12345} 끝"                                    # 140자 경계가 토큰 한가운데에 온다
         rep = ac.fill_report({}, [long] + [f"[S{i}] " + "나" * 300 for i in range(9)] + ["· x"] * 3)
-        self.assertLessEqual(len(rep["headline"]), 140)
-        self.assertNotIn("{q:123", rep["headline"].replace("{q:12345}", ""))   # 토큰을 반쪽으로 자르지 않는다
+        self.assertEqual(rep["headline"], "가" * 133)                          # 토큰을 반쪽으로 자르지 않고 그 앞에서 자른다
         self.assertEqual(len(rep["sections"]), 6)
         self.assertTrue(all(len(i) <= 220 for s in rep["sections"] for i in s["items"]))
         many = ac.fill_report({}, ["답", "[A] 요점"] + ["· x"] * 12)
