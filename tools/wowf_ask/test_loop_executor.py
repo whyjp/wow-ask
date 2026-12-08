@@ -782,7 +782,7 @@ class AnchorTest(unittest.TestCase):
     def test_anchors_unchanged(self):
         from wask import claude_runner as cr, service as sv
         self.assertEqual(hashlib.sha256(cr.SYSTEM_PROMPT.encode("utf-8")).hexdigest()[:12], "62daab772287")
-        self.assertEqual(sv.CACHE_SCHEMA, 2)
+        self.assertEqual(sv.CACHE_SCHEMA, 3)
         p = sv.service_name_sources((HERE / "wask" / "service.py").read_text(encoding="utf-8"))
         h = hashlib.sha256()
         for n in sorted(p):

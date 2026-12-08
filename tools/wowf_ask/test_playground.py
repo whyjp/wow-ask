@@ -1314,7 +1314,7 @@ class AnchorTest(unittest.TestCase):
         self.assertNotIn("playground", " ".join(sv.EPOCH_SERVICE_NAMES))
 
     def test_schema_and_prompt(self):
-        self.assertEqual(sv.CACHE_SCHEMA, 2)
+        self.assertEqual(sv.CACHE_SCHEMA, 3)
         self.assertEqual(hashlib.sha256(cr.SYSTEM_PROMPT.encode("utf-8")).hexdigest()[:12], "62daab772287")
 
     def test_service_names_body_hash(self):

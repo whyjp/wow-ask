@@ -265,6 +265,28 @@ def normalize_shape_report(rep: dict, shape) -> dict:
     return out
 
 
+def _line_labels(lines: list) -> list:
+    """fill_report 가 섹션으로 만드는 소제목 순서(첫 줄 제외, 처음 6개)."""
+    out = []
+    for x in lines[1:]:
+        m = _LABEL.match(x) if isinstance(x, str) else None
+        if m and len(out) < 6:
+            out.append(_cut(m.group(1).strip(), 40))
+    return out
+
+
+def align_shape_sections(rep: dict, lines: list) -> dict:
+    """골격 답에서 report sections 의 이름·순서가 lines 소제목과 다르면 sections 를 비운다(이어서 fill_report 가 lines 에서
+    다시 채운다). lines 에 소제목이 없거나 이미 같으면 그대로 둔다. 모델 sections 에만 있던 항목은 이때 빠진다."""
+    secs = (rep or {}).get("sections")
+    want = _line_labels(lines)
+    if not secs or not want or [s.get("heading") for s in secs] == want:
+        return rep
+    out = dict(rep)
+    out.pop("sections")
+    return out
+
+
 def _table(tb) -> dict:
     """report.table 정리. 객체가 아니면 레코드 배열([{열: 값}])만 표로 바꾸고 나머지 모양은 버린다."""
     if isinstance(tb, list) and tb and all(isinstance(r, dict) for r in tb):
@@ -331,7 +353,7 @@ def parse_final(final: dict, tier: str = "deep", shape=None) -> dict:
     if tier == "deep":       # 깊은 답만 report 가 있다(빠른 답·salvage 스키마에는 없다)
         if shape:
             lines = normalize_shape_lines(lines, shape)
-            report = normalize_shape_report(report, shape)
+            report = align_shape_sections(normalize_shape_report(report, shape), lines)
         report = fill_report(report, lines)
     out = {"ok": True, "lines": lines, "src": sanitize(flat_text(data.get("src")))[:60], "conf": conf, "rq": rq,
            "report": report, "sources": clean_sources(data.get("sources")), "meta": meta}

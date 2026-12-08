@@ -85,6 +85,19 @@ class ServiceDemoteTest(unittest.TestCase):
         self.assertIn('conf = "low"', txt)
         self.assertTrue(demoted)
 
+    def test_cached_conf_is_demoted_conf(self):
+        """강등은 답 캐시 저장 전에 한다: 캐시 적중 답이 처음 보낸 답과 같은 conf 를 낸다."""
+        txt, demoted = self.run_ask([], {"ok": True, "lines": ["답"], "conf": "high"})
+        self.assertIn('conf = "low"', txt)
+        self.assertTrue(demoted)
+        self.assertEqual([e["conf"] for e in self.e.svc.cache.data.values()], ["low"])
+
+    def test_cached_conf_kept_with_evidence(self):
+        ev = [{"type": "tool_use", "id": "p0", "name": "prefetch.local_npc", "input": "x"},
+              {"type": "tool_result", "id": "p0", "ok": True, "bytes": 3, "body": "{}"}]
+        self.run_ask(ev, {"ok": True, "lines": ["답"], "conf": "high", "tool_counts": {}})
+        self.assertEqual([e["conf"] for e in self.e.svc.cache.data.values()], ["high"])
+
     def test_service_demote_has_no_conf_from_mark(self):
         txt, _ = self.run_ask([], {"ok": True, "lines": ["답"], "conf": "mid"})
         self.assertIn('conf = "low"', txt)

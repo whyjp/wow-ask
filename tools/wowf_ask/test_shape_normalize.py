@@ -111,12 +111,30 @@ class ParseFinalShapeTest(unittest.TestCase):
         self.assertEqual(res["lines"], GOLDEN_OUT)
         self.assertEqual([s["heading"] for s in res["report"]["sections"]], ["목표", "완료", "보상", "방전 기준", "주의"])
 
-    def test_model_report_headings_mapped(self):
+    def test_model_sections_differ_rebuilt_from_lines(self):
         final = {"data": {"lines": GOLDEN_IN, "conf": "mid", "report": {"sections": [{"heading": "[보상 비교]", "items": ["a"]},
                                                                                      {"heading": "추천 이유", "items": ["b"]}]}}}
-        self.assertEqual(ac.parse_final(final, "deep", SHAPE)["report"]["sections"],
-                         [{"heading": "보상", "items": ["a"]}, {"heading": "추천 이유", "items": ["b"]}])
-        self.assertEqual(ac.parse_final(final, "deep")["report"]["sections"][0]["heading"], "[보상 비교]")
+        got = ac.parse_final(final, "deep", SHAPE)["report"]["sections"]
+        self.assertEqual([s["heading"] for s in got], ["목표", "완료", "보상", "방전 기준", "주의"])
+        self.assertEqual(got, ac.fill_report({}, GOLDEN_OUT)["sections"])
+        self.assertEqual(ac.parse_final(final, "deep")["report"]["sections"][0]["heading"], "[보상 비교]")   # 골격 밖 질문은 그대로
+
+    def test_model_sections_same_after_mapping_kept(self):
+        lines = ["답", "[받는 위치] x", "[보상 비교] y"]
+        secs = [{"heading": "[받는 위치]", "items": ["모델 항목 1"]}, {"heading": "보상 선택지", "items": ["모델 항목 2"]}]
+        got = ac.parse_final({"data": {"lines": lines, "conf": "mid", "report": {"sections": secs}}}, "deep", SHAPE)["report"]
+        self.assertEqual(got["sections"], [{"heading": "받는 곳", "items": ["모델 항목 1"]}, {"heading": "보상", "items": ["모델 항목 2"]}])
+
+    def test_align_rules(self):
+        rep = {"headline": "h", "sections": [{"heading": "A", "items": ["x"]}]}
+        self.assertEqual(ac.align_shape_sections(rep, ["답", "[A] 1"]), rep)                 # 같으면 그대로
+        self.assertEqual(ac.align_shape_sections(rep, ["답", "소제목 없음"]), rep)           # lines 에 소제목이 없으면 그대로
+        self.assertEqual(ac.align_shape_sections(rep, ["답", "[B] 1"]), {"headline": "h"})   # 다르면 비운다
+        self.assertEqual(ac.align_shape_sections(rep, ["답", "[A] 1", "[B] 2"]), {"headline": "h"})   # 순서·개수까지 같아야 한다
+        self.assertEqual(ac.align_shape_sections({}, ["답", "[A] 1"]), {})
+        seven = ["답"] + [f"[S{i}] x" for i in range(7)]
+        six = {"sections": [{"heading": f"S{i}", "items": ["x"]} for i in range(6)]}
+        self.assertEqual(ac.align_shape_sections(six, seven), six)                          # fill_report 처럼 앞 6개로 비교
 
     def test_without_shape_or_not_deep_unchanged(self):
         self.assertEqual(ac.parse_final(self.final, "deep")["lines"], GOLDEN_IN)
