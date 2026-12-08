@@ -246,7 +246,7 @@ class WheelContentsTest(unittest.TestCase):
         self.assertIn("waskw = wask.cli:main_gui", ep)                       # 콘솔 창 없는 시작 파일(docs/36c 10절)
 
     def test_dependency_metadata(self):
-        """의존은 pywebview(하한 6.2.1)와 pystray(하한 0.19.5)이고 둘 다 Windows 조건이며, Python 은 3.11 이상이다."""
+        """의존은 pywebview(하한 6.2.1)와 pystray(하한 0.19.5)이고 둘 다 Windows·macOS 조건이며, Python 은 3.11 이상이다."""
         with zipfile.ZipFile(self.whl) as z:
             meta = z.read(f"{DIST}.dist-info/METADATA").decode("utf-8")
         reqs = [ln for ln in meta.splitlines() if ln.startswith("Requires-Dist:") and "extra ==" not in ln]      # 선택 의존(dev)은 뺀다
