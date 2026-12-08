@@ -131,8 +131,9 @@ class PureFunctionTest(unittest.TestCase):
         self.assertNotIn("--mcp-config", argv, "agy 1.5.26 에는 --mcp-config 가 없다(미정의 플래그는 exit 2)")
         plain = RunRequest(system="SYS", prompt="Q", model=None)          # 웹 도구가 없으면 내장 도구 금지 안내만 붙인다
         self.assertEqual(agy_cli.compose_prompt(plain), f"[시스템 지침]\nSYS\n\n{agy_cli.NO_BUILTIN_NOTE}\n\n[요청]\nQ")
-        bare = RunRequest(system="", prompt="Q", model=None)
-        self.assertEqual(agy_cli.argv_for(bare), ["agy", "-p", "Q", "--output-format", "stream-json", "--print-timeout", "180s", "--sandbox"])
+        bare = RunRequest(system="", prompt="Q", model=None)                # 모델을 풀지 못했으면 제공자 기본(Neon High) 대신 깊이 low 로 낮춘다
+        self.assertEqual(agy_cli.argv_for(bare), ["agy", "-p", "Q", "--output-format", "stream-json", "--print-timeout", "180s", "--sandbox",
+                                                  "--effort", "low"])
 
     def test_tool_note_is_the_last_instruction_only_when_tools_are_attached(self):
         srv = (McpServer("wowlocal", command="py", args=("a",)),)
@@ -152,6 +153,10 @@ class PureFunctionTest(unittest.TestCase):
         for m, want in ((None, False), ("", False), ("gem", True)):
             argv = agy_cli.argv_for(RunRequest(system="s", prompt="p", model=m))
             self.assertEqual(agy_cli.FLAG_MODEL in argv, want)
+            self.assertEqual(agy_cli.FLAG_EFFORT in argv, not want, "모델이 없을 때만 깊이를 낮춘다(모델 id 의 접미사와 겹치지 않게)")
+            if not want:
+                self.assertEqual(argv[-2:], ["--effort", "low"])
+        self.assertEqual(agy_cli.FALLBACK_EFFORT, "low", "제공자 기본(Neon High)으로 두지 않는다")
 
     def test_check_argv_is_the_shortest_call_with_the_same_safety_flags(self):
         with tempfile.TemporaryDirectory(dir=TMP_ROOT) as d:
@@ -1363,8 +1368,10 @@ class ModelCatalogTest(unittest.TestCase):
     def test_a_tier_runs_the_listed_model_and_an_unlisted_directory_runs_without_the_flag(self):
         d = model_directory.ModelDirectory(lambda rid, args: self.LISTING)
         self.assertTrue(d.refresh(ROUTE))
-        for eff, want in (("default", "gemini-4-hydrogen-medium"), ("low", "gemini-4-hydrogen-low"), ("high", "gemini-4-hydrogen-high"), ("xhigh", "gemini-4-hydrogen-xhigh")):
+        tier_default = {"light": "gemini-4-hydrogen-low", "medium": "gemini-4-hydrogen-medium", "high": "gemini-4-hydrogen-high"}   # 깊이 기본 = 단계별 접미사
+        for eff, want in (("default", None), ("low", "gemini-4-hydrogen-low"), ("high", "gemini-4-hydrogen-high"), ("xhigh", "gemini-4-hydrogen-xhigh")):
             for tier in ("light", "medium", "high"):                                  # 계열이 하나라 크기는 가르지 않는다
+                want = tier_default[tier] if eff == "default" else want
                 with self.subTest(tier=tier, effort=eff):
                     rig = Rig(self, "ok")
                     rt = rig.runtime(None, model_dir=d)

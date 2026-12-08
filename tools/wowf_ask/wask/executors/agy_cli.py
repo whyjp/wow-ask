@@ -67,7 +67,9 @@ STDERR_KEEP = 4096                           # 오류 문구 판정용으로 std
 # ---- 플래그·설정 [관찰 agy 1.5.26] ----
 FLAG_SCHEMA = "--json-schema"
 FLAG_SANDBOX = "--sandbox"
-FLAG_MODEL = "--model"                       # 모델이 None(CLI 기본)이면 붙이지 않는다
+FLAG_MODEL = "--model"                       # 모델이 None 이면 붙이지 않는다(그때는 FLAG_EFFORT 로 깊이만 낮춘다)
+FLAG_EFFORT = "--effort"                     # 모델 id 없이 깊이만 거는 플래그 [관찰 agy 1.5.26: `--effort low` → "Gemini 4 Neon (Low)"]
+FALLBACK_EFFORT = "low"                      # 모델을 풀지 못했을 때(목록 없음 등)의 깊이. 제공자 기본(Neon High)으로 두지 않는다(사용자 결정 2026-12-09)
 FLAG_SETTINGS = "--settings"                 # 세션 전용 settings 객체(JSON 문자열 또는 파일 경로). 모르는 키는 `unknown setting` 으로 거부된다
 PERMISSIONS = {"permissions": {"deny": ["command(*)"]}}      # 36b 6.3: 셸 명령 거부 규칙 [미검증: 실제로 막는지]
 PLUGIN_NAME = "wask"                         # 실행 폴더의 워크스페이스 플러그인 이름. 이 이름이 서버 이름 앞에 붙는다(`wask_<서버>`)
@@ -154,6 +156,8 @@ def argv_for(req, *, settings_path: str | None = None, print_timeout: int = PRIN
         cmd += [FLAG_SETTINGS, settings_path]
     if req.model:
         cmd += [FLAG_MODEL, str(req.model)]
+    else:
+        cmd += [FLAG_EFFORT, FALLBACK_EFFORT]     # 모델 id 를 코드에 두지 않고 가벼운 쪽으로 폴백한다
     return cmd
 
 
