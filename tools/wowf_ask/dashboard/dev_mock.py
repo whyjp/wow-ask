@@ -1048,6 +1048,8 @@ def profile_summary(p):
 #   adapter=0|1  claude.oauth 어댑터 유무(0 이면 상태 unavailable·사유 adapter_missing, 모든 쓰기가 409). 기본은 first·ready 에서 0, oauth·allok 에서 1
 #   url=1  로그인 응답에 인증 주소(url)를 넣는다   web=1  CLI 경로도 터미널 창 없는 웹 로그인(kind=browser, 받는 쪽 loopback)으로 답한다
 #   urlkind=http  url 을 http 주소로 준다(화면은 링크로 쓰지 않아야 한다)
+#   install_after=<초>  설치 안 됨 경로가 그 초 뒤부터 `연결 확인` 에서 설치된 것으로 보인다(logged_out 이 된다). 기본은 끝내 설치 안 됨
+#   agyunk=1  agy 터미널 로그인 뒤에도 상태가 확인 안 됨(unknown)으로 남는다(상태 명령이 없는 경로)
 #   conflict=1  다음 select 가 rev_conflict   tiers=1  tiers_ignored   days=<n>  만료까지 일수
 import wask.connect.models as _cmodels  # noqa: E402
 import wask.connect.notices as _cnotices  # noqa: E402
@@ -1106,7 +1108,8 @@ def prov_reset(scenario="first", q=None):
     PROV.update({"scenario": scenario, "rev": 7 if scenario != "first" else 1, "selection": sel, "acks": acks, "status": st,
                  "receive": one("receive", "loopback"), "hold": one("hold") == "1", "termfail": one("termfail") == "1",
                  "conflict": one("conflict") == "1", "tiers": one("tiers") == "1", "logins": {},
-                 "url": one("url") == "1", "web": one("web") == "1", "urlkind": one("urlkind", "https")})
+                 "url": one("url") == "1", "web": one("web") == "1", "urlkind": one("urlkind", "https"),
+                 "install_after": float(one("install_after", "-1")), "t0": time.time(), "agyunk": one("agyunk") == "1"})
 
 
 def _prov_setup():
@@ -1206,7 +1209,10 @@ def prov_post(path, body):
                 return 200, {"schema": 1, "ack": {"group": nk[0], "key": nk[1], "version": body["version"], "at": int(time.time())}, "rev": PROV["rev"]}
             if act == "check":
                 if st["state"] == "not_installed":
-                    return _perr("not_installed", "CLI 가 설치돼 있지 않습니다.", 409)
+                    if 0 <= PROV["install_after"] <= time.time() - PROV["t0"]:
+                        st.update(_pst("logged_out", "0.58.0"))   # 사용자가 그동안 CLI 를 설치했다
+                    else:
+                        return _perr("not_installed", "CLI 가 설치돼 있지 않습니다.", 409)
                 st["checked_at"] = time.time()
                 if st["state"] == "logging_in":
                     st.update(_pst("logged_in", "2.1.332", 41, st["env_keys"]))
@@ -1226,7 +1232,7 @@ def prov_post(path, body):
                     cmd = PROV_TERMINAL_CMD[r.id][0]
                     if PROV["termfail"]:
                         return _perr("terminal_unavailable", "터미널 창을 열 수 없습니다.", 501, command=cmd)
-                    st["state"] = "logging_in"
+                    st["state"] = "unknown" if (PROV["agyunk"] and r.id == "gemini.agy") else "logging_in"   # agy 는 상태 명령이 없어 로그인 뒤에도 확인 안 됨으로 남을 수 있다
                     PROV["logins"]["term:" + r.id] = time.time()
                     return 202, {"schema": 1, "kind": "terminal", "command": cmd, **extra}
                 lid = "mockLogin" + str(len(PROV["logins"]) + 1).zfill(3)

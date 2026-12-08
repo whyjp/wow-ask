@@ -635,6 +635,26 @@ class ProvidersViewTest(unittest.TestCase):
         self.assertEqual(m.prov_post("/api/providers/codex.cli/logout", {})[0], 202)
         self.assertEqual(m.prov_view()["routes"][3]["status"]["state"], "logged_out")
 
+    def test_mock_not_installed_check_and_install_after(self):
+        """설치 안 됨 경로: 로그인·연결 확인이 409 not_installed. install_after 를 주면 그 뒤 연결 확인이 설치를 확인하고(logged_out) 로그인이 열린다."""
+        m = self.mock
+        m.prov_reset("first")
+        for act in ("login", "check"):
+            code, body = m.prov_post(f"/api/providers/codex.cli/{act}", {})
+            self.assertEqual((code, body["error"]), (409, "not_installed"), act)
+        m.prov_reset("first", {"install_after": ["0"]})
+        self.assertEqual(m.prov_post("/api/providers/codex.cli/login", {})[1]["error"], "not_installed")   # 연결 확인 전의 로그인은 캐시 상태로 거절
+        code, body = m.prov_post("/api/providers/codex.cli/check", {})
+        self.assertEqual((code, body["status"]["state"]), (200, "logged_out"))
+        code, body = m.prov_post("/api/providers/codex.cli/login", {})
+        self.assertEqual((code, body["kind"]), (202, "terminal"))
+        m.prov_reset("ready")
+        m.prov_post("/api/providers/gemini.agy/login", {})
+        self.assertEqual(m.prov_view()["routes"][2]["status"]["state"], "logging_in")
+        m.prov_reset("ready", {"agyunk": ["1"]})
+        m.prov_post("/api/providers/gemini.agy/login", {})
+        self.assertEqual(m.prov_view()["routes"][2]["status"]["state"], "unknown")   # 상태 명령이 없는 경로는 로그인 뒤에도 확인 안 됨
+
 
 class ViewRegistryNodeTests(unittest.TestCase):
     """app.js·providers.js 의 `@pure-start` 구간(첫 실행 가드 판정, 보기 등록부, 쓰기 요청, 안내 확인 규칙)을 node 로 실행해 동작을 단언한다.
@@ -822,6 +842,7 @@ class ViewRegistryNodeTests(unittest.TestCase):
             ok: m('a', 'logged_in', 'b', false), active: m('a', 'logged_in', 'a', false), expired: m('a', 'expired', null, false),
             out: m('a', 'logged_out', 'a', false), gone: m('a', 'unavailable', null, false), flow: m('a', 'logged_in', null, true),
             nocli: m('a', 'not_installed', null, false), logging: m('a', 'logging_in', null, false), blockedState: m('a', 'policy_blocked', null, false),
+            unk: m('a', 'unknown', null, false), unkActive: m('a', 'unknown', 'a', false), unkFlow: m('a', 'unknown', null, true),
             step: [stepIndex(0, 3, 'ArrowDown'), stepIndex(2, 3, 'ArrowDown'), stepIndex(0, 3, 'ArrowUp'), stepIndex(1, 3, 'Home'), stepIndex(0, 3, 'End'), stepIndex(0, 3, 'x'), stepIndex(0, 0, 'ArrowDown')],
             cyc: [cycleIndex(0, 3, false), cycleIndex(2, 3, false), cycleIndex(0, 3, true), cycleIndex(2, 3, true), cycleIndex(-1, 3, false), cycleIndex(-1, 3, true), cycleIndex(0, 0, false)],
           };""")
@@ -834,8 +855,86 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertEqual([x[3] for x in r["nocli"]], [True, True])
         self.assertEqual([x[3] for x in r["logging"]], [True, True])
         self.assertEqual([x[3] for x in r["blockedState"]], [True, True])
+        # 상태가 확인 안 됨(상태 명령이 없는 agy): 로그인 정보가 있는지 모르므로 연결 해제를 막지 않는다. 활성 경로면 확인을 받는다
+        self.assertEqual(r["unk"], [["reauth", "로그인", False, False, False], ["disconnect", "연결 해제", True, False, False]])
+        self.assertEqual(r["unkActive"][1], ["disconnect", "연결 해제", True, False, True])
+        self.assertEqual([x[3] for x in r["unkFlow"]], [True, False])
         self.assertEqual(r["step"], [1, 0, 2, 0, 2, None, None])
         self.assertEqual(r["cyc"], [1, 0, 2, 1, 0, 2, None])
+
+    def test_pinned_rows_first_enabled_and_outside_click(self):
+        """`+ 추가` 로 올린 경로(고정)는 상태가 설치 안 됨·확인 안 됨이어도 행이다. 메뉴는 첫 활성 항목에 포커스한다. 바깥 클릭만 닫는다."""
+        r = self._run(["p:rows"], """
+          const R = (id, state) => ({ id, label: id, status: { state } });
+          const routes = [R('claude.cli', 'logged_in'), R('gemini.agy', 'unknown'), R('codex.cli', 'not_installed')];
+          const pin = { 'codex.cli': true, 'gemini.agy': true };
+          const flow = { 'gemini.agy': { kind: 'terminal' } };
+          const held = heldRoutes(pin, flow);
+          const it = (...d) => d.map((x) => ({ disabled: x }));
+          return {
+            held, heldFlowWins: heldRoutes({ a: true }, { a: { kind: 'web' } }).a.kind, heldNull: heldRoutes(null, null),
+            rowsNone: routes.filter((x) => isRow(x, null, heldRoutes({}, {}))).map((x) => x.id),
+            rowsPinned: routes.filter((x) => isRow(x, null, held)).map((x) => x.id),
+            addPinned: addItems(routes, null, held, '').map((x) => x.id),
+            addUnpinned: addItems(routes, null, heldRoutes({}, {}), '').map((x) => x.id),
+            first: [firstEnabled(it(false, false), false), firstEnabled(it(true, false), false), firstEnabled(it(true, true), false), firstEnabled(it(false, false), true), firstEnabled(null, false)],
+            outside: [closesOnOutsideClick('r1', false), closesOnOutsideClick('r1', true), closesOnOutsideClick(null, false), closesOnOutsideClick(false, false)],
+          };""")
+        self.assertEqual(r["held"], {"codex.cli": True, "gemini.agy": {"kind": "terminal"}})
+        self.assertEqual((r["heldFlowWins"], r["heldNull"]), ("web", {}))
+        self.assertEqual(r["rowsNone"], ["claude.cli"])
+        self.assertEqual(r["rowsPinned"], ["claude.cli", "gemini.agy", "codex.cli"])    # 설치 안 됨·확인 안 됨도 올린 뒤에는 행
+        self.assertEqual(r["addPinned"], [])
+        self.assertEqual(r["addUnpinned"], ["gemini.agy", "codex.cli"])
+        self.assertEqual(r["first"], [0, 1, -1, -1, -1])
+        self.assertEqual(r["outside"], [True, False, False, False])
+
+    def test_login_response_classification_and_give_up_notes(self):
+        """로그인 응답이 화면 동작으로 나뉜다: 설치 안 됨 거절은 행으로 올리는 분기이고, 기다림 포기 문구는 흐름 종류별로 정해져 있다."""
+        r = self._run(["p:loginflow"], """
+          const c = (s, b, i) => classifyLogin(s, b, i === undefined ? true : i);
+          return {
+            terminal: c(202, { kind: 'terminal', command: 'x' }), browser: c(202, { kind: 'browser', login_id: 'L1' }),
+            web: c(202, { kind: 'browser', url: 'https://a.example.invalid/' }), webNull: c(202, { kind: 'browser', url: null }),
+            manual: c(501, { error: 'terminal_unavailable', command: 'x' }), notImpl: c(501, { error: 'not_implemented' }),
+            notInstalled: c(409, { error: 'not_installed' }), notInstalledNoGuide: c(409, { error: 'not_installed' }, false),
+            other: c(409, { error: 'login_in_progress' }), empty: c(500, null), nobody: c(202, null),
+            give: [giveUpNote('terminal'), giveUpNote('web'), giveUpNote('browser'), giveUpNote(undefined)],
+          };""")
+        self.assertEqual((r["terminal"], r["browser"], r["web"], r["webNull"]), ("terminal", "browser", "web", "web"))
+        self.assertEqual((r["manual"], r["notImpl"]), ("manual", "error"))
+        self.assertEqual((r["notInstalled"], r["notInstalledNoGuide"]), ("not_installed", "error"))
+        self.assertEqual((r["other"], r["empty"], r["nobody"]), ("error", "error", "web"))
+        self.assertEqual(r["give"], ["기다리는 시간이 지났습니다. 터미널에서 마친 뒤 `연결 확인`을 누르세요.", "기다리는 시간이 지났습니다. 다시 로그인하세요.", "", ""])
+
+    def test_login_wiring_pins_rows_and_overlays_follow_helpers(self):
+        """문자열로 보는 배선: 로그인 응답은 분류 함수를 거치고, 설치 안 됨 거절은 행으로 올라와 설치 안내·연결 확인을 쓰고, 포기 문구·바깥 클릭·메뉴 포커스는 순수 함수를 쓴다."""
+        pjs = self.pjs
+        login = pjs.split("async function login(r)", 1)[1].split("function stopLoginPoll", 1)[0]
+        self.assertIn("classifyLogin(res.status, b, !!INSTALL[r.id])", login)
+        nb = login.split("kind === 'not_installed') {", 1)[1].split("} else {", 1)[0]
+        for frag in ("P.pinned[r.id] = true", "note(r.id, INSTALL[r.id], 'warn')"):
+            self.assertIn(frag, nb, frag)
+        self.assertIn("if (kind !== 'not_installed' && kind !== 'error') P.pinned[r.id] = true", login)   # 로그인을 시작한 경로는 확인 안 됨이어도 행으로 남는다
+        self.assertIn("const held = () => heldRoutes(P.pinned, P.flow);", pjs)
+        self.assertIn("isRow(r, activeId(), held())", pjs.split("const rowsOf", 1)[1].split("\n", 1)[0])
+        self.assertIn("P.pinned,", pjs.split("const sig = JSON.stringify([", 1)[1].split("]);", 1)[0])
+        logout = pjs.split("async function logout(r)", 1)[1].split("async function copyCommand", 1)[0]
+        self.assertIn("delete P.pinned[r.id]", logout)
+        install = pjs.split("function installBox(r)", 1)[1].split("function noticeButton", 1)[0]
+        self.assertIn("목록에서 빼기", install)
+        self.assertIn("delete P.pinned[r.id]", install)
+        poll = pjs.split("function startStatusPoll()", 1)[1].split("function stopStatusPoll", 1)[0]
+        self.assertIn("giveUpNote(P.flow[id].kind)", poll)
+        self.assertIn("note(id, text, 'warn')", poll)
+        reg = pjs.split("window.WaskDash.registerView('providers'", 1)[1]
+        click = reg.split("document.addEventListener('click'", 1)[1].split("});", 1)[0]
+        for frag in ("closesOnOutsideClick(P.menu || P.adding,", "e.target.closest('.pv-menu, .pv-add')", "closeOverlays(null)"):
+            self.assertIn(frag, click, frag)
+        om = pjs.split("function openMenu(r)", 1)[1].split("function pickMenu", 1)[0]
+        for frag in ("firstEnabled(menuItems(r), !!P.busy[r.id])", "`mi:${r.id}:${first}`", "`menu:${r.id}`"):
+            self.assertIn(frag, om, frag)
+        self.assertIn("const items = menuItems(r);", pjs.split("function menuEl(r)", 1)[1])
 
     def test_auth_url_is_a_link_only_when_https(self):
         r = self._run(["p:rows"], """
@@ -859,7 +958,7 @@ class ViewRegistryNodeTests(unittest.TestCase):
             self.assertIn(frag, keys, frag)
         close = pjs.split("function closeOverlays(focusKey)", 1)[1].split("function openMenu", 1)[0]
         self.assertIn("P.forceFk = focusKey", close)                         # 닫으면 포커스를 열었던 단추로 돌린다
-        menu = pjs.split("function menuEl(r, active)", 1)[1].split("// ----- 행", 1)[0]
+        menu = pjs.split("function menuEl(r)", 1)[1].split("// ----- 행", 1)[0]
         for frag in ("role: 'menu'", "role: 'menuitem'", "'aria-haspopup': 'menu'", "'aria-expanded': String(open)", "closeOverlays(`menu:${r.id}`)", "`menu:${r.id}`"):
             self.assertIn(frag, menu, frag)
         add = pjs.split("function addEl()", 1)[1].split("// 목록에 행이 없는 경로", 1)[0]
@@ -867,7 +966,7 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertNotIn("'API'", add)                                         # 구독 로그인 전용: API 구분 없음
         self.assertIn("closeOverlays('add')", add)
         fill = pjs.split("function fillAddList(ul)", 1)[1].split("function addEl()", 1)[0]
-        self.assertIn("addItems(arr(P.data && P.data.routes), activeId(), P.flow, P.addq)", fill)
+        self.assertIn("addItems(arr(P.data && P.data.routes), activeId(), held(), P.addq)", fill)
         self.assertIn("if (!it.disabled && !P.busy[it.id]) addRoute(it.id)", fill)
         self.assertIn("'aria-disabled': it.disabled ? 'true' : null", fill)
         link = pjs.split("function urlHint(r, f)", 1)[1].split("function flowBox", 1)[0]
@@ -876,9 +975,9 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertEqual(pjs.count("safeHttpsUrl(b.url)"), 1)                   # 응답 주소는 한 곳에서만 받고 https 만 통과
         # 터미널 안내 문구는 터미널 방식의 흐름에서만
         login = pjs.split("async function login(r)", 1)[1].split("function stopLoginPoll", 1)[0]
-        term = login.split("b.kind === 'terminal'", 1)[1].split("} else if", 1)[0]
+        term = login.split("kind === 'terminal') {", 1)[1].split("} else if", 1)[0]
         self.assertIn("터미널 창에서 로그인을 마친 뒤", term)
-        self.assertNotIn("터미널 창에서 로그인을 마친 뒤", login.split("b.kind === 'terminal'", 1)[1].split("} else if", 1)[1])
+        self.assertNotIn("터미널 창에서 로그인을 마친 뒤", login.split("kind === 'terminal') {", 1)[1].split("} else if", 1)[1])
         # 연결 확인은 모델 호출이 차감되는 경로의 보조 동작으로 남고 문구를 함께 보인다
         self.assertIn("'gemini.agy': '연결 확인은 모델 호출 1회가 한도에서 차감됩니다.'", pjs)
         self.assertIn("연결 확인(호출 1회)", pjs)

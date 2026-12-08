@@ -135,6 +135,7 @@
     root: null, grid: null, banner: null, foot: null, dialogHost: null,
     data: null, loadErr: '', loading: true, sig: '',
     menu: null,            // `⋯` 메뉴가 열린 경로 id
+    pinned: {},            // route id -> true. 이 화면에서 로그인을 시작했거나 설치 안 됨으로 거절된 경로(상태가 확인 안 됨·설치 안 됨이어도 행으로 남는다)
     adding: false,         // `+ 추가` 팝오버가 열려 있는가
     addq: '',              // 팝오버 검색어(다시 그려도 유지)
     pick: {},              // route id -> 화면에서 고른 모델 id(저장 전)
@@ -211,9 +212,8 @@
         P.pollGiveUp = true;
         P.pollSince = 0;
         for (const id of Object.keys(P.flow)) {
-          const k = P.flow[id].kind;
-          if (k === 'terminal') { delete P.flow[id]; note(id, '기다리는 시간이 지났습니다. 터미널에서 마친 뒤 `연결 확인`을 누르세요.', 'warn'); }
-          else if (k === 'web') { delete P.flow[id]; note(id, '기다리는 시간이 지났습니다. 다시 로그인하세요.', 'warn'); }
+          const text = giveUpNote(P.flow[id].kind);
+          if (text) { delete P.flow[id]; note(id, text, 'warn'); }
         }
         render();
         return;
@@ -349,25 +349,28 @@
       const res = await jpost(`/api/providers/${encodeURIComponent(r.id)}/login`, {});
       const b = res.body || {};
       const url = safeHttpsUrl(b.url);   // 서비스가 CLI 의 웹 인증 주소를 돌려주면 열리지 않을 때를 위해 링크로 둔다(https 만)
-      if (res.status === 202 && b.kind === 'terminal') {
+      const kind = classifyLogin(res.status, b, !!INSTALL[r.id]);
+      if (kind !== 'not_installed' && kind !== 'error') P.pinned[r.id] = true;   // 로그인을 시작한 경로는 상태가 확인 안 됨이어도 행으로 남는다
+      if (kind === 'terminal') {
         P.flow[r.id] = { kind: 'terminal', intent: 'login', command: str(b.command), url, since: Date.now() };
         P.pollGiveUp = false;
         note(r.id, '터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요.', '');
         P.last = `${r.label} 로그인 시작`;
-      } else if (res.status === 202 && b.kind === 'browser' && b.login_id) {
+      } else if (kind === 'browser') {
         P.flow[r.id] = { kind: 'browser', loginId: str(b.login_id), receive: b.receive === 'paste' ? 'paste' : 'loopback', expiresAt: num(b.expires_at), state: b.receive === 'paste' ? 'awaiting_code' : 'awaiting_browser', errorCode: '', url, since: Date.now() };
         note(r.id, '', '');
         P.last = `${r.label} 로그인 시작`;
         pollLogin(r.id);
-      } else if (res.status === 202) {   // 터미널 창 없는 웹 인증: 진행 상태는 서비스의 상태 확인으로만 본다
+      } else if (kind === 'web') {   // 터미널 창 없는 웹 인증: 진행 상태는 서비스의 상태 확인으로만 본다
         P.flow[r.id] = { kind: 'web', intent: 'login', url, since: Date.now() };
         P.pollGiveUp = false;
         note(r.id, '', '');
         P.last = `${r.label} 로그인 시작`;
-      } else if (res.status === 501 && b.error === 'terminal_unavailable') {
+      } else if (kind === 'manual') {
         P.flow[r.id] = { kind: 'manual', command: str(b.command) };
         note(r.id, '터미널 창을 열지 못했습니다. 아래 명령을 터미널에 붙여 넣어 실행하세요.', 'warn');
-      } else if (b.error === 'not_installed' && INSTALL[r.id]) {
+      } else if (kind === 'not_installed') {   // `+ 추가` 에서 고른 경로도 행으로 올려 설치 안내와 `연결 확인` 을 같은 행에서 쓰게 한다
+        P.pinned[r.id] = true;
         note(r.id, INSTALL[r.id], 'warn');
         P.last = '로그인 시작 실패';
       } else {
@@ -448,6 +451,7 @@
     await act(r, 'logout', async () => {
       const res = await jpost(`/api/providers/${encodeURIComponent(r.id)}/logout`, {});
       const b = res.body || {};
+      if (res.ok || res.status === 202 || (res.status === 501 && b.error === 'terminal_unavailable')) delete P.pinned[r.id];   // 연결을 푼 경로는 로그아웃 흐름이 끝나면 목록에서 빠진다
       if (res.status === 202 && b.kind === 'terminal') {
         P.flow[r.id] = { kind: 'terminal', intent: 'logout', command: str(b.command), since: Date.now() };
         P.pollGiveUp = false;
@@ -500,7 +504,8 @@
       .filter((r) => !q || (String(r.label || '') + ' ' + String(r.id || '')).toLowerCase().indexOf(q) >= 0)
       .map((r) => ({ id: r.id, label: r.label, disabled: !!(r.status && BLOCKED_STATES.indexOf(r.status.state) >= 0) }));
   }
-  // `⋯` 메뉴 항목: 재인증(로그인 호출)과 연결 해제(로그아웃 호출). 지금 쓰는 경로를 해제할 때만 확인(confirm)을 받는다
+  // `⋯` 메뉴 항목: 재인증(로그인 호출)과 연결 해제(로그아웃 호출). 지금 쓰는 경로를 해제할 때만 확인(confirm)을 받는다.
+  // 상태가 확인 안 됨(unknown, 상태 명령이 없는 agy)이면 로그인 정보가 있는지 모르므로 연결 해제를 막지 않는다(로그아웃 명령은 정보가 없어도 해롭지 않다)
   function menuModel(r, activeId, inFlow) {
     const st = r && r.status ? r.status.state : '';
     const gone = st === 'unavailable';
@@ -508,7 +513,7 @@
     const connected = isConnected(r);
     return [
       { id: 'reauth', label: connected ? '재인증' : '로그인', danger: false, disabled: noLogin, confirm: false },
-      { id: 'disconnect', label: '연결 해제', danger: true, disabled: gone || !connected, confirm: !!r && r.id === activeId },
+      { id: 'disconnect', label: '연결 해제', danger: true, disabled: gone || !(connected || st === 'unknown'), confirm: !!r && r.id === activeId },
     ];
   }
   // 응답으로 온 인증 주소는 https 만 링크로 쓴다(아이디·비밀번호가 붙은 주소와 너무 긴 주소도 버린다)
@@ -532,11 +537,45 @@
     if (!(n > 0)) return null;
     return shift ? (i <= 0 ? n - 1 : i - 1) : (i >= n - 1 ? 0 : i + 1);
   }
+  // 행 판정에 쓰는 고정(pinned)과 진행 흐름을 한 지도로 합친다(진행 흐름이 먼저)
+  function heldRoutes(pinned, flows) {
+    return Object.assign({}, pinned || {}, flows || {});
+  }
+  // 메뉴에서 처음 포커스를 받을 항목의 위치(꺼진 항목은 건너뛴다). 없으면 -1
+  function firstEnabled(items, busy) {
+    if (busy) return -1;
+    const list = Array.isArray(items) ? items : [];
+    for (let i = 0; i < list.length; i++) if (!list[i].disabled) return i;
+    return -1;
+  }
+  // 메뉴·팝오버가 열려 있을 때 문서 클릭이 닫아야 하는가(안쪽 클릭은 닫지 않는다)
+  function closesOnOutsideClick(open, insideOverlay) {
+    return !!open && !insideOverlay;
+  }
   // @pure-end rows
+  // @pure-start loginflow  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다)
+  // 로그인 응답 -> 화면이 할 일. installable 은 설치 안내 문구가 있는 경로인가
+  function classifyLogin(status, b, installable) {
+    const body = b || {};
+    if (status === 202 && body.kind === 'terminal') return 'terminal';
+    if (status === 202 && body.kind === 'browser' && body.login_id) return 'browser';
+    if (status === 202) return 'web';
+    if (status === 501 && body.error === 'terminal_unavailable') return 'manual';
+    if (body.error === 'not_installed' && installable) return 'not_installed';
+    return 'error';
+  }
+  // 로그인 완료를 기다리다 시간이 지났을 때의 안내. 기다림이 아닌 흐름 종류는 빈 문자열
+  function giveUpNote(kind) {
+    if (kind === 'terminal') return '기다리는 시간이 지났습니다. 터미널에서 마친 뒤 `연결 확인`을 누르세요.';
+    if (kind === 'web') return '기다리는 시간이 지났습니다. 다시 로그인하세요.';
+    return '';
+  }
+  // @pure-end loginflow
 
   const activeId = () => (P.data && P.data.selection ? P.data.selection.route : null);
   const CHECK_COST = { 'gemini.agy': '연결 확인은 모델 호출 1회가 한도에서 차감됩니다.' };
-  const rowsOf = () => arr(P.data && P.data.routes).filter((r) => isRow(r, activeId(), P.flow));
+  const held = () => heldRoutes(P.pinned, P.flow);
+  const rowsOf = () => arr(P.data && P.data.routes).filter((r) => isRow(r, activeId(), held()));
 
   function badges(r) {
     return arr(r.badges).filter((b) => BADGE[b]).map((b) => h('span', { class: `pv-badge ${BADGE[b][1]}`, title: BADGE[b][2], text: BADGE[b][0] }));
@@ -608,8 +647,12 @@
     const st = r.status && r.status.state;
     if (st !== 'not_installed' || !INSTALL[r.id]) return null;
     const open = !!P.install[r.id];
+    const unpin = P.pinned[r.id] && activeId() !== r.id   // `+ 추가` 에서 올린 행은 설치하지 않을 때 목록에서 뺄 수 있다(지금 쓰는 경로는 행이 남는다)
+      ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '목록에서 빼기', 'data-fk': `unpin:${r.id}`, on: { click: () => { delete P.pinned[r.id]; note(r.id, ''); render(); } } }) : null;
     return h('div', { class: 'pv-install' },
-      h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: open ? '설치 안내 닫기' : '설치 안내', 'aria-expanded': String(!!open), 'data-fk': `install:${r.id}`, on: { click: () => { P.install = { ...P.install, [r.id]: !open }; render(); } } }),
+      h('div', { class: 'pv-install-btns' },
+        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: open ? '설치 안내 닫기' : '설치 안내', 'aria-expanded': String(!!open), 'data-fk': `install:${r.id}`, on: { click: () => { P.install = { ...P.install, [r.id]: !open }; render(); } } }),
+        unpin),
       open ? h('p', { class: 'pv-install-text' }, rich(INSTALL[r.id])) : null);
   }
   function noticeButton(r) {
@@ -644,10 +687,12 @@
     if (focusKey) P.forceFk = focusKey;
     render();
   }
+  const menuItems = (r) => menuModel(r, activeId(), flowOpen(P.flow[r.id]) || !!(r.login && r.login.in_progress && r.login.kind === 'browser'));
   function openMenu(r) {
     P.adding = false;
     P.menu = r.id;
-    P.forceFk = `mi:${r.id}:0`;
+    const first = firstEnabled(menuItems(r), !!P.busy[r.id]);   // 첫 항목이 꺼져 있으면 첫 활성 항목으로, 활성 항목이 없으면 `⋯` 에 둔다
+    P.forceFk = first >= 0 ? `mi:${r.id}:${first}` : `menu:${r.id}`;
     render();
   }
   function pickMenu(r, item) {
@@ -667,9 +712,9 @@
     const j = stepIndex(i, list.length, e.key);
     if (j !== null) { e.preventDefault(); list[j].focus(); }
   }
-  function menuEl(r, active) {
+  function menuEl(r) {
     const open = P.menu === r.id;
-    const items = menuModel(r, active, flowOpen(P.flow[r.id]) || !!(r.login && r.login.in_progress && r.login.kind === 'browser'));
+    const items = menuItems(r);
     const btn = h('button', { type: 'button', class: 'pv-more', 'aria-label': `${r.label} 더 보기`, 'aria-haspopup': 'menu', 'aria-expanded': String(open), 'data-fk': `menu:${r.id}`,
       text: '⋯', on: {
         click: () => { if (open) closeOverlays(`menu:${r.id}`); else openMenu(r); },
@@ -720,7 +765,7 @@
           modelRow(r),
           noticeButton(r),
           connectable ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: r.id === 'gemini.agy' ? '연결 확인(호출 1회)' : '연결 확인', disabled: !!P.busy[r.id] || isUnavailable(r), 'data-fk': `check:${r.id}`, on: { click: () => check(r) } }) : null,
-          menuEl(r, active))),
+          menuEl(r))),
       installBox(r),
       flowBox(r),
       h('p', { class: `pv-note${n && n.kind ? ` pv-note-${n.kind}` : ''}`, role: 'status', 'aria-live': 'polite' }, n ? rich(n.text) : (P.busy[r.id] ? '처리 중…' : '')));
@@ -737,9 +782,9 @@
   }
   function fillAddList(ul) {
     ul.textContent = '';
-    const items = addItems(arr(P.data && P.data.routes), activeId(), P.flow, P.addq);
+    const items = addItems(arr(P.data && P.data.routes), activeId(), held(), P.addq);
     if (!items.length) {
-      const all = addItems(arr(P.data && P.data.routes), activeId(), P.flow, '').length;
+      const all = addItems(arr(P.data && P.data.routes), activeId(), held(), '').length;
       ul.appendChild(h('li', { class: 'pv-add-empty', text: all ? '일치하는 경로가 없습니다.' : '추가할 경로가 없습니다.' }));
       return;
     }
@@ -814,7 +859,7 @@
   // ------------------------------------------------------------------ 그리기
   function render(quiet) {
     if (!P.root) return;
-    const sig = JSON.stringify([P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.adding, P.addq, P.pick, P.last, P.install, P.fromSetup]);
+    const sig = JSON.stringify([P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.adding, P.addq, P.pick, P.last, P.install, P.pinned, P.fromSetup]);
     if (quiet && sig === P.sig) return;
     P.sig = sig;
     const ae = document.activeElement;
@@ -870,7 +915,7 @@
     P.root = h('div', { class: 'pv-root' }, P.banner, P.grid, P.foot, P.dialogHost);
     body.appendChild(P.root);
     document.addEventListener('click', (e) => {   // 메뉴·팝오버 밖을 누르면 닫는다
-      if ((P.menu || P.adding) && document.body.contains(P.root) && !(e.target.closest && e.target.closest('.pv-menu, .pv-add'))) closeOverlays(null);
+      if (document.body.contains(P.root) && closesOnOutsideClick(P.menu || P.adding, !!(e.target.closest && e.target.closest('.pv-menu, .pv-add')))) closeOverlays(null);
     });
     P.root.addEventListener('focusin', () => { if (!P.rendering) P.pendingFk = null; });   // 사용자가 다른 곳으로 옮겼으면 포커스를 되돌리지 않는다
     render();
