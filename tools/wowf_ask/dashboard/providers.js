@@ -47,7 +47,7 @@
   };
   // 서비스 오류 코드 -> 한 줄 안내. 모르는 코드는 서비스가 준 한 줄 메시지, 그것도 없으면 상태 코드만 보인다
   const API_ERR = {
-    rev_conflict: '다른 곳에서 설정이 바뀌어 다시 읽었습니다. 이 경로 사용 버튼을 한 번 더 눌러 주세요.',
+    rev_conflict: '다른 곳에서 설정이 바뀌어 다시 읽었습니다. 이 경로를 한 번 더 고르세요.',
     not_eligible: '이 경로는 아직 활성 경로로 고를 수 없습니다.',
     policy_blocked: '이 경로는 지금 사용할 수 없습니다.',
     invalid: '선택한 경로나 모델이 맞지 않습니다.',
@@ -145,9 +145,6 @@
     data: null, loadErr: '', loading: true, sig: '',
     usage: null,           // GET /api/usage 응답(usage.js 가 20초마다 갱신). 없으면 사용량 블록을 그리지 않는다
     menu: null,            // `⋯` 메뉴가 열린 경로 id
-    pinned: {},            // route id -> true. 이 화면에서 로그인을 시작했거나 설치 안 됨으로 거절된 경로(상태가 확인 안 됨·설치 안 됨이어도 행으로 남는다)
-    adding: false,         // `+ 추가` 팝오버가 열려 있는가
-    addq: '',              // 팝오버 검색어(다시 그려도 유지)
     pick: {},              // route id -> 화면에서 고른 모델 id(저장 전)
     pickEffort: {},        // route id -> 화면에서 고른 추론 깊이 id(저장 전)
     busy: {},              // route id -> 진행 중인 동작 이름
@@ -246,10 +243,12 @@
   function openDialog(build) {
     return new Promise((resolve) => {
       const dlg = h('dialog', { class: 'pv-dialog', 'aria-modal': 'true' });
+      const ae = document.activeElement;
+      const back = P.pendingFk || (ae && ae.getAttribute && ae.getAttribute('data-fk'));   // 닫은 뒤 다시 그릴 때 대화상자를 연 컨트롤(예: 질문에 쓸 경로 라디오)로 포커스를 돌린다
       let result = false;
       const close = (v) => { result = v; if (dlg.open) dlg.close(); };
       build(dlg, close);
-      dlg.addEventListener('close', () => { dlg.remove(); resolve(result); });
+      dlg.addEventListener('close', () => { dlg.remove(); if (back) P.pendingFk = back; resolve(result); });
       dlg.addEventListener('cancel', () => { result = false; });
       P.dialogHost.appendChild(dlg);
       if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
@@ -372,7 +371,6 @@
       const b = res.body || {};
       const url = safeHttpsUrl(b.url);   // 서비스가 CLI 의 웹 인증 주소를 돌려주면 열리지 않을 때를 위해 링크로 둔다(https 만)
       const kind = classifyLogin(res.status, b, !!INSTALL[r.id]);
-      if (kind !== 'not_installed' && kind !== 'error') P.pinned[r.id] = true;   // 로그인을 시작한 경로는 상태가 확인 안 됨이어도 행으로 남는다
       if (kind === 'terminal') {
         P.flow[r.id] = { kind: 'terminal', intent: 'login', command: str(b.command), url, since: Date.now() };
         P.pollGiveUp = false;
@@ -391,8 +389,7 @@
       } else if (kind === 'manual') {
         P.flow[r.id] = { kind: 'manual', command: str(b.command) };
         note(r.id, '터미널 창을 열지 못했습니다. 아래 명령을 터미널에 붙여 넣어 실행하세요.', 'warn');
-      } else if (kind === 'not_installed') {   // `+ 추가` 에서 고른 경로도 행으로 올려 설치 안내와 `연결 확인` 을 같은 행에서 쓰게 한다
-        P.pinned[r.id] = true;
+      } else if (kind === 'not_installed') {   // 설치 안내 문구를 보인다. 설치한 뒤 같은 행의 `연결 확인` 으로 상태를 다시 읽는다
         note(r.id, INSTALL[r.id], 'warn');
         P.last = '로그인 시작 실패';
       } else {
@@ -474,7 +471,6 @@
     await act(r, 'logout', async () => {
       const res = await jpost(`/api/providers/${encodeURIComponent(r.id)}/logout`, {});
       const b = res.body || {};
-      if (res.ok || res.status === 202 || (res.status === 501 && b.error === 'terminal_unavailable')) delete P.pinned[r.id];   // 연결을 푼 경로는 로그아웃 흐름이 끝나면 목록에서 빠진다
       if (res.status === 202 && b.kind === 'terminal') {
         P.flow[r.id] = { kind: 'terminal', intent: 'logout', command: str(b.command), since: Date.now() };
         P.pollGiveUp = false;
@@ -511,29 +507,33 @@
     if (active && id !== (P.data.selection.effort ?? null)) useRoute(r, undefined, id); else render();
   }
 
-  // ------------------------------------------------------------------ 행 목록과 추가·메뉴
+  // ------------------------------------------------------------------ 경로 행과 메뉴
   // @pure-start rows  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM·전역 상태를 쓰지 않는다)
-  // 로그인 정보가 있는 상태: 목록의 행이 된다. 만료됨도 연결은 돼 있으므로 행에서 재인증한다.
+  // 로그인 정보가 있는 상태(만료됨 포함). `⋯` 메뉴의 재인증·연결 해제와 행의 `로그인` 버튼이 이 기준을 쓴다.
   const CONNECTED_STATES = ['logged_in', 'expiring', 'expired', 'rate_limited'];
-  // `+ 추가` 목록에서 고를 수 없는 상태(사유는 상태 문구로 보인다)
-  const BLOCKED_STATES = ['unavailable', 'policy_blocked', 'version_unsupported'];
   function isConnected(r) {
     return !!(r && r.status && CONNECTED_STATES.indexOf(r.status.state) >= 0);
   }
-  // 목록에 행으로 보이는 경로: 연결됨, 지금 쓰는 경로, 로그인·해제 흐름이 진행 중인 경로
-  function isRow(r, activeId, flows) {
-    if (!r) return false;
-    if (isConnected(r) || r.id === activeId) return true;
-    if (flows && flows[r.id]) return true;
-    return !!(r.status && r.status.state === 'logging_in');
+  // 연동이 끝난 상태: 로그인 정보가 있고 지금 쓸 수 있다(만료됨은 다시 로그인해야 하므로 뺀다). 이 상태의 경로만 질문에 쓸 경로로 고른다.
+  const LINKED_STATES = CONNECTED_STATES.filter((s) => s !== 'expired');
+  function isLinked(r) {
+    return !!(r && r.status && LINKED_STATES.indexOf(r.status.state) >= 0);
   }
-  // `+ 추가` 목록: 행이 아닌 경로를 검색어로 거른다. 고를 수 없는 경로는 disabled 로 함께 보인다
-  function addItems(routes, activeId, flows, query) {
-    const q = String(query || '').trim().toLowerCase();
-    return (Array.isArray(routes) ? routes : [])
-      .filter((r) => !isRow(r, activeId, flows))
-      .filter((r) => !q || (String(r.label || '') + ' ' + String(r.id || '')).toLowerCase().indexOf(q) >= 0)
-      .map((r) => ({ id: r.id, label: r.label, disabled: !!(r.status && BLOCKED_STATES.indexOf(r.status.state) >= 0) }));
+  // 연동 전 상태별로 아직 고를 수 없는 이유(행의 상태 줄 아래에 보인다)
+  const PICK_WHY = {
+    not_installed: 'CLI 를 설치하고 `연결 확인` 을 누르면 질문에 쓸 수 있습니다.',
+    version_unsupported: '지원하는 버전으로 업데이트하고 `연결 확인` 을 누르면 질문에 쓸 수 있습니다.',
+    logged_out: '로그인하면 질문에 쓸 수 있습니다.',
+    logging_in: '로그인을 마치면 질문에 쓸 수 있습니다.',
+    expired: '다시 로그인하면 질문에 쓸 수 있습니다.',
+    unknown: '`연결 확인` 으로 로그인을 확인하면 질문에 쓸 수 있습니다.',
+  };
+  // 질문에 쓸 경로 라디오를 켤 수 있는가와 꺼진 이유. 어댑터 없음·차단·관문 전은 상태 줄과 관문 줄이 이미 이유를 말하므로 why 가 빈 문자열이다
+  function pickState(r) {
+    const st = (r && r.status && r.status.state) || '';
+    if (!r || st === 'unavailable' || st === 'policy_blocked' || !r.selectable || (r.gate && r.gate.passed === false)) return { enabled: false, why: '' };
+    if (isLinked(r)) return { enabled: true, why: '' };
+    return { enabled: false, why: Object.prototype.hasOwnProperty.call(PICK_WHY, st) ? PICK_WHY[st] : '`연결 확인` 으로 연결을 확인하면 질문에 쓸 수 있습니다.' };
   }
   // 서비스가 로그아웃을 지원하지 않는 경로(501 not_implemented). 카드에 지원 여부 필드가 없어 FE 가 경로 id 로 안다.
   // 근거: wask/connect/agy_auth.py 의 logout() 은 늘 501 을 준다. agy 에는 로그아웃 하위 명령이 없고 대화형 안의 /logout 슬래시 명령뿐이다(docs/36e 4.3).
@@ -576,10 +576,6 @@
     if (!(n > 0)) return null;
     return shift ? (i <= 0 ? n - 1 : i - 1) : (i >= n - 1 ? 0 : i + 1);
   }
-  // 행 판정에 쓰는 고정(pinned)과 진행 흐름을 한 지도로 합친다(진행 흐름이 먼저)
-  function heldRoutes(pinned, flows) {
-    return Object.assign({}, pinned || {}, flows || {});
-  }
   // 메뉴에서 처음 포커스를 받을 항목의 위치(꺼진 항목은 건너뛴다). 없으면 -1
   function firstEnabled(items, busy) {
     if (busy) return -1;
@@ -587,7 +583,7 @@
     for (let i = 0; i < list.length; i++) if (!list[i].disabled) return i;
     return -1;
   }
-  // 메뉴·팝오버가 열려 있을 때 문서 클릭이 닫아야 하는가(안쪽 클릭은 닫지 않는다)
+  // 메뉴가 열려 있을 때 문서 클릭이 닫아야 하는가(안쪽 클릭은 닫지 않는다)
   function closesOnOutsideClick(open, insideOverlay) {
     return !!open && !insideOverlay;
   }
@@ -622,8 +618,6 @@
 
   const activeId = () => (P.data && P.data.selection ? P.data.selection.route : null);
   const CHECK_COST = { 'gemini.agy': '연결 확인은 모델 호출 1회가 한도에서 차감됩니다.' };
-  const held = () => heldRoutes(P.pinned, P.flow);
-  const rowsOf = () => arr(P.data && P.data.routes).filter((r) => isRow(r, activeId(), held()));
 
   function badges(r) {
     return arr(r.badges).filter((b) => BADGE[b]).map((b) => h('span', { class: `pv-badge ${BADGE[b][1]}`, title: BADGE[b][2], text: BADGE[b][0] }));
@@ -751,12 +745,9 @@
     const st = r.status && r.status.state;
     if (st !== 'not_installed' || !INSTALL[r.id]) return null;
     const open = !!P.install[r.id];
-    const unpin = P.pinned[r.id] && activeId() !== r.id   // `+ 추가` 에서 올린 행은 설치하지 않을 때 목록에서 뺄 수 있다(지금 쓰는 경로는 행이 남는다)
-      ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '목록에서 빼기', 'data-fk': `unpin:${r.id}`, on: { click: () => { delete P.pinned[r.id]; note(r.id, ''); render(); } } }) : null;
     return h('div', { class: 'pv-install' },
       h('div', { class: 'pv-install-btns' },
-        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: open ? '설치 안내 닫기' : '설치 안내', 'aria-expanded': String(!!open), 'data-fk': `install:${r.id}`, on: { click: () => { P.install = { ...P.install, [r.id]: !open }; render(); } } }),
-        unpin),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: open ? '설치 안내 닫기' : '설치 안내', 'aria-expanded': String(!!open), 'data-fk': `install:${r.id}`, on: { click: () => { P.install = { ...P.install, [r.id]: !open }; render(); } } })),
       open ? h('p', { class: 'pv-install-text' }, rich(INSTALL[r.id])) : null);
   }
   function noticeButton(r) {
@@ -786,15 +777,13 @@
   const MENU_ACTIONS = { reauth: (r) => login(r), disconnect: (r) => disconnect(r) };
 
   function closeOverlays(focusKey) {
-    if (!P.menu && !P.adding) return;
+    if (!P.menu) return;
     P.menu = null;
-    P.adding = false;
     if (focusKey) P.forceFk = focusKey;
     render();
   }
   const menuItems = (r) => menuModel(r, activeId(), flowOpen(P.flow[r.id]) || !!(r.login && r.login.in_progress && r.login.kind === 'browser'));
   function openMenu(r) {
-    P.adding = false;
     P.menu = r.id;
     const first = firstEnabled(menuItems(r), !!P.busy[r.id]);   // 첫 항목이 꺼져 있으면 첫 활성 항목으로, 활성 항목이 없으면 `⋯` 에 둔다
     P.forceFk = first >= 0 ? `mi:${r.id}:${first}` : `menu:${r.id}`;
@@ -804,7 +793,7 @@
     closeOverlays(`menu:${r.id}`);
     return MENU_ACTIONS[item.id](r);
   }
-  // 열린 메뉴·팝오버 안의 키 조작. list 는 지금 포커스를 받을 수 있는 요소들(순서대로)
+  // 열린 메뉴 안의 키 조작. list 는 지금 포커스를 받을 수 있는 요소들(순서대로)
   function overlayKeys(e, list, closeKey) {
     const i = list.indexOf(document.activeElement);
     if (e.key === 'Escape') { e.preventDefault(); closeOverlays(closeKey); return; }
@@ -813,7 +802,6 @@
       if (j !== null) { e.preventDefault(); list[j].focus(); }
       return;
     }
-    if (document.activeElement && document.activeElement.tagName === 'INPUT' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;   // 검색 칸의 Home·End 는 글자 이동에 쓴다
     const j = stepIndex(i, list.length, e.key);
     if (j !== null) { e.preventDefault(); list[j].focus(); }
   }
@@ -838,14 +826,24 @@
   }
 
   // ----- 행
-  function useButton(r, active) {
-    const st = (r.status && r.status.state) || 'unknown';
-    const blocked = isUnavailable(r) || !r.selectable || (r.gate && r.gate.passed === false) || st === 'policy_blocked';
-    const needAck = !!(r.notice && !r.notice.acked);   // 활성 경로여도 안내 문안이 바뀌어 다시 확인이 필요하면 이 단추가 그 길이다
+  // 질문에 쓸 경로 라디오. 모든 행이 한 묶음(name)이라 방향키로 켜진 경로 사이를 옮기며 고른다. 연동 전 경로는 꺼지고 이유가 행에 보인다.
+  // 이미 고른 경로를 다시 누르는 것도 받는다(click): 안내 문안이 바뀌어 다시 확인이 필요하면 이 라디오가 그 길이다
+  function useRadio(r, active) {
+    const ps = pickState(r);
+    const needAck = !!(r.notice && !r.notice.acked);
     const same = active && !needAck && (P.data.selection.model ?? null) === pickedModel(r) && (pickedEffort(r) === null || (P.data.selection.effort ?? null) === pickedEffort(r));
-    return h('button', { type: 'button', class: 'pv-use', 'aria-pressed': String(active), 'aria-label': `${r.label} 질문에 사용`, disabled: !!P.busy[r.id] || blocked,
-      title: active ? '지금 질문에 쓰는 경로입니다' : (isUnavailable(r) ? '이 빌드에서는 쓸 수 없는 경로입니다' : (blocked ? (gateLine(r) || '지금 고를 수 없는 경로입니다') : '이 경로를 질문에 사용')),
-      'data-fk': `use:${r.id}`, text: active ? '◉' : '○', on: { click: () => { if (!same) useRoute(r); } } });
+    const described = [`pv-st-${r.id}`, ps.why ? `pv-why-${r.id}` : null, gateLine(r) ? `pv-gate-${r.id}` : null].filter(Boolean).join(' ');
+    return h('input', { type: 'radio', class: 'pv-use', name: 'pv-route', value: r.id, checked: active, 'aria-label': `${r.label} 질문에 사용`, 'aria-describedby': described,
+      disabled: !!P.busy[r.id] || !ps.enabled,
+      title: active ? '지금 질문에 쓰는 경로입니다' : (isUnavailable(r) ? '이 빌드에서는 쓸 수 없는 경로입니다' : (ps.enabled ? '이 경로를 질문에 사용' : (ps.why || gateLine(r) || '지금 고를 수 없는 경로입니다'))),
+      'data-fk': `use:${r.id}`, on: { click: () => { if (!same) useRoute(r); } } });
+  }
+  // 연동 전 경로의 `로그인` 버튼(만료됨이면 `재인증`). 이름과 켜짐은 `⋯` 메뉴의 첫 항목과 같은 판정을 쓰고, 로그인할 수 없는 상태(설치 안 됨, 어댑터 없음, 진행 중)에서는 보이지 않는다
+  function loginButton(r) {
+    if (isLinked(r)) return null;
+    const it = menuItems(r)[0];
+    if (it.disabled) return null;
+    return h('button', { type: 'button', class: 'btn btn-sm', text: it.label, disabled: !!P.busy[r.id], 'data-fk': `login:${r.id}`, on: { click: () => login(r) } });
   }
   // 구독 사용량 블록(usage.js 의 window.WaskUsage). 사용량을 모르는 서비스(404)나 usage.js 가 없으면 아무것도 그리지 않는다
   function usageBlock(r) {
@@ -861,16 +859,18 @@
     const f = P.flow[r.id];
     const st = (r.status && r.status.state) || 'unknown';
     const connectable = r.auth !== 'oauth_pkce';   // CLI 가 로그인을 소유하는 경로는 `연결 확인` 이 있다
+    const why = pickState(r).why;
     return h('li', { class: `pv-row${active ? ' pv-active' : ''}${isUnavailable(r) ? ' pv-unavail' : ''}`, 'data-route': r.id, 'aria-label': r.label },
       h('div', { class: 'pv-row-main' },
-        useButton(r, active),
+        useRadio(r, active),
         icon(r),
         h('div', { class: 'pv-id' },
           h('p', { class: 'pv-name' }, h('span', { class: 'pv-title', text: r.label }), h('span', { class: 'pv-badges' }, badges(r))),
           h('p', { class: `pv-sub pv-st-${skind}`, id: `pv-st-${r.id}` }, h('span', { text: stext }), (f && (f.kind === 'terminal' || f.kind === 'web') && st !== 'logging_in') ? h('span', { class: 'pv-wait', text: f.intent === 'logout' ? '로그아웃 대기 중' : '로그인 대기 중' }) : null),
+          why ? h('p', { class: 'pv-why', id: `pv-why-${r.id}` }, rich(why)) : null,
           DESC[r.id] ? h('p', { class: 'pv-desc', text: DESC[r.id] }) : null,
           CHECK_COST[r.id] && connectable ? h('p', { class: 'pv-cost', text: CHECK_COST[r.id] }) : null,
-          gl ? h('p', { class: 'pv-gate', text: gl }) : null,
+          gl ? h('p', { class: 'pv-gate', id: `pv-gate-${r.id}`, text: gl }) : null,
           modelNote(r) ? h('p', { class: 'pv-env', text: modelNote(r) }) : null,
           effortNote(r) ? h('p', { class: 'pv-env', text: effortNote(r) }) : null,
           arr(r.status && r.status.env_keys).length ? h('p', { class: 'pv-env' }, rich(`환경 변수 ${arr(r.status.env_keys).map((k) => `\`${str(k)}\``).join(', ')} 가 있어 실행 때 뺍니다.`)) : null,
@@ -879,63 +879,13 @@
           modelRow(r),
           effortRow(r),
           noticeButton(r),
+          loginButton(r),
           connectable ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: r.id === 'gemini.agy' ? '연결 확인(호출 1회)' : '연결 확인', disabled: !!P.busy[r.id] || isUnavailable(r), 'data-fk': `check:${r.id}`, on: { click: () => check(r) } }) : null,
           menuEl(r))),
       usageBlock(r),
       installBox(r),
       flowBox(r),
       h('p', { class: `pv-note${n && n.kind ? ` pv-note-${n.kind}` : ''}`, role: 'status', 'aria-live': 'polite' }, n ? rich(n.text) : (P.busy[r.id] ? '처리 중…' : '')));
-  }
-
-  // ----- + 추가
-  function addRoute(id) {
-    const r = routeById(id);
-    P.adding = false;
-    P.addq = '';
-    P.forceFk = 'add';
-    render();
-    if (r) login(r);
-  }
-  function fillAddList(ul) {
-    ul.textContent = '';
-    const items = addItems(arr(P.data && P.data.routes), activeId(), held(), P.addq);
-    if (!items.length) {
-      const all = addItems(arr(P.data && P.data.routes), activeId(), held(), '').length;
-      ul.appendChild(h('li', { class: 'pv-add-empty', text: all ? '일치하는 경로가 없습니다.' : '추가할 경로가 없습니다.' }));
-      return;
-    }
-    for (const it of items) {
-      const r = routeById(it.id);
-      const hint = it.disabled || (r.status && r.status.state === 'not_installed') ? stateText(r)[0] : '';
-      ul.appendChild(h('li', {},
-        h('button', { type: 'button', class: `pv-ai${it.disabled ? ' pv-ai-off' : ''}`, 'aria-disabled': it.disabled ? 'true' : null, 'data-fk': `ai:${it.id}`,
-          title: it.disabled ? hint : null, on: { click: () => { if (!it.disabled && !P.busy[it.id]) addRoute(it.id); } } },
-          icon(r), h('span', { class: 'pv-ai-text' }, h('span', { class: 'pv-ai-name', text: it.label }), hint ? h('span', { class: 'pv-ai-hint', text: hint }) : null))));
-    }
-  }
-  function addEl() {
-    const btn = h('button', { type: 'button', class: 'btn btn-ghost pv-add-btn', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!P.adding), 'data-fk': 'add',
-      on: { click: () => { P.menu = null; P.adding = !P.adding; if (P.adding) P.forceFk = 'add-q'; else P.forceFk = 'add'; render(); },
-        keydown: (e) => { if (e.key === 'Escape' && P.adding) { e.preventDefault(); closeOverlays('add'); } } } }, '+ 추가');
-    const wrap = h('div', { class: 'pv-add' }, btn);
-    if (!P.adding) return wrap;
-    const ul = h('ul', { class: 'pv-add-list' });
-    const q = h('input', { type: 'search', class: 'pv-add-q', 'aria-label': '경로 검색', placeholder: '경로 검색', autocomplete: 'off', spellcheck: 'false', value: P.addq, 'data-fk': 'add-q',
-      on: { input: (e) => { P.addq = e.target.value; fillAddList(ul); } } });
-    const pop = h('div', { class: 'pv-pop pv-add-pop', role: 'dialog', 'aria-label': '경로 추가' },
-      h('div', { class: 'pv-add-search' }, q),
-      h('h4', { class: 'pv-add-sec', text: '구독' }),
-      ul);
-    fillAddList(ul);
-    pop.addEventListener('keydown', (e) => overlayKeys(e, [q, ...Array.from(ul.querySelectorAll('button'))], 'add'));
-    wrap.appendChild(pop);
-    return wrap;
-  }
-  // 목록에 행이 없는 경로의 진행·오류 문구(`+ 추가` 로 시작한 로그인의 결과)
-  function looseNote() {
-    const shown = new Set(rowsOf().map((r) => r.id));
-    return arr(P.data && P.data.routes).filter((r) => !shown.has(r.id) && (P.notes[r.id] || P.busy[r.id]))
-      .map((r) => h('p', { class: `pv-note${P.notes[r.id] && P.notes[r.id].kind ? ` pv-note-${P.notes[r.id].kind}` : ''}` }, h('b', { text: `${r.label} · ` }), P.notes[r.id] ? rich(P.notes[r.id].text) : '처리 중…'));
   }
 
   // ------------------------------------------------------------------ 띠와 바닥줄
@@ -975,7 +925,7 @@
   // ------------------------------------------------------------------ 그리기
   function render(quiet) {
     if (!P.root) return;
-    const sig = JSON.stringify([P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.adding, P.addq, P.pick, P.pickEffort, P.last, P.install, P.pinned, P.fromSetup, P.usage && [P.usage.routes, Math.floor((P.usage.now || 0) / 60)]]);
+    const sig = JSON.stringify([P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.pick, P.pickEffort, P.last, P.install, P.fromSetup, P.usage && [P.usage.routes, Math.floor((P.usage.now || 0) / 60)]]);
     if (quiet && sig === P.sig) return;
     P.sig = sig;
     const ae = document.activeElement;
@@ -994,20 +944,17 @@
     } else {
       for (const el of bannerEl()) P.banner.appendChild(el);
       if (P.loadErr) P.banner.appendChild(h('p', { class: 'pv-banner pv-banner-warn', role: 'alert', text: P.loadErr }));
-      const rows = rowsOf();
-      P.grid.appendChild(h('h3', { class: 'pv-sec', text: '연결된 경로' }));
+      const rows = arr(P.data && P.data.routes);   // 모든 경로가 처음부터 행이다(서비스가 주는 순서 그대로)
+      P.grid.appendChild(h('h3', { class: 'pv-sec', text: '구독 경로' }));
       P.grid.appendChild(rows.length
-        ? h('ul', { class: 'pv-list', 'aria-label': '연결된 경로' }, rows.map((r) => row(r)))
-        : h('p', { class: 'empty pv-empty', text: '연결된 경로가 없습니다. 아래 `+ 추가` 에서 구독 경로를 연결하세요.' }));
-      P.grid.appendChild(addEl());
-      const loose = looseNote();
-      P.grid.appendChild(h('div', { class: 'pv-loose', role: 'status', 'aria-live': 'polite' }, loose));
+        ? h('ul', { class: 'pv-list', 'aria-label': '구독 경로' }, rows.map((r) => row(r)))
+        : h('p', { class: 'empty pv-empty', text: '표시할 경로가 없습니다. 서비스가 경로 목록을 주지 않았습니다.' }));
     }
     P.foot.textContent = footEl();
     if (fk) {
       const find = (k) => P.root.querySelector(`[data-fk="${k.replace(/"/g, '')}"]`);
       let el = find(fk);
-      if (el && el.disabled) {   // 눌러서 잠긴 버튼이면(예: 이미 사용 중이 된 선택 단추) 같은 행의 `⋯` 로 포커스를 옮긴다
+      if (!el || el.disabled) {   // 눌러서 잠기거나 사라진 버튼이면(예: 로그인을 시작해 숨은 `로그인`) 같은 행의 `⋯` 로 포커스를 옮긴다
         const route = fk.split(':')[1];
         if (route && !P.busy[route]) el = find(`menu:${route}`) || el;   // 동작 중이면 풀린 뒤 원래 버튼으로 돌아간다
       }
@@ -1030,8 +977,8 @@
     P.dialogHost = h('div', { class: 'pv-dialogs' });
     P.root = h('div', { class: 'pv-root' }, P.banner, P.grid, P.foot, P.dialogHost);
     body.appendChild(P.root);
-    document.addEventListener('click', (e) => {   // 메뉴·팝오버 밖을 누르면 닫는다
-      if (document.body.contains(P.root) && closesOnOutsideClick(P.menu || P.adding, !!(e.target.closest && e.target.closest('.pv-menu, .pv-add')))) closeOverlays(null);
+    document.addEventListener('click', (e) => {   // 메뉴 밖을 누르면 닫는다
+      if (document.body.contains(P.root) && closesOnOutsideClick(P.menu, !!(e.target.closest && e.target.closest('.pv-menu')))) closeOverlays(null);
     });
     P.root.addEventListener('focusin', () => { if (!P.rendering) P.pendingFk = null; });   // 사용자가 다른 곳으로 옮겼으면 포커스를 되돌리지 않는다
     render();

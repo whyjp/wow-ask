@@ -816,49 +816,59 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertIn("needsAck(r, 'select') && !(await ensureAck(r))", self.pjs)
         self.assertIn("needsAck(r, 'login') && !(await ensureAck(r))", self.pjs)
         self.assertIn("window.WaskDash = Object.freeze({ registerView, writeFetch, onSse });", self.app)
-        # 행 그리기: 사용 선택 단추는 선택 불가 경로(어댑터 없음·관문 전·차단)에서 꺼진다. 활성 경로 표시는 aria-pressed
-        use = self.pjs.split("function useButton(r, active)", 1)[1].split("function row(r)", 1)[0]
-        for frag in ("isUnavailable(r) || !r.selectable || (r.gate && r.gate.passed === false) || st === 'policy_blocked'",
-                     "disabled: !!P.busy[r.id] || blocked", "'aria-pressed': String(active)", "if (!same) useRoute(r)"):
+        # 행 그리기: 질문에 쓸 경로는 모든 행이 한 묶음인 라디오다. 연동 전·선택 불가 경로는 pickState 판정으로 꺼지고, 이미 고른 경로를 다시 누르는 것도 받는다(click)
+        use = self.pjs.split("function useRadio(r, active)", 1)[1].split("function loginButton(r)", 1)[0]
+        for frag in ("const ps = pickState(r);", "type: 'radio'", "name: 'pv-route'", "checked: active", "disabled: !!P.busy[r.id] || !ps.enabled",
+                     "'aria-label': `${r.label} 질문에 사용`", "`pv-st-${r.id}`", "`pv-why-${r.id}`", "`pv-gate-${r.id}`", "'data-fk': `use:${r.id}`",
+                     "on: { click: () => { if (!same) useRoute(r); } }"):
             self.assertIn(frag, use, frag)
+        self.assertNotIn("change:", use)                                       # change 는 이미 고른 라디오를 다시 누를 때 오지 않는다
+        row = self.pjs.split("function row(r)", 1)[1].split("// ------", 1)[0]
+        for frag in ("useRadio(r, active)", "id: `pv-why-${r.id}`", "id: `pv-gate-${r.id}`", "loginButton(r)", "id: `pv-st-${r.id}`"):
+            self.assertIn(frag, row, frag)
         self.assertIn("|| isUnavailable(r);", self.pjs.split("function modelRow(r)", 1)[1].split("return h('div', { class: 'pv-models', role: 'radiogroup'", 1)[0])
         self.assertIn("str(st.message) ||", self.pjs.split("function stateText(r)", 1)[1].split("// ----", 1)[0])
 
-    def test_rows_connected_states_and_add_list(self):
-        """행은 연결됨(만료 포함)·활성·진행 중인 경로, 추가 목록은 그 나머지만. 고를 수 없는 상태는 disabled, 검색어는 이름·id 로 거른다."""
+    def test_connected_states_and_pick_state(self):
+        """연결됨(만료 포함)은 메뉴·로그인 버튼의 기준이고, 질문에 쓸 경로 라디오는 연동이 끝난 경로(만료 제외)만 켠다. 꺼진 이유는 상태별 문구다."""
         r = self._run(["p:rows"], """
-          const R = (id, state, label) => ({ id, label: label || id, status: { state } });
-          const routes = [R('claude.oauth', 'unavailable', 'Claude 구독'), R('claude.cli', 'logged_in', 'Claude 로컬'), R('gemini.agy', 'unknown', 'Gemini agy'),
-                          R('codex.cli', 'not_installed', 'OpenAI Codex')];
-          const states = {};
-          for (const s of ['logged_in', 'expiring', 'expired', 'rate_limited', 'logged_out', 'logging_in', 'unknown', 'not_installed', 'version_unsupported', 'policy_blocked', 'unavailable']) states[s] = isConnected(R('x', s));
+          const R = (id, state, extra) => ({ id, label: id, selectable: true, gate: { passed: true }, status: { state }, ...(extra || {}) });
+          const all = ['logged_in', 'expiring', 'expired', 'rate_limited', 'logged_out', 'logging_in', 'unknown', 'not_installed', 'version_unsupported', 'policy_blocked', 'unavailable', 'weird'];
+          const states = {}, picks = {};
+          for (const s of all) { states[s] = isConnected(R('x', s)); picks[s] = pickState(R('x', s)); }
           return {
-            states, nullC: isConnected(null),
-            rows: routes.filter((x) => isRow(x, null, {})).map((x) => x.id),
-            rowsActiveOut: routes.filter((x) => isRow(x, 'codex.cli', {})).map((x) => x.id),
-            rowsFlow: routes.filter((x) => isRow(x, null, { 'gemini.agy': { kind: 'terminal' } })).map((x) => x.id),
-            rowsLogging: isRow(R('a', 'logging_in'), null, {}),
-            add: addItems(routes, null, {}, ''),
-            addFlow: addItems(routes, null, { 'gemini.agy': {} }, '').map((x) => x.id),
-            addActive: addItems(routes, 'codex.cli', {}, '').map((x) => x.id),
-            q1: addItems(routes, null, {}, '  GEM ').map((x) => x.id), q2: addItems(routes, null, {}, 'codex.').map((x) => x.id), q3: addItems(routes, null, {}, 'zzz'),
-            bad: addItems(null, null, null, null),
-            blocked: ['unavailable', 'policy_blocked', 'version_unsupported', 'not_installed', 'logged_out'].map((s) => addItems([R('z', s)], null, {}, '')[0].disabled),
+            states, picks, nullC: isConnected(null), nullP: pickState(null),
+            gated: pickState(R('codex.cli', 'logged_in', { selectable: false })),
+            gateFail: pickState(R('codex.cli', 'logged_in', { gate: { passed: false, reason: 'not_eligible' } })),
+            noGate: pickState(R('codex.cli', 'logged_in', { gate: undefined })),
+            noStatus: pickState({ id: 'a', selectable: true }),
+            proto: pickState(R('a', 'constructor')).why,
+            linked: all.filter((s) => isLinked(R('x', s))), linkedNull: isLinked(null),
           };""")
         self.assertEqual(r["states"], {"logged_in": True, "expiring": True, "expired": True, "rate_limited": True, "logged_out": False, "logging_in": False,
-                                       "unknown": False, "not_installed": False, "version_unsupported": False, "policy_blocked": False, "unavailable": False})
+                                       "unknown": False, "not_installed": False, "version_unsupported": False, "policy_blocked": False, "unavailable": False,
+                                       "weird": False})
         self.assertFalse(r["nullC"])
-        self.assertEqual(r["rows"], ["claude.cli"])
-        self.assertEqual(r["rowsActiveOut"], ["claude.cli", "codex.cli"])        # 활성 경로는 연결이 풀려도 행으로 남는다
-        self.assertEqual(r["rowsFlow"], ["claude.cli", "gemini.agy"])             # 로그인 흐름이 진행 중이면 행으로 올라온다
-        self.assertTrue(r["rowsLogging"])
-        self.assertEqual([x["id"] for x in r["add"]], ["claude.oauth", "gemini.agy", "codex.cli"])   # 연결된 경로는 추가 목록에 없다
-        self.assertEqual([x["disabled"] for x in r["add"]], [True, False, False])  # 어댑터 없음만 비활성
-        self.assertEqual(r["addFlow"], ["claude.oauth", "codex.cli"])
-        self.assertEqual(r["addActive"], ["claude.oauth", "gemini.agy"])
-        self.assertEqual((r["q1"], r["q2"], r["q3"]), (["gemini.agy"], ["codex.cli"], []))
-        self.assertEqual(r["bad"], [])
-        self.assertEqual(r["blocked"], [True, True, True, False, False])
+        self.assertEqual((r["linked"], r["linkedNull"]), (["logged_in", "expiring", "rate_limited"], False))
+        on = {k for k, v in r["picks"].items() if v["enabled"]}
+        self.assertEqual(on, {"logged_in", "expiring", "rate_limited"})          # 만료됨은 다시 로그인해야 고른다
+        for k in on:
+            self.assertEqual(r["picks"][k]["why"], "", k)
+        self.assertEqual(r["picks"]["logged_out"]["why"], "로그인하면 질문에 쓸 수 있습니다.")
+        self.assertEqual(r["picks"]["expired"]["why"], "다시 로그인하면 질문에 쓸 수 있습니다.")
+        self.assertEqual(r["picks"]["logging_in"]["why"], "로그인을 마치면 질문에 쓸 수 있습니다.")
+        self.assertEqual(r["picks"]["unknown"]["why"], "`연결 확인` 으로 로그인을 확인하면 질문에 쓸 수 있습니다.")
+        self.assertEqual(r["picks"]["not_installed"]["why"], "CLI 를 설치하고 `연결 확인` 을 누르면 질문에 쓸 수 있습니다.")
+        self.assertIn("업데이트", r["picks"]["version_unsupported"]["why"])
+        self.assertEqual(r["picks"]["weird"]["why"], "`연결 확인` 으로 연결을 확인하면 질문에 쓸 수 있습니다.")   # 모르는 상태도 꺼지고 이유가 있다
+        self.assertEqual(r["proto"], r["picks"]["weird"]["why"])                 # 객체 기본 속성 이름은 문구 표에 걸리지 않는다
+        # 어댑터 없음·차단·관문 전은 상태 줄과 관문 줄이 이유를 말하므로 why 가 비고, 로그인돼 있어도 꺼진다
+        for k in ("unavailable", "policy_blocked"):
+            self.assertEqual(r["picks"][k], {"enabled": False, "why": ""}, k)
+        for k in ("gated", "gateFail", "nullP", "noStatus"):
+            self.assertFalse(r[k]["enabled"], k)
+        self.assertEqual((r["gated"]["why"], r["gateFail"]["why"]), ("", ""))
+        self.assertTrue(r["noGate"]["enabled"])                                  # gate 필드가 없으면 selectable 만 본다
 
     def test_menu_model_and_keyboard_helpers(self):
         """`⋯` 메뉴는 재인증(로그인 호출)과 연결 해제(로그아웃 호출) 둘뿐이고 순서가 고정이다. 확인은 활성 경로를 해제할 때만. 키 이동은 순환한다."""
@@ -916,30 +926,14 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertIn("TERMINAL_LOGIN_NOTE[r.id]", js)
         self.assertRegex(js, r"LOGOUT_ERR = \{\s*not_implemented: '이 경로는 와스크에서 로그아웃할 수 없습니다\.")
 
-    def test_pinned_rows_first_enabled_and_outside_click(self):
-        """`+ 추가` 로 올린 경로(고정)는 상태가 설치 안 됨·확인 안 됨이어도 행이다. 메뉴는 첫 활성 항목에 포커스한다. 바깥 클릭만 닫는다."""
+    def test_first_enabled_and_outside_click(self):
+        """메뉴는 첫 활성 항목에 포커스한다. 바깥 클릭만 닫는다."""
         r = self._run(["p:rows"], """
-          const R = (id, state) => ({ id, label: id, status: { state } });
-          const routes = [R('claude.cli', 'logged_in'), R('gemini.agy', 'unknown'), R('codex.cli', 'not_installed')];
-          const pin = { 'codex.cli': true, 'gemini.agy': true };
-          const flow = { 'gemini.agy': { kind: 'terminal' } };
-          const held = heldRoutes(pin, flow);
           const it = (...d) => d.map((x) => ({ disabled: x }));
           return {
-            held, heldFlowWins: heldRoutes({ a: true }, { a: { kind: 'web' } }).a.kind, heldNull: heldRoutes(null, null),
-            rowsNone: routes.filter((x) => isRow(x, null, heldRoutes({}, {}))).map((x) => x.id),
-            rowsPinned: routes.filter((x) => isRow(x, null, held)).map((x) => x.id),
-            addPinned: addItems(routes, null, held, '').map((x) => x.id),
-            addUnpinned: addItems(routes, null, heldRoutes({}, {}), '').map((x) => x.id),
             first: [firstEnabled(it(false, false), false), firstEnabled(it(true, false), false), firstEnabled(it(true, true), false), firstEnabled(it(false, false), true), firstEnabled(null, false)],
             outside: [closesOnOutsideClick('r1', false), closesOnOutsideClick('r1', true), closesOnOutsideClick(null, false), closesOnOutsideClick(false, false)],
           };""")
-        self.assertEqual(r["held"], {"codex.cli": True, "gemini.agy": {"kind": "terminal"}})
-        self.assertEqual((r["heldFlowWins"], r["heldNull"]), ("web", {}))
-        self.assertEqual(r["rowsNone"], ["claude.cli"])
-        self.assertEqual(r["rowsPinned"], ["claude.cli", "gemini.agy", "codex.cli"])    # 설치 안 됨·확인 안 됨도 올린 뒤에는 행
-        self.assertEqual(r["addPinned"], [])
-        self.assertEqual(r["addUnpinned"], ["gemini.agy", "codex.cli"])
         self.assertEqual(r["first"], [0, 1, -1, -1, -1])
         self.assertEqual(r["outside"], [True, False, False, False])
 
@@ -991,34 +985,42 @@ class ViewRegistryNodeTests(unittest.TestCase):
         poll = self.pjs.split("function pollLogin(id)", 1)[1][:1500]
         self.assertIn("f.url = polledUrl(f.url, res.body)", poll)
 
-    def test_login_wiring_pins_rows_and_overlays_follow_helpers(self):
-        """문자열로 보는 배선: 로그인 응답은 분류 함수를 거치고, 설치 안 됨 거절은 행으로 올라와 설치 안내·연결 확인을 쓰고, 포기 문구·바깥 클릭·메뉴 포커스는 순수 함수를 쓴다."""
+    def test_login_wiring_rows_and_overlays_follow_helpers(self):
+        """문자열로 보는 배선: 로그인 응답은 분류 함수를 거치고, 설치 안 됨 거절은 설치 안내 문구를 보이고, 모든 경로가 행이며, 포기 문구·바깥 클릭·메뉴 포커스는 순수 함수를 쓴다."""
         pjs = self.pjs
         login = pjs.split("async function login(r)", 1)[1].split("function stopLoginPoll", 1)[0]
         self.assertIn("classifyLogin(res.status, b, !!INSTALL[r.id])", login)
         nb = login.split("kind === 'not_installed') {", 1)[1].split("} else {", 1)[0]
-        for frag in ("P.pinned[r.id] = true", "note(r.id, INSTALL[r.id], 'warn')"):
-            self.assertIn(frag, nb, frag)
-        self.assertIn("if (kind !== 'not_installed' && kind !== 'error') P.pinned[r.id] = true", login)   # 로그인을 시작한 경로는 확인 안 됨이어도 행으로 남는다
-        self.assertIn("const held = () => heldRoutes(P.pinned, P.flow);", pjs)
-        self.assertIn("isRow(r, activeId(), held())", pjs.split("const rowsOf", 1)[1].split("\n", 1)[0])
-        self.assertIn("P.pinned,", pjs.split("const sig = JSON.stringify([", 1)[1].split("]);", 1)[0])
-        logout = pjs.split("async function logout(r)", 1)[1].split("async function copyCommand", 1)[0]
-        self.assertIn("delete P.pinned[r.id]", logout)
-        install = pjs.split("function installBox(r)", 1)[1].split("function noticeButton", 1)[0]
-        self.assertIn("목록에서 빼기", install)
-        self.assertIn("delete P.pinned[r.id]", install)
+        self.assertIn("note(r.id, INSTALL[r.id], 'warn')", nb)
+        # 행 목록은 서비스가 준 경로 전부(거르지 않는다). 추가 팝오버·고정 행·행 밖 문구는 없다
+        render = pjs.split("function render(quiet)", 1)[1].split("// ------", 1)[0]
+        self.assertIn("const rows = arr(P.data && P.data.routes);", render)
+        self.assertIn("rows.map((r) => row(r))", render)
+        for gone in ("P.pinned", "P.adding", "P.addq", "addItems", "isRow", "heldRoutes", "addEl", "looseNote", "pv-add", "pv-loose", "+ 추가", "목록에서 빼기", "useButton", "aria-pressed"):
+            self.assertNotIn(gone, pjs, gone)
         poll = pjs.split("function startStatusPoll()", 1)[1].split("function stopStatusPoll", 1)[0]
         self.assertIn("giveUpNote(P.flow[id].kind)", poll)
         self.assertIn("note(id, text, 'warn')", poll)
         reg = pjs.split("window.WaskDash.registerView('providers'", 1)[1]
         click = reg.split("document.addEventListener('click'", 1)[1].split("});", 1)[0]
-        for frag in ("closesOnOutsideClick(P.menu || P.adding,", "e.target.closest('.pv-menu, .pv-add')", "closeOverlays(null)"):
+        for frag in ("closesOnOutsideClick(P.menu,", "e.target.closest('.pv-menu')", "closeOverlays(null)"):
             self.assertIn(frag, click, frag)
         om = pjs.split("function openMenu(r)", 1)[1].split("function pickMenu", 1)[0]
         for frag in ("firstEnabled(menuItems(r), !!P.busy[r.id])", "`mi:${r.id}:${first}`", "`menu:${r.id}`"):
             self.assertIn(frag, om, frag)
         self.assertIn("const items = menuItems(r);", pjs.split("function menuEl(r)", 1)[1])
+        # 행의 `로그인` 버튼: 연동이 끝난 경로에는 없고(만료됨이면 `재인증` 으로 보인다), 켜짐 판정은 `⋯` 메뉴의 첫 항목(menuModel)과 같으며 로그인 호출로 이어진다
+        lb = pjs.split("function loginButton(r)", 1)[1].split("function usageBlock", 1)[0]
+        for frag in ("if (isLinked(r)) return null;", "const it = menuItems(r)[0];", "if (it.disabled) return null;", "text: it.label",
+                     "disabled: !!P.busy[r.id]", "'data-fk': `login:${r.id}`", "on: { click: () => login(r) }"):
+            self.assertIn(frag, lb, frag)
+        # 누른 버튼이 사라지거나 잠기면 같은 행의 `⋯` 로 포커스를 옮긴다
+        self.assertIn("if (!el || el.disabled) {", render)
+        css = (Path(__file__).resolve().parents[2] / "css" / "dashboard-providers.css").read_text(encoding="utf-8")
+        for gone in (".pv-add", ".pv-ai", ".pv-loose", "aria-pressed"):
+            self.assertNotIn(gone, css, gone)
+        for frag in (".pv-use {", ".pv-use:disabled", ".pv-use:focus-visible", ".pv-why {"):
+            self.assertIn(frag, css, frag)
 
     def test_auth_url_is_a_link_only_when_https(self):
         r = self._run(["p:rows"], """
@@ -1028,8 +1030,8 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertEqual(r[0], "https://auth.example.invalid/x?a=1&b=2")
         self.assertEqual(r[1:], [""] * 9)
 
-    def test_row_wiring_menu_add_and_url_link(self):
-        """DOM 쪽 배선은 문자열로 본다: 메뉴 항목과 호출 연결, 연결 해제 확인, 키 조작, 추가 팝오버의 구분, 링크 속성."""
+    def test_row_wiring_menu_and_url_link(self):
+        """DOM 쪽 배선은 문자열로 본다: 메뉴 항목과 호출 연결, 연결 해제 확인, 키 조작, 링크 속성."""
         pjs = self.pjs
         self.assertIn("const MENU_ACTIONS = { reauth: (r) => login(r), disconnect: (r) => disconnect(r) };", pjs)
         self.assertIn("return MENU_ACTIONS[item.id](r);", pjs)
@@ -1038,21 +1040,13 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertIn("if (item.confirm && !(await confirmDisconnect(r))) return;", dis)
         self.assertLess(dis.index("confirmDisconnect"), dis.index("await logout(r)"))
         keys = pjs.split("function overlayKeys(", 1)[1].split("function menuEl", 1)[0]
-        for frag in ("e.key === 'Escape'", "closeOverlays(closeKey)", "cycleIndex(i, list.length, e.shiftKey)", "stepIndex(i, list.length, e.key)", "tagName === 'INPUT'"):
+        for frag in ("e.key === 'Escape'", "closeOverlays(closeKey)", "cycleIndex(i, list.length, e.shiftKey)", "stepIndex(i, list.length, e.key)"):
             self.assertIn(frag, keys, frag)
         close = pjs.split("function closeOverlays(focusKey)", 1)[1].split("function openMenu", 1)[0]
         self.assertIn("P.forceFk = focusKey", close)                         # 닫으면 포커스를 열었던 단추로 돌린다
         menu = pjs.split("function menuEl(r)", 1)[1].split("// ----- 행", 1)[0]
         for frag in ("role: 'menu'", "role: 'menuitem'", "'aria-haspopup': 'menu'", "'aria-expanded': String(open)", "closeOverlays(`menu:${r.id}`)", "`menu:${r.id}`"):
             self.assertIn(frag, menu, frag)
-        add = pjs.split("function addEl()", 1)[1].split("// 목록에 행이 없는 경로", 1)[0]
-        self.assertIn("text: '구독'", add)
-        self.assertNotIn("'API'", add)                                         # 구독 로그인 전용: API 구분 없음
-        self.assertIn("closeOverlays('add')", add)
-        fill = pjs.split("function fillAddList(ul)", 1)[1].split("function addEl()", 1)[0]
-        self.assertIn("addItems(arr(P.data && P.data.routes), activeId(), held(), P.addq)", fill)
-        self.assertIn("if (!it.disabled && !P.busy[it.id]) addRoute(it.id)", fill)
-        self.assertIn("'aria-disabled': it.disabled ? 'true' : null", fill)
         link = pjs.split("function urlHint(r, f)", 1)[1].split("function flowBox", 1)[0]
         for frag in ("target: '_blank'", "rel: 'noopener noreferrer'", "브라우저가 열리지 않으면"):
             self.assertIn(frag, link, frag)
