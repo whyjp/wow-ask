@@ -111,12 +111,27 @@ def oauth_dir(text=OAUTH_LIST):
 
 
 @contextlib.contextmanager
+def route_listed(route_id="claude.oauth"):
+    """매니페스트에서 숨긴 Route(`listed=False`)를 잠시 목록에 올린다."""
+    import dataclasses
+    old, old_routes = routes.BY_ID[route_id], routes.ROUTES
+    new = dataclasses.replace(old, listed=True)
+    routes.BY_ID[route_id] = new
+    routes.ROUTES = tuple(new if r.id == route_id else r for r in old_routes)
+    try:
+        yield
+    finally:
+        routes.BY_ID[route_id], routes.ROUTES = old, old_routes
+
+
+@contextlib.contextmanager
 def adapter_present(route_id="claude.oauth"):
-    """어댑터가 붙은 빌드를 흉내 낸다(routes.ADAPTERS 한 값만 뒤집는다)."""
+    """어댑터가 붙은 빌드를 흉내 낸다(routes.ADAPTERS 한 값을 뒤집고, 숨긴 Route 는 목록에 올린다)."""
     old = routes.ADAPTERS.get(route_id)
     routes.ADAPTERS[route_id] = True
     try:
-        yield
+        with route_listed(route_id):
+            yield
     finally:
         routes.ADAPTERS[route_id] = old
 
@@ -399,7 +414,7 @@ class RuntimeTest(unittest.TestCase):
         rt = runtime(st, model_dir=oauth_dir())
         v = rt.providers_view()
         self.assertEqual((v["ready"], v["setup"]), (False, {"needed": True, "reason": "no_selection"}))
-        self.assertEqual([x["id"] for x in v["routes"]], [r.id for r in routes.ROUTES])
+        self.assertEqual([x["id"] for x in v["routes"]], [r.id for r in routes.listed_routes()])
         st.set_ack("notice", "claude.oauth", "36e-risk-1")
         rt.select("claude.oauth", None, 1)
         st.set_ack("notice", "claude.oauth", "old")                       # 문안 버전이 바뀐 것과 같다
@@ -652,7 +667,20 @@ class AdapterMissingTest(unittest.TestCase):
         self.assertEqual(r.ask_fn({})["error_kind"], "adapter_missing")
         self.assertIn("adapter_missing", errors.SALVAGE_SKIP)
 
+    def test_hidden_from_every_listing_by_default(self):
+        """`listed=False` 인 claude.oauth 는 설정 화면·경로 목록·준비 상태에 나오지 않는다. 거부(Gate)는 그대로다."""
+        self.assertFalse(routes.get("claude.oauth").listed)
+        self.assertEqual([r.id for r in routes.listed_routes()], ["claude.cli", "gemini.agy", "codex.cli", "openai.siwc"])
+        rt = runtime(store(self.tmp))
+        self.assertNotIn("claude.oauth", [x["id"] for x in rt.providers_view()["routes"]])
+        self.assertNotIn("claude.oauth", [x["id"] for x in rt.readiness()["routes"]])
+        self.assertEqual(rt.resolve("claude.oauth").gate.reason, "adapter_missing")
+
     def test_view_fields(self):
+        with route_listed():
+            self._view_fields()
+
+    def _view_fields(self):
         rt = runtime(store(self.tmp))
         card = next(x for x in rt.providers_view()["routes"] if x["id"] == "claude.oauth")
         self.assertFalse(card["selectable"])
@@ -719,6 +747,10 @@ class SelectableRuleTest(unittest.TestCase):
                 self.assertEqual(c["gate"], {"passed": True, "reason": None})        # 연동 전이어도 선택 시점 검사는 통과(이유는 상태가 말한다)
 
     def test_adapter_missing_and_disabled_are_not_selectable_even_when_linked(self):
+        with route_listed():
+            self._adapter_missing_and_disabled()
+
+    def _adapter_missing_and_disabled(self):
         rt = runtime(store(tempfile.mkdtemp(prefix="wowf_connect_sel_")), environ={"WASK_DISABLE_ROUTES": "codex.cli"})
         rt.status.set("codex.cli", RouteStatus("logged_in"))
         rt.status.set("claude.oauth", RouteStatus("logged_in"))

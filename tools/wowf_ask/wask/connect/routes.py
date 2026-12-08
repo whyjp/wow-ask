@@ -1,6 +1,7 @@
 """Route 매니페스트(docs/36e 2.1). 코드 상수이고 설정은 고르기(selection)와 끄기만 한다.
 
-- 표시 순서는 사용자 지시 순서다(claude oauth, claude local, gemini, codex. 36e A-06). ChatGPT 로그인(SIWC, 36g)은 그 뒤다.
+- 표시 순서는 사용자 지시 순서다(claude local, gemini, codex. 36e A-06). ChatGPT 로그인(SIWC, 36g)은 그 뒤다.
+- `listed=False` 인 Route(`claude.oauth`)는 목록·화면·API 응답에 나오지 않는다. 선택·로그인·추론은 `ADAPTERS` 로 거부되고 서명 재료는 그대로다.
 - `cache_id` 는 답 캐시 서명 `경로|모델|…` 의 경로 자리다. `claude.cli` 는 실행기의 `route_id`(`claude_cli`)를 그대로 쓴다
   (바꾸면 모든 답 캐시가 무효, A-02). 새 경로는 runtime 이 `ROUTE_SIG_FILES` 바이트 해시 8자를 `.` 뒤에 붙인다(A-03).
 - `auth_impl`·`executor_impl` 은 `모듈:이름` 문자열이다. runtime 이 지연 import 한다. 각 묶음은 자기 모듈만 채운다.
@@ -30,13 +31,14 @@ class Route:
     settings_provider: str  # settings.default_provider 값: "claude" | "codex" | "gemini"
     notice: str | None      # 선택 전에 확인을 받을 고지 종류: "risk" | "transfer" | None
     hard_isolation: bool    # 준 도구만 모델에게 보이는가(카드 안내용)
+    listed: bool = True     # False 면 설정 화면·경로 목록·API 응답(providers, readiness, usage)에 나오지 않는다. Gate·서명 재료는 그대로다
 
 
 ROUTES: tuple = (
     Route(id="claude.oauth", provider="anthropic", label="Claude · 구독 로그인(OAuth)", auth="oauth_pkce",
           auth_impl="wask.connect.claude_oauth_auth:ClaudeOAuthAuth", executor_impl="wask.executors.loop:LoopExecutor",
           cache_id="claude_oauth", policy="experimental", selectable=True, settings_provider="claude", notice="risk",
-          hard_isolation=True),
+          hard_isolation=True, listed=False),
     Route(id="claude.cli", provider="anthropic", label="Claude · 로컬 CLI", auth="cli_web",
           auth_impl="wask.connect.claude_cli_auth:ClaudeCliAuth", executor_impl="wask.executors.claude_cli:ClaudeCliExecutor",
           cache_id="claude_cli", policy="default", selectable=True, settings_provider="claude", notice=None,
@@ -56,6 +58,13 @@ ROUTES: tuple = (
           hard_isolation=True),
 )
 BY_ID: dict = {r.id: r for r in ROUTES}
+
+
+def listed_routes() -> tuple:
+    """사용자에게 보이는 Route(`listed`). 화면·API 의 경로 목록은 `ROUTES` 가 아니라 이것을 돈다."""
+    return tuple(r for r in ROUTES if r.listed)
+
+
 DEFAULT_ROUTE = "claude.cli"        # 선택이 없을 때 질의 경로(현행 동작, A-04)
 
 # 답 캐시 서명의 경로 자리에 붙는 해시의 재료(전역 EPOCH_FILES 가 아니다. 어댑터가 바뀌면 그 경로의 답만 무효, A-03).

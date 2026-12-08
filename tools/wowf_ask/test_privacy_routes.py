@@ -1,4 +1,4 @@
-"""docs/privacy.md 의 경로별 표와 영문 요약이 연결 계층의 현재 상태(routes.ROUTES·ADAPTERS)와 맞는지 고정한다.
+"""docs/privacy.md 의 경로별 표와 영문 요약이 연결 계층의 현재 상태(routes.listed_routes()·ADAPTERS, 숨긴 Route 는 제외)와 맞는지 고정한다.
 
 - Route 마다 경로 표에 `<route id>` 로 시작하는 행이 하나 있고, 목적지 제공자 칸이 Route.provider 와 맞는다.
 - 어댑터가 없는 Route(adapter_missing)의 행만 "질문이 나가지 않습니다" 를 담는다. 어댑터가 있는 Route 의 행은 "질문이 나갑니다" 를 담는다.
@@ -36,16 +36,16 @@ class PrivacyRoutesTest(unittest.TestCase):
         cls.rows = _route_rows(cls.ko)
 
     def test_every_route_has_exactly_one_row(self):
-        self.assertEqual(set(self.rows), {r.id for r in routes.ROUTES})
+        self.assertEqual(set(self.rows), {r.id for r in routes.listed_routes()})
         for rid, rows in self.rows.items():
             self.assertEqual(len(rows), 1, rid)
 
     def test_provider_column_matches_manifest(self):
-        for r in routes.ROUTES:
+        for r in routes.listed_routes():
             self.assertEqual(self.rows[r.id][0][1], PROVIDER_NAMES[r.provider], r.id)
 
     def test_adapter_state_matches_question_flow(self):
-        for r in routes.ROUTES:
+        for r in routes.listed_routes():
             row = " ".join(self.rows[r.id][0])
             if routes.adapter_missing(r.id):
                 self.assertIn("질문이 나가지 않습니다", row, r.id)
@@ -55,16 +55,16 @@ class PrivacyRoutesTest(unittest.TestCase):
                 self.assertNotIn("나가지 않습니다", row, r.id)
 
     def test_no_paid_gate_switch_is_mentioned(self):
-        for r in routes.ROUTES:
+        for r in routes.listed_routes():
             row = " ".join(self.rows[r.id][0])
             self.assertNotIn("WASK_DEV_UNGATED", row, r.id)
             self.assertNotIn("관문", row, r.id)
         self.assertNotIn("WASK_DEV_UNGATED", self.en)
 
     def test_english_summary_names_every_route(self):
-        for r in routes.ROUTES:
+        for r in routes.listed_routes():
             self.assertIn(f"`{r.id}`", self.en, r.id)
-        missing = [r.id for r in routes.ROUTES if routes.adapter_missing(r.id)]
+        missing = [r.id for r in routes.listed_routes() if routes.adapter_missing(r.id)]
         for rid in missing:
             seg = self.en[self.en.index(f"`{rid}`"):]
             self.assertIn("no question is sent", seg.split("\n", 1)[0], rid)

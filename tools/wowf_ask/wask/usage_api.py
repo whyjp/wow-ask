@@ -37,5 +37,5 @@ def handle(handler, method: str, path: str, body, req_id) -> bool:
     if method != "GET" or hub is None:
         handler.send_json(404, {"error": "not found"})
         return True
-    handler.send_json(200, hub.view_all([r.id for r in routes.ROUTES], kick=True))
+    handler.send_json(200, hub.view_all([r.id for r in routes.listed_routes()], kick=True))
     return True

@@ -810,7 +810,7 @@ class PinnedRouteApiTest(unittest.TestCase):
         for card in prov["routes"]:
             want = card["status"]["state"] in ok_states and (card["notice"] is None or card["notice"]["acked"])
             self.assertEqual(by_id[card["id"]]["ready"], want, card["id"])
-        self.assertEqual({k: by_id["claude.oauth"][k] for k in ("ready", "reason")}, {"ready": False, "reason": "adapter_missing"})
+        self.assertNotIn("claude.oauth", by_id)                    # 숨긴 경로(listed=False)는 두 응답 어디에도 없다
         # 상태가 바뀌면 두 응답이 같이 바뀐다
         self.rt.status.set("claude.cli", RouteStatus("logged_out"))
         _, cap = e.get("/api/playground/capabilities")

@@ -67,7 +67,7 @@ Route 는 제공자 이름이 아니라 **인증 방식 + 실행기 + 사용 자
 | `codex.cli` | OpenAI | `cli_web`(`codex login`, 브라우저 OAuth) | `CodexCliExecutor`(`codex exec --json`) | 구독 | `default` + 평가 게이트 | 포함 |
 | `gemini.agy` | Google | `cli_web`(창 없는 `agy acp --login`, 승인 코드 붙여 넣기) | `AgyCliExecutor`(`agy -p` stream-json) | 구독(주간·5시간 한도) | `default` + 평가 게이트 | 포함 |
 | `openai.siwc` | OpenAI | `oauth_pkce`(SIWC 동적 등록) | `LoopExecutor` + Responses | 구독, 앱별 주간 한도 | `experimental` | C16(기본 꺼짐) |
-| `claude.oauth` | Anthropic | `oauth_pkce` | `LoopExecutor` + Messages | 구독 | `experimental`(`selectable=True`, 36e A-02·A-08) | **포함, 고를 수 있는 선택지**(결정 10: C18·C19·C32 i, 2026-12-08 지시). 이 빌드에는 어댑터가 없어 `unavailable`(`adapter_missing`) |
+| `claude.oauth` | Anthropic | `oauth_pkce` | `LoopExecutor` + Messages | 구독 | `experimental`(`selectable=True`, 36e A-02·A-08) | 코드는 포함하나 **목록에 올리지 않는다**(`listed=False`, 사용자 결정). 이 빌드에는 어댑터가 없어 선택·로그인·추론이 모두 `adapter_missing` 으로 거부된다 |
 
 - 만들지 않는 Route: Gemini 직접 OAuth(9.4), API 키 경로 전부(UD 의 `openai.api`, `anthropic.api`, `xai.api`, `custom.api`. 구독 로그인 전용 방침. 기존 정책 유지, C21 확정: 도입하지 않는다, 36 의 Q1), xAI(이번 범위 밖).
 - 정책 값: `default` 는 외부 전송 고지 확인만으로 쓴다. `experimental` 은 기본 꺼짐이고 위험 동의를 받아야 켜진다(12절). `claude.oauth` 는 결정 10(C18·C19·C32 i)으로 배포물에 포함되고 모델 선택 화면에서 고를 수 있다. 고르거나 로그인하기 전에 위험 고지 확인(`ack.notice.claude.oauth`) 한 번을 받는다(36e A-08). 켜짐·끄기와 두 어댑터의 전환은 13절, 설계 제약(자격 증명 읽기 전 동의, 첫 사용 위험 고지)은 12·13절이다.
@@ -290,7 +290,7 @@ UD 10절의 표를 Python 분류로 옮기고 이 프로젝트에 있는 것(격
 | E2 | 기본 경로가 실패해도 실험 경로로 자동 전환하지 않는다. 반대도 같다 |
 | E3 | 토큰은 매니페스트의 `Bind` 에 적힌 주소로만 간다. HTTP 리다이렉트를 따라가지 않거나, 따라가더라도 다른 출처에는 `Authorization` 을 싣지 않는다 |
 | E4 | 로그인은 **시스템 브라우저**에서 한다. 앱 창(pywebview)에서 제공자 로그인 페이지를 열지 않는다(UD 7.1 "embedded WebView 에서 비밀번호를 수집하지 않는다") |
-| E5 | 화면에서 공식 CLI 경로와 구분해 표시한다. `claude.oauth` 는 카드 넷 중 하나로 `실험` 배지를 달고, `openai.siwc` 는 접힌 `실험 경로` 구역에 둔다(36e 5.3) |
+| E5 | 화면에서 공식 CLI 경로와 구분해 표시한다. `claude.oauth` 는 목록에 올리지 않고, `openai.siwc` 는 접힌 `실험 경로` 구역에 둔다(36e 5.3) |
 | E6 | Route 당 계정 하나. 계정 풀, 한도에 걸렸을 때의 계정 전환은 만들지 않는다(UD 8절은 풀을 "명시적 계정 저장용"으로 두지만 여기서는 필요가 없다) |
 | E7 | 차단 스위치로 Route 단위로 끌 수 있다(3절) |
 

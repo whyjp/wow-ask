@@ -906,7 +906,7 @@ class RouteTest(Base):
             want = card["status"]["state"] in ok_states and (card["notice"] is None or card["notice"]["acked"])
             self.assertEqual(by_id[card["id"]]["ready"], want, card["id"])
             self.assertEqual(by_id[card["id"]]["ready"], by_id[card["id"]]["reason"] is None)
-        self.assertEqual(by_id["claude.oauth"]["reason"], cerrors.ADAPTER_MISSING)
+        self.assertNotIn("claude.oauth", by_id)                                    # 숨긴 경로(listed=False)는 목록에 없다
         self.assertEqual(by_id["codex.cli"]["reason"], "notice_required")
         ack_route(self.rt, "codex.cli")
         self.assertEqual({x["id"]: x["reason"] for x in pg.capabilities(self.svc)["connect"]["routes"]}["codex.cli"], cerrors.AUTH_REQUIRED)

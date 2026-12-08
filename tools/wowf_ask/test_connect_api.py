@@ -39,6 +39,7 @@ def setUpModule():
     unittest.addModuleCleanup(tc.remove_spawn_guard)
     tc.install_spawn_guard()
     routes.ADAPTERS["claude.oauth"] = True
+    unittest.enterModuleContext(tc.route_listed("claude.oauth"))
 
 
 def tearDownModule():

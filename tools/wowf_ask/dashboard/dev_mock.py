@@ -1051,13 +1051,13 @@ def profile_summary(p):
 # 실제 서비스의 GET /api/usage 와 같은 모양이다. 창 목록에서 binding·pct·level·warn·reset_passed 를 계산하는 것은 서비스의 wask.usage.view 를 그대로 쓴다
 # (막대에 보일 창은 리셋이 가장 이른 창, 한도에 닿은 창이 있으면 그 창). 시계는 요청 시각 기준이다. 시나리오는 GET /api/__mock/usage?s=<이름> 로 바꾼다(목업에만 있다).
 #   s=ok     claude.cli 5시간 20%·주간 91%(막대는 5시간, 경고 표시)·주간 모델 한도·모르는 창 종류(이벤트), codex.cli 5시간 리셋 지남·3시간 12%·주간 31%(명령),
-#            gemini.agy 창 넷(5시간·주간 묶음 둘, 하나는 사용량 모름, 오래됨), claude.oauth 미지원
-#   s=empty  claude.cli·codex.cli 아직 받은 값 없음, gemini.agy 로그인 전(not_ready), claude.oauth 미지원
+#            gemini.agy 창 넷(5시간·주간 묶음 둘, 하나는 사용량 모름, 오래됨)
+#   s=empty  claude.cli·codex.cli 아직 받은 값 없음, gemini.agy 로그인 전(not_ready)
 #   s=state  claude.cli 퍼센트 모르는 상태만(주의), codex.cli 5시간 한도 도달(막대는 그 창), gemini.agy 5시간 30%·주간 한도 도달(막대는 주간)
 #   s=rules  claude.cli 5시간 한도 도달(막대 대신 문구)·주간 40%(하루 넘게 남아 날짜 병기)·추가 사용량 사용 중, codex.cli 5시간 40%(리셋 전 소진 예상)·3시간 창 리셋 지남(퍼센트 없음)·주간 10%, gemini.agy 5시간 5%·주간 20%
 #   s=404    /api/usage 가 404(사용량을 모르는 서비스)
 USAGE = {"scenario": "ok"}
-USAGE_PROVIDER = {"claude.oauth": "Claude", "claude.cli": "Claude", "gemini.agy": "Gemini", "codex.cli": "Codex"}
+USAGE_PROVIDER = {"claude.cli": "Claude", "gemini.agy": "Gemini", "codex.cli": "Codex"}
 
 
 def _uwin(wid, label, pct, resets_in, status=None, scope=None):
@@ -1082,21 +1082,18 @@ def usage_view():
     sc = USAGE["scenario"]
     five, week = ("5h", "5시간"), ("week", "주간")
     if sc == "empty":
-        routes = [_uroute("claude.oauth", "unsupported"), _uroute("claude.cli", "empty", source="event"),
+        routes = [_uroute("claude.cli", "empty", source="event"),
                   _uroute("gemini.agy", "not_ready"), _uroute("codex.cli", "empty", source="command")]
     elif sc == "rules":
-        routes = [_uroute("claude.oauth", "unsupported"),
-                  _uroute("claude.cli", "ok", [_uwin(*five, 100, 2 * 3600 + 13 * 60, "full"), _uwin(*week, 40, 3 * 86400 + 5400, "ok")], "event", 20, model="Sonnet 5.5", extra=True),
+        routes = [_uroute("claude.cli", "ok", [_uwin(*five, 100, 2 * 3600 + 13 * 60, "full"), _uwin(*week, 40, 3 * 86400 + 5400, "ok")], "event", 20, model="Sonnet 5.5", extra=True),
                   _uroute("gemini.agy", "ok", [_uwin("gemini-5h", "Gemini Models 5시간", 5, 4 * 3600), _uwin("gemini-weekly", "Gemini Models 주간", 20, 6 * 86400)], "command", 60, model="Gemini 4 Pro"),
                   _uroute("codex.cli", "ok", [_uwin(*five, 40, 4 * 3600), _uwin("m180", "3시간", 55, -120), _uwin(*week, 10, 6 * 86400)], "command", 90)]
     elif sc == "state":
-        routes = [_uroute("claude.oauth", "unsupported"),
-                  _uroute("claude.cli", "ok", [_uwin(*five, None, 3600, "warn")], "event", 30),
+        routes = [_uroute("claude.cli", "ok", [_uwin(*five, None, 3600, "warn")], "event", 30),
                   _uroute("gemini.agy", "ok", [_uwin(*five, 30, 3600), _uwin(*week, 100, 3 * 86400, "full")], "command", 120),
                   _uroute("codex.cli", "ok", [_uwin(*five, 100, 1500, "full"), _uwin(*week, 64, 3 * 86400)], "command", 90)]
     else:
-        routes = [_uroute("claude.oauth", "unsupported"),
-                  _uroute("claude.cli", "ok", [_uwin(*five, 20, 2 * 3600 + 13 * 60, "ok"), _uwin(*week, 91, 4 * 86400 + 3600, "warn"),
+        routes = [_uroute("claude.cli", "ok", [_uwin(*five, 20, 2 * 3600 + 13 * 60, "ok"), _uwin(*week, 91, 4 * 86400 + 3600, "warn"),
                                               _uwin("week_opus", "주간 Opus", 71, 4 * 86400 + 3600, "warn", scope="opus"),
                                               _uwin("seven_day_fable_5", "seven_day_fable_5", 25, 4 * 86400 + 3600, "ok")], "event", 45, model="Sonnet 5.5"),
                   _uroute("gemini.agy", "ok", [_uwin("gemini-5h", "Gemini Models 5시간", 10, 3 * 3600), _uwin("gemini-weekly", "Gemini Models 주간", 50, 6 * 86400),
@@ -1117,7 +1114,7 @@ def usage_view():
 #   agy 로그인: 본문 `{}` 는 자동 로그인(receive=acp, 주소 없음), `{"mode": "code"}` 는 승인 코드 붙여 넣기(receive=paste)
 #   agy=ok|unsupported|fail|denied|timeout|hold  자동 로그인이 3초 뒤 끝나는 모양: ok 성공, unsupported acp_unsupported, fail auth_failed,
 #            denied 브라우저에서 취소(cancelled), timeout 시간 초과, hold 끝나지 않음. 기본 ok
-#   adapter=0|1  claude.oauth 어댑터 유무(0 이면 상태 unavailable·사유 adapter_missing, 모든 쓰기가 409). 기본은 first·ready 에서 0, oauth·allok 에서 1
+#   adapter=0|1  claude.oauth 어댑터 유무(0 이면 숨긴 경로라 목록에 행이 없고 모든 쓰기가 409, 1 이면 목록에 올라온다). 기본은 first·ready 에서 0, oauth·allok 에서 1
 #   url=1  로그인 응답에 인증 주소(url)를 넣는다(claude.cli·codex.cli). agy 코드 로그인은 늘 넣는다(`agy acp --login` 이 주소를 낸다)
 #   agyurl=0  agy 코드 로그인 응답에 주소가 없다(CLI 가 주소를 내지 않는 경우: 화면은 수동 로그인 안내를 보인다)
 #   agy 승인 코드: `bad` 는 받은 뒤 실패(invalid_code), `tokenfail` 은 실패(token_exchange_failed), 그 밖은 성공
@@ -1254,6 +1251,8 @@ def prov_view():
         active = PROV["selection"]["route"]
         out = []
         for r in _croutes.ROUTES:
+            if not r.listed and PROV["status"][r.id]["state"] == "unavailable":    # 숨긴 경로는 어댑터가 있는 빌드를 흉내 낸 시나리오(adapter=1)에서만 보인다
+                continue
             nk = _cnotices.notice_key(r)
             model = PROV["selection"]["models"].get(r.id, _cmodels.default_model(r.id))
             effort = PROV["selection"].get("efforts", {}).get(r.id, "default")
@@ -1590,7 +1589,8 @@ def _pg_gate(route, model):
     view = prov_view()
     row = next((r for r in view["routes"] if r["id"] == route), None)
     if row is None:
-        return _pg_route_error("invalid", route)
+        hidden = _croutes.get(route)               # 숨긴 경로(listed=False)를 지정하면 실제 입구처럼 어댑터 없음으로 거절한다
+        return _pg_route_error("adapter_missing" if hidden is not None and not hidden.listed else "invalid", route)
     model = _cmodels.canonical(route, model)       # claude.cli 의 예전 별칭(haiku·sonnet·opus)도 단계로 받는다
     if model is not None and not any(m["id"] == model for m in row["models"]):
         return 409, {"error": "invalid", "message": "경로 지정 값이 올바르지 않습니다: options.model", "field": "options.model", "route": route}

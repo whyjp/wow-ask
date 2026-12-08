@@ -568,7 +568,8 @@ class ProvidersViewTest(unittest.TestCase):
             v = m.prov_view()
             views[sc] = v
             self.assertEqual(set(v), {"schema", "rev", "selection", "ready", "setup", "routes", "notices", "tiers_ignored"})
-            self.assertEqual([r["id"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli", "openai.siwc"])   # 사용자 지시 순서
+            want = ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli", "openai.siwc"]               # 사용자 지시 순서
+            self.assertEqual([r["id"] for r in v["routes"]], want if sc in ("oauth", "allok") else want[1:])   # 숨긴 경로는 어댑터가 있는 시나리오에서만
             for r in v["routes"]:
                 self.assertEqual(set(r), {"id", "provider", "label", "auth", "policy", "selectable", "badges", "status", "gate", "models", "model", "efforts", "effort", "login", "notice"})
                 self.assertEqual(set(r["status"]), {"state", "version", "expires_at", "checked_at", "env_keys", "reason", "message", "notes"})
@@ -616,14 +617,12 @@ class ProvidersViewTest(unittest.TestCase):
         self.assertNotIn("unverified", body)
 
     def test_mock_oauth_adapter_missing_is_unavailable(self):
-        """어댑터가 없는 빌드: claude.oauth 는 unavailable(adapter_missing)이고 쓰기는 모두 409. adapter=1 이면 이전 흐름(로그아웃 상태)이다."""
+        """어댑터가 없는 빌드: claude.oauth 는 목록에 없고 쓰기는 모두 409. adapter=1 이면 목록에 올라와 이전 흐름(로그아웃 상태)이다."""
         m = self.mock
+        card = lambda: next((r for r in m.prov_view()["routes"] if r["id"] == "claude.oauth"), None)       # noqa: E731
         for sc in ("first", "ready"):
             m.prov_reset(sc)
-            oauth = m.prov_view()["routes"][0]
-            self.assertEqual((oauth["id"], oauth["status"]["state"], oauth["status"]["reason"]), ("claude.oauth", "unavailable", "adapter_missing"))
-            self.assertEqual((oauth["selectable"], oauth["gate"]), (False, {"passed": False, "reason": "adapter_missing"}))
-            self.assertEqual(oauth["status"]["message"], "이 빌드에는 Claude 구독 연결 어댑터가 없습니다")
+            self.assertIsNone(card())
             rev = m.prov_view()["rev"]
             for path, body in (("/api/providers/select", {"route": "claude.oauth", "model": "light", "rev": rev}),
                                ("/api/providers/claude.oauth/login", {}), ("/api/providers/claude.oauth/check", {}), ("/api/providers/claude.oauth/logout", {})):
@@ -631,11 +630,11 @@ class ProvidersViewTest(unittest.TestCase):
                 self.assertEqual((code, res["error"]), (409, "adapter_missing"), path)
         for sc in ("oauth", "allok"):
             m.prov_reset(sc)
-            self.assertEqual(m.prov_view()["routes"][0]["status"]["state"], "logged_in")
+            self.assertEqual(card()["status"]["state"], "logged_in")
         m.prov_reset("first", {"adapter": ["1"]})
-        self.assertEqual(m.prov_view()["routes"][0]["status"]["state"], "logged_out")
+        self.assertEqual(card()["status"]["state"], "logged_out")
         m.prov_reset("ready", {"adapter": ["0"]})
-        self.assertEqual(m.prov_view()["routes"][0]["status"]["state"], "unavailable")
+        self.assertIsNone(card())
 
     def test_mock_write_flow_follows_the_documented_errors(self):
         m = self.mock
@@ -673,7 +672,7 @@ class ProvidersViewTest(unittest.TestCase):
                 m.PROV["logins"][lid]["t0"] -= 5
                 st = m.prov_login_state("gemini.agy", lid)[1]
                 self.assertEqual((st["state"], st.get("error_code")), (want, err))
-                self.assertEqual(m.prov_view()["routes"][2]["status"]["state"] == "logged_in", want == "succeeded")
+                self.assertEqual(next(r for r in m.prov_view()["routes"] if r["id"] == "gemini.agy")["status"]["state"] == "logged_in", want == "succeeded")
         m.prov_reset("ready", {"agyurl": ["0"]})                                          # CLI 가 주소를 내지 않는 경우(화면은 수동 로그인 안내)
         body = m.prov_post("/api/providers/gemini.agy/login", {"mode": "code"})[1]
         self.assertNotIn("url", body)
@@ -694,7 +693,7 @@ class ProvidersViewTest(unittest.TestCase):
                 st = m.prov_login_state("gemini.agy", lid)[1]
                 self.assertEqual((st["state"], st.get("error_code")), (want, err))
                 self.assertNotIn("url", st)
-                self.assertEqual(m.prov_view()["routes"][2]["status"]["state"] == "logged_in", want == "succeeded")
+                self.assertEqual(next(r for r in m.prov_view()["routes"] if r["id"] == "gemini.agy")["status"]["state"] == "logged_in", want == "succeeded")
                 self.assertEqual(m.prov_post(f"/api/providers/gemini.agy/login/{lid}/code", {"code": "4/0Agood"})[1]["error"], "bad_state")
         m.prov_reset("ready")
         self.assertEqual(m.prov_post("/api/providers/gemini.agy/login", {"mode": "x"})[0], 422)
@@ -740,11 +739,11 @@ class ProvidersViewTest(unittest.TestCase):
         self.assertEqual((code, body["kind"]), (202, "browser"))
         m.prov_reset("ready")
         m.prov_post("/api/providers/gemini.agy/login", {})
-        self.assertEqual(m.prov_view()["routes"][2]["status"]["state"], "unknown")   # 상태 명령이 없는 경로는 터미널을 열어도 확인 안 됨으로 남는다(logging_in 을 두지 않는다)
+        self.assertEqual(next(r for r in m.prov_view()["routes"] if r["id"] == "gemini.agy")["status"]["state"], "unknown")   # 상태 명령이 없는 경로는 터미널을 열어도 확인 안 됨으로 남는다(logging_in 을 두지 않는다)
         self.assertEqual(m.prov_post("/api/providers/gemini.agy/check", {})[1]["status"]["state"], "logged_in")     # 사용자의 `연결 확인` 이 상태를 정한다
         m.prov_reset("ready")
         m.prov_post("/api/providers/claude.cli/login", {})
-        self.assertEqual(m.prov_view()["routes"][1]["status"]["state"], "logged_in")      # 웹 로그인은 상태를 logging_in 으로 바꾸지 않는다(login_state 로 진행을 본다)
+        self.assertEqual(next(r for r in m.prov_view()["routes"] if r["id"] == "claude.cli")["status"]["state"], "logged_in")      # 웹 로그인은 상태를 logging_in 으로 바꾸지 않는다(login_state 로 진행을 본다)
 
 
 class ViewRegistryNodeTests(unittest.TestCase):
@@ -2207,9 +2206,8 @@ class UsageViewTest(unittest.TestCase):
         m.USAGE["scenario"] = "ok"
         v = m.usage_view()
         self.assertEqual(v["schema"], 1)
-        self.assertEqual([r["route"] for r in v["routes"]], ["claude.oauth", "claude.cli", "gemini.agy", "codex.cli"])
+        self.assertEqual([r["route"] for r in v["routes"]], ["claude.cli", "gemini.agy", "codex.cli"])
         by = {r["route"]: r for r in v["routes"]}
-        self.assertEqual(by["claude.oauth"]["state"], "unsupported")
         cc = by["claude.cli"]
         self.assertEqual((cc["state"], cc["source"], cc["binding"]), ("ok", "event", "5h"))
         self.assertEqual([w["id"] for w in cc["windows"]][:2], ["5h", "week"])

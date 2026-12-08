@@ -626,7 +626,8 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(doc["active"], "claude.cli")
         r = {x["route"]: x for x in doc["routes"]}
         self.assertEqual(r["claude.cli"]["pct"], 12)
-        self.assertEqual(r["claude.oauth"]["state"], "unsupported")
+        self.assertNotIn("claude.oauth", r)                                       # 숨긴 경로(listed=False)는 사용량 보기에도 없다
+        self.assertEqual(r["openai.siwc"]["state"], "unsupported")
         self.assertEqual(set(r["claude.cli"]["windows"][0]), {"id", "label", "used_pct", "resets_at", "status", "reset_passed", "scope", "exhaust"})
         txt = json.dumps(doc)
         for bad in ("@", "token", "account", "email"):

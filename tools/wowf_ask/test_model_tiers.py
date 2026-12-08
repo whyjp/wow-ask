@@ -31,6 +31,7 @@ from wask.connect.status import BaseAuth, RouteStatus  # noqa: E402
 from wask.executors import agy_cli, codex_cli  # noqa: E402
 from wask.executors.base import RunRequest  # noqa: E402
 from wask.settings_store import SettingsStore  # noqa: E402
+import test_connect as tc  # noqa: E402
 
 TMP_ROOT = os.environ.get("WASK_TEST_TMP") or None
 CODEX, AGY, CLAUDE, OAUTH = "codex.cli", "gemini.agy", "claude.cli", "claude.oauth"
@@ -600,7 +601,8 @@ class RuntimeTest(unittest.TestCase):
     def test_providers_view_gives_tiers_with_resolved(self):
         rt = self.rt(defaults=RunDefaults(model="haiku"))
         self.d.refresh(CODEX)
-        rows = {r["id"]: r for r in rt.providers_view()["routes"]}
+        with tc.route_listed(OAUTH):               # 숨긴 경로의 행도 같은 규칙으로 만들어진다
+            rows = {r["id"]: r for r in rt.providers_view()["routes"]}
         for rid in (CLAUDE, CODEX, AGY):
             self.assertEqual([m["id"] for m in rows[rid]["models"]], ["default", "light", "medium", "high"])
             self.assertEqual([m["default"] for m in rows[rid]["models"]], [True, False, False, False])
@@ -696,11 +698,12 @@ import contextlib  # noqa: E402
 
 @contextlib.contextmanager
 def oauth_adapter_present():
-    """어댑터가 붙은 빌드를 흉내 낸다(routes.ADAPTERS 한 값만 뒤집는다)."""
+    """어댑터가 붙은 빌드를 흉내 낸다(routes.ADAPTERS 한 값을 뒤집고, 숨긴 Route 는 목록에 올린다)."""
     old = routes.ADAPTERS.get(OAUTH)
     routes.ADAPTERS[OAUTH] = True
     try:
-        yield
+        with tc.route_listed(OAUTH):
+            yield
     finally:
         routes.ADAPTERS[OAUTH] = old
 
@@ -1280,7 +1283,8 @@ class EffortRuntimeTest(unittest.TestCase):
     def test_providers_view_lists_only_supported_depths_with_resolved(self):
         rt = self.rt()
         rt.select(CODEX, "light", rt._doc()["rev"], "high")
-        rows = {r["id"]: r for r in rt.providers_view()["routes"]}
+        with tc.route_listed(OAUTH):
+            rows = {r["id"]: r for r in rt.providers_view()["routes"]}
         codex = rows[CODEX]
         self.assertEqual((codex["effort"], [e["id"] for e in codex["efforts"]]), ("high", ["default", "low", "medium", "high", "xhigh"]))
         by = {e["id"]: e for e in codex["efforts"]}

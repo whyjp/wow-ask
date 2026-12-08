@@ -364,7 +364,7 @@ class RouteWebFlagTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ta.TMP_ROOT) as d:
             rt = tcn.runtime(tcn.store(d))
             rows = {r["id"]: r for r in rt.readiness()["routes"]}
-        self.assertEqual({k: v["web"] for k, v in rows.items()}, {"claude.oauth": False, "claude.cli": True, "gemini.agy": True, "codex.cli": True, "openai.siwc": True})
+        self.assertEqual({k: v["web"] for k, v in rows.items()}, {"claude.cli": True, "gemini.agy": True, "codex.cli": True, "openai.siwc": True})    # claude.oauth 는 목록에 없다(listed=False)
         for r in rows.values():
             self.assertIsInstance(r["web"], bool)
             self.assertEqual(set(r), {"id", "label", "ready", "reason", "web"})

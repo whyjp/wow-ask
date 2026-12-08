@@ -254,7 +254,7 @@
 | D-d | 저장 위치 | `%LOCALAPPDATA%\wask-runtime\claude`, 정식·dev 공유, `WASK_CLAUDE_RUNTIME_DIR` 로 변경 | C: 여유가 적은 PC 는 `disk_full`(약 457MB 필요) |
 | D-e | 우선순위 | 사용자 설치 `.exe` → 받은 것 → 래퍼(.cmd) | 래퍼(.cmd)만 있는 PC 는 상태가 "설치 안 됨" 이 아니라(래퍼를 찾고 `cli_unsupported_install` 표시) 받기 버튼이 보이지 않는다. 받은 `.exe` 가 이미 있으면 래퍼보다 먼저 쓴다 |
 | D-f | 자동 갱신 | 모든 claude 자식에 `DISABLE_AUTOUPDATER=1`, 표 갱신은 와스크 릴리스로 | 사용자 설치본도 와스크 안에서는 스스로 갱신하지 않는다(와스크 밖 실행은 영향 없음). 서버가 버전 하한을 올리면 와스크 릴리스 전까지 막힐 수 있다 |
-| D-g | `claude.oauth` | 건드리지 않음(미구현 유지) | — |
+| D-g | `claude.oauth` | 건드리지 않음(미구현 유지, 목록에 올리지 않는다) | — |
 
 ## 8. 미검증 목록
 - Anthropic 이 와스크 같은 로컬 개인 앱을 정책 문구의 "products or services" 로 보는지, 와스크의 API 키 인증 차단(3.1)이 예외 조건과 충돌하는지.

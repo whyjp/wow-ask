@@ -376,7 +376,7 @@ class ConnectRuntime:
         doc = self._doc()
         setup = self._setup(doc, selection.current(doc)["route"])
         rows = []
-        for r in routes.ROUTES:
+        for r in routes.listed_routes():
             g = self._infer_gate(r, doc)
             rows.append({"id": r.id, "label": r.label, "ready": g.passed, "reason": infer_code(g), "web": route_web(r)})
         return {"ready": not setup["needed"], "setup": setup, "routes": rows}
@@ -629,7 +629,7 @@ class ConnectRuntime:
         disabled = self.disabled(doc)
         unavail = self.unavailable()
         out = []
-        for r in routes.ROUTES:
+        for r in routes.listed_routes():
             st = self.route_status(r.id)
             m = self._model_for(r, doc)
             eff = self._effort_for(r, doc)

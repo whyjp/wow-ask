@@ -12,7 +12,7 @@
 | `playground.js` | playground 채팅 보기(`?view=playground`). `WaskDash.registerView('playground', …)` 로 등록하고 `WaskDash.onSse` 로 이벤트(`query`, `stage`, `progress`, `part`, `answer`)를 받는다. 화면 판단(요청 본문, 키 동작, 경로 선택, 오류 문구, 로컬 데이터 표시, 사용자 정보 선택, 질문 상태)은 `@pure-start` 구간이라 node 로 시험한다 |
 | CSS·에셋·글꼴 | 이 폴더에 없다. 저장소의 와스크 CSS 원천 `css/`(`fonts.css`, `wow.css`, `dashboard.css`, `dashboard-providers.css`, `dashboard-playground.css`, `dashboard-usage.css`, `faction-horde.css`, `assets/`, `assets/fonts/`)를 서버가 `/static/` 으로 그대로 서빙한다. 구성은 `css/README.md`, 구조는 `docs/35-css-package.md` |
 | `wask-icon.svg`, `wask-icon-horde.svg` | 로고(파비콘, 상단 바). 진영 색에 따라 `app.js` 가 고른다. `tools/brand/make_icons.py` 로 생성 |
-| `dev_mock.py` | 서버 없이 화면을 개발하는 가짜 API/SSE (표준 라이브러리). 모델 선택 시나리오는 `--providers <first\|ready\|oauth\|allok\|404>` 또는 실행 중 `/api/__mock/providers?s=…&set=<경로>:<상태>` 로 바꾼다. `adapter=0\|1` 은 claude.oauth 어댑터 유무(0 이면 상태 `unavailable`·사유 `adapter_missing`, 기본은 first·ready 에서 0, oauth·allok 에서 1) |
+| `dev_mock.py` | 서버 없이 화면을 개발하는 가짜 API/SSE (표준 라이브러리). 모델 선택 시나리오는 `--providers <first\|ready\|oauth\|allok\|404>` 또는 실행 중 `/api/__mock/providers?s=…&set=<경로>:<상태>` 로 바꾼다. `adapter=0\|1` 은 claude.oauth 어댑터 유무(0 이면 경로 목록에 행이 없고 쓰기는 `adapter_missing`, 1 이면 숨긴 경로가 목록에 올라온다. 기본은 first·ready 에서 0, oauth·allok 에서 1) |
 
 ## 보기
 `?view=` 값으로 고른다. 창마다 SSE를 따로 연결한다.
