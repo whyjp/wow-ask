@@ -1869,7 +1869,7 @@ class AskService:
             self.wowdb_cb.report([{"ok": False, "pending": True, "tool": tool}], probe)
         self._say(f"멈춤 감지: {label} {stalled.get('waited_s')}초", level="warn")
 
-    def _limit_answer(self, job, rec, res) -> dict | None:
+    def _limit_answer(self, job, rec, res, partial: bool = False) -> dict | None:
         """실패 결과가 한도 신호(사용 한도·서버 혼잡, limit_hold.lift)이면 salvage·확인된 사실 대신 낼 안내 답(사유와 다시 쓸 수 있는 때, 다른 경로 고르는 법).
         캐시·대화 이력에 넣지 않는다. 질의 기록에 `limit`(사유 코드·범위·리셋 시각·경로)을 남긴다. 한도가 아니면 None."""
         if not isinstance(res, dict) or res.get("ok"):
@@ -1881,10 +1881,13 @@ class AskService:
         view = {**lim.view(), "route": getattr(route, "id", None)}
         if isinstance(res.get("limit"), dict) and res["limit"].get("held"):
             view["held"] = True
+        if partial:                  # 빠른 답은 이미 나갔다: 자세한 답만 한도에 걸렸다(답은 빠른 답을 유지한다)
+            view["partial"] = True
         if rec is not None:
             rec["limit"] = view
         self._nocache.add(job.qid)
-        self._say(f"{'서버 혼잡' if lim.reason == 'overloaded' else '사용 한도 도달'}({lim.reason}{', 차단 중' if view.get('held') else ''}): 안내로 답함",
+        self._say(f"{'서버 혼잡' if lim.reason == 'overloaded' else '사용 한도 도달'}({lim.reason}{', 차단 중' if view.get('held') else ''}): "
+                  f"{'빠른 답 유지' if partial else '안내로 답함'}",
                   level="warn")
         return {"ok": True, "lines": limit_hold.notice_lines(getattr(route, "label", ""), lim, time.time()), "conf": "low",
                 "src": "서버 혼잡" if lim.reason == "overloaded" else "사용 한도", "refs": [], "entities_used": {},
@@ -2996,7 +2999,7 @@ class AskService:
                 self.tier_ms[tier].append(ms)
             if st.final:
                 return
-            limited = None if ok or killed else self._limit_answer(job, rec, res)
+            limited = None if ok or killed else self._limit_answer(job, rec, res, partial=bool(st.answers))
             if limited is not None:      # 한도: 다른 단계도 같은 경로라 끊고 사유 안내로 끝낸다(먼저 나간 빠른 답이 있으면 그 답을 유지)
                 other = "deep" if tier == "fast" else "fast"
                 if other not in st.done:

@@ -170,9 +170,11 @@
   function limitBadge(limit, now) {
     if (!limit || typeof limit !== 'object' || !LIMIT_REASON[limit.reason]) return null;
     const short = LIMIT_REASON[limit.reason];
-    if (limit.reason === 'overloaded') return { short, long: '제공자 서버가 혼잡해 답하지 못했습니다', level: 'warn' };
+    if (limit.reason === 'overloaded') return limit.partial ? { short: '서버 혼잡(자세한 답)', long: '자세한 답이 서버 혼잡으로 끝나 빠른 답만 전달됐습니다', level: 'warn' }
+      : { short, long: '제공자 서버가 혼잡해 답하지 못했습니다', level: 'warn' };
     const ra = limit.resets_at;
-    let long = '사용 한도에 도달해 답 대신 안내를 보냈습니다';
+    let long = limit.partial ? '자세한 답이 사용 한도에 걸려 빠른 답만 전달됐습니다' : '사용 한도에 도달해 답 대신 안내를 보냈습니다';
+    if (limit.partial) return { short: '한도 도달(자세한 답)', long: isNum(ra) && isNum(now) && ra > now ? `${long} · ${fmtDate(ra)} 리셋(${fmtRemain(ra, now)})` : long, level: 'danger' };
     if (isNum(ra) && isNum(now) && ra > now) long += ` · ${fmtDate(ra)} 리셋(${fmtRemain(ra, now)})`;
     if (limit.held) long += ' · 한도 동안 호출하지 않음';
     return { short, long, level: 'danger' };

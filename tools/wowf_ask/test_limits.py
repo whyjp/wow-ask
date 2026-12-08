@@ -375,6 +375,56 @@ class OauthLoopLimitTest(unittest.TestCase):
         self.assertEqual((res.error.message, res.extras["error_kind"], res.extras["timing"]["limit"]["reason"]), ("overloaded", "overloaded", "overloaded"))
 
 
+class StatusRecoveryTest(unittest.TestCase):
+    """한도가 풀리면(질의 성공, 사용량 회복) 경로 상태가 한도 전 상태로 돌아온다(리셋 시각까지 기다리지 않는다)."""
+
+    def rt(self):
+        from test_connect import runtime
+        rt = runtime()
+        rt.usage.enabled = False
+        rt.status.set("codex.cli", RouteStatus("logged_in", checked_at=time.time()))
+        rt._note_result("codex.cli", {"ok": False, "error": "rate_limited",
+                                      "timing": {"limit": {"reason": "quota_exhausted", "resets_at": int(time.time()) + 6 * 86400}}})
+        self.assertEqual(rt.status.get("codex.cli").state, "rate_limited")
+        self.assertIsNotNone(rt.limit_hold.get("codex.cli"))
+        return rt
+
+    def test_success_clears_the_limit(self):
+        rt = self.rt()
+        rt._note_result("codex.cli", {"ok": True, "lines": ["x"]})
+        st = rt.status.get("codex.cli")
+        self.assertEqual((st.state, st.reason, st.resets_at), ("logged_in", None, None))
+        self.assertIsNone(rt.limit_hold.get("codex.cli"))
+
+    def test_usage_recovery_releases_the_hold_and_the_status(self):
+        rt = self.rt()
+        rt.usage.collectors = {"codex.cli": type("C", (), {"kind": "command", "collect": lambda self: None})()}
+        rt.usage.ready = lambda r: True
+        rt.usage.store.replace("codex.cli", [{"id": "week", "used_pct": 5, "resets_at": int(time.time()) + 86400}], time.time() + 5)
+        self.assertIsNone(rt._limit_refusal("codex.cli", None))
+        self.assertEqual(rt.status.get("codex.cli").state, "logged_in")
+
+
+class ClaudeCliRuntimeTest(unittest.TestCase):
+    """claude.cli 런타임 통합(가짜 claude): rejected 이벤트와 오류 결과 문구 → 결과 limit·상태·차단. 실행기·러너는 그대로."""
+
+    def test_query_limit_through_the_runtime(self):
+        import test_connect_cli as tcc
+        from wask.connect.model_directory import ModelDirectory
+        from wask.connect.runtime import ConnectRuntime
+        a, ctx = tcc.make("query_limit")
+        rt = ConnectRuntime(None, None, cache_route=sv.cache_route, environ=ctx.environ, auth_context=ctx, model_dir=ModelDirectory(None))
+        rt.usage.enabled = False
+        t0 = time.time()
+        res = rt.snapshot().ask_fn(dict(tcc.GOOD))
+        tcc.join_reapers(10)
+        self.assertEqual((res["ok"], res["error_kind"], res["limit"]["reason"], res["limit"]["source"]), (False, "rate_limited", "quota_exhausted", "claude.result"))
+        self.assertAlmostEqual(res["limit"]["resets_at"], t0 + 7200, delta=60)
+        self.assertEqual(rt.status.get("claude.cli").state, "rate_limited")
+        again = rt.snapshot().ask_fn(dict(tcc.GOOD))
+        self.assertTrue(again["limit"]["held"])
+
+
 # ---------------------------------------------------------------- 사용량
 class UsageLimitTest(unittest.TestCase):
     def store(self, clock):
@@ -513,6 +563,22 @@ class ServiceLimitTest(unittest.TestCase):
         self.assertNotIn("salvage", calls)
         self.assertEqual(e.cache.data, {})
 
+    def test_deep_limit_after_a_fast_answer_keeps_the_fast_answer(self):
+        def ask(q, tier="deep", evidence=None, timeout=None, on_event=None, proc_holder=None):
+            if tier == "fast":
+                return {"ok": True, "lines": ["빠른 답"], "conf": "mid", "src": "x"}
+            time.sleep(0.3)
+            return {"ok": False, "error": "rate_limited", "error_kind": "rate_limited", "limit": dict(LIMIT)}
+        from test_service import BASE_Q, QC
+        e = self.env(ask, fast=True)
+        e.frame("Q", **{**BASE_Q, "intent": "ask", "text": "늑대 어디"}, qid=f"{QC}-001", slot="1")
+        e.settle()
+        end = time.time() + 10
+        while time.time() < end and self.rec(e).get("status") != "done":
+            time.sleep(0.02)
+        r = self.rec(e)
+        self.assertEqual((r["status"], r["err"], r["lines"], r["limit"]["partial"]), ("done", "rate_limited", ["빠른 답"], True))
+
     def test_overloaded_notice(self):
         def ask(q, tier="deep", evidence=None, timeout=None, on_event=None):
             return {"ok": False, "error": "overloaded", "error_kind": "overloaded", "limit": {"reason": "overloaded"}}
@@ -570,6 +636,7 @@ class DashboardLimitJsTest(unittest.TestCase):
             q: limitBadge({{reason: 'quota_exhausted', resets_at: ra, scope: 'personal'}}, now),
             held: limitBadge({{reason: 'rate_limited', resets_at: null, held: true}}, now),
             over: limitBadge({{reason: 'overloaded'}}, now),
+            part: limitBadge({{reason: 'quota_exhausted', resets_at: ra, partial: true}}, now),
             none: limitBadge(null, now), bad: limitBadge({{reason: 'x'}}, now),
             st: limitStatusText({{state: 'rate_limited', resets_at: ra}}, now), st0: limitStatusText({{state: 'rate_limited'}}, now),
             warn: sendWarning({{route: 'gemini.agy', state: 'ok', binding: 'week', windows: [{{id: 'week', label: '주간', used_pct: 100, status: 'full', resets_at: ra, reset_passed: false}}]}}, now),
@@ -579,6 +646,8 @@ class DashboardLimitJsTest(unittest.TestCase):
         self.assertEqual(out["q"], {"short": "한도 도달", "long": f"사용 한도에 도달해 답 대신 안내를 보냈습니다 · {out['date']} 리셋(6일 16시간 뒤)", "level": "danger"})
         self.assertEqual(out["held"]["long"], "사용 한도에 도달해 답 대신 안내를 보냈습니다 · 한도 동안 호출하지 않음")
         self.assertEqual((out["over"]["short"], out["over"]["level"]), ("서버 혼잡", "warn"))
+        self.assertEqual(out["part"], {"short": "한도 도달(자세한 답)", "long": f"자세한 답이 사용 한도에 걸려 빠른 답만 전달됐습니다 · {out['date']} 리셋(6일 16시간 뒤)",
+                                       "level": "danger"})
         self.assertIsNone(out["none"])
         self.assertIsNone(out["bad"])
         self.assertEqual(out["st"], f"사용 한도에 도달함 · {out['date']} 리셋(6일 16시간 뒤)")

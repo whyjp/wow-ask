@@ -171,6 +171,7 @@ class ConnectRuntime:
         from wask import usage as _usage       # 구독 사용량(docs/36h): 저장소·수집 조정. 연결 계층이 질의 경로의 popen 과 질의 끝을 알려 준다
         self.usage = _usage.attach(self)
         self.limit_hold = limit_hold.LimitHold(clock=clock)     # 한도 동안 같은 경로를 부르지 않는 차단(36e 2.3)
+        self._pre_limit: dict = {}                              # 경로 → 한도 상태 전의 상태(한도가 풀리면 되돌린다)
 
     # ---------- 공통 ----------
     def _doc(self) -> dict:
@@ -526,10 +527,18 @@ class ConnectRuntime:
             from wask import usage as _usage
             v = self.usage.view(route_id)
             if v.get("state") == "ok" and self.limit_hold.release_if_recovered(route_id, fam, v.get("as_of"), _usage.at_limit(v)):
+                self._clear_limit_status(route_id)
                 return None
         except Exception:
             pass
         return {"ok": False, "error": errors.RATE_LIMITED, "error_kind": errors.RATE_LIMITED, "limit": {**held[0].view(), "held": True}}
+
+    def _clear_limit_status(self, route_id: str) -> None:
+        """한도가 풀렸다(사용량 회복, 질의 성공): 경로 상태가 rate_limited 면 한도 전 상태로 되돌린다(모르면 unknown)."""
+        st = self.status.get(route_id)
+        if st.state == "rate_limited":
+            prev = self._pre_limit.pop(route_id, "unknown")
+            self.status.set(route_id, replace(st, state=prev, reason=None, message=None, resets_at=None, checked_at=self.clock()))
 
     def _note_result(self, route_id: str, res, model=None):
         """질의 결과를 경로 상태에 반영한다. 한도 신호(limit_hold.lift)면 결과에 `limit` 을 올리고, 사용 한도(quota_exhausted·rate_limited)는
@@ -537,10 +546,15 @@ class ConnectRuntime:
         lim = limit_hold.lift(res)
         self.usage.note_result(route_id, res)
         held = isinstance(res, dict) and isinstance(res.get("limit"), dict) and bool(res["limit"].get("held"))
+        if isinstance(res, dict) and res.get("ok"):          # 성공: 한도가 풀렸다(차단과 한도 상태를 지운다)
+            self.limit_hold.clear(route_id)
+            self._clear_limit_status(route_id)
         if lim is not None and not held and lim.reason != limit_hold.limits.OVERLOADED:
             self.limit_hold.note(route_id, self._family(route_id, model), lim)
             now = self.clock()
             prev = self.status.get(route_id)
+            if prev.state != "rate_limited":
+                self._pre_limit[route_id] = prev.state if prev.state in ("logged_in", "expiring") else "unknown"
             self.status.set(route_id, RouteStatus("rate_limited", version=prev.version, expires_at=prev.expires_at,
                                                   checked_at=now, env_keys=prev.env_keys, notes=prev.notes, reason=lim.reason,
                                                   message=limit_hold.status_message(lim, now),
