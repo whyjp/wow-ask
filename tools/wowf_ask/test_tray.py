@@ -1732,7 +1732,7 @@ class PackagingTest(unittest.TestCase):
 
     def test_dependency_and_license_files(self):
         proj = self.cfg["project"]
-        self.assertIn("pystray>=0.19.5; sys_platform == 'win32'", proj["dependencies"])
+        self.assertIn("pystray>=0.19.5; sys_platform == 'win32' or sys_platform == 'darwin'", proj["dependencies"])
         self.assertIn("LICENSE-LGPL-3.0", proj["license-files"])
         self.assertIn("LICENSE-LGPL-3.0", self.cfg["tool"]["hatch"]["build"]["targets"]["sdist"]["only-include"])
 

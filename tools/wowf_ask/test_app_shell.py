@@ -1389,7 +1389,8 @@ class PyprojectShellTest(unittest.TestCase):
         proj = self.cfg["project"]
         self.assertEqual(proj["gui-scripts"], {"waskw": "wask.cli:main_gui"})
         self.assertEqual(proj["scripts"], {"wask": "wask.cli:main"})
-        self.assertEqual(proj["dependencies"], ["pywebview>=6.2.1; sys_platform == 'win32'", "pystray>=0.19.5; sys_platform == 'win32'"])
+        self.assertEqual(proj["dependencies"], ["pywebview>=6.2.1; sys_platform == 'win32' or sys_platform == 'darwin'",
+                                                "pystray>=0.19.5; sys_platform == 'win32' or sys_platform == 'darwin'"])
         self.assertEqual(proj["requires-python"], ">=3.11")
         self.assertTrue(callable(cli.main_gui))
 

@@ -250,8 +250,8 @@ class WheelContentsTest(unittest.TestCase):
         with zipfile.ZipFile(self.whl) as z:
             meta = z.read(f"{DIST}.dist-info/METADATA").decode("utf-8")
         reqs = [ln for ln in meta.splitlines() if ln.startswith("Requires-Dist:") and "extra ==" not in ln]      # 선택 의존(dev)은 뺀다
-        self.assertEqual(sorted(reqs), ["Requires-Dist: pystray>=0.19.5; sys_platform == 'win32'",
-                                        "Requires-Dist: pywebview>=6.2.1; sys_platform == 'win32'"])
+        self.assertEqual(sorted(reqs), ["Requires-Dist: pystray>=0.19.5; sys_platform == 'win32' or sys_platform == 'darwin'",
+                                        "Requires-Dist: pywebview>=6.2.1; sys_platform == 'win32' or sys_platform == 'darwin'"])
         self.assertIn("Requires-Python: >=3.11", meta)
 
     def test_every_package_module_is_in_the_wheel(self):
