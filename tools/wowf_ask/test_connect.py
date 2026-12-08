@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE))
 import wask.claude_runner as cr  # noqa: E402
 import wask.service as sv  # noqa: E402
 import wask.connect.spawn  # noqa: E402,F401  (모듈 안에서 subprocess.Popen 을 가드 함수로 바꾸기 전에 jobobj 가 진짜 Popen 을 상속하도록 먼저 불러 둔다)
-from wask.connect import errors, gate, models, notices, routes, selection  # noqa: E402
+from wask.connect import errors, gate, model_directory, model_tiers, models, notices, routes, selection  # noqa: E402
 from wask.connect.errors import ConnectError  # noqa: E402
 from wask.connect.runtime import ConnectRuntime, RunDefaults  # noqa: E402
 from wask.connect.status import BaseAuth, RouteStatus, StatusCache  # noqa: E402
@@ -50,6 +50,7 @@ def runtime(st=None, **kw):
     kw.setdefault("cache_route", sv.cache_route)
     kw.setdefault("environ", {})
     kw.setdefault("runner", GuardRunner())
+    kw.setdefault("model_dir", model_directory.ModelDirectory(None))        # 목록 조회 없음(시험이 벤더 CLI 를 띄우지 않게)
     return ConnectRuntime(st, None, **kw)
 
 
@@ -150,17 +151,18 @@ class GateTableTest(unittest.TestCase):
     def test_select(self):
         risk = acked_doc(("notice", "claude.oauth"))
         rows = [
-            ("claude.cli", "haiku", {}, frozenset(), (True, None)),
-            ("claude.cli", "sonnet", {}, frozenset(), (True, None)),
+            ("claude.cli", "default", {}, frozenset(), (True, None)),
+            ("claude.cli", "light", {}, frozenset(), (True, None)),
+            ("claude.cli", "haiku", {}, frozenset(), (False, "invalid")),               # 예전 별칭은 selection.apply 가 단계로 옮긴 뒤에 온다
             ("claude.cli", "gpt", {}, frozenset(), (False, "invalid")),
             ("claude.cli", None, {}, frozenset(), (False, "invalid")),
-            ("nope.route", "haiku", {}, frozenset(), (False, "invalid")),
-            ("claude.cli", "haiku", {}, frozenset({"claude.cli"}), (False, "policy_blocked")),
+            ("nope.route", "light", {}, frozenset(), (False, "invalid")),
+            ("claude.cli", "light", {}, frozenset({"claude.cli"}), (False, "policy_blocked")),
             ("claude.oauth", "claude-haiku-5-5", {}, frozenset(), (False, "notice_required")),
             ("claude.oauth", "claude-haiku-5-5", risk, frozenset(), (True, None)),
             ("claude.oauth", "haiku", risk, frozenset(), (False, "invalid")),
-            ("codex.cli", None, acked_doc(("transfer", "openai")), frozenset(), (False, "not_eligible")),
-            ("gemini.agy", None, {}, frozenset(), (False, "not_eligible")),
+            ("codex.cli", "default", acked_doc(("transfer", "openai")), frozenset(), (False, "not_eligible")),
+            ("gemini.agy", "high", {}, frozenset(), (False, "not_eligible")),
         ]
         for rid, m, doc, dis, want in rows:
             with self.subTest(route=rid, model=m):
@@ -173,8 +175,8 @@ class GateTableTest(unittest.TestCase):
         old = dict(routes.GATE)
         try:
             routes.GATE["codex.cli"] = {"versions": "x", "date": "2026-12-09"}
-            self.assertEqual(gate.check_select("codex.cli", None, {}).reason, "notice_required")
-            self.assertTrue(gate.check_select("codex.cli", None, acked_doc(("transfer", "openai"))).passed)
+            self.assertEqual(gate.check_select("codex.cli", "default", {}).reason, "notice_required")
+            self.assertTrue(gate.check_select("codex.cli", "default", acked_doc(("transfer", "openai"))).passed)
         finally:
             routes.GATE.clear()
             routes.GATE.update(old)
@@ -208,12 +210,12 @@ class GateTableTest(unittest.TestCase):
             self.assertFalse(routes.selectable(agy))                       # 목록에 없는 관문 전 경로는 그대로 닫힌다
             self.assertTrue(routes.selectable(cli))
             self.assertIn(routes.BADGE_UNVERIFIED, routes.badges(codex, False))   # 기록은 그대로라 배지는 확인 전
-            self.assertTrue(gate.check_select("codex.cli", None, acked_doc(("transfer", "openai"))).passed)
-            self.assertEqual(gate.check_select("gemini.agy", None, {}).reason, "not_eligible")
+            self.assertTrue(gate.check_select("codex.cli", "default", acked_doc(("transfer", "openai"))).passed)
+            self.assertEqual(gate.check_select("gemini.agy", "default", {}).reason, "not_eligible")
         for raw in (None, "", " , "):
             with self._env(raw):
                 self.assertFalse(routes.selectable(codex), raw)                  # 기본은 꺼져 있다
-                self.assertEqual(gate.check_select("codex.cli", None, acked_doc(("transfer", "openai"))).reason, "not_eligible")
+                self.assertEqual(gate.check_select("codex.cli", "default", acked_doc(("transfer", "openai"))).reason, "not_eligible")
 
     def test_login(self):
         self.assertEqual(gate.check_login("claude.oauth", {}).reason, "notice_required")
@@ -259,14 +261,15 @@ class SelectionAndStoreTest(unittest.TestCase):
 
     def test_normalize(self):
         self.assertEqual(selection.normalize({"route": None, "models": {}}), {"route": None, "models": {}})
-        self.assertEqual(selection.normalize({"route": "claude.cli", "models": {"claude.cli": "opus", "codex.cli": None}}),
-                         {"route": "claude.cli", "models": {"claude.cli": "opus", "codex.cli": None}})
+        self.assertEqual(selection.normalize({"route": "claude.cli", "models": {"claude.cli": "high", "codex.cli": "default"}}),
+                         {"route": "claude.cli", "models": {"claude.cli": "high", "codex.cli": "default"}})
         for bad in ([], {"route": "x.y"}, {"route": "claude.cli", "models": {"claude.cli": "gpt"}}, {"route": None, "extra": 1},
-                    {"route": None, "models": {"claude.cli": None}}, {"route": None, "models": []}):
+                    {"route": None, "models": {"claude.cli": None}}, {"route": None, "models": []},
+                    {"route": None, "models": {"claude.cli": "opus"}}, {"route": None, "models": {"codex.cli": None}}):      # 쓰기 경로는 단계 id 만
             with self.subTest(bad=bad), self.assertRaises(selection.SelectionInvalid):
                 selection.normalize(bad)
-        self.assertEqual(selection.lenient({"route": "gone.route", "models": {"claude.cli": "opus", "gone.route": "x"}}),
-                         {"route": None, "models": {"claude.cli": "opus"}})
+        self.assertEqual(selection.lenient({"route": "gone.route", "models": {"claude.cli": "high", "gone.route": "x"}}),
+                         {"route": None, "models": {"claude.cli": "high"}})
 
     def test_defaults_have_selection_and_put_cannot_change_it(self):
         s = store(self.tmp)
@@ -280,7 +283,7 @@ class SelectionAndStoreTest(unittest.TestCase):
 
     def test_update_and_rev(self):
         s = store(self.tmp)
-        doc, changed = s.update(0, {"selection": {"route": "claude.cli", "models": {"claude.cli": "sonnet"}},
+        doc, changed = s.update(0, {"selection": {"route": "claude.cli", "models": {"claude.cli": "medium"}},
                                     "default_provider": "claude"})
         self.assertEqual((doc["rev"], doc["selection"]["route"], sorted(changed)), (1, "claude.cli", ["selection.models", "selection.route"]))
         with self.assertRaises(RevConflict):
@@ -289,7 +292,7 @@ class SelectionAndStoreTest(unittest.TestCase):
             s.update(1, {"selection": {"route": "x.y", "models": {}}})
         with self.assertRaises(Invalid):
             s.update(1, {"tiers": {}})
-        self.assertEqual(store(self.tmp).snapshot()["selection"], {"route": "claude.cli", "models": {"claude.cli": "sonnet"}})
+        self.assertEqual(store(self.tmp).snapshot()["selection"], {"route": "claude.cli", "models": {"claude.cli": "medium"}})
         bare = SettingsStore(Path(self.tmp) / "settings.json")            # 검증기 없는 저장소도 같은 파일을 버리지 않는다
         self.assertEqual(bare.snapshot()["selection"]["route"], "claude.cli")
         self.assertIsNone(bare.bad_moved)
@@ -351,7 +354,7 @@ class RuntimeTest(unittest.TestCase):
 
     def test_new_routes_cache_id_has_adapter_hash(self):
         rt = runtime(store(self.tmp))
-        self.assertRegex(rt.resolve("codex.cli").cache_route, r"^codex_cli\.[0-9a-f]{8}\|-$")
+        self.assertRegex(rt.resolve("codex.cli").cache_route, r"^codex_cli\.[0-9a-f]{8}\|~default$")
         with adapter_present():
             self.assertRegex(rt.resolve("claude.oauth", "claude-opus-5-5").cache_route, r"^claude_oauth\.[0-9a-f]{8}\|claude-opus-5-5$")
 

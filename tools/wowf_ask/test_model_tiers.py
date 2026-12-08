@@ -1,0 +1,650 @@
+"""모델 단계(tier)와 제공자 실시간 해석(docs/36e 2.5): 분류 순수 함수, 목록 조회·저장(ModelDirectory), 런타임 연결.
+
+python -X utf8 -m unittest test_model_tiers   (tools/wowf_ask 폴더에서. 실제 codex·agy·claude 를 부르지 않는다: 목록은 주입한 함수나 가짜 스크립트가 준다)
+모델 id 는 시험 안에서만 쓰는 표본이다(제공자 목록의 모양을 따른다). 코드 쪽(models.py)에는 모델 id 가 없다.
+"""
+import test_support_guard as testguard
+
+testguard.install()       # 실제 벤더 CLI 실행 시도를 막는다(단독 실행에서도)
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import wask.service as sv  # noqa: E402
+from wask.connect import codex_auth, cli_locate, errors, model_directory, model_tiers as mt, models, notices, routes, selection  # noqa: E402
+from wask.connect.errors import ConnectError  # noqa: E402
+from wask.connect.model_directory import ModelDirectory  # noqa: E402
+from wask.connect.runtime import ConnectRuntime, RunDefaults  # noqa: E402
+from wask.connect.status import BaseAuth, RouteStatus  # noqa: E402
+from wask.executors import agy_cli, codex_cli  # noqa: E402
+from wask.executors.base import RunRequest  # noqa: E402
+from wask.settings_store import SettingsStore  # noqa: E402
+
+TMP_ROOT = os.environ.get("WASK_TEST_TMP") or None
+CODEX, AGY, CLAUDE = "codex.cli", "gemini.agy", "claude.cli"
+
+
+# ---------------------------------------------------------------- 표본 출력
+def codex_json(*items) -> str:
+    """`codex debug models` 모양(slug, display_name, visibility 만 쓴다). items: (slug, visibility) 또는 slug(list)."""
+    models_ = []
+    for it in items:
+        slug, vis = (it, "list") if isinstance(it, str) else it
+        models_.append({"slug": slug, "display_name": slug.upper(), "visibility": vis, "priority": len(models_) + 1,
+                        "base_instructions": "x" * 50, "description": "d"})
+    return json.dumps({"models": models_})
+
+
+CODEX_NOW = codex_json("gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", ("gpt-reserve", "hide"), "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol",
+                       "gpt-6-luna", ("gpt-5.6-sol", "hide"), ("gpt-5.6-terra", "hide"), "gpt-5.6-luna", ("codex-auto-review", "hide"))
+
+
+def agy_text(*ids, banner=True) -> str:
+    return ("Fetching available models...\n" if banner else "") + "".join(f"{i}\t{i.title()}\n" for i in ids)
+
+
+AGY_NOW = agy_text("gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low")
+
+
+def picks(route, text):
+    return {t: e.id for t, e in mt.pick(route, mt.parse_listing(route, text)).items()}
+
+
+# ---------------------------------------------------------------- 분류 순수 함수
+class ClassifyTest(unittest.TestCase):
+    def test_codex_picks_the_newest_version_per_family(self):
+        self.assertEqual(picks(CODEX, CODEX_NOW), {"light": "gpt-6-luna", "medium": "gpt-6.2-sol", "high": "gpt-6.2-astra"})
+
+    def test_version_numbers_compare_as_numbers(self):
+        for order in (("gpt-6-sol", "gpt-6.1-sol", "gpt-6.2-sol"), ("gpt-6.2-sol", "gpt-6-sol", "gpt-6.1-sol"), ("gpt-6.1-sol", "gpt-6.2-sol", "gpt-6-sol")):
+            self.assertEqual(picks(CODEX, codex_json(*order))["medium"], "gpt-6.2-sol", order)
+        self.assertEqual(picks(CODEX, codex_json("gpt-6.9-sol", "gpt-6.10-sol"))["medium"], "gpt-6.10-sol")      # 문자열이면 6.9 가 이긴다
+        self.assertEqual(picks(CODEX, codex_json("gpt-10-sol", "gpt-9.9-sol"))["medium"], "gpt-10-sol")
+
+    def test_a_new_version_is_picked_without_touching_the_table(self):
+        newer = codex_json("gpt-7-sol", "gpt-7.1-astra", "gpt-7-luna", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-luna")
+        self.assertEqual(picks(CODEX, newer), {"light": "gpt-7-luna", "medium": "gpt-7-sol", "high": "gpt-7.1-astra"})
+
+    def test_only_old_models_left_picks_the_newest_of_them(self):
+        self.assertEqual(picks(CODEX, codex_json("gpt-5.6-luna", "gpt-5.5-luna", "gpt-6-sol")),
+                         {"light": "gpt-5.6-luna", "medium": "gpt-6-sol"})            # 높음은 없다 → 호출자가 fallback
+
+    def test_unknown_families_hidden_and_unparseable_entries_are_ignored(self):
+        text = codex_json("gpt-6.3-terra", "gpt-9-nova", ("gpt-9-sol", "hide"), "codex-auto-review", "gpt-reserve", "GPT-6-SOL", "gpt-6-sol", "gpt--sol")
+        self.assertEqual(picks(CODEX, text), {"medium": "gpt-6-sol"})       # terra·nova(표에 없는 계열), 숨김, 모양이 다른 slug 는 무시
+        self.assertEqual(picks(CODEX, codex_json("gpt-6.3-terra", "gpt-9-nova")), {})
+
+    def test_codex_parse_failures_are_none(self):
+        for bad in (None, "", "not json", "[]", '{"models": 3}', '{"models": []}', '{"models": [{"slug": 1}]}', codex_json(("gpt-6-sol", "hide"))):
+            self.assertIsNone(mt.parse_listing(CODEX, bad), bad)
+
+    def test_codex_json_after_a_banner_is_still_read(self):
+        self.assertEqual(picks(CODEX, "warning: x\n" + CODEX_NOW)["medium"], "gpt-6.2-sol")
+
+    def test_agy_maps_effort_to_tiers_and_leaves_xhigh_out(self):
+        self.assertEqual(picks(AGY, AGY_NOW), {"light": "gemini-4-hydrogen-low", "medium": "gemini-4-hydrogen-medium", "high": "gemini-4-hydrogen-high"})
+        self.assertNotIn("gemini-4-hydrogen-xhigh", picks(AGY, AGY_NOW).values())
+
+    def test_agy_newest_family_wins_for_the_same_effort(self):
+        text = agy_text("gemini-4-hydrogen-high", "gemini-5-helium-high", "gemini-4.5-neon-high", "gemini-5-helium-low", "gemini-4-hydrogen-low")
+        self.assertEqual(picks(AGY, text), {"high": "gemini-5-helium-high", "light": "gemini-5-helium-low"})
+        tie = agy_text("gemini-4-b-high", "gemini-4-a-high")
+        self.assertEqual(picks(AGY, tie), {"high": "gemini-4-b-high"})                  # 같은 버전이면 목록에서 먼저 나온 것
+
+    def test_agy_ignores_banner_unparseable_and_blank_lines(self):
+        text = "Fetching available models...\n\nnonsense\nnoid\t\n\tonly-label\ngemini-4-hydrogen-low\tLow\n   \nclaude-sonnet-4-6\tx\nmodel with space\ty\n"
+        self.assertEqual(picks(AGY, text), {"light": "gemini-4-hydrogen-low"})
+        for bad in (None, "", "Fetching available models...\n", "a b c\n"):
+            self.assertIsNone(mt.parse_listing(AGY, bad), bad)
+
+    def test_agy_hyphenated_family_names_parse(self):
+        self.assertEqual(mt.describe(AGY, "gemini-4-flash-lite-high"), ((4,), "high"))
+        self.assertEqual(mt.describe(AGY, "gemini-4.1-hydrogen-xhigh"), ((4, 1), "xhigh"))
+        self.assertIsNone(mt.describe(AGY, "gemini-hydrogen-high"))
+        self.assertIsNone(mt.describe(AGY, None))
+
+    def test_resolve_static_table(self):
+        listed = mt.parse_listing(CODEX, CODEX_NOW)
+        self.assertEqual(mt.resolve_static(CLAUDE, "default", None, "haiku"), ("haiku", "haiku", "alias"))     # 서비스 --model
+        self.assertEqual(mt.resolve_static(CLAUDE, "default", None, None), (None, None, "default"))
+        self.assertEqual([mt.resolve_static(CLAUDE, t)[0] for t in ("light", "medium", "high")], ["haiku", "sonnet", "opus"])
+        self.assertEqual(mt.resolve_static(CODEX, "default", listed), (None, None, "default"))
+        self.assertEqual(mt.resolve_static(CODEX, "high", listed)[::2], ("gpt-6.2-astra", "listed"))
+        self.assertEqual(mt.resolve_static(CODEX, "high", None), (None, None, "fallback"))
+        self.assertEqual(mt.resolve_static(CODEX, "nope", listed), (None, None, "fallback"))
+        self.assertEqual(mt.resolve_static("claude.oauth", "light"), (None, None, "fallback"))
+
+    def test_legacy_values_move_to_tiers(self):
+        rows = [(CLAUDE, "haiku", "light"), (CLAUDE, "sonnet", "medium"), (CLAUDE, "opus", "high"), (CLAUDE, "claude-opus-5-5", "high"),
+                (CLAUDE, "high", "high"), (CLAUDE, None, None), (CLAUDE, "gpt", None), (CLAUDE, 3, None),
+                (CODEX, None, "default"), (CODEX, "gpt-6-sol", "medium"), (CODEX, "default", "default"),
+                (AGY, "gemini-4-hydrogen-low", "light"), (AGY, "gemini-4-hydrogen-medium", "medium"), (AGY, "gemini-4-hydrogen-high", "high"),
+                (AGY, "gemini-4-hydrogen-xhigh", None), (AGY, None, None), (AGY, "x", None), ("claude.oauth", "claude-opus-5-5", None)]
+        for rid, old, want in rows:
+            self.assertEqual(mt.legacy_tier(rid, old), want, (rid, old))
+        self.assertEqual(mt.exact_alias_tier(CLAUDE, "haiku"), "light")
+        self.assertIsNone(mt.exact_alias_tier(CLAUDE, "claude-haiku-5-5"))
+        self.assertIsNone(mt.exact_alias_tier(CODEX, "haiku"))
+
+    def test_models_table_has_no_hardcoded_tiered_model_ids(self):
+        """단계 Route 의 선택지는 모두 단계 id 이고 모델 id 가 없다. 고정 표는 claude.oauth 하나뿐이다."""
+        for rid in (CLAUDE, CODEX, AGY):
+            self.assertEqual([m.id for m in models.models_for(rid)], ["default", "light", "medium", "high"])
+            self.assertEqual([m.label for m in models.models_for(rid)], ["기본", "라이트", "미디엄", "하이"])
+            self.assertEqual(models.default_model(rid), "default")
+        self.assertEqual(set(models.FIXED), {"claude.oauth"})
+        src = (HERE / "wask/connect/models.py").read_text(encoding="utf-8")
+        body = re.sub(r"FIXED: dict = \{.*?\n\}\n", "", src, flags=re.S)                  # claude.oauth 의 고정 표만 뺀다
+        self.assertNotEqual(body, src)
+        self.assertIsNone(re.search(r"gpt-|gemini-|haiku|sonnet|opus|claude-", body))
+
+    def test_view_shape(self):
+        for m in models.view(CODEX):
+            self.assertEqual(set(m), {"id", "label", "class", "default", "resolved"})
+            self.assertEqual(set(m["resolved"]), {"model", "label", "source", "stale"})
+        v = models.view("claude.oauth")
+        self.assertEqual(v[0]["resolved"], {"model": "claude-haiku-5-5", "label": None, "source": "fixed", "stale": False})
+        calls = []
+        models.view(CODEX, lambda rid, tier: calls.append((rid, tier)) or mt.Resolution(tier, tier, "live"))
+        self.assertEqual(calls, [(CODEX, t) for t in mt.TIERS])
+
+
+# ---------------------------------------------------------------- 목록 조회·저장
+class Clock:
+    def __init__(self, t=1000.0):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+class Lister:
+    """가짜 목록 명령: 호출을 세고 정해진 출력을 준다(None 은 실패)."""
+
+    def __init__(self, out=None):
+        self.out, self.calls = out, []
+
+    def __call__(self, route_id, args):
+        self.calls.append((route_id, tuple(args)))
+        if isinstance(self.out, Exception):
+            raise self.out
+        return self.out(route_id) if callable(self.out) else self.out
+
+
+def directory(lister, clock=None, path=None, **kw):
+    """백그라운드 시작을 모아 두었다가 `run()` 으로 실행하는 디렉터리(스레드 없음)."""
+    pending = []
+    d = ModelDirectory(lister, cache_path=path, clock=clock or Clock(), spawn_thread=pending.append, **kw)
+    d.pending = pending
+
+    def run():
+        todo, d.pending[:] = list(d.pending), []
+        for fn in todo:
+            fn()
+    d.run = run
+    return d
+
+
+class DirectoryTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="wowf_models_", dir=TMP_ROOT))
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+
+    def test_resolve_never_waits_for_the_listing(self):
+        lister = Lister(CODEX_NOW)
+        d = directory(lister)
+        r = d.resolve(CODEX, "medium")
+        self.assertEqual((r.model, r.source, lister.calls), (None, "fallback", []))             # 질의 경로는 조회하지 않는다
+        self.assertEqual(len(d.pending), 1)                                                       # 백그라운드 갱신만 예약
+        d.resolve(CODEX, "high")
+        self.assertEqual(len(d.pending), 1)                                                       # 예약은 하나(단일 비행)
+        d.run()
+        self.assertEqual(len(lister.calls), 1)
+        self.assertEqual((d.resolve(CODEX, "medium").model, d.resolve(CODEX, "medium").source), ("gpt-6.2-sol", "live"))
+        self.assertEqual(d.pending, [])                                                           # 신선하면 다시 예약하지 않는다
+
+    def test_default_tier_and_alias_routes_never_list(self):
+        lister = Lister(CODEX_NOW)
+        d = directory(lister)
+        self.assertEqual(d.resolve(CODEX, "default").source, "default")
+        self.assertEqual(d.resolve(CLAUDE, "high").model, "opus")
+        self.assertEqual(d.resolve(CLAUDE, "default", "haiku").model, "haiku")
+        self.assertEqual((d.pending, lister.calls), ([], []))
+
+    def test_ttl_expiry_serves_the_old_value_as_cache_and_refreshes_in_background(self):
+        clk, lister = Clock(), Lister(CODEX_NOW)
+        d = directory(lister, clk, ttl_s=100)
+        self.assertTrue(d.refresh(CODEX))
+        clk.t += 99
+        self.assertEqual(d.resolve(CODEX, "high").source, "live")
+        self.assertEqual(d.pending, [])
+        clk.t += 2
+        r = d.resolve(CODEX, "high")
+        self.assertEqual((r.model, r.source, r.stale), ("gpt-6.2-astra", "cache", True))        # 낡았지만 마지막 값으로 간다
+        self.assertEqual(len(d.pending), 1)
+        lister.out = codex_json("gpt-7-astra", "gpt-7-sol", "gpt-7-luna")
+        d.run()
+        r = d.resolve(CODEX, "high")
+        self.assertEqual((r.model, r.source, r.stale), ("gpt-7-astra", "live", False))
+
+    def test_failure_keeps_the_last_value_and_backs_off(self):
+        clk, lister = Clock(), Lister(CODEX_NOW)
+        d = directory(lister, clk, ttl_s=100, retry_s=60)
+        d.refresh(CODEX)
+        clk.t += 200
+        for bad in (None, "garbage", RuntimeError("boom"), "x" * (model_directory.OUTPUT_MAX + 1)):
+            lister.out = bad
+            self.assertFalse(d.refresh(CODEX))                                                   # 예외를 내지 않는다
+            r = d.resolve(CODEX, "medium")
+            self.assertEqual((r.model, r.source, r.stale), ("gpt-6.2-sol", "cache", True), bad if not isinstance(bad, str) else bad[:5])
+        n = len(lister.calls)
+        d.pending.clear()
+        d.resolve(CODEX, "medium")
+        self.assertEqual(d.pending, [])                                                           # 실패 직후에는 다시 부르지 않는다
+        clk.t += 61
+        d.resolve(CODEX, "medium")
+        self.assertEqual(len(d.pending), 1)
+        d.run()
+        self.assertEqual(len(lister.calls), n + 1)
+
+    def test_failure_without_any_value_is_fallback_marked_stale(self):
+        d = directory(Lister(None))
+        self.assertFalse(d.refresh(CODEX))
+        r = d.resolve(CODEX, "light")
+        self.assertEqual((r.model, r.label, r.source, r.stale), (None, None, "fallback", True))
+        self.assertEqual(d.resolve(AGY, "light").stale, False)                                    # 아직 시도하지 않은 Route 는 낡은 것이 아니다
+
+    def test_a_tier_missing_from_the_list_is_fallback_without_error(self):
+        d = directory(Lister(codex_json("gpt-6-sol")))
+        d.refresh(CODEX)
+        r = d.resolve(CODEX, "high")
+        self.assertEqual((r.model, r.source, r.stale), (None, "fallback", False))
+        self.assertEqual(d.resolve(CODEX, "medium").model, "gpt-6-sol")
+
+    def test_no_lister_is_inert(self):
+        d = directory(None)
+        self.assertFalse(d.refresh(CODEX))
+        self.assertFalse(d.ensure_fresh(CODEX))
+        d.start([CODEX, AGY])
+        self.assertEqual((d.resolve(CODEX, "light").source, d.pending), ("fallback", []))
+
+    def test_start_refreshes_every_listing_route_in_the_background(self):
+        lister = Lister(lambda rid: CODEX_NOW if rid == CODEX else AGY_NOW)
+        d = directory(lister)
+        d.start([CLAUDE, CODEX, AGY, "claude.oauth"])
+        self.assertEqual(lister.calls, [])
+        d.run()
+        self.assertEqual(lister.calls, [(CODEX, ("debug", "models")), (AGY, ("models",))])        # 읽기 전용 명령만, 별칭형은 부르지 않는다
+        self.assertEqual((d.resolve(AGY, "high").model, d.resolve(CODEX, "light").model), ("gemini-4-hydrogen-high", "gpt-6-luna"))
+
+    def test_single_flight_with_real_threads(self):
+        gate, started = threading.Event(), threading.Event()
+        calls = []
+
+        def slow(route_id, args):
+            calls.append(route_id)
+            started.set()
+            gate.wait(5)
+            return CODEX_NOW
+        d = ModelDirectory(slow, clock=Clock())
+        results = []
+        t1 = threading.Thread(target=lambda: results.append(d.refresh(CODEX)))
+        t1.start()
+        self.assertTrue(started.wait(5))
+        t2 = threading.Thread(target=lambda: results.append(d.refresh(CODEX)))
+        t2.start()
+        time.sleep(0.2)
+        t0 = time.monotonic()
+        self.assertEqual(d.resolve(CODEX, "light").source, "fallback")                            # 조회 중에도 질의 경로는 바로 돌아온다
+        self.assertLess(time.monotonic() - t0, 1.0)
+        gate.set()
+        t1.join(5)
+        t2.join(5)
+        self.assertEqual((calls, sorted(results)), ([CODEX], [True, True]))
+
+    def test_cache_file_is_written_atomically_with_only_ids_labels_and_time(self):
+        path = self.tmp / "model_cache.json"
+        clk = Clock(5000.0)
+        d = directory(Lister(CODEX_NOW), clk, path)
+        d.refresh(CODEX)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(set(doc), {"schema", "routes"})
+        rec = doc["routes"][CODEX]
+        self.assertEqual(set(rec), {"fetched_at", "models"})
+        self.assertEqual(rec["fetched_at"], 5000.0)
+        self.assertTrue(all(set(m) == {"id", "label"} for m in rec["models"]))
+        self.assertEqual([p.name for p in self.tmp.iterdir()], ["model_cache.json"])              # 임시 파일이 남지 않는다
+        self.assertNotIn("base_instructions", path.read_text(encoding="utf-8"))
+
+    def test_a_new_process_reads_the_cache_file_as_cache_and_refreshes(self):
+        path = self.tmp / "model_cache.json"
+        clk = Clock(5000.0)
+        directory(Lister(CODEX_NOW), clk, path).refresh(CODEX)
+        clk.t = 5050.0
+        lister = Lister(codex_json("gpt-7-sol"))
+        d = directory(lister, clk, path)
+        r = d.resolve(CODEX, "medium")
+        self.assertEqual((r.model, r.source, r.stale, lister.calls), ("gpt-6.2-sol", "cache", False, []))   # 새 프로세스는 파일 값이 cache 이고 조회하지 않고 읽었다
+        self.assertEqual(d.pending, [])                                                           # 유효 기간 안이라 예약하지 않는다
+        d.start([CODEX])                                                                          # 서비스 시작은 늘 갱신한다
+        d.run()
+        self.assertEqual(d.resolve(CODEX, "medium").source, "live")
+        self.assertEqual(d.resolve(CODEX, "medium").model, "gpt-7-sol")
+
+    def test_corrupt_or_foreign_cache_files_are_ignored_and_kept(self):
+        path = self.tmp / "model_cache.json"
+        good = {"schema": model_directory.CACHE_SCHEMA, "routes": {CODEX: {"fetched_at": 1.0, "models": [{"id": "gpt-6-sol", "label": "x"}]}}}
+        cases = ["{not json", "[]", "null", '{"schema": 99, "routes": {}}', json.dumps({**good, "routes": []}),
+                 json.dumps({"schema": 1, "routes": {CODEX: {"fetched_at": "x", "models": []}}}),
+                 json.dumps({"schema": 1, "routes": {CODEX: {"fetched_at": 1, "models": [{"id": 3}, "x", {"id": "junk"}]}}}),
+                 json.dumps({"schema": 1, "routes": {"claude.cli": {"fetched_at": 1, "models": [{"id": "haiku"}]}}})]
+        for text in cases:
+            path.write_text(text, encoding="utf-8")
+            d = directory(Lister(None), path=path)
+            self.assertEqual(d.resolve(CODEX, "medium").model, None, text)
+            self.assertEqual(path.read_text(encoding="utf-8"), text)                              # 깨진 파일을 지우거나 고치지 않는다
+        path.write_text(json.dumps(good), encoding="utf-8")
+        self.assertEqual(directory(Lister(None), path=path).resolve(CODEX, "medium").model, "gpt-6-sol")
+
+    def test_entries_that_no_longer_match_the_id_shape_are_dropped_on_load(self):
+        path = self.tmp / "model_cache.json"
+        path.write_text(json.dumps({"schema": 1, "routes": {AGY: {"fetched_at": 1, "models": [
+            {"id": "gemini-4-hydrogen-low", "label": "L"}, {"id": "../../etc", "label": "x"}]}}}), encoding="utf-8")
+        d = directory(Lister(None), path=path)
+        self.assertEqual([e.id for e in d.entries(AGY)], ["gemini-4-hydrogen-low"])
+
+    def test_a_future_fetch_time_is_clamped_to_now(self):
+        path = self.tmp / "model_cache.json"
+        path.write_text(json.dumps({"schema": 1, "routes": {CODEX: {"fetched_at": 10 ** 12, "models": [{"id": "gpt-6-sol", "label": "x"}]}}}), encoding="utf-8")
+        clk = Clock(100.0)
+        d = directory(Lister(None), clk, path, ttl_s=50)
+        d.entries(CODEX)                                                                         # 이 시각에 파일을 읽는다
+        clk.t = 140.0
+        self.assertFalse(d.resolve(CODEX, "medium").stale)
+        clk.t = 160.0
+        self.assertTrue(d.resolve(CODEX, "medium").stale)
+
+    def test_a_write_failure_is_silent(self):
+        blocker = self.tmp / "blocked"
+        blocker.write_text("x", encoding="utf-8")
+        d = directory(Lister(CODEX_NOW), path=blocker / "model_cache.json")
+        self.assertTrue(d.refresh(CODEX))
+        self.assertEqual(d.resolve(CODEX, "medium").model, "gpt-6.2-sol")
+
+    def test_view_has_no_model_ids(self):
+        d = directory(Lister(CODEX_NOW))
+        d.refresh(CODEX)
+        v = d.view()
+        self.assertEqual(set(v[CODEX]), {"count", "fetched_at", "from_file", "failed_at"})
+        self.assertNotIn("gpt", json.dumps(v))
+
+
+# ---------------------------------------------------------------- 런타임 연결
+def store(tmp):
+    st = SettingsStore(Path(tmp) / "settings.json", validators={"selection": selection.normalize})
+    st.set_ack("transfer", "openai", notices.current("transfer", "openai")["version"])
+    st.set_ack("transfer", "google", notices.current("transfer", "google")["version"])
+    return st
+
+
+class LoggedIn(BaseAuth):
+    def status(self):
+        return RouteStatus("logged_in", version="9.9.9")
+
+
+class GuardRunner:
+    MODEL = "haiku"
+
+    def ask(self, *a, **k):
+        raise AssertionError("시험이 claude_runner.ask 까지 갔다(실제 실행 금지)")
+
+
+class RuntimeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="wowf_models_rt_", dir=TMP_ROOT))
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self._gate = dict(routes.GATE)
+        routes.GATE["codex.cli"] = {"versions": "x", "date": "2026-12-09"}
+        routes.GATE["gemini.agy"] = {"versions": "x", "date": "2026-12-09"}
+        self.addCleanup(lambda: (routes.GATE.clear(), routes.GATE.update(self._gate)))
+
+    def rt(self, lister=None, **kw):
+        lister = lister or Lister(lambda rid: CODEX_NOW if rid == CODEX else AGY_NOW)
+        self.lister = lister
+        d = directory(lister, kw.pop("clock", None))
+        self.d = d
+        rt = ConnectRuntime(kw.pop("st", store(self.tmp)), None, cache_route=sv.cache_route, environ={}, runner=GuardRunner(), model_dir=d, **kw)
+        for rid in (CLAUDE, CODEX, AGY):
+            rt._auth[rid] = LoggedIn(rt.ctx)
+        return rt
+
+    def test_a_tier_becomes_the_listed_model_in_resolved_signature_and_argv(self):
+        rt = self.rt()
+        self.d.refresh(CODEX)
+        r = rt.resolve(CODEX, "high")
+        self.assertEqual((r.tier, r.model, r.resolution["source"]), ("high", "gpt-6.2-astra", "live"))
+        self.assertRegex(r.cache_route, r"^codex_cli\.[0-9a-f]{8}\|gpt-6\.2-astra$")
+        req = RunRequest(system="S", prompt="P", tools=(), mcp_servers=(), schema=None, model=r.model, tier="deep")
+        argv = codex_cli.build_argv(req, workdir="C:/x")
+        self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.2-astra")
+
+    def test_the_signature_changes_when_the_provider_ships_a_newer_model(self):
+        rt = self.rt()
+        self.d.refresh(CODEX)
+        before = rt.resolve(CODEX, "medium").cache_route
+        self.lister.out = codex_json("gpt-7-sol", "gpt-6.2-sol")
+        self.d.refresh(CODEX)
+        after = rt.resolve(CODEX, "medium")
+        self.assertNotEqual(before, after.cache_route)
+        self.assertEqual(after.model, "gpt-7-sol")                                               # 옛 모델의 답 캐시를 재사용하지 않는다
+
+    def test_unresolved_runs_without_a_model_argument_and_has_a_distinct_signature(self):
+        rt = self.rt(Lister(None))
+        for rid, tier in ((CODEX, "medium"), (CODEX, "default"), (AGY, "high")):
+            r = rt.resolve(rid, tier)
+            self.assertIsNone(r.model)
+            self.assertTrue(r.cache_route.endswith("|~default"), r.cache_route)
+            self.assertEqual(r.cache_route.split("|")[1], "~default")                            # 단계 이름(light·high)이 아니라 구분되는 값
+        self.assertEqual(rt.resolve(CODEX, "medium").resolution, {"model": None, "label": None, "source": "fallback", "stale": False})
+        req = RunRequest(system="S", prompt="P", tools=(), mcp_servers=(), schema=None, model=None, tier="deep")
+        self.assertNotIn("-m", codex_cli.build_argv(req, workdir="C:/x"))
+        self.assertNotIn("--model", agy_cli.argv_for(req))
+        with_model = RunRequest(system="S", prompt="P", tools=(), mcp_servers=(), schema=None, model="gemini-4-hydrogen-high", tier="deep")
+        argv = agy_cli.argv_for(with_model)
+        self.assertEqual(argv[argv.index("--model") + 1], "gemini-4-hydrogen-high")
+
+    def test_claude_cli_keeps_the_service_model_for_the_default_tier(self):
+        rt = self.rt(defaults=RunDefaults(model="sonnet"))
+        r = rt.snapshot()
+        self.assertEqual((r.route.id, r.model, r.cache_route, r.tier), (CLAUDE, "sonnet", "claude_cli|sonnet", "default"))
+        self.assertEqual(rt.resolve(CLAUDE, "light").cache_route, "claude_cli|haiku")             # 단계 별칭은 제공자가 최신으로 푼다
+        self.assertEqual(self.lister.calls, [])
+        self.assertEqual(self.rt().snapshot().cache_route, "claude_cli|haiku")                    # 선택 없음·기본 --model: 서명이 지금과 같다
+
+    def test_resolve_validates_the_tier_and_accepts_old_claude_aliases(self):
+        rt = self.rt()
+        self.assertEqual(rt.resolve(CLAUDE, "sonnet").tier, "medium")
+        self.assertEqual(rt.resolve(CLAUDE, "opus").model, "opus")
+        for rid, bad in ((CLAUDE, "gpt"), (CLAUDE, "claude-haiku-5-5"), (CODEX, "gpt-6-sol"), (AGY, "gemini-4-hydrogen-low"), (CODEX, None), (CODEX, "haiku")):
+            with self.assertRaises(ConnectError) as cm:
+                rt.resolve(rid, bad)
+            self.assertEqual((cm.exception.status, cm.exception.code), (422, "invalid"), (rid, bad))
+
+    def test_selection_stores_the_tier_and_old_values_migrate(self):
+        st = store(self.tmp)
+        rt = self.rt(st=st)
+        out = rt.select(CLAUDE, "opus", rt._doc()["rev"])                                        # 예전 별칭
+        self.assertEqual(out["selection"], {"route": CLAUDE, "model": "high"})
+        self.assertEqual(st.snapshot()["selection"]["models"], {CLAUDE: "high"})
+        self.assertEqual(rt.snapshot().cache_route, "claude_cli|opus")
+        out = rt.select(CLAUDE, None, out["rev"])                                                # 모델 없이 고르면 기억된 단계
+        self.assertEqual(out["selection"]["model"], "high")
+        legacy = {"route": CLAUDE, "models": {CLAUDE: "sonnet", CODEX: None, AGY: "gemini-4-hydrogen-xhigh"}}
+        self.assertEqual(selection.lenient(legacy), {"route": CLAUDE, "models": {CLAUDE: "medium", CODEX: "default"}})
+
+    def test_providers_view_gives_tiers_with_resolved(self):
+        rt = self.rt(defaults=RunDefaults(model="haiku"))
+        self.d.refresh(CODEX)
+        rows = {r["id"]: r for r in rt.providers_view()["routes"]}
+        for rid in (CLAUDE, CODEX, AGY):
+            self.assertEqual([m["id"] for m in rows[rid]["models"]], ["default", "light", "medium", "high"])
+            self.assertEqual([m["default"] for m in rows[rid]["models"]], [True, False, False, False])
+            self.assertEqual(rows[rid]["model"], "default")
+        by = lambda rid: {m["id"]: m["resolved"] for m in rows[rid]["models"]}                   # noqa: E731
+        self.assertEqual(by(CLAUDE)["default"], {"model": "haiku", "label": "haiku", "source": "alias", "stale": False})
+        self.assertEqual(by(CLAUDE)["high"]["model"], "opus")
+        self.assertEqual(by(CODEX)["medium"], {"model": "gpt-6.2-sol", "label": "GPT-6.2-SOL", "source": "live", "stale": False})
+        self.assertEqual(by(CODEX)["default"]["source"], "default")
+        self.assertEqual(by(AGY)["high"], {"model": None, "label": None, "source": "fallback", "stale": False})   # 아직 받지 못했다
+        self.assertEqual(rows["claude.oauth"]["models"][0]["resolved"]["source"], "fixed")        # 고정 표 Route
+        self.assertEqual(self.lister.calls, [(CODEX, ("debug", "models"))])                       # providers_view 는 조회하지 않는다(예약만)
+
+    def test_providers_view_does_not_wait_for_a_slow_listing(self):
+        gate = threading.Event()
+        rt = self.rt(Lister(lambda rid: (gate.wait(5), CODEX_NOW)[1]))
+        rt.model_dir = ModelDirectory(self.lister, clock=Clock())          # 실제 스레드
+        t0 = time.monotonic()
+        rt.providers_view()
+        rt.resolve(CODEX, "high")
+        self.assertLess(time.monotonic() - t0, 1.0)
+        gate.set()
+
+    def test_explicit_actions_list_once_synchronously_but_selection_does_not_repeat(self):
+        rt = self.rt()
+        rt.select(CODEX, "medium", rt._doc()["rev"])
+        self.assertEqual([c[0] for c in self.lister.calls], [CODEX])
+        rt.select(CODEX, "high", rt._doc()["rev"])                                               # 이미 받은 목록은 다시 받지 않는다
+        self.assertEqual(len(self.lister.calls), 1)
+        rt.check(CODEX)                                                                          # 연결 확인은 새로 받는다
+        self.assertEqual(len(self.lister.calls), 2)
+        rt.select(AGY, "light", rt._doc()["rev"])
+        self.assertEqual([c[0] for c in self.lister.calls], [CODEX, CODEX, AGY])
+        self.assertEqual(rt.resolve(AGY).model, "gemini-4-hydrogen-low")                         # 기억된 단계(light)를 푼다
+        self.assertEqual(rt.resolve(AGY, "high").model, "gemini-4-hydrogen-high")
+
+    def test_a_failed_listing_does_not_fail_selection_or_check(self):
+        rt = self.rt(Lister(RuntimeError("boom")))
+        out = rt.select(CODEX, "high", rt._doc()["rev"])
+        self.assertEqual(out["selection"], {"route": CODEX, "model": "high"})
+        self.assertEqual(rt.check(CODEX).state, "logged_in")
+        self.assertIsNone(rt.resolve(CODEX).model)
+
+    def test_start_background_checks_lists_models_for_enabled_routes_only(self):
+        rt = self.rt()
+        rt.environ = {"WASK_DISABLE_ROUTES": AGY}
+        t = rt.start_background_checks()
+        t.join(10)
+        self.d.run()
+        self.assertEqual([c[0] for c in self.lister.calls], [CODEX])                              # 차단한 Route 의 CLI 는 부르지 않는다
+
+    def test_unavailable_route_is_never_listed(self):
+        rt = self.rt()
+        self.assertIsNone(rt._list_models("claude.oauth", ()))
+
+    def test_playground_trace_summary_carries_the_tier_and_source(self):
+        rt = self.rt()
+        self.d.refresh(CODEX)
+        r = rt.resolve(CODEX, "light")
+        self.assertEqual((r.tier, (r.resolution or {}).get("source")), ("light", "live"))
+
+
+# ---------------------------------------------------------------- 실제 실행 경계(가짜 스크립트)
+FAKE_LISTER = r'''
+import json, sys, time
+args = sys.argv[1:]
+mode = args[0] if args else ""
+if args[-2:] == ["debug", "models"]:
+    if mode == "--fail":
+        sys.exit(3)
+    if mode == "--slow":
+        time.sleep(30)
+    if mode == "--big":
+        sys.stdout.write("x" * (5 * 1024 * 1024))
+        sys.exit(0)
+    print(json.dumps({"models": [{"slug": "gpt-6.2-sol", "display_name": "Sol", "visibility": "list"},
+                                 {"slug": "gpt-6.2-astra", "display_name": "Astra", "visibility": "list"},
+                                 {"slug": "gpt-6-luna", "display_name": "Luna", "visibility": "list"}]}))
+elif args[-1:] == ["models"]:
+    sys.stderr.write("Fetching available models...\n")
+    for i in ("gemini-4-hydrogen-high", "gemini-4-hydrogen-low"):
+        print(i + "\t" + i)
+else:
+    sys.exit(9)
+'''
+
+
+class BoundaryTest(unittest.TestCase):
+    """`_list_models` 가 실제로 자식 프로세스를 만든다(가짜 스크립트). 인증 변수는 자식 환경에서 빠지고, 시간 초과·실패·큰 출력은 None 이다."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="wowf_models_bd_", dir=TMP_ROOT))
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self.script = self.tmp / "lister_script.py"
+        self.script.write_text(FAKE_LISTER, encoding="utf-8")
+
+    def rt(self, mode=None, env=None):
+        env = dict(os.environ if env is None else env)
+        from wask.connect import agy_auth, spawn
+        argv = [sys.executable, str(self.script)] + ([mode] if mode else [])
+        rt = ConnectRuntime(None, None, cache_route=sv.cache_route, environ=env, runner=GuardRunner(), model_dir=ModelDirectory(None))
+        cloc = codex_auth.CodexLocator(environ=env, custom=argv)
+        rt._auth[CODEX] = codex_auth.CodexAuth(rt.ctx, locator=cloc, spawner=codex_auth.CodexSpawner(cloc, environ=env))
+        aloc = agy_auth.AgyLocator(agy_auth.AGY, environ=env, custom=argv)
+        rt._auth[AGY] = agy_auth.AgyAuth(rt.ctx, locator=aloc, spawner=spawn.ChildSpawner(aloc, environ=env))
+        return rt
+
+    def test_both_listing_commands_run_and_parse(self):
+        rt = self.rt()
+        d = ModelDirectory(rt._list_models, clock=Clock())
+        self.assertTrue(d.refresh(CODEX))
+        self.assertTrue(d.refresh(AGY))
+        self.assertEqual({t: d.resolve(CODEX, t).model for t in ("light", "medium", "high")},
+                         {"light": "gpt-6-luna", "medium": "gpt-6.2-sol", "high": "gpt-6.2-astra"})
+        self.assertEqual((d.resolve(AGY, "light").model, d.resolve(AGY, "high").model, d.resolve(AGY, "medium").model),
+                         ("gemini-4-hydrogen-low", "gemini-4-hydrogen-high", None))
+
+    def test_failure_exit_timeout_and_oversize_are_none(self):
+        self.assertIsNone(self.rt("--fail")._list_models(CODEX, ("debug", "models")))
+        big = self.rt("--big")._list_models(CODEX, ("debug", "models"))
+        self.assertTrue(big is None or len(big) > model_directory.OUTPUT_MAX)                     # 큰 출력은 디렉터리가 거절한다
+        d = ModelDirectory(self.rt("--big")._list_models, clock=Clock())
+        self.assertFalse(d.refresh(CODEX))
+        old = model_directory.LIST_TIMEOUT_S
+        model_directory.LIST_TIMEOUT_S = 0.8
+        self.addCleanup(setattr, model_directory, "LIST_TIMEOUT_S", old)
+        t0 = time.monotonic()
+        self.assertIsNone(self.rt("--slow")._list_models(CODEX, ("debug", "models")))
+        self.assertLess(time.monotonic() - t0, 10)
+
+    def test_auth_variables_are_stripped_from_the_child_environment(self):
+        script = self.tmp / "env_script.py"
+        script.write_text("import os, sys\nsys.stdout.write(','.join(sorted(k for k in os.environ if k.startswith(('ANTHROPIC_', 'OPENAI_', 'CODEX_API')))) + '|' + str('PATH' in os.environ))\n", encoding="utf-8")
+        env = {**os.environ, "OPENAI_API_KEY": "sentinel", "ANTHROPIC_API_KEY": "sentinel", "CODEX_API_KEY": "sentinel"}
+        rt = ConnectRuntime(None, None, cache_route=sv.cache_route, environ=env, runner=GuardRunner(), model_dir=ModelDirectory(None))
+        loc = codex_auth.CodexLocator(environ=env, custom=[sys.executable, str(script)])
+        rt._auth[CODEX] = codex_auth.CodexAuth(rt.ctx, locator=loc, spawner=codex_auth.CodexSpawner(loc, environ=env))
+        self.assertEqual(rt._list_models(CODEX, ("debug", "models")), "|True")
+
+    def test_a_missing_cli_or_unsupported_install_lists_nothing(self):
+        env = {"PATH": str(self.tmp)}
+        rt = ConnectRuntime(None, None, cache_route=sv.cache_route, environ=env, runner=GuardRunner(), model_dir=ModelDirectory(None))
+        loc = codex_auth.CodexLocator(environ=env, custom=[str(self.tmp / "nowhere.exe")])
+        rt._auth[CODEX] = codex_auth.CodexAuth(rt.ctx, locator=loc, spawner=codex_auth.CodexSpawner(loc, environ=env))
+        self.assertIsNone(rt._list_models(CODEX, ("debug", "models")))
+        rt2 = ConnectRuntime(None, None, cache_route=sv.cache_route, environ={}, runner=GuardRunner(), model_dir=ModelDirectory(None), auth_context=None)
+        rt2.ctx.locate = None
+        self.assertIsNone(rt2._list_models(CODEX, ("debug", "models")))                          # 연결되지 않은 컨텍스트는 아무것도 만들지 않는다
+
+
+if __name__ == "__main__":
+    unittest.main()

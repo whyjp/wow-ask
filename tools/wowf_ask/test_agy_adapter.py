@@ -26,7 +26,7 @@ sys.path.insert(0, str(HERE))
 
 import wask.claude_runner as cr  # noqa: E402
 import wask.service as sv  # noqa: E402
-from wask.connect import agy_auth, auth_url, cli_locate, errors, jobobj, notices, routes, selection, spawn  # noqa: E402
+from wask.connect import agy_auth, auth_url, cli_locate, errors, jobobj, model_directory, notices, routes, selection, spawn  # noqa: E402
 from wask.connect.agy_auth import AGY, AgyAuth, AgyLocator  # noqa: E402
 from wask.connect.errors import ConnectError  # noqa: E402
 from wask.connect.runtime import ConnectRuntime  # noqa: E402
@@ -99,10 +99,11 @@ class Rig:
         res = ex.run(self.req(tools, tier, mcp, model, workdir), events.append, cancel or CancelToken())
         return res, events
 
-    def runtime(self, settings=None, clock=time.time):
+    def runtime(self, settings=None, clock=time.time, model_dir=None):
         self.ctx.status_cache = None                                       # runtime 이 자기 상태 캐시를 컨텍스트에 연결한다
         rt = ConnectRuntime(settings, None, cache_route=sv.cache_route, environ=self.env, auth_context=self.ctx, src_dir=HERE,
-                            clock=clock, status=StatusCache(clock=clock))
+                            clock=clock, status=StatusCache(clock=clock),
+                            model_dir=model_dir or model_directory.ModelDirectory(None))    # 목록 조회 없음(가짜 agy 에 models 가 없다)
         rt.poll_s = 0.05
         rt._auth[ROUTE] = self.auth
         self.auth._cache = None
@@ -972,11 +973,11 @@ class LoginTest(unittest.TestCase):
 
 
 class RuntimeWiringTest(unittest.TestCase):
-    def rt(self, scenario, clock=time.time, **kw):
+    def rt(self, scenario, clock=time.time, model_dir=None, **kw):
         rig = Rig(self, scenario, clock=clock, **kw)
         tmp = tempfile.mkdtemp(dir=TMP_ROOT)
         self.addCleanup(shutil.rmtree, tmp, True)
-        return rig, rig.runtime(acked_store(tmp), clock)
+        return rig, rig.runtime(acked_store(tmp), clock, model_dir)
 
     def test_query_success_through_the_runtime_updates_the_status(self):
         rig, rt = self.rt("ok")
@@ -992,7 +993,7 @@ class RuntimeWiringTest(unittest.TestCase):
         res = rt.resolve(ROUTE).ask_fn(GOOD, wowdb=True, timeout=60)
         self.assertTrue(res["ok"], res)
         (row,) = rig.rows("p")
-        self.assertEqual(row["model"], "gemini-4-hydrogen-low")                           # 선택에 모델이 없으면 카탈로그 기본
+        self.assertIsNone(row["model"])                                                   # 선택에 모델이 없으면 기본 단계: `--model` 을 붙이지 않는다
         self.assertIn("wowdb", row["mcp_servers"])
         allow = row["settings"]["permissions"]["allow"]
         self.assertIn("mcp(wask_wowdb/search)", allow)
@@ -1085,29 +1086,48 @@ def connect_skip_salvage(res):
 
 
 class ModelCatalogTest(unittest.TestCase):
-    """`agy models` 의 네 모델(1.5.26 관찰)이 카탈로그이고 기본은 low 다. 모델 id 는 `--model` 로 그대로 넘어가고 답 캐시 서명에 들어간다."""
+    """선택지는 단계(기본·라이트·미디엄·하이)이고, 실제 모델은 `agy models` 목록에서 푼다(강도 low·medium·high → 라이트·미디엄·하이, xhigh 는 어느 단계에도 없다).
+    모델 id 는 `--model` 로 그대로 넘어가고 답 캐시 서명에 들어간다."""
     IDS = ["gemini-4-hydrogen-low", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh"]
+    LISTING = "Fetching available models...\n" + "".join(f"{i}\t{i}\n" for i in IDS)
 
-    def test_catalog_lists_the_four_models_with_the_tier_labels(self):
+    def test_catalog_lists_the_four_tiers(self):
         from wask.connect import models
         v = models.view(ROUTE)
-        self.assertEqual([m["id"] for m in v], self.IDS)
-        self.assertEqual([m["label"] for m in v], ["빠름", "표준", "깊음", "최고 깊이"])
-        self.assertEqual([m["class"] for m in v], ["fast", "standard", "deep", "deep"])
+        self.assertEqual([m["id"] for m in v], ["default", "light", "medium", "high"])
+        self.assertEqual([m["label"] for m in v], ["기본", "라이트", "미디엄", "하이"])
+        self.assertEqual([m["class"] for m in v], ["cli_default", "fast", "standard", "deep"])
         self.assertEqual([m["default"] for m in v], [True, False, False, False])
-        self.assertEqual(models.default_model(ROUTE), "gemini-4-hydrogen-low")
-        for i in self.IDS:
-            self.assertTrue(models.valid_model(ROUTE, i))
-        for bad in (None, "", "gemini-4-hydrogen", "gemini-4-hydrogen-max", "no-such-model"):
+        self.assertEqual(models.default_model(ROUTE), "default")
+        for t in ("default", "light", "medium", "high"):
+            self.assertTrue(models.valid_model(ROUTE, t))
+        for bad in (None, "", "gemini-4-hydrogen-low", "xhigh", "no-such-model"):
             self.assertFalse(models.valid_model(ROUTE, bad), bad)
 
-    def test_a_stored_cli_default_selection_falls_back_to_the_default_model(self):
-        lenient = selection.lenient({"route": ROUTE, "models": {ROUTE: None, "claude.cli": "sonnet"}})
-        self.assertEqual(lenient["models"], {"claude.cli": "sonnet"})                  # 옛 선택(모델 없음)은 버린다
-        self.assertEqual(selection.model_for({"selection": {"route": ROUTE, "models": {ROUTE: None}}}, ROUTE), "gemini-4-hydrogen-low")
-        with self.assertRaises(selection.SelectionInvalid):
-            selection.normalize({"route": ROUTE, "models": {ROUTE: None}})
-        self.assertEqual(selection.normalize({"route": ROUTE, "models": {ROUTE: self.IDS[3]}})["models"], {ROUTE: self.IDS[3]})
+    def test_stored_legacy_values_move_to_tiers_and_unknown_ones_are_dropped(self):
+        lenient = selection.lenient({"route": ROUTE, "models": {ROUTE: "gemini-4-hydrogen-medium", "claude.cli": "sonnet", "codex.cli": None}})
+        self.assertEqual(lenient["models"], {ROUTE: "medium", "claude.cli": "medium", "codex.cli": "default"})
+        for old in (None, "gemini-4-hydrogen-xhigh", "gemini-4-hydrogen", "no-such"):
+            self.assertEqual(selection.lenient({"route": ROUTE, "models": {ROUTE: old}})["models"], {}, old)             # 버리면 기본 단계로 돌아간다
+        self.assertEqual(selection.model_for({"selection": {"route": ROUTE, "models": {ROUTE: None}}}, ROUTE), "default")
+        for bad in (None, "gemini-4-hydrogen-low"):
+            with self.assertRaises(selection.SelectionInvalid):
+                selection.normalize({"route": ROUTE, "models": {ROUTE: bad}})
+        self.assertEqual(selection.normalize({"route": ROUTE, "models": {ROUTE: "high"}})["models"], {ROUTE: "high"})
+
+    def test_a_tier_runs_the_listed_model_and_an_unlisted_directory_runs_without_the_flag(self):
+        d = model_directory.ModelDirectory(lambda rid, args: self.LISTING)
+        self.assertTrue(d.refresh(ROUTE))
+        for tier, want in (("light", "gemini-4-hydrogen-low"), ("medium", "gemini-4-hydrogen-medium"), ("high", "gemini-4-hydrogen-high")):
+            with self.subTest(tier):
+                rig = Rig(self, "ok")
+                rt = rig.runtime(None, model_dir=d)
+                r = rt.resolve(ROUTE, tier)
+                self.assertEqual((r.tier, r.model, r.resolution["source"]), (tier, want, "live"))
+                self.assertTrue(r.cache_route.endswith("|" + want))
+        rig = Rig(self, "ok")
+        r = rig.runtime(None).resolve(ROUTE, "high")                                  # 목록이 없다: 예외 없이 모델 인자 없음
+        self.assertEqual((r.model, r.resolution["source"], r.cache_route.rsplit("|", 1)[1]), (None, "fallback", "~default"))
 
     def test_the_cache_signature_differs_per_model(self):
         sigs = {sv.cache_route("gemini_agy", m) for m in self.IDS}

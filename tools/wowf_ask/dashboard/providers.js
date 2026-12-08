@@ -615,6 +615,24 @@
     if (!file) return h('span', { class: cls, 'aria-hidden': 'true', text: str(r.label).trim().charAt(0).toUpperCase() });
     return h('span', { class: `${cls} pv-ic-logo`, 'aria-hidden': 'true' }, h('img', { class: 'pv-ic-img', src: `/static/${file}`, alt: '', width: 20, height: 20 }));
   }
+  // 단계가 가리키는 모델 이름(작은 글씨). 해석하지 못했거나 기본 단계면 제공자 기본이라는 사실만 보인다. 고정 표 경로(fixed)는 보이지 않는다.
+  function resText(m) {
+    const x = m && m.resolved;
+    if (!x || typeof x !== 'object' || x.source === 'fixed') return '';
+    if (x.source === 'default' || x.source === 'fallback' || !x.model) return '제공자 기본';
+    return str(x.label) || str(x.model);
+  }
+  // 고른 단계의 해석 상태 한 줄(모델을 못 찾았거나 목록이 낡았을 때만)
+  function modelNote(r) {
+    const cur = pickedModel(r);
+    const m = arr(r.models).find((x) => x && x.id === cur);
+    const x = m && m.resolved;
+    if (!x || typeof x !== 'object') return '';
+    const parts = [];
+    if (x.source === 'fallback' && cur !== 'default') parts.push('고른 단계의 모델을 확인하지 못해 제공자 기본으로 실행됩니다.');
+    if (x.stale) parts.push('모델 목록을 새로 받지 못했습니다.');
+    return parts.join(' ');
+  }
   function modelRow(r) {
     const models = arr(r.models);
     if (!models.length) return null;
@@ -627,7 +645,8 @@
         const id = `${name}-${i}`;
         return h('label', { class: 'pv-model', for: id },
           h('input', { type: 'radio', id, name, value: String(i), checked: m.id === cur, disabled, 'data-fk': `model:${r.id}:${i}`, on: { change: () => chooseModel(r, m.id) } }),
-          h('span', { text: m.label }));
+          h('span', { text: m.label }),
+          resText(m) ? h('span', { class: 'pv-model-res', text: resText(m), title: m.resolved && m.resolved.model ? str(m.resolved.model) : '' }) : null);
       }));
   }
   function gateLine(r) {
@@ -795,6 +814,7 @@
           DESC[r.id] ? h('p', { class: 'pv-desc', text: DESC[r.id] }) : null,
           CHECK_COST[r.id] && connectable ? h('p', { class: 'pv-cost', text: CHECK_COST[r.id] }) : null,
           gl ? h('p', { class: 'pv-gate', text: gl }) : null,
+          modelNote(r) ? h('p', { class: 'pv-env', text: modelNote(r) }) : null,
           arr(r.status && r.status.env_keys).length ? h('p', { class: 'pv-env' }, rich(`환경 변수 ${arr(r.status.env_keys).map((k) => `\`${str(k)}\``).join(', ')} 가 있어 실행 때 뺍니다.`)) : null,
           P.data.tiers_ignored && active ? h('p', { class: 'pv-gate', text: '고급 설정의 tier 별 지정은 아직 반영하지 않습니다.' }) : null),
         h('div', { class: 'pv-ctl' },

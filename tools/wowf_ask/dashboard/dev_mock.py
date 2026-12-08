@@ -1052,6 +1052,7 @@ def profile_summary(p):
 #   install_after=<초>  설치 안 됨 경로가 그 초 뒤부터 `연결 확인` 에서 설치된 것으로 보인다(logged_out 이 된다). 기본은 끝내 설치 안 됨
 #   conflict=1  다음 select 가 rev_conflict   tiers=1  tiers_ignored   days=<n>  만료까지 일수
 import wask.connect.models as _cmodels  # noqa: E402
+import wask.connect.model_tiers as _ctiers  # noqa: E402
 import wask.connect.notices as _cnotices  # noqa: E402
 import wask.connect.routes as _croutes  # noqa: E402
 
@@ -1134,6 +1135,16 @@ def prov_connect():
         return {"route": PROV["selection"]["route"], "ready": not setup["needed"], "reason": setup["reason"]}
 
 
+def _mock_resolve(route_id, tier):
+    """모의 단계 해석(실제는 제공자 목록으로 푼다). 별칭형은 그대로, 목록형은 예시 이름, 기본 단계는 제공자 기본."""
+    if tier == "default" or not _ctiers.tiered(route_id):
+        return _ctiers.Resolution(None, None, _ctiers.SRC_DEFAULT)
+    if _ctiers.RULES[route_id].aliases:
+        al = _ctiers.RULES[route_id].aliases[tier]
+        return _ctiers.Resolution(al, al, _ctiers.SRC_ALIAS)
+    return _ctiers.Resolution(f"mock-{route_id}-{tier}", f"예시 모델 ({tier})", _ctiers.SRC_LIVE)
+
+
 def prov_view():
     with PROV_LOCK:
         active = PROV["selection"]["route"]
@@ -1149,7 +1160,7 @@ def prov_view():
                 "selectable": _croutes.selectable(r) and not no_adapter, "badges": _croutes.badges(r, r.id == active),
                 "status": dict(PROV["status"][r.id]),
                 "gate": {"passed": gate_ok, "reason": "adapter_missing" if no_adapter else (None if gate_ok else "not_eligible")},
-                "models": _cmodels.view(r.id), "model": model,
+                "models": _cmodels.view(r.id, _mock_resolve), "model": model,
                 "login": {"kind": _croutes.login_kind(r), "in_progress": login_in},
                 "notice": None if nk is None else {"group": nk[0], "key": nk[1], "version": _cnotices.current(*nk)["version"],
                                                    "acked": PROV["acks"].get(f"{nk[0]}.{nk[1]}") == _cnotices.current(*nk)["version"]},
@@ -1377,6 +1388,7 @@ def _pg_gate(route, model):
     row = next((r for r in view["routes"] if r["id"] == route), None)
     if row is None:
         return _pg_route_error("invalid", route)
+    model = _cmodels.canonical(route, model)       # claude.cli 의 예전 별칭(haiku·sonnet·opus)도 단계로 받는다
     if model is not None and not any(m["id"] == model for m in row["models"]):
         return 409, {"error": "invalid", "message": "경로 지정 값이 올바르지 않습니다: options.model", "field": "options.model", "route": route}
     if row["gate"]["reason"] == "adapter_missing":

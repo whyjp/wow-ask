@@ -22,7 +22,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
-from wask.connect import errors, gate, models, notices, routes, selection
+from wask.connect import errors, gate, model_directory, model_tiers, models, notices, routes, selection
 from wask.connect.errors import ConnectError
 from wask.connect.gate import GateResult
 from wask.connect.routes import Route
@@ -30,6 +30,7 @@ from wask.connect.status import AuthContext, BaseAuth, RouteStatus, StatusCache
 
 _UNSET = object()
 CLAUDE_CLI = "claude.cli"
+SIG_NO_MODEL = "~default"       # 답 캐시 서명의 모델 자리: 모델을 해석하지 못했거나 기본이라 모델 인자 없이 실행한다(단계 이름이 아니다)
 FAKE_CACHE_ID = "fake"          # --fake 가짜 runner 의 경로 id(서비스의 FAKE_ROUTE_ID 와 같은 값)
 POLL_S = 5.0          # 터미널 로그인·로그아웃 뒤 상태 명령을 다시 돌리는 간격(36e 5.5)
 POLL_MAX_S = 300.0    # 그 상한(5분)
@@ -45,6 +46,8 @@ class Resolved:
     cache_route: str            # cache_route(cache_id, model). 답 캐시 조회·저장에 그대로 쓴다
     ask_fn: Callable            # claude_runner.ask 와 같은 키워드를 받는 함수
     gate: GateResult | None
+    tier: str | None = None             # 고른 모델 단계(default·light·medium·high). 고정 표 Route 와 정적 스냅샷은 None
+    resolution: dict | None = None      # 단계를 모델로 푼 결과 {model, label, source, stale}(트레이스·진단용)
 
 
 @dataclass(frozen=True)
@@ -112,7 +115,8 @@ def _refuse(kind: str) -> Callable:
 class ConnectRuntime:
     def __init__(self, settings=None, paths=None, *, cache_route: Callable, defaults: RunDefaults = RunDefaults(),
                  clock=time.time, environ=None, src_dir: Path | None = None, fake_ask: Callable | None = None,
-                 status: StatusCache | None = None, auth_context: AuthContext | None = None, runner=None):
+                 status: StatusCache | None = None, auth_context: AuthContext | None = None, runner=None,
+                 model_dir: model_directory.ModelDirectory | None = None):
         self.settings = settings                    # SettingsStore(없으면 선택 없음으로 본다)
         self.paths = paths
         self.cache_route_fn = cache_route
@@ -134,6 +138,11 @@ class ConnectRuntime:
         if getattr(self.ctx, "status_cache", None) is None:      # 로그인 뒤 확정한 상태를 쓰는 공급자(agy)가 같은 캐시를 쓴다
             self.ctx.status_cache = self.status
         self.runner = runner                        # claude_runner 모듈(시험 주입). None 이면 지연 import
+        if model_dir is None:                       # 단계 → 모델 해석(제공자 목록 조회·저장). 시험은 가짜 조회 함수를 담은 인스턴스를 준다
+            settings_path = getattr(paths, "settings", None)
+            model_dir = model_directory.ModelDirectory(
+                self._list_models, cache_path=Path(settings_path).with_name(model_directory.CACHE_FILE) if settings_path else None, clock=clock)
+        self.model_dir = model_dir
         self._auth: dict = {}
         self.poll_s, self.poll_max_s = POLL_S, POLL_MAX_S        # 터미널 로그인·로그아웃 뒤 상태 재확인 간격과 상한(36e 5.5)
         self._poll_gen: dict = {}                                  # Route → 세대 번호(새 폴링이 이전 폴링을 끝낸다)
@@ -202,39 +211,81 @@ class ConnectRuntime:
             return a
 
     def _model_for(self, route: Route, doc: dict):
+        """고른 모델 단계(기억된 값, 없으면 기본 단계). 고정 표 Route(claude.oauth)는 모델 id. 구체 모델은 `_resolution` 이 푼다."""
         sel = selection.current(doc)
         if route.id in sel["models"]:
             return sel["models"][route.id]
-        if route.id == CLAUDE_CLI:
-            return self.defaults.model                  # 서비스 --model(기본 haiku). 선택에 모델이 있으면 그것이 우선
         return models.default_model(route.id)
+
+    def _resolution(self, route_id: str, tier) -> model_tiers.Resolution:
+        """단계 → 실행할 모델(기다리지 않는다: 지금 있는 목록으로 풀고, 없으면 모델 인자 없음). 기본 단계의 서비스 `--model` 은 규칙 표가 정한다."""
+        if not model_tiers.tiered(route_id):
+            return model_tiers.Resolution(tier, None, model_tiers.SRC_FIXED)
+        sd = self.defaults.model if model_tiers.RULES[route_id].service_default else None
+        try:
+            return self.model_dir.resolve(route_id, tier, sd)
+        except Exception:            # 해석 실패가 질의를 막지 않는다
+            return model_tiers.Resolution(None, None, model_tiers.SRC_FALLBACK, True)
+
+    def _sig_model(self, route_id: str, model):
+        """답 캐시 서명의 모델 자리. 해석한 모델 id(모델이 갱신되면 바뀐다). 목록형 Route 에서 해석하지 못했거나 기본이면 `~default`(단계 이름이 아니다)."""
+        if model is None and model_tiers.is_listing(route_id):
+            return SIG_NO_MODEL
+        return model
+
+    def _list_models(self, route_id: str, args: tuple):
+        """목록형 Route 의 읽기 전용 목록 명령을 실행해 출력을 돌려준다(실패는 None). 찾기·자식 환경(인증 변수 제거)·Job Object 는 그 Route 의 인증 공급자가
+        가진 locator·spawner 를 그대로 쓴다(질의 경로와 같은 규칙: `.cmd` 설치 거부, 명령줄 상한). 모델 호출도 로그인도 없다."""
+        if routes.adapter_missing(route_id):
+            return None
+        a = self.auth(route_id)
+        loc, sp = getattr(a, "locator", None), getattr(a, "spawner", None)
+        if loc is None or sp is None:
+            return None
+        located = loc.find()
+        if located is None or not located.query_ok:
+            return None
+        import subprocess
+        from wask.connect import jobobj
+        try:
+            res = sp.run([*located.argv, *args], capture_output=True, timeout=model_directory.LIST_TIMEOUT_S, stdin=subprocess.DEVNULL,
+                         text=True, encoding="utf-8", errors="replace", creationflags=jobobj.CREATE_NO_WINDOW)
+        except Exception:        # 시간 초과·실행 거부·OS 오류: 목록을 받지 못했다
+            return None
+        out = getattr(res, "stdout", None)
+        return out if getattr(res, "returncode", 1) == 0 and isinstance(out, str) else None
 
     # ---------- 질의 경로 ----------
     def resolve(self, route: str | None = None, model=_UNSET) -> Resolved:
-        """route·model 을 지정하지 않으면 활성 선택(없으면 claude.cli). 지정한 Route 가 없으면 ConnectError(404 unknown_route),
-        지정한 모델이 카탈로그 밖이면 ConnectError(422 invalid). 추론 전 Gate 실패는 예외가 아니라 Resolved.gate 와 거부 ask 함수다."""
+        """route·model 을 지정하지 않으면 활성 선택(없으면 claude.cli). model 은 모델 **단계**다(claude.cli 는 예전 별칭 haiku·sonnet·opus 도 받아 단계로 옮긴다).
+        지정한 Route 가 없으면 ConnectError(404 unknown_route), 지정한 모델이 선택지 밖이면 ConnectError(422 invalid). 단계는 `_resolution` 으로 구체 모델이 되어
+        `Resolved.model`·서명·실행기에 들어간다. 추론 전 Gate 실패는 예외가 아니라 Resolved.gate 와 거부 ask 함수다."""
         doc = self._doc()
         rid = route if route is not None else (selection.current(doc)["route"] or routes.DEFAULT_ROUTE)
         r = routes.get(rid)
         if r is None:
             raise ConnectError(404, "unknown_route")
         if model is _UNSET:
-            m = self._model_for(r, doc)
+            tier = self._model_for(r, doc)
         else:
-            if not models.valid_model(r.id, model):
+            tier = models.canonical(r.id, model)
+            if not models.valid_model(r.id, tier):
                 raise ConnectError(422, "invalid")
-            m = model
+        rs = self._resolution(r.id, tier)
+        m = rs.model
         g = self._infer_gate(r, doc)
         if g.passed and route is None and not routes.selectable(r):    # 활성 선택인데 활성 경로로 고를 수 없는 Route(관문 전)
             g = GateResult(False, errors.POLICY_BLOCKED, {"cause": "not_eligible"})
+        sig_m = self._sig_model(r.id, m)
         if self.fake_ask is not None:
-            cr, fn = self.cache_route_fn(FAKE_CACHE_ID, m), self.fake_ask
+            cr, fn = self.cache_route_fn(FAKE_CACHE_ID, sig_m), self.fake_ask
         else:
-            cr = self.cache_route_fn(self.cache_id(r), m)
+            cr = self.cache_route_fn(self.cache_id(r), sig_m)
             fn = self._ask_fn(r, m)
         if not g.passed:
             fn = _refuse(g.reason)
-        return Resolved(route=r, model=m, cache_route=cr, ask_fn=fn, gate=g)
+        return Resolved(route=r, model=m, cache_route=cr, ask_fn=fn, gate=g,
+                        tier=tier if model_tiers.tiered(r.id) else None, resolution=rs.view())
 
     def _infer_gate(self, r: Route, doc: dict) -> GateResult:
         """매 추론 전 Gate(2.4). `resolve` 와 `readiness` 가 같은 계산을 쓴다(selectable 은 보지 않는다, A-17)."""
@@ -416,7 +467,7 @@ class ConnectRuntime:
                 "id": r.id, "provider": r.provider, "label": r.label, "auth": r.auth, "policy": r.policy,
                 "selectable": routes.selectable(r) and r.id not in disabled and r.id not in unavail, "badges": routes.badges(r, r.id == active),
                 "status": st.view(), "gate": g.view() if g.reason != "notice_required" else {"passed": True, "reason": None},
-                "models": models.view(r.id), "model": m,
+                "models": models.view(r.id, self._resolution), "model": m,
                 "login": {"kind": routes.login_kind(r), "in_progress": busy or st.state == "logging_in"},
                 "notice": None if nk is None else {"group": nk[0], "key": nk[1], "version": notices.current(*nk)["version"],
                                                    "acked": notices.acked(doc, *nk)},
@@ -442,7 +493,9 @@ class ConnectRuntime:
         if routes.get(route_id) is None:
             raise ConnectError(404, "unknown_route")
         self._refuse_unavailable(route_id)
-        return self.status.check(route_id, self.auth(route_id), force=True)
+        st = self.status.check(route_id, self.auth(route_id), force=True)
+        self._refresh_models(route_id)
+        return st
 
     def start_background_checks(self) -> threading.Thread:
         """서비스 시작 때 상태 확인 한 번(모델 호출 없음, agy 제외, A-21)."""
@@ -456,12 +509,25 @@ class ConnectRuntime:
                     pass
         t = threading.Thread(target=run, name="wask-connect-status", daemon=True)
         t.start()
+        self.model_dir.start([r.id for r in routes.ROUTES if r.id not in self.disabled() and not routes.adapter_missing(r.id)])   # 모델 목록도 백그라운드로(질의를 막지 않는다)
         return t
+
+    def _refresh_models(self, route_id: str, only_if_missing: bool = False) -> None:
+        """사용자의 명시 동작(선택·연결 확인)에서만 목록을 동기로 한 번 받는다(최대 `LIST_TIMEOUT_S`). 실패해도 예외를 내지 않는다.
+        only_if_missing 이면 아직 받은 목록이 없을 때만(선택은 이미 있는 목록을 다시 받지 않는다)."""
+        if not model_tiers.is_listing(route_id) or routes.adapter_missing(route_id) or route_id in self.disabled():
+            return
+        try:
+            if not only_if_missing or not self.model_dir.entries(route_id):
+                self.model_dir.refresh(route_id)
+        except Exception:
+            pass
 
     def select(self, route_id, model, rev) -> dict:
         if self.settings is None:
             raise ConnectError(404, "unavailable")
         doc, changed = selection.apply(self.settings, route_id, model, rev, self.disabled(), self.unavailable())
+        self._refresh_models(route_id, only_if_missing=True)
         sel = selection.current(doc)
         return {"schema": 1, "selection": {"route": sel["route"], "model": sel["models"].get(sel["route"])},
                 "rev": doc["rev"], "_changed": changed}

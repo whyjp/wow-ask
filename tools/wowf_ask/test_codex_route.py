@@ -25,6 +25,7 @@ import wask.service as sv  # noqa: E402
 from wask.connect import codex_auth, errors, gate, notices, routes, selection  # noqa: E402
 from wask.connect.errors import ConnectError
 from wask.connect.runtime import ConnectRuntime  # noqa: E402
+from wask.connect.model_directory import ModelDirectory  # noqa: E402
 from wask.connect.selection import GateRejected  # noqa: E402
 from wask.settings_store import SettingsStore  # noqa: E402
 from test_service import BASE_Q  # noqa: E402
@@ -58,6 +59,7 @@ def runtime(st, **kw):
     kw.setdefault("cache_route", sv.cache_route)
     kw.setdefault("environ", {})
     kw.setdefault("runner", cr)
+    kw.setdefault("model_dir", ModelDirectory(None))        # 목록 조회 없음(시험이 벤더 CLI 를 띄우지 않게)
     return ConnectRuntime(st, None, **kw)
 
 

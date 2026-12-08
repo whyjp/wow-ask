@@ -69,7 +69,7 @@ class RunRequest:
     tools: tuple[str, ...]     # 정규 도구 이름 허용 목록(mcp__<서버>__<도구>, WebSearch, WebFetch)
     mcp_servers: tuple[McpServer, ...]
     schema: dict | None        # SCHEMA / FAST_SCHEMA / SALVAGE_SCHEMA / VERIFY_SCHEMA
-    model: str | None          # 설정의 모델 id. None 이면 경로 기본값
+    model: str | None          # 단계를 질의 때 푼 구체 모델(별칭 포함). None 이면 모델 인자를 붙이지 않는다(제공자 기본, 36e 2.5)
     tier: str                  # deep | fast | salvage | verify
     max_turns: int | None
     budget_usd: float | None
@@ -150,7 +150,7 @@ class Executor(Protocol):
 | 도구 목록 | `--tools` + `--allowedTools`(987-996) | `RunRequest.tools` | 넣고 빼는 논리(987-991)는 하네스의 `select_tools()`, 플래그 변환은 어댑터 |
 | MCP 서버 | `--mcp-config` JSON + `--strict-mcp-config`(793-799) | `RunRequest.mcp_servers` | JSON 형식과 플래그는 어댑터. 어떤 서버를 붙일지(46-54, 787-799 앞부분)는 하네스 |
 | 구조화 출력 | `--json-schema`(838, 1001) | `RunRequest.schema` | 플래그와 `StructuredOutput` 재시도 해석은 어댑터 |
-| 모델 | `--model haiku`(45) | `RunRequest.model` | 별칭과 경로별 기본 모델 표는 어댑터 |
+| 모델 | `--model haiku`(45) | `RunRequest.model` | 모델은 단계(`default`·`light`·`medium`·`high`)로 고르고 구체 모델은 연결 계층이 질의 때 정해 넣는다(36e 2.5). 어댑터는 `None` 이면 인자를 붙이지 않는다 |
 | 턴·예산 | `--max-turns`, `--max-budget-usd`(839, 1002-1006) | `max_turns`, `budget_usd` | 플래그는 어댑터. 지원하지 않는 CLI 는 하드 상한에 맡긴다 |
 | 제한시간 | `timeout`(하드 상한), `stall_limits`(워치독), 환경 변수 `MCP_TOOL_TIMEOUT`(1919, 2367) | 하드 상한·워치독은 하네스, `tool_timeout_s` | 환경 변수 이름은 어댑터 |
 | 취소 | `proc_holder` 의 Popen 과 `.kill()`(1898, `service.py` 1346-1355) | `CancelToken` | 프로세스 트리 종료는 어댑터(36b 7절) |
@@ -259,7 +259,7 @@ docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남
 현재 `[관찰, main 20b1970]`:
 
 - 키: `claude_runner.cache_key` 는 의도, 진영, 종족, 직업, 레벨 구간, 지역, 이력·스레드·페르소나 지문, 질문 해시로 만든다. 반환값은 그대로이고 경로와 모델은 키에 없다. 한 키에 항목이 하나라서 다른 경로·모델로 새로 만든 답은 같은 키의 항목을 덮는다.
-- 서명: `service.answer_sig` 는 `경로|모델|cache_sig` 다(`cache_sig` 는 개인 상태: 레벨, 경험치 구간, 특성, 지역). `경로|모델` 은 `service.cache_route` 가 만든다. None 과 빈 문자열은 `-` 하나로 모으고, 값은 자르지 않으며, `|` 가 든 값은 `ValueError` 다. 실제 실행의 경로 id 는 `claude_cli`(`ClaudeCliExecutor.route_id`)이고 `--fake` 는 `fake`(`FAKE_ROUTE_ID`)다. 조회(`Cache.get`)와 저장 두 곳(단일 답, 1Q-N답의 deep 답)이 같은 `answer_sig` 를 쓴다.
+- 서명: `service.answer_sig` 는 `경로|모델|cache_sig` 다(모델 자리는 단계를 푼 구체 모델이고 목록형 Route 에서 해석하지 못했거나 기본 단계면 `~default` 다, 36e 2.5)(`cache_sig` 는 개인 상태: 레벨, 경험치 구간, 특성, 지역). `경로|모델` 은 `service.cache_route` 가 만든다. None 과 빈 문자열은 `-` 하나로 모으고, 값은 자르지 않으며, `|` 가 든 값은 `ValueError` 다. 실제 실행의 경로 id 는 `claude_cli`(`ClaudeCliExecutor.route_id`)이고 `--fake` 는 `fake`(`FAKE_ROUTE_ID`)다. 조회(`Cache.get`)와 저장 두 곳(단일 답, 1Q-N답의 deep 답)이 같은 `answer_sig` 를 쓴다.
 - 지문: `service.compute_cache_epoch` 는 `CACHE_SCHEMA`(2), `EPOCH_FILES`(33개 파일의 이름과 바이트, `categories.py` 를 포함한다), `EPOCH_SERVICE_NAMES`(24개: `service.py` 안에서 저장 전 답을 바꾸는 함수·메서드·상수의 원문, AST 로 찾은 구간), 로컬 DB 파일의 크기와 수정 시각, 위키 페이지의 최신 수정 시각을 해시한다. 어느 쪽에도 넣지 않은 모듈은 `EPOCH_EXCLUDED`(23개, 이유를 단다)에 있다.
 - 시험: `test_cache_route.py`(`RouteSigTest`, `ServiceCachePathTest`, `EpochMaterialTest`). 패키지의 모든 모듈이 `EPOCH_FILES` 와 `EPOCH_EXCLUDED` 중 한 곳에만 있는지, 재료 파일과 `service.EPOCH_SERVICE_NAMES` 의 함수가 참조하는 모듈이 분류돼 있는지 검사한다.
 
