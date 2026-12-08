@@ -140,6 +140,34 @@ class SpillReplayTest(unittest.TestCase):
         self.assertEqual((end["body"], end["body_kind"]), (BODY, "full"))
         self.assertFalse(next(e for e in events if e["type"] == "final")["is_error"])
 
+    def run_lines(self, h, lines):
+        stream = h.home / "stream.jsonl"
+        stream.write_text("".join(json.dumps(d, ensure_ascii=False) + "\n" for d in lines), encoding="utf-8")
+
+        def popen(argv, **kw):
+            return subprocess.Popen([sys.executable, "-c", "import sys; sys.stdout.write(open(sys.argv[1], encoding='utf-8').read())", str(stream)], **kw)
+        events = []
+        ex = AgyCliExecutor(popen, web_mcp=WEB_MCP, spill_root=h.root, heartbeat_s=None)
+        res = ex.run(RunRequest(system="SYS", prompt="질문", tools=("WebFetch",), schema=SCHEMA, tier="deep"), events.append, CancelToken())
+        return res, [e for e in events if e["type"] not in ("heartbeat", "mark")]
+
+    def test_the_executor_emits_the_pending_end_before_final_when_the_result_follows_at_once(self):
+        h = Home(self)
+        h.spill()
+        res, evs = self.run_lines(h, [d for d in h.lines() if not (d.get("step_update") and d["step_update"]["step_index"] >= 3)])
+        self.assertEqual(res.end, "completed")
+        self.assertEqual([e["type"] for e in evs], ["session", "tool_start", "tool_end", "final"])
+        self.assertEqual(evs[2]["body"], BODY)
+
+    def test_the_executor_emits_the_pending_end_when_the_stream_ends_without_a_result(self):
+        h = Home(self)
+        h.spill()
+        res, evs = self.run_lines(h, [d for d in h.lines() if not (d.get("step_update") and d["step_update"]["step_index"] >= 3)
+                                      and agy_cli.event_kind(d) != "result"])
+        self.assertEqual((res.end, res.error.message[:9]), ("error", "no result"))
+        self.assertEqual([e["type"] for e in evs], ["session", "tool_start", "tool_end"])
+        self.assertEqual(evs[2]["body"], BODY)
+
     def test_the_pending_end_comes_before_final_when_the_result_follows_at_once(self):
         h = Home(self)
         h.spill()
