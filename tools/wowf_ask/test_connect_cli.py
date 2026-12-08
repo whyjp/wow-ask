@@ -26,6 +26,7 @@ import wask.service as sv  # noqa: E402
 from wask.connect import child_env, claude_cli_auth, cli_locate, errors, jobobj, spawn, terminal  # noqa: E402
 from wask.connect.errors import ConnectError  # noqa: E402
 from wask.connect.runtime import ConnectRuntime  # noqa: E402
+from wask.connect.model_directory import ModelDirectory  # noqa: E402
 from wask.connect.status import AuthContext, RouteStatus, StatusCache  # noqa: E402
 from wask.executors.base import CancelToken  # noqa: E402
 from wask.executors.claude_cli import ClaudeCliExecutor, join_reapers  # noqa: E402
@@ -712,7 +713,7 @@ class RuntimeWiringTest(unittest.TestCase):
 
     def runtime(self, scenario, env=None, extra=()):
         a, ctx = make(scenario, env=env, extra=extra)
-        return ConnectRuntime(None, None, cache_route=sv.cache_route, environ=ctx.environ, auth_context=ctx), ctx
+        return ConnectRuntime(None, None, cache_route=sv.cache_route, environ=ctx.environ, auth_context=ctx, model_dir=ModelDirectory(None)), ctx
 
     def test_spawn_kw_is_filled_from_the_built_context(self):
         rt, ctx = self.runtime("logged_in")
@@ -740,7 +741,7 @@ class RuntimeWiringTest(unittest.TestCase):
 
     def test_login_through_the_runtime_is_a_web_flow_started_once(self):
         a, ctx = make("login_hang", terminal_fn=no_terminal)
-        rt = ConnectRuntime(None, None, cache_route=sv.cache_route, environ=ctx.environ, auth_context=ctx)
+        rt = ConnectRuntime(None, None, cache_route=sv.cache_route, environ=ctx.environ, auth_context=ctx, model_dir=ModelDirectory(None))
         card = lambda: [r for r in rt.providers_view()["routes"] if r["id"] == "claude.cli"][0]   # noqa: E731
         self.assertEqual(card()["login"]["kind"], "browser")
         auth = rt.auth("claude.cli")

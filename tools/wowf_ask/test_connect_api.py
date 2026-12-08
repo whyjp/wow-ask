@@ -23,6 +23,7 @@ from wask.connect import notices, selection  # noqa: E402
 from wask.connect.api import ConnectApi  # noqa: E402
 from wask.connect.errors import ConnectError  # noqa: E402
 from wask.connect.runtime import ConnectRuntime  # noqa: E402
+from wask.connect.model_directory import ModelDirectory  # noqa: E402
 from wask.connect.status import BaseAuth, RouteStatus  # noqa: E402
 from wask.settings_store import SettingsStore  # noqa: E402
 from test_write_security import CASES, StubSvc, no_cors, request  # noqa: E402
@@ -99,7 +100,7 @@ class Env:
         self.srv.settings = self.store
         self.srv.audit = AuditLog(self.tmp / "audit.jsonl")
         self.srv.guard.limiter = wg.RateLimiter(__import__("time").monotonic)
-        self.rt = ConnectRuntime(self.store, None, cache_route=sv.cache_route, environ={}, runner=tc.GuardRunner())
+        self.rt = ConnectRuntime(self.store, None, cache_route=sv.cache_route, environ={}, runner=tc.GuardRunner(), model_dir=ModelDirectory(None))
         self.rt.poll_max_s = 0          # 터미널 로그인 뒤 폴링 스레드를 띄우지 않는다(공유 기록 FakeAuth.calls 가 다른 사례로 새지 않게)
         for rid in ("claude.cli", "claude.oauth"):
             a = FakeAuth(self.rt.ctx)

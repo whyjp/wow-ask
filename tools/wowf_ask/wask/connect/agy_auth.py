@@ -123,6 +123,15 @@ class AgyAuth(BaseAuth):
         return float(c()) if callable(c) else float(c)
 
     @property
+    def locator(self):
+        """agy 를 찾는 객체(연결되지 않은 컨텍스트면 None). 모델 목록 조회(`models`)가 같은 찾기·생성 규칙을 쓴다."""
+        return self._loc
+
+    @property
+    def spawner(self):
+        return self._sp
+
+    @property
     def popen(self):
         """실행기가 쓸 생성 래퍼(자식 환경에서 인증 변수를 빼고 job 에 넣는다). 연결되지 않았으면 None."""
         return self._sp.popen if self._sp is not None else None

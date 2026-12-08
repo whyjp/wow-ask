@@ -542,7 +542,8 @@ class Entrance:
         except Exception:               # 요약 실패가 질의를 막지 않는다
             summary = None
         rid = getattr(getattr(route, "route", None), "id", None)
-        summary = {**(summary or {}), "route": rid, "model": getattr(route, "model", None), "pinned": target is not None}
+        summary = {**(summary or {}), "route": rid, "model": getattr(route, "model", None), "pinned": target is not None,
+                   "tier": getattr(route, "tier", None), "model_source": (getattr(route, "resolution", None) or {}).get("source")}
         tr.begin(qid, summary)
         return dataclasses.replace(route, ask_fn=tr.tap(qid, route.ask_fn))
 

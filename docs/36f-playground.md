@@ -143,7 +143,7 @@
 - `session` 이 없거나 `null` 이면 새 세션을 만든다. `intent` 는 `ask`·`hunt`·`growth`. `text` 는 `ask` 에서만 필수이고 200자까지(하네스 상한과 같다).
 - `ctx` 가 없거나 `null` 이거나 빈 객체면 ctx 없는 질의다(2.4). 보낸 `ctx` 의 값은 하네스 검증 규칙을 그대로 따른다(토큰 `^[A-Za-z_]{2,20}$`, 레벨 1~100). 메타는 `zone`, `subzone`, `xp`, `spec` 만 받는다(좌표·퀘스트·장비는 받지 않는다) `[설계 판단]` P-02.
 - `options.local_data`(boolean, 기본 `true`)는 이 서비스에 이미 있는 로컬 데이터(데이터 팩의 로컬 DB와 수집 기억, `wowlocal` 도구)를 이 질의에서 쓸지다. `false` 면 입구가 실행 함수 호출에서 `wowlocal` 설정(`local_mcp`)을 빼서 그 도구도, 그 서버가 필요한 사전 조회도 붙지 않고, 응답의 `tools` 에서 `wowlocal` 은 `active=false`(이유 "이 질문에서 로컬 데이터 사용을 껐습니다")다. 위키·웹 DB·웹 검색과 답 뒤처리(이름 링크, 근거 검증)는 그대로다. 답 캐시 서명에 도구 구성이 없으므로 `false` 인 질의는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다. 로컬 데이터가 없는 서비스에서는 `true`·`false` 모두 결과가 같다. boolean 이 아니면 400 `bad_query`(`field=options.local_data`) `[설계 판단]` P-32.
-- `options.route`(문자열, `routes` 매니페스트의 id)와 `options.model`(문자열, 그 경로 카탈로그의 모델 id)은 `null` 이거나 없으면 설정의 활성 선택으로 간다. `model` 만 있고 `route` 가 없으면 400 `bad_query`(`field=options.model`)다. 경로를 지정한 질의의 처리는 3.4.
+- `options.route`(문자열, `routes` 매니페스트의 id)와 `options.model`(문자열, 모델 **단계** id `default`·`light`·`medium`·`high`. `claude.cli` 는 예전 별칭 `haiku`·`sonnet`·`opus` 도 받아 단계로 옮긴다)은 `null` 이거나 없으면 설정의 활성 선택으로 간다. `model` 만 있고 `route` 가 없으면 400 `bad_query`(`field=options.model`)다. 경로를 지정한 질의의 처리는 3.4.
 
 응답 202: `{"qid": "PL0K7Q-001", "session": "PL0K7Q", "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": null, "tools": [...2.8 의 표...]}`. `ctx_label` 은 ctx 없는 질의에서 `null`, `ctx` 를 보낸 질의에서 "가정 캐릭터(게임 정보 아님): 종족 Human, 진영 Alliance, 직업 WARRIOR, 레벨 60" 꼴의 문장이다. 결과는 SSE 와 `GET /api/query/<qid>` 로 받는다. `status` 는 접수 직후 질의 기록의 상태다(`queued`, 답 캐시 적중이면 `done`) P-29.
 
@@ -269,7 +269,7 @@
 ### 3.4 같은 질문을 다른 제공자로 다시 묻기 (선택)
 
 - 기록 상세에 "다른 제공자로 다시 묻기" 버튼. 같은 텍스트·컨텍스트로 새 질의를 만들고 `options.route`(경로 id)와 `options.model` 을 지정한다. 결과 두 개를 나란히 보인다(줄, 신뢰도, 시간, 비용, 도구 수).
-- 서비스의 `ask_fn` 은 하나이고 경로별 실행 함수는 연결 계층이 만든다 `[관찰]`. `wask/connect/runtime.py` 의 `ConnectRuntime.resolve(route=None, model=None) -> Resolved(route, model, cache_route, ask_fn, gate)` 를 입구가 부른다. 입구는 `options.route`(와 `options.model`)가 있으면 접수 때 `resolve(route, model)` 스냅샷을 한 번 잡아 `Job.route` 에 넣는다(`model` 이 없으면 그 경로의 선택·기본 모델). tap 래퍼는 그 스냅샷의 `Resolved.ask_fn(q, **kw)` 에 붙는다. 접수 뒤 선택·상태가 바뀌어도 그 질의는 그 경로·모델로 실행된다(P-24).
+- 서비스의 `ask_fn` 은 하나이고 경로별 실행 함수는 연결 계층이 만든다 `[관찰]`. `wask/connect/runtime.py` 의 `ConnectRuntime.resolve(route=None, model=None) -> Resolved(route, model, cache_route, ask_fn, gate)` 를 입구가 부른다. 입구는 `options.route`(와 `options.model`)가 있으면 접수 때 `resolve(route, model)` 스냅샷을 한 번 잡아 `Job.route` 에 넣는다(`model` 이 없으면 그 경로의 선택·기본 단계. 단계는 접수 때 제공자 목록으로 구체 모델이 되고 목록이 없으면 모델 인자 없이 실행한다, 36e 2.5). tap 래퍼는 그 스냅샷의 `Resolved.ask_fn(q, **kw)` 에 붙는다. 접수 뒤 선택·상태가 바뀌어도 그 질의는 그 경로·모델로 실행된다(P-24).
 - 거부는 세션·질의 ID·기록을 만들기 전에 끝난다. 순서: 요청 형식(400) → 멈춤·같은 세션 진행 중·대기 상한 → 첫 실행 가드(`ready=false` 면 409 `setup_required`, 지정 질의에도 같다) → 경로 해석과 매 추론 전 Gate. 코드 표:
 
 | 상태 | `error` | 뜻 |
@@ -278,7 +278,7 @@
 | 400 | `invalid`(`field=options.route`) | `routes` 매니페스트에 없는 경로 id |
 | 409 | `setup_required`(`reason`) | 활성 선택의 준비 상태가 거짓(36e `setup.reason`: `no_selection`, `logged_out`, `not_installed` 등) |
 | 409 | `route_unsupported` | 연결 계층이 없는 서비스(가짜 실행기·헤드리스)에서 경로를 지정했다 |
-| 409 | `invalid`(`field=options.model`, `route`) | 그 경로 카탈로그에 없는 모델 |
+| 409 | `invalid`(`field=options.model`, `route`) | 그 경로의 단계 id 가 아닌 값 |
 | 409 | `adapter_missing`, `policy_blocked`, `cli_missing`, `cli_version_unsupported`, `auth_required`(`route`) | 매 추론 전 Gate 거부. 36e 2.3 의 분류 코드를 그대로 쓴다 |
 | 409 | `notice_required`(`route`, `notice{group, key, version}`) | 고지 확인이 없거나 문안 버전이 낡았다(Gate 는 `policy_blocked` 와 고지 정보를 함께 주고 입구가 이렇게 말한다) |
 

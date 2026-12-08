@@ -90,8 +90,15 @@
   // 고를 수 있지만 보내면 서버가 거부할 수 있는 상태
   const routeWarn = (r, cr) => (r.selectable === true && (BAD_STATES.indexOf(r.status && r.status.state) >= 0 || (cr && cr.ready === false))
     ? '이 경로는 지금 상태에서 질문을 거부할 수 있습니다.' : '');
+  // 단계가 가리키는 모델 이름(제공자 기본이면 그 사실만, 고정 표 경로는 모델 id)
+  function resolvedText(x) {
+    if (!x || typeof x !== 'object') return '';
+    if (x.source === 'fixed') return str(x.model);
+    if (x.source === 'default' || x.source === 'fallback' || !x.model) return '제공자 기본';
+    return str(x.label) || str(x.model);
+  }
   function modelList(models) {
-    return arr(models).map((m) => ({ id: m && typeof m.id === 'string' ? m.id : null, label: str(m && m.label) || str(m && m.id) || 'CLI 기본', def: !!(m && m.default) }));
+    return arr(models).map((m) => ({ id: m && typeof m.id === 'string' ? m.id : null, label: str(m && m.label) || str(m && m.id) || '기본', def: !!(m && m.default), res: resolvedText(m && m.resolved) }));
   }
   // 고를 수 있는지는 서버가 준 selectable 하나만 본다. providers 가 없으면(404 등) capabilities.connect.routes 의 ready 로 대신한다.
   function routeChoices(prov, connect) {
@@ -541,7 +548,7 @@
     e.route.value = S.route;
     const c = S.route ? S.choices.find((x) => x.id === S.route) : null;
     if (c && c.models.length) {
-      e.model.replaceChildren(...c.models.map((m) => h('option', { value: m.id === null ? '' : m.id, text: `${m.label}${m.id ? `(${m.id})` : ''}` })));
+      e.model.replaceChildren(...c.models.map((m) => h('option', { value: m.id === null ? '' : m.id, text: `${m.label}${m.res ? ` · ${m.res}` : ''}` })));
       e.model.value = S.model === null ? '' : S.model;
       e.model.disabled = c.models.length < 2;
     } else {
