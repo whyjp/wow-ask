@@ -143,7 +143,7 @@
 - `session` 이 없거나 `null` 이면 새 세션을 만든다. `intent` 는 `ask`·`hunt`·`growth`. `text` 는 `ask` 에서만 필수이고 200자까지(하네스 상한과 같다).
 - `ctx` 가 없거나 `null` 이거나 빈 객체면 ctx 없는 질의다(2.4). 보낸 `ctx` 의 값은 하네스 검증 규칙을 그대로 따른다(토큰 `^[A-Za-z_]{2,20}$`, 레벨 1~100). 메타는 `zone`, `subzone`, `xp`, `spec` 만 받는다(좌표·퀘스트·장비는 받지 않는다) `[설계 판단]` P-02.
 - `options.local_data`(boolean, 기본 `true`)는 이 서비스에 이미 있는 로컬 데이터(데이터 팩의 로컬 DB와 수집 기억, `wowlocal` 도구)를 이 질의에서 쓸지다. `false` 면 입구가 실행 함수 호출에서 `wowlocal` 설정(`local_mcp`)을 빼서 그 도구도, 그 서버가 필요한 사전 조회도 붙지 않고, 응답의 `tools` 에서 `wowlocal` 은 `active=false`(이유 "이 질문에서 로컬 데이터 사용을 껐습니다")다. 위키·웹 DB·웹 검색과 답 뒤처리(이름 링크, 근거 검증)는 그대로다. 답 캐시 서명에 도구 구성이 없으므로 `false` 인 질의는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다. 로컬 데이터가 없는 서비스에서는 `true`·`false` 모두 결과가 같다. boolean 이 아니면 400 `bad_query`(`field=options.local_data`) `[설계 판단]` P-32.
-- `options.route`(문자열, `routes` 매니페스트의 id)와 `options.model`(문자열, 모델 **단계** id `default`·`light`·`medium`·`high`. `claude.cli` 는 예전 별칭 `haiku`·`sonnet`·`opus` 도 받아 단계로 옮긴다)은 `null` 이거나 없으면 설정의 활성 선택으로 간다. `model` 만 있고 `route` 가 없으면 400 `bad_query`(`field=options.model`)다. 경로를 지정한 질의의 처리는 3.4.
+- `options.route`(문자열, `routes` 매니페스트의 id)와 `options.model`(문자열, 모델 **단계** id `default`·`light`·`medium`·`high`. `claude.cli` 는 예전 별칭 `haiku`·`sonnet`·`opus` 도 받아 단계로 옮긴다)은 `null` 이거나 없으면 설정의 활성 선택으로 간다. `model` 만 있고 `route` 가 없으면 400 `bad_query`(`field=options.model`)다. `options.effort`(문자열, 추론 깊이 id `default`·`low`·`medium`·`high`·`xhigh` 중 그 경로가 지원하는 값)도 경로와 함께만 받고(없으면 `bad_query`, `field=options.effort`), 없거나 `null` 이면 그 경로의 기억된 깊이를 쓴다. 경로를 지정한 질의의 처리는 3.4.
 
 응답 202: `{"qid": "PL0K7Q-001", "session": "PL0K7Q", "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": null, "tools": [...2.8 의 표...]}`. `ctx_label` 은 ctx 없는 질의에서 `null`, `ctx` 를 보낸 질의에서 "가정 캐릭터(게임 정보 아님): 종족 Human, 진영 Alliance, 직업 WARRIOR, 레벨 60" 꼴의 문장이다. 결과는 SSE 와 `GET /api/query/<qid>` 로 받는다. `status` 는 접수 직후 질의 기록의 상태다(`queued`, 답 캐시 적중이면 `done`) P-29.
 
@@ -177,7 +177,7 @@
 
 ### 2.6 질의 이력과의 관계
 
-- playground 질의도 `QueryStore`·`queries.jsonl`·`costs.jsonl` 에 남는다(질문 원문 포함, 이 PC 로컬. `docs/privacy.md` 의 기존 범위와 같다) `[설계 판단]` P-21.
+- playground 질의도 `QueryStore`·`queries.jsonl`·`costs.jsonl` 에 남는다(질문 원문 포함, 이 PC 로컬. `docs/privacy.md` 의 기존 범위와 같다) `[설계 판단]` P-21. 경로 지정의 추론 깊이(`options.effort`)는 정해진 낱말 하나(`low` 등)라 감사 로그·트레이스 요약에 남아도 새 개인정보가 없다(요약에는 깊이와 해석 출처만 들어간다).
 - 구분은 질의 ID 접두 `PL0` 로 한다. `SUMMARY_KEYS`·`DETAIL_KEYS`·`PERSIST_KEYS` 를 고치지 않는다. 질문 이력 보기는 접두를 보고 `playground` 배지를 단다(`app.js` 세 줄 안팎) P-20.
 - 리포트(`GET /api/query/<qid>/report`)는 그대로 된다(같은 ID 모양).
 
@@ -274,11 +274,11 @@
 
 | 상태 | `error` | 뜻 |
 |---|---|---|
-| 400 | `bad_query`(`field=options.route`·`options.model`) | 값이 문자열이 아니거나, `model` 만 있고 `route` 가 없다 |
+| 400 | `bad_query`(`field=options.route`·`options.model`·`options.effort`) | 값이 문자열이 아니거나, `model`·`effort` 만 있고 `route` 가 없다 |
 | 400 | `invalid`(`field=options.route`) | `routes` 매니페스트에 없는 경로 id |
 | 409 | `setup_required`(`reason`) | 활성 선택의 준비 상태가 거짓(36e `setup.reason`: `no_selection`, `logged_out`, `not_installed` 등) |
 | 409 | `route_unsupported` | 연결 계층이 없는 서비스(가짜 실행기·헤드리스)에서 경로를 지정했다 |
-| 409 | `invalid`(`field=options.model`, `route`) | 그 경로의 단계 id 가 아닌 값 |
+| 409 | `invalid`(`field=options.model`·`options.effort`, `route`) | 그 경로의 단계 id·깊이 id 가 아닌 값(깊이를 모르는 경로의 `high` 포함) |
 | 409 | `adapter_missing`, `policy_blocked`, `cli_missing`, `cli_version_unsupported`, `auth_required`, `model_unresolved`(`route`) | 매 추론 전 Gate 거부. 36e 2.3 의 분류 코드를 그대로 쓴다 |
 | 409 | `notice_required`(`route`, `notice{group, key, version}`) | 고지 확인이 없거나 문안 버전이 낡았다(Gate 는 `policy_blocked` 와 고지 정보를 함께 주고 입구가 이렇게 말한다) |
 

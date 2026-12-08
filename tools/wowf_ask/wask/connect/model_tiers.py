@@ -8,13 +8,13 @@
 - 별칭형(`claude.cli`): 단계 → 별칭 고정 표. 조회하지 않는다(CLI 가 별칭을 최신 모델로 푼다).
 - 목록형(`codex.cli`, `gemini.agy`): 목록 명령 출력에서 id 를 읽고 `ID_RE` 로 (버전, 묶음 이름)을 뽑는다. 묶음 이름은 `GROUP_TIERS` 표로 단계에 대응하고,
   같은 단계에 대응하는 항목 중 버전이 가장 높은 것을 고른다(같으면 목록에서 먼저 나온 것). 표에 없는 묶음, 파싱 못 하는 줄, 숨김 항목은 무시한다.
-  codex 의 묶음은 계열(luna·sol·astra), agy 의 묶음은 추론 강도(low·medium·high)다.
+  codex 의 묶음은 계열(luna·sol·astra), agy 의 묶음은 계열(모델 크기)이고 id 접미사는 추론 깊이다(아래 두 축).
 - API 목록형(`claude.oauth`): Anthropic Models API(`GET /v1/models`)가 준 JSON 에서 id·display_name·created_at 을 읽는다. 계열(haiku·sonnet·opus)이 단계에 대응하고
   같은 계열 중 `created_at` 이 가장 늦은 것(둘 다 없으면 id 의 버전 숫자가 가장 높은 것)을 고른다. 목록 요청 자체는 이 모듈 밖이다(인증 공급자의 `list_models`).
   Messages API 는 모델 인자가 필수라(`requires_model`) 해석하지 못하면 "인자 없이 실행"이 불가능하다: 결과 종류는 `unresolved` 이고 런타임이 질의를 `model_unresolved` 로 거부한다.
 
 **두 축**(docs/36e 2.5): ① 모델 단계(크기) `default·light·medium·high` ② 추론 깊이 `default·low·medium·high·xhigh`. 둘은 독립이다.
-깊이를 거는 방법은 Route 마다 다르다(`Rule.effort_mode`): `param`(실행 인자로 넘긴다: codex `-c model_reasoning_effort`, claude `--effort`), `suffix`(모델 id 의
+깊이를 거는 방법은 Route 마다 다르다(`Rule.effort_mode`): `param`(실행 인자로 넘긴다: codex `-c model_reasoning_effort`), `suffix`(모델 id 의
 접미사가 깊이다: agy `gemini-<버전>-<계열>-<깊이>`. 이때 크기는 **계열**로 가른다), 없음(`claude.oauth`: 깊이 축을 내지 않는다). 깊이가 `default` 면
 아무것도 덮어쓰지 않는다(제공자 기본).
 

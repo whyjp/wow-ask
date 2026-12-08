@@ -191,10 +191,10 @@ class Route:
 |---|---|---|---|
 | `claude.cli` | 별칭형 | `light`=`haiku`, `medium`=`sonnet`, `high`=`opus` 별칭. 조회하지 않는다. 기본 단계는 서비스 `--model` | claude CLI 의 `--model` 별칭은 항상 최신 모델로 풀린다(도움말) `[관찰]` |
 | `codex.cli` | 목록형 | `codex debug models` 의 `visibility` 가 `list` 인 항목. slug `gpt-<버전>-<계열>` 에서 계열 `luna`=`light`, `sol`=`medium`, `astra`=`high` | 읽기 전용 명령, 로그인·모델 호출 없음 `[관찰]`. 같은 계열이 버전만 달리 여러 개 남아 있다(구형 포함) `[관찰]`. `terra` 계열과 표에 없는 계열은 어느 단계에도 넣지 않는다 |
-| `gemini.agy` | 목록형 | `agy models` 의 `<id>\t<표시명>` 줄. id `gemini-<버전>-<계열>-<강도>` 에서 강도 `low`=`light`, `medium`=`medium`, `high`=`high`. `xhigh` 는 어느 단계에도 넣지 않는다 | 읽기 전용 명령 `[관찰 agy 1.5.26]`. 진행 안내("Fetching available models...")는 stderr 로 나온다 `[관찰]` |
+| `gemini.agy` | 목록형 | `agy models` 의 `<id>\t<표시명>` 줄. id `gemini-<버전>-<계열>-<깊이>`: **계열이 모델 크기**이고 접미사 `low`·`medium`·`high`·`xhigh` 는 **추론 깊이**다(아래 추론 깊이 절). 계열이 하나뿐이면 모든 단계가 그 계열이고, 둘 이상이 되면 `RULES["gemini.agy"].group_tiers` 에 "계열: 단계" 를 더해 가른다(표에 없는 계열은 풀지 않아 제공자 기본) | 읽기 전용 명령 `[관찰 agy 1.5.26]`. 진행 안내("Fetching available models...")는 stderr 로 나온다 `[관찰]`. 지금 목록의 계열은 `hydrogen` 하나다 `[관찰]` |
 | `claude.oauth` | API 목록형 | Anthropic Models API(`GET /v1/models`) 응답의 `data[]`(`id`, `display_name`, `created_at`). id `claude-<계열>-<버전>[-<날짜>]` 또는 `claude-<버전>-<계열>[-<날짜>]` 에서 계열 `haiku`=`light`, `sonnet`=`medium`, `opus`=`high`. 표에 없는 계열(예: `fable`)은 어느 단계에도 넣지 않는다. 같은 계열 중 **`created_at` 이 가장 늦은 것**(어느 한쪽이라도 없거나 같으면 id 의 버전 숫자가 가장 높은 것). 기본 단계는 라이트 단계를 따른다 | 목록 요청은 인증 공급자의 `list_models(timeout)` 이 저장된 자격 증명으로 보내고 응답 본문만 돌려준다(토큰은 이 조회기 밖으로 나오지 않고 로그·예외 문구·캐시 파일에 남지 않는다). 이 빌드는 어댑터가 없어(`routes.ADAPTERS` False) 조회를 시도하지 않고 `unresolved` 로 둔다. 응답 필드 이름과 페이지 한도(`limit`), 구독 OAuth 토큰으로 이 요청이 허용되는지와 쓸 수 있는 모델은 `[미검증]`(K-04, 아침 O2 에서 확인) |
 
-목록형의 고르기(`model_tiers.pick`): 같은 단계에 대응하는 항목 중 **가장 최신**을 고른다. 항목에 출시 시각(`created_at`)이 있는 Route(`claude.oauth`)는 둘 다 시각이 있고 다르면 늦은 것, 아니면 **버전이 가장 높은 것**(숫자 비교, `6.2` > `6.1` > `6`)이고, 모두 같으면 목록에서 먼저 나온 것이다. 숨김 항목, 표에 없는 계열·강도, id 모양이 다른 줄은 무시한다. 새 버전이 나오면 표를 고치지 않아도 자동으로 고르고, 구형만 남으면 남은 것 중 최신을 고른다. **계열→단계 표**(`RULES[...].group_tiers`)는 제공자가 새 계열을 낼 때만 한 줄 고친다(`[미검증]`: 계열이 실제로 가볍다·깊다는 품질 차이는 호출로 확인하지 않았다. 이름과 제공자 설명 문구에서 정했다).
+목록형의 고르기(`model_tiers.pick`, 접미사형은 `pick_suffix`): 같은 단계에 대응하는 항목 중 **가장 최신**을 고른다. 항목에 출시 시각(`created_at`)이 있는 Route(`claude.oauth`)는 둘 다 시각이 있고 다르면 늦은 것, 아니면 **버전이 가장 높은 것**(숫자 비교, `6.2` > `6.1` > `6`)이고, 모두 같으면 목록에서 먼저 나온 것이다. 숨김 항목, 표에 없는 계열, id 모양이 다른 줄은 무시한다. 새 버전이 나오면 표를 고치지 않아도 자동으로 고르고, 구형만 남으면 남은 것 중 최신을 고른다. **계열→단계 표**(`RULES[...].group_tiers`)는 제공자가 새 계열을 낼 때만 한 줄 고친다(`[미검증]`: 계열이 실제로 가볍다·깊다는 품질 차이는 호출로 확인하지 않았다. 이름과 제공자 설명 문구에서 정했다).
 
 **조회·저장**(`wask/connect/model_directory.py` `ModelDirectory`):
 
@@ -212,7 +212,23 @@ class Route:
 - 활성 경로이면 준비 상태 `setup` 의 사유도 `model_unresolved` 다(로그인·고지 사유가 있으면 그것이 먼저). 목록을 받으면(백그라운드, 시작 때, `연결 확인`) 저절로 풀린다. 어댑터가 없는 동안은 `adapter_missing` 이 먼저이고 조회는 시도하지 않는다.
 - 제공자 쪽 목록 요청은 `BaseAuth.list_models(timeout) -> str | None`(기본 `None`) 로 주입한다. 인증 정보는 그 공급자의 기존 규칙(vault)을 따르고 이 계약은 토큰을 받거나 돌려주지 않는다.
 
-예전에 저장된 모델 값(`claude.cli` 의 `haiku`·`sonnet`·`opus`, `gemini-*` 의 강도, `codex.cli` 의 `null`)은 읽을 때 단계로 옮기고(`selection.lenient`), 옮길 수 없는 값(`xhigh` 등)은 그 Route 의 기억을 버려 기본 단계로 돌아간다. 쓰기 경로(`selection.normalize`)는 단계 id 만 받는다.
+예전에 저장된 모델 값(`claude.cli` 의 `haiku`·`sonnet`·`opus`, `gemini-*` 의 모델 id, `codex.cli` 의 `null`)은 읽을 때 옮기고(`selection.lenient`), 옮길 수 없는 값은 그 Route 의 기억을 버려 기본 단계로 돌아간다. `gemini-*` 모델 id 는 크기 `default` 와 그 id 접미사가 가리키는 추론 깊이로 옮긴다(따로 적은 깊이가 있으면 그것이 우선). 쓰기 경로(`selection.normalize`)는 단계 id 와 깊이 id 만 받는다.
+
+#### 추론 깊이(두 번째 축)
+
+모델 선택에는 서로 독립인 두 축이 있다. ① **모델 단계(크기)** `default`·`light`·`medium`·`high` 는 위 규칙대로 모델을 고른다. ② **추론 깊이** `default`·`low`·`medium`·`high`·`xhigh`(화면 "기본·낮음·중간·높음·최고")는 같은 모델이 얼마나 오래 생각하는지다. 깊이는 제공자마다 지원하는 값이 다르고, 선택지는 그 Route 가 지원하는 깊이만 낸다(`models.efforts_for`, 규칙 표의 `Rule.efforts`). 깊이 `default` 는 아무것도 덮어쓰지 않는다(제공자 기본, 모델 인자도 건드리지 않는다). 걸 수 없는 깊이(그 모델이 지원하지 않음, 목록을 모름)는 예외 없이 덮어쓰지 않고 해석 상태가 `fallback` 이다.
+
+| Route | 깊이를 거는 방법(`Rule.effort_mode`) | 선택지 | 근거 |
+|---|---|---|---|
+| `codex.cli` | `param`: 실행 인자 `-c model_reasoning_effort="<값>"` | `low`·`medium`·`high`·`xhigh`. 허용 값은 **고른 모델의 `supported_reasoning_levels`**(`codex debug models`)와의 교집합이다. 모델이 정해지지 않은 기본 단계는 목록의 모든 모델이 공통으로 지원하는 값만. 지원하지 않거나 목록이 깊이를 주지 않았으면 덮어쓰지 않는다 | `codex exec --help` 의 `-c key=value` 와 `codex debug models` 의 `supported_reasoning_levels`·`default_reasoning_level` `[관찰]`. codex 가 `max`·`ultra` 도 내지만 두 번째 축은 `xhigh` 까지만 낸다(규칙 한 줄) |
+| `gemini.agy` | `suffix`: 모델 id 의 접미사가 깊이다. 크기(계열)와 깊이(접미사)가 함께 모델 id 를 정한다 | `low`·`medium`·`high`·`xhigh`. 크기를 골랐는데 깊이가 `default` 면 접미사 `medium`(`Rule.default_effort`). 크기도 깊이도 `default` 면 모델 인자를 붙이지 않는다(현행 기본). 계열이 하나뿐이면 크기를 `default` 로 두고 깊이만 골라도 그 계열의 모델이 된다 | `agy --help` 에는 `--effort` 가 없고 `--model` 만 있다. 목록에 접미사 달린 id 만 있어 `--model` 로 깊이까지 고르는 한 길로 정했다. `--effort` 를 따로 줬을 때 id 접미사와의 상호작용은 모델을 호출해야 알 수 있어 `[미검증]` |
+| `claude.oauth` | 없음 | (비어 있음) | Messages API 의 깊이 설정 방식과 구독 토큰에서의 허용 여부는 `[미검증]`(K-04) |
+| `claude.cli` | 없음 | (비어 있음) | |
+
+- 설정은 `selection.efforts[route]` 로 기억한다(없으면 `default`). 옛 파일처럼 `efforts` 가 없거나 비어 있으면 모든 Route 가 `default` 다.
+- 해석 결과 `EffortResolution = {value, source, stale}`: `value` 는 실제로 건 깊이(덮어쓰지 않으면 `null`), `source` 는 `default`(덮어쓰지 않음)·`live`·`cache`(받은 목록으로 확인해 걸었다)·`fallback`(요청했지만 걸 수 없다). `GET /api/providers` 의 각 깊이 `efforts[].resolved` 와 `Resolved.effort_resolution` 이 이 값이다.
+- **답 캐시 서명**: 모델 자리 뒤에 깊이를 실제로 건 질의만 `+<깊이>` 를 덧붙인다(예: `gpt-6.2-astra+xhigh`). 깊이가 `default` 이거나 걸지 못했으면(`fallback`) 이전 서명 그대로다(이전 캐시를 유지한다). `agy` 는 모델 id 에 깊이가 들어 있지만 같은 규칙으로 덧붙인다.
+- 실행기에는 `param` 형 Route 에서 실제로 걸린 깊이만 넘어간다(`codex_cli.CodexCliExecutor(effort=...)`, `RunRequest` 는 바꾸지 않는다). 깊이가 없으면 호출 모양도 이전과 같다.
 
 ### 2.6 설정 스키마
 
@@ -222,7 +238,7 @@ P5a 의 `settings.json`(schema 1) `[관찰 366a9e2 settings_store.py]` 에 아�
 {
   "schema": 1, "rev": 7, "updated_at": 1796300000,
   "default_provider": "claude",
-  "selection": {"route": "claude.cli", "models": {"claude.cli": "light", "codex.cli": "high", "claude.oauth": "default"}},
+  "selection": {"route": "claude.cli", "models": {"claude.cli": "light", "codex.cli": "high", "claude.oauth": "default"}, "efforts": {"codex.cli": "xhigh"}},
   "tiers": {}, "fallback": {"enabled": false, "provider": null}, "limits": {"daily_usd": null, "daily_tokens": null},
   "ack": {
     "notice":   {"claude.oauth": {"version": "36e-risk-1", "at": 1796300000}},
@@ -231,7 +247,7 @@ P5a 의 `settings.json`(schema 1) `[관찰 366a9e2 settings_store.py]` 에 아�
 }
 ```
 
-- `selection.route`: Route id 또는 `null`. `selection.models`: Route id → 그 Route 의 모델 단계 id(`default`·`light`·`medium`·`high`. 경로를 바꿨다가 돌아와도 고른 단계를 기억한다. 구체 모델은 2.5절 대로 질의 때 푼다).
+- `selection.route`: Route id 또는 `null`. `selection.models`: Route id → 그 Route 의 모델 단계 id(`default`·`light`·`medium`·`high`. 경로를 바꿨다가 돌아와도 고른 단계를 기억한다. 구체 모델은 2.5절 대로 질의 때 푼다). `selection.efforts`: Route id → 추론 깊이 id(`default`·`low`·`medium`·`high`·`xhigh` 중 그 Route 가 지원하는 값. `default` 는 적지 않고, 모두 `default` 면 키를 두지 않는다).
 - `default_provider` 는 선택 API 가 `Route.settings_provider` 로 함께 쓴다(P5a 의 `KNOWN_PROVIDERS` 를 바꾸지 않는다).
 - `ack.notice.<route>`: 선택 전에 받는 위험 고지 확인(`claude.oauth`). `ack.transfer.<provider>`: Claude 가 아닌 회사로 질의가 간다는 외부 전송 고지(22 3.4, 36d 7절). 키 이름 규칙 `^[a-z]+(\.[a-z]+)?$`.
 - 비밀은 없다. 계정 핸들도 넣지 않는다(oauth 의 계정 핸들은 vault 레코드에만).
@@ -555,8 +571,8 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 
 | 메서드·경로 | W1~W7 | 요청 | 응답 | 오류 | 감사 action |
 |---|---|---|---|---|---|
-| `GET /api/providers` | 읽기(Host 만). 쿼리가 붙으면 404 | 없음 | `{schema, rev, selection:{route, model}, ready, setup:{needed, reason}, routes:[{id, provider, label, auth, policy, selectable, badges[], status:{state, reason, message, version, expires_at, checked_at, env_keys[], notes[]}, gate:{passed, reason}, models:[{id, label, class, default, resolved:{model, label, source, stale}}], model, login:{kind:"terminal"\|"browser", in_progress}, notice:{group, key, version, acked}\|null}], notices:{<group.key>:{version, title, body}}, tiers_ignored}`. 서브프로세스를 띄우지 않는다 | | |
-| `POST /api/providers/select` | 전부. 속도 분당 10 | `{route, model\|null, rev}`(`model` 은 단계 id, `null` 이면 기억된 단계) | 200 `{schema, selection:{route, model}, rev}` | 409 `rev_conflict{rev}`, 409 `not_eligible`, 409 `adapter_missing`, 409 `notice_required{route, group, version}`, 409 `policy_blocked`, 422 `invalid`, 500 `settings_save_failed` | `provider_select` |
+| `GET /api/providers` | 읽기(Host 만). 쿼리가 붙으면 404 | 없음 | `{schema, rev, selection:{route, model, effort}, ready, setup:{needed, reason}, routes:[{id, provider, label, auth, policy, selectable, badges[], status:{state, reason, message, version, expires_at, checked_at, env_keys[], notes[]}, gate:{passed, reason}, models:[{id, label, class, default, resolved:{model, label, source, stale}}], model, efforts:[{id, label, default, resolved:{value, source, stale}}](그 Route 가 지원하는 깊이만, 없으면 `[]`), effort, login:{kind:"terminal"\|"browser", in_progress}, notice:{group, key, version, acked}\|null}], notices:{<group.key>:{version, title, body}}, tiers_ignored}`. 서브프로세스를 띄우지 않는다 | | |
+| `POST /api/providers/select` | 전부. 속도 분당 10 | `{route, model\|null, effort?, rev}`(`model` 은 단계 id, `null` 이면 기억된 단계. `effort` 는 그 Route 가 지원하는 깊이 id, 없으면 기억된 깊이) | 200 `{schema, selection:{route, model, effort}, rev}` | 409 `rev_conflict{rev}`, 409 `not_eligible`, 409 `adapter_missing`, 409 `notice_required{route, group, version}`, 409 `policy_blocked`, 422 `invalid`, 500 `settings_save_failed` | `provider_select` |
 | `POST /api/providers/{id}/check` | 전부. Route 당 10초 1회 | `{}` | 200 `{schema, status}` | 404 `unknown_route`, 409 `not_installed`, 409 `adapter_missing`, 429 | `provider_check` |
 | `POST /api/providers/{id}/login` | 전부. Route 당 분당 3 | `{}` | 202 `{kind:"terminal", command}`(`gemini.agy`) 또는 `{kind:"browser", login_id, receive:"loopback"\|"paste", expires_at, url?}`(`claude.oauth` 은 loopback·paste. `claude.cli`·`codex.cli` 는 loopback 이고 `url` 은 공통 규칙을 통과한 https 주소 또는 `null`, 터미널 안내 `command` 는 없다). 진행은 `login_state` 로 본다. `url` 은 FE 가 https 일 때만 링크로 쓴다 | 409 `not_installed`, 409 `version_unsupported`, 409 `login_in_progress`, 409 `notice_required`, 409 `policy_blocked`, 409 `adapter_missing`, 409 `cli_unsupported_install`(`.cmd`·`.bat` 설치의 웹 로그인), 501 `terminal_unavailable{command}` | `provider_login` |
 | `GET /api/providers/{id}/login/{login_id}` | 읽기 | 없음 | `{schema, state, error_code?, url?}`(코드 원문 없음. `url` 은 웹 로그인이 인증 주소를 얻으면 공통 규칙을 통과한 https 주소) | 404 `unknown_route`·`not_found` | |
@@ -861,6 +877,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | B6 `agy` | 구현됨 | 실행기는 실제 agy 1.5.26 의 인자·이벤트 모양에 맞고 도구(MCP)는 실행 폴더의 워크스페이스 플러그인으로 붙인다(36b 6.3). 웹 OAuth 로그인(B5 와 같은 흐름), 상태는 `unknown` 으로 시작하고 질의·`연결 확인`(모델 호출 1회)이 정한다, 로그아웃 501 `not_implemented`, salvage 단발 호출 거절, 가짜 agy(`testdata/fake_cli/fake_agy.py`). 관문 전이라 활성 경로로 고를 수 없다 |
 | B7 다른 앱 자격 증명 읽기 | 없음 | |
 | 모델 단계 해석 | 구현됨 | 단계 4개(`default`·`light`·`medium`·`high`)가 모든 Route 의 선택지이고 구체 모델은 질의 때 해석한다(2.5절). `claude.cli` 는 별칭, `codex.cli`·`gemini.agy` 는 읽기 전용 목록 명령(`codex debug models`, `agy models`), 목록은 6시간 TTL 로 `ask/model_cache.json` 에 두고 질의는 기다리지 않는다. 해석 못 하면 모델 인자 없음. 예전 저장값은 읽을 때 단계로 옮긴다. 실제 읽기 전용 명령으로 파서 모양을 확인했고 모델 호출은 하지 않았다 |
+| 추론 깊이 축 | 구현됨 | 모델 단계와 독립인 두 번째 축(`default`·`low`·`medium`·`high`·`xhigh`, 2.5절 추론 깊이). `codex.cli` 는 `-c model_reasoning_effort` 로 걸고 허용 값은 고른 모델의 `supported_reasoning_levels`, `gemini.agy` 는 계열이 크기·id 접미사가 깊이, `claude.oauth` 는 깊이 축 없음. 설정 `selection.efforts`, API `efforts`·`effort`, 화면의 "추론 깊이" 선택. 답 캐시 서명은 깊이를 건 질의만 `+<깊이>`. 실제 모델 호출 없이 읽기 전용 명령과 가짜 목록으로 확인했다. 깊이 인자가 모델 호출에서 먹는지는 `[미검증]` |
 | B8 문서 개정 | 반영됨 | 1.3절 표의 문서 |
 
 - 이 빌드에서 질의가 실제로 가는 경로는 `claude.cli` 뿐이다. 선택이 없으면 `claude.cli` 와 서비스 `--model`(기본 `haiku`)을 쓴다(A-04).
