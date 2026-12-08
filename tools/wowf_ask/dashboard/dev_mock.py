@@ -1289,24 +1289,41 @@ def prov_login_state(rid, lid):
 
 # ---------------------------------------------------------------- playground (docs/36f 5.1)
 # 실제 서비스(wask/playground.py, playground_api.py)와 같은 경로·응답 모양을 준다. 요청 검증은 실제 입구의 정적 메서드(_options, _query_input)를 그대로 부르고
-# 오류 문구·질의 ID 모양도 같은 모듈의 상수를 쓴다. 가짜 실행기가 질문마다 1~3초에 걸쳐 답을 만들고 SSE(query, stage, progress, answer, pg_trace)를 낸다.
+# 오류 문구·질의 ID 모양도 같은 모듈의 상수를 쓴다. 경로 지정(g6)의 409 응답과 capabilities 의 connect·local_data 는 이 파일에서 같은 모양으로 만든다.
+# 가짜 실행기가 질문마다 1~3초에 걸쳐 답을 만들고 SSE(query, stage, progress, part, answer)를 낸다.
 # 시나리오는 GET /api/__mock/playground?... 로 바꾼다(이 경로는 목업에만 있다):
-#   g6=1        options.route·options.model 을 받는다(기본은 G6 병합 전의 서버처럼 400 bad_query field=options.route)
-#   fail=<코드>  다음 질문 한 건을 그 오류로 거절한다: paused, busy, queue_full, rate(429), internal, bad_token, 404
+#   g6=0        options.route·options.model 을 못 받는 서비스처럼 400 bad_query field=options.route (기본은 받는 서비스)
+#   fail=<코드>  다음 질문 한 건을 그 오류로 거절한다: paused, busy, queue_full, rate(429), internal, bad_token, 404 와
+#               경로 거부 코드 adapter_missing, policy_blocked, notice_required, cli_missing, cli_version_unsupported, auth_required, invalid, setup_required, route_unsupported
+#   connect=1   capabilities.connect 를 준다(준비 여부와 경로별 ready·reason)
+#   ld=<값>      capabilities.local_data: present(포함됨), absent(없음+사유), toggle(켜고 끄는 스위치), none(필드 없음, 기본)
 #   caps=404    capabilities 가 404(playground 가 없는 서비스)   local=0  로컬 DB 도구가 꺼진 상태
 #   notool=1    도구를 쓰지 않은 답   err=<코드>  답 대신 그 오류로 끝남   slow=<초>  실행 시간(기본 2.2)   fake=0  가짜 실행기가 아님
 import wask.playground as _pg  # noqa: E402
 
-PGM = {"lock": threading.RLock(), "sessions": {}, "recs": {}, "trace": {}, "n": {}, "times": [], "g6": False, "fail": "", "caps404": False,
-       "local": True, "notool": False, "err": "", "slow": 2.2, "fake": True, "cancel": set()}
+PGM = {"lock": threading.RLock(), "sessions": {}, "n": {}, "times": [], "g6": True, "fail": "", "caps404": False, "connect": False, "ld": "none",
+       "local": True, "notool": False, "err": "", "slow": 2.2, "fake": True, "cancel": set(), "last": {}}
+PG_ROUTE_ERRORS = ("adapter_missing", "policy_blocked", "notice_required", "cli_missing", "cli_version_unsupported", "auth_required", "invalid", "setup_required", "route_unsupported")
 
 
 def pg_reset(q=None):
     q = q or {}
     one = lambda k, d="": (q.get(k) or [d])[0]   # noqa: E731
     with PGM["lock"]:
-        PGM.update(g6=one("g6") == "1", fail=one("fail"), caps404=one("caps") == "404", local=one("local", "1") != "0", notool=one("notool") == "1",
-                   err=one("err"), slow=float(one("slow", "2.2")), fake=one("fake", "1") != "0")
+        PGM.update(g6=one("g6", "1") != "0", fail=one("fail"), caps404=one("caps") == "404", connect=one("connect") == "1", ld=one("ld", "none"),
+                   local=one("local", "1") != "0", notool=one("notool") == "1", err=one("err"), slow=float(one("slow", "2.2")), fake=one("fake", "1") != "0")
+
+
+def _connect_view():
+    if not prov_enabled():
+        return {"ready": False, "setup": {"needed": True, "reason": "unknown"}, "routes": []}
+    v = prov_view()
+    routes = []
+    for r in v["routes"]:
+        ok = r["selectable"] and r["status"]["state"] == "logged_in" and r["gate"]["passed"]
+        routes.append({"id": r["id"], "label": r["label"], "ready": bool(ok),
+                       "reason": None if ok else (r["gate"]["reason"] if not r["gate"]["passed"] else r["status"]["state"])})
+    return {"ready": v["ready"], "setup": dict(v["setup"]), "routes": routes}
 
 
 def pg_caps():
@@ -1314,43 +1331,60 @@ def pg_caps():
                                   "active": on, "reason": "" if on else why}
     view = prov_view() if prov_enabled() else None
     sel = view["selection"] if view else {"route": None, "model": None}
-    return {"executor": {"route_id": "fake" if PGM["fake"] else sel["route"], "model": "haiku" if PGM["fake"] else sel["model"], "fake": PGM["fake"]},
-            "game": {"connected": False},
-            "tools": [tool("wowdb", True), tool("wowlocal", PGM["local"], "데이터 팩이 풀리지 않았습니다(wask install)"), tool("wowwiki", True),
-                      tool("wowfstate", False, "playground 에는 플레이어 프로필이 없습니다"), tool("wowgame", False, "playground 에서는 게임 API 를 부르지 않습니다"),
-                      tool("web", True)],
-            "grounding": {"active": PGM["local"], "reason": "" if PGM["local"] else "로컬 DB 가 없어 근거 검증이 꺼져 있습니다"},
-            "limits": {"text_max": _pg.TEXT_MAX, "pending_per_session": 1, "pending_total": 4}}
+    out = {"executor": {"route_id": "fake" if PGM["fake"] else sel["route"], "model": "haiku" if PGM["fake"] else sel["model"], "fake": PGM["fake"]},
+           "game": {"connected": False},
+           "tools": [tool("wowdb", True), tool("wowlocal", PGM["local"], "데이터 팩이 풀리지 않았습니다(wask install)"), tool("wowwiki", True),
+                     tool("wowfstate", False, "playground 에는 플레이어 프로필이 없습니다"), tool("wowgame", False, "playground 에서는 게임 API 를 부르지 않습니다"),
+                     tool("web", True)],
+           "grounding": {"active": PGM["local"], "reason": "" if PGM["local"] else "로컬 DB 가 없어 근거 검증이 꺼져 있습니다"},
+           "limits": {"text_max": _pg.TEXT_MAX, "pending_per_session": 1, "pending_total": 4}}
+    if PGM["connect"]:
+        out["connect"] = _connect_view()
+    ld = PGM["ld"]
+    if ld in ("present", "toggle"):
+        out["local_data"] = {"present": True, "reason": "", **({"toggle": True} if ld == "toggle" else {})}
+    elif ld == "absent":
+        out["local_data"] = {"present": False, "reason": "데이터 팩이 풀리지 않았습니다(wask install)"}
+    return out
 
 
-def pg_sessions():
-    with PGM["lock"]:
-        return [{"session": c, "turns": s["turns"], "last_qid": s["last"], "t": s["t"]} for c, s in reversed(list(PGM["sessions"].items()))]
-
-
-def pg_trace(qid, raw):
-    with PGM["lock"]:
-        t = PGM["trace"].get(qid)
-        if t is None:
-            return 404, {"error": "not found"}
-        evs = [dict(e) for e in t["events"]]
-    if not raw:
-        keep = ("seq", "t", "type", "tier", "name", "ok", "bytes", "ms", "pf_ms", "prefetch", "subtype", "turns", "model", "tools")
-        evs = [{k: e[k] for k in keep if k in e} | ({"text": e.get("text", e.get("body", e.get("input", "")))[:240]} if any(k in e for k in ("text", "body", "input")) else {}) for e in evs]
-    return 200, {"qid": qid, "prompt": t["prompt"], "events": evs, "truncated": False, "dropped": 0}
+def _pg_route_error(code, route, notice=None):
+    """경로 지정 질의의 거부(g6): 409 와 {error, message, route[, notice|reason]}. 문구는 실제 서비스의 한국어 문장과 같은 뜻이다."""
+    msg = {"adapter_missing": "이 빌드에는 이 경로의 연결 어댑터가 없습니다.", "policy_blocked": "이 경로는 지금 사용할 수 없습니다.",
+           "notice_required": "고른 경로의 안내를 확인하지 않았습니다.", "cli_missing": "CLI 가 설치돼 있지 않습니다.", "cli_version_unsupported": "CLI 버전이 지원 범위 밖입니다.",
+           "auth_required": "로그인이 필요합니다.", "route_unsupported": "이 서비스에는 경로 지정을 받는 연결 계층이 없습니다.",
+           "setup_required": "연결 설정이 끝나지 않았습니다. 모델 선택에서 경로를 고르고 로그인하세요.", "invalid": "경로 지정 값이 올바르지 않습니다: options.route"}[code]
+    if code == "invalid":
+        return 400, {"error": code, "message": msg, "field": "options.route"}
+    out = {"error": code, "message": msg}
+    if code == "setup_required":
+        out["reason"] = "logged_out"
+    else:
+        out["route"] = route
+    if code == "notice_required":
+        n = notice or {"group": "transfer", "key": "gemini.agy", "version": 1}
+        out["notice"] = {"group": n["group"], "key": n["key"], "version": n["version"]}
+    return 409, out
 
 
 def _pg_gate(route, model):
     if not prov_enabled():
-        return 400, {"error": "bad_query", "message": _pg.MESSAGES["bad_query"].format(field="options.route"), "field": "options.route"}
+        return _pg_route_error("route_unsupported", route)
     view = prov_view()
     row = next((r for r in view["routes"] if r["id"] == route), None)
     if row is None:
-        return 400, {"error": "bad_query", "message": _pg.MESSAGES["bad_query"].format(field="options.route"), "field": "options.route"}
-    if not any(m["id"] == model for m in row["models"]):
-        return 400, {"error": "bad_query", "message": _pg.MESSAGES["bad_query"].format(field="options.model"), "field": "options.model"}
+        return _pg_route_error("invalid", route)
+    if model is not None and not any(m["id"] == model for m in row["models"]):
+        return 409, {"error": "invalid", "message": "경로 지정 값이 올바르지 않습니다: options.model", "field": "options.model", "route": route}
+    if row["gate"]["reason"] == "adapter_missing":
+        return _pg_route_error("adapter_missing", route)
     if not row["selectable"]:
-        return 409, {"error": "gate", "message": "고른 경로의 관문을 통과하지 못했습니다.", "gate": {"passed": False, "reason": row["gate"]["reason"]}}
+        return _pg_route_error("policy_blocked", route)
+    if row["notice"] and not row["notice"]["acked"]:
+        return _pg_route_error("notice_required", route, row["notice"])
+    code = {"logged_out": "auth_required", "expired": "auth_required", "not_installed": "cli_missing", "version_unsupported": "cli_version_unsupported"}.get(row["status"]["state"])
+    if code:
+        return _pg_route_error(code, route)
     return 0, row
 
 
@@ -1365,6 +1399,9 @@ def pg_ask(req):
             return 403, {"error": "bad_token", "message": "요청 토큰이 없거나 맞지 않습니다. 페이지를 새로 고치세요."}, {}
         if err == "404":
             return 404, {"error": "not found"}, {}
+        if err in PG_ROUTE_ERRORS:
+            code, out = _pg_route_error(err, "claude.cli")
+            return code, out, {}
         e = _pg.PlaygroundError(err)
         return e.status, e.as_dict(), {}
     try:
@@ -1375,14 +1412,20 @@ def pg_ask(req):
                 raise _pg.PlaygroundError("bad_query", k)
         raw_opts = req.get("options")
         route_req = None
+        if isinstance(raw_opts, dict) and "local_data" in raw_opts:
+            if PGM["ld"] != "toggle" or not isinstance(raw_opts["local_data"], bool):
+                raise _pg.PlaygroundError("bad_query", "options.local_data")
+            raw_opts = {k: v for k, v in raw_opts.items() if k != "local_data"}
         if PGM["g6"] and isinstance(raw_opts, dict) and raw_opts.get("route") is not None:
             if not isinstance(raw_opts.get("route"), str) or not isinstance(raw_opts, dict):
                 raise _pg.PlaygroundError("bad_query", "options.route")
             route_req = (raw_opts["route"], raw_opts.get("model"))
             raw_opts = {k: v for k, v in raw_opts.items() if k not in ("route", "model")}
         elif PGM["g6"] and isinstance(raw_opts, dict):
+            if raw_opts.get("model") is not None:          # 모델은 경로와 함께만 받는다
+                raise _pg.PlaygroundError("bad_query", "options.model")
             raw_opts = {k: v for k, v in raw_opts.items() if k not in ("route", "model")}
-        _pg.Entrance._options({**req, "options": raw_opts})       # 실제 입구와 같은 검증(G6 전에는 route·model 이 null 이 아니면 거절)
+        _pg.Entrance._options({**req, "options": raw_opts})       # 실제 입구와 같은 검증(경로 지정 전에는 route·model 이 null 이 아니면 거절)
         qi = _pg.Entrance._query_input(req)
     except _pg.PlaygroundError as e:
         return e.status, e.as_dict(), {}
@@ -1410,19 +1453,18 @@ def pg_ask(req):
         PGM["n"][code] = PGM["n"].get(code, 0) + 1
         qid = f"{code}-{PGM['n'][code]:03d}"
         s["active"], s["last"], s["t"] = qid, qid, now
-    rec = pg_new_record(qid, qi, req.get("text") or "", route_req)
-    threading.Thread(target=pg_run, args=(qid, qi, route_req), daemon=True).start()
-    ctx = req.get("ctx") or {}
-    label = f"{_pg.CTX_LABEL_HEAD}: 종족 {qi['race']}, 진영 {qi['faction']}, 직업 {qi['class']}, 레벨 {qi['level']}"
-    return 202, {"qid": qid, "session": code, "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": label,
+        PGM["last"] = {"qid": qid, "options": dict(req.get("options") or {}), "keys": sorted(req), "has_ctx": "ctx" in req}
+    pg_new_record(qid, qi, req.get("text") or "")
+    threading.Thread(target=pg_run, args=(qid, qi, route_req, (req.get("options") or {}).get("local_data")), daemon=True).start()
+    return 202, {"qid": qid, "session": code, "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": _pg.CTX_LABEL_HEAD,
                  "tools": pg_caps()["tools"]}, {}
 
 
-def pg_new_record(qid, qi, text, route_req):
+def pg_new_record(qid, qi, text):
     n = int(qid.rsplit("-", 1)[1])
     r = {"qid": qid, "n": n, "intent": qi["intent"], "status": "queued", "cached": False, "conf": "", "t_recv": time.time(), "t_done": None, "ms": None,
-         "cost_usd": None, "lines": [], "headline": "", "zone": qi["meta"].get("zone", ""), "level": qi["level"], "class": qi["class"], "has_text": bool(text),
-         "err": "", "question": text, "context": f"종족 {qi['race']}, 진영 {qi['faction']}, 직업 {qi['class']}, 레벨 {qi['level']}", "race": qi["race"], "faction": qi["faction"],
+         "cost_usd": None, "lines": [], "headline": "", "zone": "", "level": qi["level"], "class": qi["class"], "has_text": bool(text),
+         "err": "", "question": text, "context": "", "race": qi["race"], "faction": qi["faction"],
          "report": None, "sources": [], "tools": {}, "stages": [{"name": "queued", "t": 0.0}], "slots": None, "entities": {}, "answers": [], "steps": [], "facts": [],
          "progress_log": [], "progress": None, "ttff_ms": None, "demoted": False, "tiers_pending": [], "ttfa_ms": None, "key_hash": f"{random.getrandbits(40):010x}",
          "calls": [], "marks": {}, "timing": {}}
@@ -1433,23 +1475,9 @@ def pg_new_record(qid, qi, text, route_req):
     return r
 
 
-def _pg_event(qid, ev):
-    with PGM["lock"]:
-        t = PGM["trace"][qid]
-        t["seq"] += 1
-        ev = {"seq": t["seq"], "t": round(time.time() - t["t0"], 3), **ev}
-        t["events"].append(ev)
-    summary = {k: ev[k] for k in ev if k not in ("input", "body", "text")} | ({"text": (ev.get("text") or ev.get("body") or ev.get("input") or "")[:240]} if any(k in ev for k in ("input", "body", "text")) else {})
-    MOCK.emit("pg_trace", {"qid": qid, **summary})
-
-
-def pg_run(qid, qi, route_req):
+def pg_run(qid, qi, route_req, local_data=None):
     r = MOCK.records[qid]
     slow = PGM["slow"]
-    with PGM["lock"]:
-        PGM["trace"][qid] = {"seq": 0, "t0": time.time(), "events": [],
-                             "prompt": {"len": 812, "sha12": "9f3a1c7d20be", "head": f"[캐릭터] 종족 {qi['race']}, 진영 {qi['faction']}, 직업 {qi['class']}, 레벨 {qi['level']}\n[질문] <<<{r['question'][:80]}>>>",
-                                        "categories": ["place"], "mode": "local_first", "system_sha12": "62daab772287", "tools": ["wowdb", "wowwiki", "WebSearch"]}}
     time.sleep(0.8)
     with PGM["lock"]:
         cancelled = qid in PGM["cancel"]
@@ -1465,54 +1493,50 @@ def pg_run(qid, qi, route_req):
     r["marks"]["exec"] = off()
     MOCK.emit("query", MOCK.summary(r))
     MOCK.emit("stage", {"qid": qid, "stage": "research", "tools": {}, "t": time.time()})
-    _pg_event(qid, {"type": "init", "subtype": "init", "model": "haiku", "tools": 3})
     tools = {}
     calls = [("mcp__wowdb__search", 0.5, True, 1840), ("mcp__wowwiki__find", 0.4, True, 920), ("WebSearch", 0.6, False, 0)]
+    if local_data is not False and PGM["local"]:
+        calls.insert(0, ("mcp__wowlocal__lookup", 0.3, True, 640))
     if PGM["notool"]:
         calls = []
     for i, (name, dur, ok, size) in enumerate(calls):
         cid = f"toolu_{i}"
         c = {"id": cid, "name": name, "tier": "deep", "t0": off(), "t1": None, "ok": None}
         r["calls"].append(c)
-        _pg_event(qid, {"type": "tool_use", "id": cid, "name": name, "input": json.dumps({"query": r["question"][:60] or qi["intent"], "path": "<경로>"}, ensure_ascii=False)})
         time.sleep(dur * slow / 2.2)
         c.update(t1=off(), ok=ok, bytes=size)
         key = name.split("__")[1] if name.startswith("mcp__") else name
         tools[key] = tools.get(key, 0) + 1
         r["tools"] = dict(tools)
-        _pg_event(qid, {"type": "tool_result", "id": cid, "name": name, "ok": ok, "bytes": size, "body": "(mock) 결과 본문 일부 " + "가" * 30})
         MOCK.emit("stage", {"qid": qid, "stage": "research", "tools": dict(tools), "t": time.time()})
         MOCK.emit("progress", {"qid": qid, "stage": "research", "label": f"{TOOL_MOCK.get(key, key)} 조회", "n": i + 1, "ms": int((time.time() - t0) * 1000),
                                "facts": [{"text": f"{TOOL_MOCK.get(key, key)}에서 자료 확인", "kind": "fact", "src": key}][:1], "steps": [], "stall": None, "stage_limits": []})
     r["marks"]["first"] = off()
-    _pg_event(qid, {"type": "text", "text": "(mock) 모델이 답을 쓰는 중입니다. " + "나" * 40})
+    ok = not PGM["err"]
+    route_text = f" 경로 {route_req[0]}" if route_req else ""
+    local_text = "로컬 데이터를 뺐습니다." if local_data is False else "로컬 데이터를 포함했습니다."
+    if ok:    # 빠른 답이 먼저 오고, 자세한 답이 이어서 온다(part -> answer)
+        MOCK.emit("part", {"qid": qid, "n": 1, "tier": "fast", "ms": int(off() * 1000), "conf": "low", "cost_usd": 0.0, "final": False, "tiers_pending": ["deep"], "t": time.time(),
+                           "lines": ["(가짜 실행기) 빠른 답: 먼저 확인된 내용입니다."], "nlines": 1})
     r["stages"].append({"name": "compose", "t": off()})
     r["marks"]["compose"] = off()
     MOCK.emit("stage", {"qid": qid, "stage": "compose", "tools": dict(tools), "t": time.time()})
     time.sleep(0.6 * slow / 2.2)
-    with PGM["lock"]:
-        cancelled = qid in PGM["cancel"]
-    ok = not PGM["err"]
     el = time.time() - t0
-    route_text = f" · 경로 {route_req[0]}" if route_req else ""
-    lines = ["(가짜 실행기) 이 답은 화면 개발용 샘플입니다." + route_text, f"질문 유형 {qi['intent']}, 가정 캐릭터 {qi['race']} {qi['class']} {qi['level']}레벨 기준입니다.",
+    lines = ["(가짜 실행기) 이 답은 화면 개발용 샘플입니다." + route_text, f"{local_text} 질문 글만 받아 답을 만들었습니다.",
              "퀘스트 {q:7777} 를 먼저 진행하세요(토큰 표시 확인용)."] if ok else []
     r.update(status="done" if ok else "error", t_done=time.time(), ms=int(el * 1000), conf="low" if (PGM["notool"] or not ok) else "mid", lines=lines, err=PGM["err"],
              headline="가짜 한 줄 요약 {q:7777}" if ok else "", cost_usd=0.0, entities={"q:7777": REFS["entities"]["q:7777"]} if ok else {})
     r["stages"].append({"name": r["status"], "t": off()})
     r["timing"] = {"init_ms": 300, "ttft_ms": 900, "result_ms": r["ms"]}
-    if not PGM["fake"]:
-        r["cost_usd"] = 0.0132
-        r["timing"]["usage"] = {"input_tokens": 3120, "output_tokens": 412, "cache_read_input_tokens": 2048}
     if PGM["notool"]:
         r["demoted"] = True
-    _pg_event(qid, {"type": "result", "subtype": "success" if ok else "error", "ms": r["ms"]})
     MOCK.emit("answer", dict(r))
     MOCK.emit("query", MOCK.summary(r))
     _pg_done(qid)
 
 
-TOOL_MOCK = {"wowdb": "웹 DB", "wowwiki": "위키", "WebSearch": "웹 검색"}
+TOOL_MOCK = {"wowdb": "웹 DB", "wowwiki": "위키", "WebSearch": "웹 검색", "wowlocal": "로컬 DB"}
 
 
 def _pg_done(qid):
@@ -1696,11 +1720,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "not found"}, 404)
             if p == "/api/playground/capabilities" and not u.query:
                 return self._json(pg_caps())
-            if p == "/api/playground/sessions" and not u.query:
-                return self._json(pg_sessions())
-            if p.startswith("/api/playground/trace/") and _pg.QID_RE.match(p[len("/api/playground/trace/"):]):
-                code, out = pg_trace(p[len("/api/playground/trace/"):], (parse_qs(u.query).get("raw") or ["0"])[0] == "1")
-                return self._json(out, code)
             return self._json({"error": "not found"}, 404)
         if p == "/api/__mock/providers":       # 목업 전용: 시나리오 바꾸기(위 설명)
             q = parse_qs(u.query)

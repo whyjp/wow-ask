@@ -1578,7 +1578,7 @@ class FactionThemeTests(unittest.TestCase):
 
 
 class PlaygroundViewTest(unittest.TestCase):
-    """playground 보기(docs/36f 4절, 6.3): 등록 배선, CSP·문구 규칙, 목업의 API 규칙. 브라우저 없이 코드와 목업 함수로 본다."""
+    """playground 보기(docs/36f 4절): 등록 배선, CSP·문구 규칙, 목업의 API 규칙. 브라우저 없이 코드와 목업 함수로 본다."""
 
     @classmethod
     def setUpClass(cls):
@@ -1609,6 +1609,16 @@ class PlaygroundViewTest(unittest.TestCase):
                 self.assertNotIn(old, text, name)
         self.assertNotIn("<style", self.js)
 
+    def test_script_parses(self):
+        """파일 전체가 문법 오류 없이 읽힌다(순수 구간 시험은 나머지를 실행하지 않는다)."""
+        import shutil as _sh
+        import subprocess
+        node = _sh.which("node")
+        if not node:
+            self.skipTest("node 없음")
+        r = subprocess.run([node, "--check", str(self.root / "playground.js")], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_registry_and_wiring(self):
         self.assertIn("window.WaskDash.registerView('playground'", self.js)
         self.assertIn("['playground', 'playground']", self.app)
@@ -1620,34 +1630,71 @@ class PlaygroundViewTest(unittest.TestCase):
         self.assertLess(self.html.index("/static/providers.js"), self.html.index("/static/playground.js"))
         self.assertLess(self.html.index("dashboard-providers.css"), self.html.index("dashboard-playground.css"))
         self.assertLess(self.html.index("dashboard-playground.css"), self.html.index("faction-horde.css"))
-        # 쓰기는 P5a 의 writeFetch 로만, 직접 fetch 는 읽기(jget) 하나, SSE 는 등록부(onSse)로만
+        # 쓰기는 P5a 의 writeFetch 로만(보내기와 중지 두 곳), 직접 fetch 는 읽기(jget) 하나, SSE 는 등록부(onSse)로만
         self.assertEqual(self.js.count("fetch("), 1)
-        self.assertEqual(self.js.count("window.WaskDash.writeFetch('/api/playground/"), 2)
+        self.assertEqual(self.js.count("window.WaskDash.writeFetch("), 1)                       # 쓰기는 post() 한 곳으로만 나간다
+        self.assertEqual(self.js.count("post('/api/playground/"), 2)
         reg = self.js.split("window.WaskDash.registerView('playground'", 1)[1]
-        for name in ("query", "stage", "progress", "answer", "pg_trace"):
+        for name in ("query", "stage", "progress", "part", "answer"):
             self.assertIn(f"'{name}'", reg)
-        self.assertIn("wowf-pg-cache-read", self.js)
-        self.assertIn("wowf-pg-cache-write", self.js)
+        self.assertNotIn("pg_trace", self.js)
         # 질문 이력과 질문 상세의 playground 배지(P-20)
         self.assertIn("PL0[2-9ACDEFGHJKMNPQRTWXY]{3}-", self.app)
         self.assertEqual(self.app.count("pgBadge("), 2)                       # 질문 상세 머리와 질문 이력 표에서 쓴다
         self.assertEqual(self.app.count("const pgBadge ="), 1)
 
+    def test_removed_features_are_gone(self):
+        """가정 캐릭터·트레이스·세션 이력·질문 상세 링크·컨텍스트·옵션 버튼은 코드와 CSS 와 문서에 없다. 질문 본문 외의 값은 보내지 않는다."""
+        for gone in ("가정 캐릭터", "트레이스", "ctxBody", "ctxLabel", "ctx:", "/api/playground/sessions", "/api/playground/trace", "?view=report", "wowf-pg-cache",
+                     "cache_read", "cache_write", "persona", "followup", "localStorage"):
+            self.assertNotIn(gone, self.js, gone)
+        for gone in (".pg-cols", ".pg-trace", ".pg-ctx", ".pg-stages", ".pg-table", ".pg-raw", ".pg-intent"):
+            self.assertNotIn(gone, self.css, gone)
+        row = [l for l in self.readme.splitlines() if l.startswith("| `/?view=playground`")][0]
+        for gone in ("가정 캐릭터(", "트레이스", "pg_trace"):
+            self.assertNotIn(gone, row)
+
     def test_mock_ask_follows_the_real_entrance_rules(self):
         m = self.mock
         m.pg_reset({})
-        ok = {"intent": "ask", "text": "질문", "ctx": {"race": "Human", "faction": "Alliance", "class": "WARRIOR", "level": 60},
-              "options": {"cache_read": False, "cache_write": False, "persona": True, "followup": True}}
-        self.assertEqual(m.pg_ask({**ok, "options": {**ok["options"], "route": "claude.cli", "model": "haiku"}})[:2],
-                         (400, {"error": "bad_query", "message": "질문 형식이 올바르지 않습니다: options.route", "field": "options.route"}))
+        ok = {"intent": "ask", "text": "질문", "options": {}}
         self.assertEqual(m.pg_ask({**ok, "text": ""})[1]["field"], "text")
         self.assertEqual(m.pg_ask({**ok, "extra": 1})[1]["field"], "extra")
+        self.assertEqual(m.pg_ask({**ok, "options": {"cache_x": True}})[1]["field"], "options.cache_x")
+        m.pg_reset({"g6": ["0"]})                      # 경로 지정을 못 받는 서비스
+        self.assertEqual(m.pg_ask({**ok, "options": {"route": "claude.cli", "model": "haiku"}})[:2],
+                         (400, {"error": "bad_query", "message": "질문 형식이 올바르지 않습니다: options.route", "field": "options.route"}))
+        m.pg_reset({})
+        # local_data 는 toggle 을 켜 준 서비스만 받는다
+        self.assertEqual(m.pg_ask({**ok, "options": {"local_data": False}})[1]["field"], "options.local_data")
+        m.pg_reset({"ld": ["toggle"]})
+        self.assertEqual(m.pg_ask({**ok, "options": {"local_data": "x"}})[1]["field"], "options.local_data")
+        m.pg_reset({})
+        # 경로 지정 거부는 409 와 코드(+route, notice)
+        m.prov_reset("first")
+        code, out, _ = m.pg_ask({**ok, "options": {"route": "claude.oauth", "model": None}})
+        self.assertEqual((code, out["error"], out["route"]), (409, "adapter_missing", "claude.oauth"))
+        code, out, _ = m.pg_ask({**ok, "options": {"route": "gemini.agy", "model": None}})
+        self.assertEqual((code, out["error"]), (409, "policy_blocked"))
         m.prov_reset("allok")
-        m.pg_reset({"g6": ["1"]})
-        code, out, _ = m.pg_ask({**ok, "options": {**ok["options"], "route": "gemini.agy", "model": None}})
-        self.assertEqual((code, out["error"], out["gate"]["passed"]), (409, "gate", False))      # 관문 전
-        self.assertEqual(m.pg_ask({**ok, "options": {**ok["options"], "route": "nope", "model": None}})[1]["field"], "options.route")
-        self.assertEqual(m.pg_ask({**ok, "options": {**ok["options"], "route": "claude.cli", "model": "nope"}})[1]["field"], "options.model")
+        code, out, _ = m.pg_ask({**ok, "options": {"route": "claude.oauth", "model": None}})
+        self.assertEqual((code, out["error"], sorted(out["notice"])), (409, "notice_required", ["group", "key", "version"]))
+        code, out, _ = m.pg_ask({**ok, "options": {"route": "nope", "model": None}})
+        self.assertEqual((code, out["error"], out["field"]), (400, "invalid", "options.route"))
+        code, out, _ = m.pg_ask({**ok, "options": {"route": "claude.cli", "model": "nope"}})
+        self.assertEqual((code, out["error"], out["field"]), (409, "invalid", "options.model"))
+        self.assertEqual(m.pg_ask({**ok, "options": {"model": "haiku"}})[1]["field"], "options.model")      # 모델은 경로와 함께만
+        # 한 건 거절 스위치
+        for err, status in (("adapter_missing", 409), ("policy_blocked", 409), ("notice_required", 409), ("cli_missing", 409), ("cli_version_unsupported", 409),
+                            ("auth_required", 409), ("route_unsupported", 409), ("setup_required", 409), ("invalid", 400)):
+            m.pg_reset({"fail": [err]})
+            code, out, _ = m.pg_ask(ok)
+            self.assertEqual((code, out["error"]), (status, err), err)
+            if err == "notice_required":
+                self.assertEqual(sorted(out["notice"]), ["group", "key", "version"])
+            if err == "setup_required":
+                self.assertIn("reason", out)
+            self.assertEqual(m.PGM["fail"], "")        # 한 건만
         m.pg_reset({"fail": ["rate"]})
         code, out, hdr = m.pg_ask(ok)
         self.assertEqual((code, hdr), (429, {"Retry-After": "7"}))
@@ -1656,19 +1703,48 @@ class PlaygroundViewTest(unittest.TestCase):
         self.assertEqual(m.pg_cancel({"qid": "PL0XXX-001", "a": 1})[1]["field"], "body")
         m.pg_reset({})
 
-    def test_mock_capabilities_and_trace_shape(self):
+    def test_mock_accepts_a_question_without_character_values(self):
+        import time as _t
         m = self.mock
+        m.prov_reset("ready")
+        m.pg_reset({"ld": ["toggle"], "slow": ["0.2"]})
+        code, out, _ = m.pg_ask({"intent": "ask", "text": "경매장은?", "options": {"route": "claude.cli", "model": "haiku", "local_data": False}})
+        self.assertEqual(code, 202, out)
+        self.assertEqual(m.PGM["last"]["options"], {"route": "claude.cli", "model": "haiku", "local_data": False})
+        self.assertFalse(m.PGM["last"]["has_ctx"])
+        qid = out["qid"]
+        for _ in range(100):
+            if m.MOCK.records[qid]["status"] in ("done", "error"):
+                break
+            _t.sleep(0.1)
+        rec = m.MOCK.records[qid]
+        self.assertEqual(rec["status"], "done")
+        self.assertIn("로컬 데이터를 뺐습니다", " ".join(rec["lines"]))
+        self.assertNotIn("wowlocal", rec["tools"])          # 로컬 데이터를 뺀 질문은 로컬 DB 를 부르지 않는다
+        m.pg_reset({})
+
+    def test_mock_capabilities_shape(self):
+        m = self.mock
+        m.prov_reset("ready")
         m.pg_reset({})
         caps = m.pg_caps()
-        self.assertEqual(set(caps), {"executor", "game", "tools", "grounding", "limits"})
+        self.assertEqual(set(caps), {"executor", "game", "tools", "grounding", "limits"})          # connect·local_data 는 시나리오에서만
         self.assertEqual([t["name"] for t in caps["tools"]], ["wowdb", "wowlocal", "wowwiki", "wowfstate", "wowgame", "web"])
-        self.assertEqual(m.pg_trace("PL0XXX-001", False)[0], 404)
+        m.pg_reset({"connect": ["1"], "ld": ["toggle"]})
+        caps = m.pg_caps()
+        self.assertEqual(caps["local_data"], {"present": True, "reason": "", "toggle": True})
+        self.assertEqual(set(caps["connect"]), {"ready", "setup", "routes"})
+        self.assertEqual(set(caps["connect"]["routes"][0]), {"id", "label", "ready", "reason"})
+        m.pg_reset({"ld": ["absent"]})
+        self.assertEqual(m.pg_caps()["local_data"]["present"], False)
+        self.assertTrue(m.pg_caps()["local_data"]["reason"])
+        m.pg_reset({})
 
 
 class PlaygroundNodeTests(unittest.TestCase):
-    """playground.js 의 `@pure-start` 구간(컨텍스트, 요청 본문, 경로 선택, 오류 문구, 질문 상태, 트레이스 값)을 node 로 실행해 값을 단언한다."""
+    """playground.js 의 `@pure-start` 구간(요청 본문, 키 동작, 경로 선택, 로컬 데이터, 오류 문구, 질문 상태)을 node 로 실행해 값을 단언한다."""
 
-    NAMES = ("pgbase", "pgctx", "pgreq", "pgroute", "pgerr", "pgturn", "pgtrace")
+    NAMES = ("pgbase", "pgreq", "pgroute", "pglocal", "pgerr", "pgturn")
 
     @classmethod
     def setUpClass(cls):
@@ -1692,52 +1768,41 @@ class PlaygroundNodeTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
-    def test_ctx_label_body_and_problems(self):
+    def test_ask_body_sends_only_the_question_and_chosen_options(self):
+        """기본 경로는 options 에 route·model 키가 없다. 캐릭터(ctx)와 옛 옵션 키는 보내지 않는다. local_data 는 toggle 이 켜진 때만 보낸다."""
         r = self._run("""
-          const c = ctxDefaults();
-          const e = Object.assign(ctxDefaults(), { race: 'Orc', faction: 'Horde', class: 'SHAMAN', level: '44', zone: '불모의 땅', xp: '37', spec: '정기' });
-          const bad = (o) => ctxProblem(Object.assign(ctxDefaults(), o));
-          return {
-            label: ctxLabel(c), body: ctxBody(c), extra: ctxLabel(e), ebody: ctxBody(e), ok: ctxProblem(c),
-            lv0: bad({ level: '0' }), lv101: bad({ level: '101' }), lvx: bad({ level: 'x6' }), lvempty: bad({ level: '' }), lv100: bad({ level: '100' }),
-            xp101: bad({ xp: '101' }), xpneg: bad({ xp: '-1' }), xp0: bad({ xp: '0' }), zone: bad({ zone: 'a'.repeat(41) }), spec: bad({ spec: 'a'.repeat(21) }),
-            faction: raceFaction('Troll'), none: raceFaction('Nope'),
-          };""")
-        self.assertEqual(r["label"], "가정 캐릭터(게임 정보 아님): 인간 전사 60레벨(얼라이언스)")
-        self.assertEqual(r["body"], {"preset": "assumed", "race": "Human", "faction": "Alliance", "class": "WARRIOR", "level": 60,
-                                     "zone": "", "subzone": "", "xp": None, "spec": ""})
-        self.assertEqual(r["extra"], "가정 캐릭터(게임 정보 아님): 오크 주술사 44레벨(호드) · 지역 불모의 땅 · 경험치 37% · 특성 정기")
-        self.assertEqual((r["ebody"]["level"], r["ebody"]["xp"]), (44, 37))
-        self.assertIsNone(r["ok"])
-        for k in ("lv0", "lv101", "lvx", "lvempty"):
-            self.assertEqual(r[k]["field"], "level", k)
-        self.assertIsNone(r["lv100"])
-        self.assertEqual((r["xp101"]["field"], r["xpneg"]["field"]), ("xp", "xp"))
-        self.assertIsNone(r["xp0"])
-        self.assertEqual((r["zone"]["field"], r["spec"]["field"]), ("zone", "spec"))
-        self.assertEqual((r["faction"], r["none"]), ("Horde", None))
-
-    def test_ask_body_default_route_omits_route_and_model(self):
-        """기본 경로 선택은 options 에 route·model 키를 넣지 않는다(G6 병합 전 서버도 받는다). 경로를 지정하면 둘을 함께 보낸다."""
-        r = self._run("""
-          const base = { intent: 'ask', text: '  경매장?  ', ctx: ctxDefaults(), session: null, route: '', model: null, cacheRead: false, cacheWrite: false, persona: true, followup: true };
+          const base = { text: '  경매장?  ', session: null, route: '', model: null, localToggle: false, localOn: true };
           const d = askBody(base);
-          const s = askBody(Object.assign({}, base, { session: 'PL0K7Q', route: 'claude.cli', model: 'sonnet', cacheRead: true, cacheWrite: true, persona: false, followup: false }));
-          const n = askBody(Object.assign({}, base, { route: 'codex.cli', model: null }));
-          const e = askBody(Object.assign({}, base, { route: 'codex.cli', model: '' }));
-          const h = askBody(Object.assign({}, base, { intent: 'hunt' }));
-          return { d, hasRoute: 'route' in d.options, hasModel: 'model' in d.options, s, n: n.options, e: e.options, h, dkeys: Object.keys(d) };""")
-        self.assertEqual(r["d"]["options"], {"cache_read": False, "cache_write": False, "persona": True, "followup": True})
-        self.assertEqual((r["hasRoute"], r["hasModel"]), (False, False))
-        self.assertEqual(sorted(r["dkeys"]), ["ctx", "intent", "options", "text"])          # session 은 없으면 빼고, 본문 키는 서버 허용 키 안
-        self.assertEqual(r["d"]["text"], "경매장?")
-        self.assertEqual(r["s"]["options"], {"cache_read": True, "cache_write": True, "persona": False, "followup": False, "route": "claude.cli", "model": "sonnet"})
-        self.assertEqual(r["s"]["session"], "PL0K7Q")
-        self.assertEqual(r["n"]["model"], None)
-        self.assertEqual(r["e"]["model"], None)
-        self.assertEqual(r["e"]["route"], "codex.cli")
-        self.assertNotIn("text", r["h"])
-        self.assertEqual(r["h"]["intent"], "hunt")
+          const s = askBody(Object.assign({}, base, { session: 'PL0K7Q', route: 'claude.cli', model: 'sonnet' }));
+          const n = askBody(Object.assign({}, base, { route: 'codex.cli', model: null })).options;
+          const e = askBody(Object.assign({}, base, { route: 'codex.cli', model: '' })).options;
+          const lt = askBody(Object.assign({}, base, { localToggle: true, localOn: true })).options;
+          const lf = askBody(Object.assign({}, base, { localToggle: true, localOn: false })).options;
+          const lo = askBody(Object.assign({}, base, { localToggle: false, localOn: false })).options;
+          const lu = askBody(Object.assign({}, base, { localToggle: undefined, localOn: false })).options;
+          const both = askBody(Object.assign({}, base, { route: 'claude.cli', model: 'haiku', localToggle: true, localOn: false })).options;
+          return { d, dkeys: Object.keys(d).sort(), s, n, e, lt, lf, lo, lu, both };""")
+        self.assertEqual(r["d"], {"intent": "ask", "text": "경매장?", "options": {}})
+        self.assertEqual(r["dkeys"], ["intent", "options", "text"])
+        self.assertEqual(r["s"], {"intent": "ask", "text": "경매장?", "options": {"route": "claude.cli", "model": "sonnet"}, "session": "PL0K7Q"})
+        self.assertEqual(r["n"], {"route": "codex.cli", "model": None})
+        self.assertEqual(r["e"], {"route": "codex.cli", "model": None})
+        self.assertEqual((r["lt"], r["lf"]), ({"local_data": True}, {"local_data": False}))
+        self.assertEqual((r["lo"], r["lu"]), ({}, {}))
+        self.assertEqual(r["both"], {"route": "claude.cli", "model": "haiku", "local_data": False})
+
+    def test_key_actions(self):
+        r = self._run("""
+          const k = (o) => keyAction(Object.assign({ key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13, active: false, canSend: true }, o));
+          return {
+            send: k({}), shift: k({ shiftKey: true }), composing: k({ isComposing: true }), ime: k({ keyCode: 229 }), empty: k({ canSend: false }),
+            activeEnter: k({ active: true }), escActive: k({ key: 'Escape', active: true }), escIdle: k({ key: 'Escape' }), a: k({ key: 'a' }),
+            shiftEsc: k({ key: 'Escape', shiftKey: true, active: true }),
+          };""")
+        self.assertEqual(r["send"], "send")
+        self.assertEqual((r["shift"], r["composing"], r["ime"]), ("pass", "pass", "pass"))            # 줄바꿈, 한글 조합 중에는 보내지 않는다
+        self.assertEqual((r["empty"], r["activeEnter"]), ("none", "none"))                              # 빈 입력, 진행 중에는 막기만
+        self.assertEqual((r["escActive"], r["escIdle"], r["a"], r["shiftEsc"]), ("stop", "pass", "pass", "stop"))
 
     PROV = """
           const prov = { selection: { route: 'claude.cli', model: 'haiku' }, ready: true, setup: { needed: false, reason: null }, routes: [
@@ -1750,16 +1815,23 @@ class PlaygroundNodeTests(unittest.TestCase):
             { id: 'x.none', label: '없는 어댑터', selectable: false, status: { state: 'unavailable' }, gate: { passed: false, reason: 'adapter_missing' }, models: [] },
             { id: 'x.out', label: '만료', selectable: false, status: { state: 'logged_in' }, gate: { passed: true, reason: null }, models: [] },
           ] };
-          const ch = routeChoices(prov);
+          const ch = routeChoices(prov, null);
           const by = (id) => ch.find((c) => c.id === id);"""
 
     def test_route_choices_follow_selectable_and_show_reasons(self):
         r = self._run(self.PROV + """
+          const conn = { ready: false, setup: { needed: true, reason: 'logged_out' }, routes: [
+            { id: 'claude.cli', label: 'Claude · 로컬 CLI', ready: false, reason: 'logged_out' }, { id: 'claude.oauth', label: 'x', ready: true, reason: null }] };
+          const withConn = routeChoices(prov, conn);
+          const cby = (id) => withConn.find((c) => c.id === id);
+          const onlyConn = routeChoices(null, { ready: true, routes: [{ id: 'claude.cli', label: 'Claude · 로컬 CLI', ready: true, reason: null }, { id: 'gemini.agy', label: 'Gemini · agy', ready: false, reason: 'not_eligible' }] });
           return {
             en: ch.map((c) => [c.id, c.enabled]),
             agy: by('gemini.agy').reason, codex: by('codex.cli').reason, none: by('x.none').reason, ok: by('claude.cli').reason, out: by('x.out').reason,
             warnCodex: by('codex.cli').warn, warnOk: by('claude.cli').warn, warnAgy: by('gemini.agy').warn,
             models: by('gemini.agy').models, def: defaultModel(by('claude.cli')), defNull: defaultModel(by('codex.cli')),
+            connNo: cby('claude.cli').reason, connNoWarn: cby('claude.cli').warn, connYes: cby('claude.oauth').reason, connEn: cby('claude.cli').enabled,
+            only: onlyConn.map((c) => [c.id, c.enabled, c.reason, c.models.length]), empty: [routeChoices(null, null), routeChoices({}, {})],
           };""")
         self.assertEqual(r["en"], [["claude.oauth", True], ["claude.cli", True], ["gemini.agy", False], ["codex.cli", True], ["x.none", False], ["x.out", False]])
         self.assertEqual(r["ok"], "로그인됨")
@@ -1772,17 +1844,26 @@ class PlaygroundNodeTests(unittest.TestCase):
         self.assertEqual((r["warnOk"], r["warnAgy"]), ("", ""))
         self.assertEqual(r["models"], [{"id": None, "label": "CLI 기본", "def": True}])
         self.assertEqual((r["def"], r["defNull"]), ("haiku", None))
+        # capabilities.connect 가 있으면 준비 여부와 사유가 덧붙지만, 고를 수 있는지는 여전히 selectable
+        self.assertEqual(r["connNo"], "로그인됨 · 준비 안 됨: 고른 경로에 로그인하지 않았습니다.")
+        self.assertIn("거부할 수 있습니다", r["connNoWarn"])
+        self.assertEqual(r["connYes"], "로그인됨 · 준비됨")
+        self.assertTrue(r["connEn"])
+        # providers 가 없으면 connect 의 ready 로 대신하고, 둘 다 없으면 빈 목록
+        self.assertEqual(r["only"], [["claude.cli", True, "준비됨", 0], ["gemini.agy", False, "준비 안 됨: 고른 경로는 아직 활성 경로로 쓸 수 없습니다.", 0]])
+        self.assertEqual(r["empty"], [[], []])
 
-    def test_route_selection_falls_back_to_default(self):
+    def test_route_selection_note_and_readiness(self):
         r = self._run(self.PROV + """
           return {
             keep: routeSelection(ch, 'claude.cli', 'sonnet'), badModel: routeSelection(ch, 'claude.cli', 'nope'), noModel: routeSelection(ch, 'claude.oauth', null),
             disabled: routeSelection(ch, 'gemini.agy', null), unknown: routeSelection(ch, 'nope', 'x'), empty: routeSelection(ch, '', 'sonnet'),
             ungated: routeSelection(ch, 'codex.cli', null),
             dflt: defaultRouteDetail(prov), none: defaultRouteDetail({ selection: { route: null } }), label: DEFAULT_ROUTE_LABEL,
-            exec: execText(prov, null), execNone: execText({ selection: { route: null } }, null), execCaps: execText(null, { executor: { route_id: 'fake', model: 'haiku', fake: true } }),
-            execNo: execText(null, null),
-            setup: setupText({ setup: { reason: 'logged_out' } }), setupUnk: setupText({ setup: { reason: 'zzz' } }),
+            noteDef: routeNote(ch, '', null, prov), noteNoProv: routeNote([], '', null, null), noteSel: routeNote(ch, 'claude.cli', 'sonnet', prov), noteNoModel: routeNote(ch, 'codex.cli', null, prov),
+            rConn: defaultReady(prov, { ready: false, setup: { reason: 'logged_out' } }), rProv: defaultReady(prov, null), rNone: defaultReady(null, null),
+            rBadConn: defaultReady({ ready: false, setup: { reason: 'no_selection' } }, { routes: [] }),
+            setup: setupText('logged_out'), setupUnk: setupText('zzz'), setupNone: setupText(undefined),
           };""")
         self.assertEqual(r["keep"], {"route": "claude.cli", "model": "sonnet"})
         self.assertEqual(r["badModel"], {"route": "claude.cli", "model": "haiku"})
@@ -1793,149 +1874,190 @@ class PlaygroundNodeTests(unittest.TestCase):
         self.assertEqual(r["dflt"], "Claude · 로컬 CLI · 빠름")
         self.assertEqual(r["none"], "설정에서 고른 경로가 없습니다")
         self.assertEqual(r["label"], "기본 경로(설정에서 고른 경로)")
-        self.assertEqual(r["exec"], "실행: Claude · 로컬 CLI · 빠름(haiku) · 로그인됨")
-        self.assertEqual(r["execNone"], "실행: 선택한 경로 없음")
-        self.assertEqual(r["execCaps"], "실행: fake · haiku")
-        self.assertEqual(r["execNo"], "실행: 확인하지 못함")
-        self.assertIn("고른 경로에 로그인하지 않았습니다.", r["setup"])
+        self.assertEqual(r["noteDef"], "기본 경로로 보냅니다: Claude · 로컬 CLI · 빠름.")
+        self.assertEqual(r["noteNoProv"], "기본 경로로 보냅니다.")
+        self.assertEqual(r["noteSel"], "이 질문은 Claude · 로컬 CLI · 표준 경로로 보냅니다.")
+        self.assertEqual(r["noteNoModel"], "이 질문은 OpenAI · Codex · CLI 기본 경로로 보냅니다.")
+        self.assertEqual(r["rConn"], {"ready": False, "reason": "logged_out"})
+        self.assertEqual(r["rProv"], {"ready": True, "reason": None})
+        self.assertEqual(r["rNone"]["ready"], None)                                         # 모르면 막지 않는다
+        self.assertEqual(r["rBadConn"], {"ready": False, "reason": "no_selection"})         # connect 에 ready 가 없으면 providers 를 본다
+        self.assertEqual(r["setup"], "고른 경로에 로그인하지 않았습니다. 모델 선택에서 경로를 준비한 뒤 보내세요.")
         self.assertIn("모델 경로가 준비되지 않았습니다.", r["setupUnk"])
+        self.assertIn("모델 경로가 준비되지 않았습니다.", r["setupNone"])
+
+    def test_local_data_line(self):
+        r = self._run("""
+          const st = (c) => localDataState(c);
+          const tool = (active, reason) => ({ tools: [{ name: 'wowdb', active: true }, { name: 'wowlocal', active, reason }] });
+          const a = st({ local_data: { present: true, reason: '', toggle: true } });
+          const b = st({ local_data: { present: false, reason: '데이터 팩이 풀리지 않았습니다(wask install)' } });
+          const c = st({ local_data: { present: true }, tools: [{ name: 'wowlocal', active: false, reason: 'x' }] });     // local_data 가 우선
+          const d = st(tool(true, '')); const e = st(tool(false, '로컬 DB 도구를 띄울 수 없습니다'));
+          const f = st({ tools: [{ name: 'wowdb', active: true }] }); const g = st(null); const h = st({ local_data: { toggle: true }, tools: [] });
+          const t = localDataText;
+          return { a, b, c, d, e, f: f.known, g: g.known, h: h.known,
+            ta: t(a, true), taOff: t(a, false), tb: t(b, true), td: t(d, false), te: t(e, true), tf: t(f, true), tg: t(g, true),
+            noReason: t({ known: true, present: false, reason: '', toggle: false }, true), toggleAbsent: t({ known: true, present: false, reason: 'x', toggle: true }, false) };""")
+        self.assertEqual(r["a"], {"known": True, "present": True, "reason": "", "toggle": True})
+        self.assertEqual((r["b"]["present"], r["b"]["toggle"]), (False, False))
+        self.assertEqual((r["c"]["present"], r["c"]["toggle"]), (True, False))             # local_data 가 있으면 tools 보다 우선, toggle 이 true 가 아니면 스위치 없음
+        self.assertEqual((r["d"]["present"], r["d"]["toggle"]), (True, False))
+        self.assertEqual((r["e"]["present"], r["e"]["reason"]), (False, "로컬 DB 도구를 띄울 수 없습니다"))
+        self.assertEqual((r["f"], r["g"], r["h"]), (False, False, False))
+        self.assertEqual(r["ta"], "로컬 데이터: 포함됨")
+        self.assertEqual(r["taOff"], "로컬 데이터: 사용 안 함")
+        self.assertEqual(r["tb"], "로컬 데이터: 없음(데이터 팩이 풀리지 않았습니다(wask install))")
+        self.assertEqual(r["td"], "로컬 데이터: 포함됨")                                       # 스위치가 없으면 꺼도 표시는 그대로
+        self.assertEqual(r["te"], "로컬 데이터: 없음(로컬 DB 도구를 띄울 수 없습니다)")
+        self.assertEqual((r["tf"], r["tg"]), ("로컬 데이터: 확인하지 못함", "로컬 데이터: 확인하지 못함"))
+        self.assertEqual(r["noReason"], "로컬 데이터: 없음")
+        self.assertEqual(r["toggleAbsent"], "로컬 데이터: 없음(x)")                              # 데이터가 없으면 스위치 값과 상관없이 없음
 
     def test_error_text_tables(self):
         r = self._run("""
-          const a = askErrorText;
+          const a = askError;
+          const codes = ['adapter_missing', 'policy_blocked', 'notice_required', 'cli_missing', 'cli_version_unsupported', 'auth_required', 'route_unsupported'];
           return {
-            route: a(400, { error: 'bad_query', field: 'options.route' }), model: a(400, { error: 'bad_query', field: 'options.model' }),
-            text: a(400, { error: 'bad_query', field: 'text' }), level: a(400, { error: 'bad_query', field: 'ctx.level' }), unk: a(400, { error: 'bad_query', field: 'zz' }),
-            paused: a(409, { error: 'paused' }), busy: a(409, { error: 'busy' }), full: a(409, { error: 'queue_full' }),
-            gate: a(409, { error: 'gate', gate: { passed: false, reason: 'not_eligible' } }), gate2: a(409, { error: 'gate' }),
+            route: a(400, { error: 'bad_query', field: 'options.route' }), model: a(400, { error: 'bad_query', field: 'options.model' }), local: a(400, { error: 'bad_query', field: 'options.local_data' }),
+            text: a(400, { error: 'bad_query', field: 'text' }), unk: a(400, { error: 'bad_query', field: 'zz' }),
+            codes: codes.map((c) => a(409, { error: c, route: 'claude.cli' })),
+            invalid400: a(400, { error: 'invalid', field: 'options.route' }), invalid409: a(409, { error: 'invalid', field: 'options.model', route: 'claude.cli' }),
+            setup: a(409, { error: 'setup_required', reason: 'logged_out' }), setup2: a(409, { error: 'setup_required' }),
+            paused: a(409, { error: 'paused' }), busy: a(409, { error: 'busy' }), full: a(409, { error: 'queue_full' }), other409: a(409, { error: 'zz', message: '서버 문구' }),
             rate: a(429, { error: 'rate_limited' }, '7'), rate0: a(429, null, null), big: a(413, null), mt: a(415, null),
             tok: a(403, { error: 'bad_token' }), f403: a(403, { error: 'origin' }), h421: a(421, null), nf: a(404, { error: 'not found' }), internal: a(500, { error: 'internal' }),
             msg: a(418, { message: '서버 문구' }), none: a(0, null),
             rec: ['bad_query', 'slots', 'giveup', 'error_max_budget_usd', 'daily_budget', 'auth_required', 'weird', '', 'login_timeout'].map(recErrorText),
             cancel: ['skipped', 'suppressed', 'finished', 'unknown', 'zz'].map(cancelText),
           };""")
-        self.assertEqual(r["route"], "이 서비스는 질문마다 경로를 지정받지 못합니다. 실행 경로를 기본 경로로 두고 보내세요.")
+        self.assertEqual(r["route"], {"text": "이 서비스는 질문마다 경로를 지정받지 못합니다. 경로를 기본 경로로 두고 보내세요.", "link": ""})
         self.assertEqual(r["route"], r["model"])
-        self.assertEqual(r["text"], "질문 형식이 올바르지 않습니다: 질문")
-        self.assertEqual(r["level"], "질문 형식이 올바르지 않습니다: 레벨")
-        self.assertEqual(r["unk"], "질문 형식이 올바르지 않습니다: zz")
-        self.assertIn("트레이에서 다시 시작", r["paused"])
-        self.assertIn("앞 질문이 아직 끝나지 않았습니다", r["busy"])
-        self.assertIn("대기 질문이 많습니다", r["full"])
-        self.assertEqual(r["gate"], "고른 경로의 관문을 통과하지 못했습니다: 관문 전")
-        self.assertEqual(r["gate2"], "고른 경로의 관문을 통과하지 못했습니다.")
-        self.assertEqual(r["rate"], "요청이 너무 잦습니다. 7초 뒤 다시 보내세요.")
-        self.assertEqual(r["rate0"], "요청이 너무 잦습니다. 잠시 뒤 다시 보내세요.")
-        self.assertIn("너무 깁니다", r["big"])
-        self.assertIn("415", r["mt"])
-        self.assertIn("토큰", r["tok"])
-        self.assertIn("403", r["f403"])
-        self.assertIn("421", r["h421"])
-        self.assertIn("playground 가 없습니다", r["nf"])
-        self.assertIn("서비스 로그", r["internal"])
-        self.assertEqual(r["msg"], "서버 문구")
-        self.assertEqual(r["none"], "보내지 못했습니다(연결 실패).")
+        self.assertIn("로컬 데이터 선택을 받지 못합니다", r["local"]["text"])
+        self.assertEqual(r["text"]["text"], "질문 형식이 올바르지 않습니다: 질문")
+        self.assertEqual(r["unk"]["text"], "질문 형식이 올바르지 않습니다: zz")
+        texts = [c["text"] for c in r["codes"]]
+        self.assertEqual(len(set(texts)), 7)                                                # 코드마다 다른 문구
+        self.assertEqual([c["link"] for c in r["codes"]], ["providers", "providers", "notice", "providers", "providers", "providers", ""])
+        self.assertIn("전송 안내", r["codes"][2]["text"])
+        self.assertIn("어댑터", r["codes"][0]["text"])
+        self.assertIn("CLI 를 찾지 못했습니다", r["codes"][3]["text"])
+        self.assertIn("버전", r["codes"][4]["text"])
+        self.assertIn("로그인", r["codes"][5]["text"])
+        self.assertIn("경로를 지정한 질문을 받지 못합니다", r["codes"][6]["text"])
+        self.assertEqual((r["invalid400"]["text"], r["invalid409"]["text"]), ("고른 경로나 모델이 맞지 않습니다. 목록에서 다시 고르세요.",) * 2)
+        self.assertEqual(r["setup"], {"text": "고른 경로에 로그인하지 않았습니다. 모델 선택에서 경로를 준비한 뒤 보내세요.", "link": "providers"})
+        self.assertIn("모델 경로가 준비되지 않았습니다.", r["setup2"]["text"])
+        self.assertIn("트레이에서 다시 시작", r["paused"]["text"])
+        self.assertIn("앞 질문이 아직 끝나지 않았습니다", r["busy"]["text"])
+        self.assertIn("대기 중인 질문이 많습니다", r["full"]["text"])
+        self.assertEqual(r["other409"]["text"], "서버 문구")
+        self.assertEqual(r["rate"]["text"], "요청이 너무 잦습니다. 7초 뒤 다시 보내세요.")
+        self.assertEqual(r["rate0"]["text"], "요청이 너무 잦습니다. 잠시 뒤 다시 보내세요.")
+        self.assertIn("너무 깁니다", r["big"]["text"])
+        self.assertIn("415", r["mt"]["text"])
+        self.assertIn("토큰", r["tok"]["text"])
+        self.assertIn("403", r["f403"]["text"])
+        self.assertIn("421", r["h421"]["text"])
+        self.assertIn("playground 가 없습니다", r["nf"]["text"])
+        self.assertIn("서비스 로그", r["internal"]["text"])
+        self.assertEqual(r["msg"]["text"], "서버 문구")
+        self.assertEqual(r["none"]["text"], "보내지 못했습니다(연결 실패).")
         bq, slots, giveup, budget, daily, auth, weird, empty, lt = r["rec"]
         self.assertNotIn("애드온", bq)                                                     # B6
         self.assertIn("질문 형식이 올바르지 않아", bq)
         self.assertIn("playground 에는 해당 없는", slots)                                   # B7
         self.assertNotIn("게임이 답을 받을", slots)
-        self.assertIn("취소됨", giveup)
+        self.assertIn("중지했습니다", giveup)
         self.assertIn("요청당 예산", budget)                                               # 부분 일치
         self.assertIn("오늘 쓸 수 있는 예산", daily)
         self.assertIn("로그인이 필요합니다", auth)
         self.assertEqual((weird, empty), ("오류(weird)", ""))
         self.assertIn("로그인 시간이 지나", lt)                                                # login_timeout 이 부분 일치 timeout 보다 먼저 걸린다
-        self.assertEqual(r["cancel"][0], "취소했습니다. 조사를 시작하기 전이라 비용이 들지 않았습니다.")
-        self.assertEqual(r["cancel"][1], "취소했습니다. 이미 시작한 조사는 끝날 때까지 돌고 결과는 보이지 않습니다.")
+        self.assertEqual(r["cancel"][0], "중지했습니다. 조사를 시작하기 전이라 비용이 들지 않았습니다.")
+        self.assertEqual(r["cancel"][1], "중지했습니다. 이미 시작한 조사는 끝날 때까지 돌고 결과는 보이지 않습니다.")
         self.assertIn("이미 끝난 질문", r["cancel"][2])
-        self.assertIn("취소할 수 없습니다", r["cancel"][3])
+        self.assertIn("중지할 수 없습니다", r["cancel"][3])
         self.assertIn("(zz)", r["cancel"][4])
 
     def test_turn_events_and_answer_flags(self):
         r = self._run("""
-          const t = newTurn({ qid: 'PL0K7Q-001', session: 'PL0K7Q', status: 'queued', ctx_label: 'x', tools: [] }, { question: '질문', intent: 'ask', ctx: ctxDefaults(), routeText: '기본 경로' });
+          const t = newTurn({ qid: 'PL0K7Q-001', session: 'PL0K7Q', status: 'queued' }, '질문');
           const o = {};
           o.other = applyEvent(t, 'query', { qid: 'PL0K7Q-002', status: 'done' });
-          o.bad = [applyEvent(t, 'query', null), applyEvent(null, 'query', {}), applyEvent(t, 'zzz', { qid: t.qid })];
+          o.bad = [applyEvent(t, 'query', null), applyEvent(null, 'query', {}), applyEvent(t, 'zzz', { qid: t.qid }), applyEvent(t, 'pg_trace', { qid: t.qid, seq: 1 })];
           o.q = applyEvent(t, 'query', { qid: t.qid, status: 'running' }); o.s1 = t.status;
           applyEvent(t, 'stage', { qid: t.qid, stage: 'research', tools: { wowdb: 2 } }); o.stage = [t.stage, t.tools];
           applyEvent(t, 'progress', { qid: t.qid, stage: 'research', label: '웹 DB 조회', n: 1, ms: 5, facts: [{ text: '사실 A' }, { text: '사실 A' }, { text: '사실 B' }] }); o.facts = t.facts; o.prog = t.progress;
-          o.t3 = applyEvent(t, 'pg_trace', { qid: t.qid, seq: 3, type: 'tool_result' }); applyEvent(t, 'pg_trace', { qid: t.qid, seq: 1, type: 'init' });
-          o.dup = applyEvent(t, 'pg_trace', { qid: t.qid, seq: 3, type: 'tool_result' }); o.seqs = t.trace.map((e) => e.seq);
+          o.partNoLines = applyEvent(t, 'part', { qid: t.qid, final: false });
+          o.part = applyEvent(t, 'part', { qid: t.qid, final: false, lines: ['빠른 답 {q:7777}', '둘째'] }); o.partState = [t.status, turnLines(t), turnActive(t)];
           o.active1 = turnActive(t);
           const ents = { 'q:7777': { ko: '디딤돌', n: 'Stepping' } };
           applyEvent(t, 'answer', { qid: t.qid, status: 'done', lines: ['{q:7777} 진행', '{i:99} 모으기', '{m:센티넬 언덕@56.3,47.5}'], tools: { wowdb: 2 }, calls: [{ name: 'wowdb' }], entities: ents, cached: false });
           o.done = [t.status, turnActive(t)]; o.noTool1 = noToolAnswer(t);
-          o.lines = turnRec(t).lines.map((l) => lineText(l, ents));
-          const u = newTurn({ qid: 'PL0K7Q-003', session: 'PL0K7Q', status: 'queued' }, { question: '', intent: 'hunt', ctx: null });
+          o.lines = turnLines(t).map((l) => lineText(l, ents));
+          const u = newTurn({ qid: 'PL0K7Q-003', session: 'PL0K7Q', status: 'queued' }, '');
           applyEvent(u, 'answer', { qid: u.qid, status: 'done', lines: ['a'], tools: {}, calls: [], cached: false }); o.noTool2 = noToolAnswer(u);
-          const v = newTurn({ qid: 'PL0K7Q-004', session: 'PL0K7Q', status: 'done' }, { question: '', intent: 'ask', ctx: null });
+          const v = newTurn({ qid: 'PL0K7Q-004', session: 'PL0K7Q', status: 'done' }, '');
           applyEvent(v, 'answer', { qid: v.qid, status: 'done', lines: ['a'], tools: {}, calls: [], cached: true }); o.noTool3 = noToolAnswer(v);
-          const w = newTurn({ qid: 'PL0K7Q-005', session: 'PL0K7Q', status: 'queued' }, { question: '', intent: 'ask', ctx: null });
+          const w = newTurn({ qid: 'PL0K7Q-005', session: 'PL0K7Q', status: 'queued' }, '');
           applyEvent(w, 'query', { qid: w.qid, status: 'error', err: 'giveup' }); o.err = [w.status, w.err, noToolAnswer(w), turnActive(w)];
-          o.ids = [isPgQid('PL0K7Q-001'), isPgQid('PL0K7Q-1'), isPgQid('K7R4XQ-001'), isPgQid('PL0K7L-001'), isPgQid(null), isPgSession('PL0K7Q'), isPgSession('PL0K7Q-001')];
+          // 중지: 받아들여진 결과면 화면은 더 기다리지 않는다
+          const x = newTurn({ qid: 'PL0K7Q-006', session: 'PL0K7Q', status: 'running' }, '');
+          o.stop = {};
+          for (const c of ['skipped', 'suppressed', 'unknown', 'finished', '']) { x.cancel = c; o.stop[c || 'none'] = [turnStopped(x), turnActive(x)]; }
+          o.ids = [isPgQid('PL0K7Q-001'), isPgQid('PL0K7Q-1'), isPgQid('K7R4XQ-001'), isPgQid('PL0K7L-001'), isPgQid(null)];
           return o;""")
         self.assertFalse(r["other"])
-        self.assertEqual(r["bad"], [False, False, False])
+        self.assertEqual(r["bad"], [False, False, False, False])                          # 트레이스 이벤트는 받지 않는다
         self.assertTrue(r["q"])
         self.assertEqual(r["s1"], "running")
         self.assertEqual(r["stage"], ["research", {"wowdb": 2}])
         self.assertEqual(r["facts"], ["사실 A", "사실 B"])
         self.assertEqual(r["prog"]["label"], "웹 DB 조회")
-        self.assertTrue(r["t3"])
-        self.assertFalse(r["dup"])
-        self.assertEqual(r["seqs"], [1, 3])
+        self.assertFalse(r["partNoLines"])
+        self.assertTrue(r["part"])
+        self.assertEqual(r["partState"], ["part", ["빠른 답 {q:7777}", "둘째"], True])         # 빠른 답이 먼저 채워지고 아직 진행 중
         self.assertTrue(r["active1"])
         self.assertEqual(r["done"], ["done", False])
         self.assertFalse(r["noTool1"])
-        self.assertEqual(r["lines"], ["디딤돌 진행", "아이템 99 모으기", "센티넬 언덕 (56.3, 47.5)"])
+        self.assertEqual(r["lines"], ["디딤돌 진행", "아이템 99 모으기", "센티넬 언덕 (56.3, 47.5)"])   # 최종 답이 빠른 답을 대신한다
         self.assertTrue(r["noTool2"])                                                     # 도구를 쓰지 않은 답
         self.assertFalse(r["noTool3"])                                                    # 캐시 적중은 해당 없음
         self.assertEqual(r["err"], ["error", "giveup", False, False])
-        self.assertEqual(r["ids"], [True, False, False, False, False, True, False])
+        self.assertEqual(r["stop"], {"skipped": [True, False], "suppressed": [True, False], "unknown": [True, False], "finished": [False, True], "none": [False, True]})
+        self.assertEqual(r["ids"], [True, False, False, False, False])
 
     def test_send_block_rules(self):
         r = self._run("""
-          const base = { noService: false, active: false, intent: 'ask', text: '질문', textMax: 200, ctxProblem: null, route: '', ready: true, setupText: '준비 안 됨', routeBlocked: '' };
+          const base = { noService: false, text: '질문', textMax: 200, route: '', ready: true, reason: null, routeBlocked: '' };
           const b = (o) => sendBlock(Object.assign({}, base, o));
           return {
-            ok: b({}), noSvc: b({ noService: true, active: true }), active: b({ active: true }), empty: b({ text: '  ' }), emptyHunt: b({ intent: 'hunt', text: '' }),
-            long: b({ text: 'a'.repeat(201) }), edge: b({ text: 'a'.repeat(200) }), ctx: b({ ctxProblem: { message: '레벨 문제' } }),
-            notReady: b({ ready: false }), notReadyRoute: b({ ready: false, route: 'claude.cli' }), nullReady: b({ ready: null }),
+            ok: b({}), noSvc: b({ noService: true, ready: false }), empty: b({ text: '' }), long: b({ text: 'a'.repeat(201) }), edge: b({ text: 'a'.repeat(200) }),
+            notReady: b({ ready: false, reason: 'logged_out' }), notReadyRoute: b({ ready: false, route: 'claude.cli' }), nullReady: b({ ready: null }),
             routeBad: b({ route: 'claude.cli', routeBlocked: '쓸 수 없음' }), routeOkDefault: b({ route: '', routeBlocked: '쓸 수 없음' }),
           };""")
-        self.assertEqual(r["ok"], "")
-        self.assertIn("playground 가 없습니다", r["noSvc"])                                  # 서비스 없음이 가장 먼저
-        self.assertIn("앞 질문이 끝나기를", r["active"])
-        self.assertEqual((r["empty"], r["emptyHunt"], r["edge"]), ("", "", ""))
-        self.assertEqual(r["long"], "질문은 200자까지입니다.")
-        self.assertEqual(r["ctx"], "레벨 문제")
-        self.assertIn("준비 안 됨", r["notReady"])                                          # 기본 경로가 준비 안 됨이면 막는다
-        self.assertEqual(r["notReadyRoute"], "")                                           # 경로를 지정하면 기본 경로 준비 여부는 상관없다
-        self.assertEqual(r["nullReady"], "")                                               # 상태를 모르면(404) 막지 않는다
-        self.assertEqual(r["routeBad"], "쓸 수 없음")
-        self.assertEqual(r["routeOkDefault"], "")
+        self.assertIsNone(r["ok"])
+        self.assertIn("playground 가 없습니다", r["noSvc"]["text"])                            # 서비스 없음이 가장 먼저
+        self.assertIsNone(r["empty"])
+        self.assertEqual(r["long"], {"text": "질문은 200자까지입니다.", "link": ""})
+        self.assertIsNone(r["edge"])
+        self.assertEqual(r["notReady"]["link"], "providers")                                # 기본 경로가 준비 안 됨이면 막고 모델 선택으로 안내
+        self.assertIn("고른 경로에 로그인하지 않았습니다.", r["notReady"]["text"])
+        self.assertIsNone(r["notReadyRoute"])                                             # 경로를 지정하면 기본 경로 준비 여부는 상관없다
+        self.assertIsNone(r["nullReady"])                                                 # 상태를 모르면(404) 막지 않는다
+        self.assertEqual(r["routeBad"], {"text": "쓸 수 없음", "link": "providers"})
+        self.assertIsNone(r["routeOkDefault"])
 
-    def test_trace_values(self):
+    def test_display_values(self):
         r = self._run("""
-          const d = { stages: [{ name: 'queued', t: 0 }, { name: 'research', t: 0.8 }, { name: 'compose', t: 2.3 }, { name: 'done', t: 2.9 }],
-            marks: { compose: 2.3, exec: 0.8, first: 2.0, zz: 'x' },
-            calls: [{ name: 'mcp__wowdb__search', tier: 'deep', t0: 0.8, t1: 1.3, ok: true, bytes: 1840 }, { name: 'WebSearch', t0: 1.7, t1: 2.3, ok: false }, { name: 'mcp__wowwiki__find', t0: 2.0, t1: null, ok: null }, { name: 'wowdb', pf: true, t0: 0.1, t1: 0.2, ok: true }],
-            timing: { usage: { input_tokens: 10, output_tokens: 5 } }, ms: 2900, cost_usd: 0.0132 };
-          return { bars: stageBars(d), marks: markRows(d), calls: callRows(d), usage: usageRows(d), noUsage: usageRows({ cost_usd: 0 }), unknownCost: usageRows({ cost_unknown: true }),
-            ev: eventLine({ seq: 3, type: 'tool_result', name: 'mcp__wowdb__search', ok: true, bytes: 1840, tier: 'deep', ms: 1500 }), none: stageBars(null), toolsDot: toolLabel('wowdb.search') };""")
-        self.assertEqual([b["name"] for b in r["bars"]], ["접수", "조사 중", "답변 작성 중", "완료"])
-        self.assertEqual([round(b["dur"], 1) for b in r["bars"]], [0.8, 1.5, 0.6, 0])
-        self.assertEqual([m["name"] for m in r["marks"]], ["실행 시작", "첫 출력", "답 작성 시작"])
-        self.assertEqual([(c["name"], c["state"]) for c in r["calls"]], [("웹 DB", "성공"), ("웹 검색", "실패"), ("위키", "진행 중"), ("웹 DB", "성공")])
-        self.assertTrue(r["calls"][3]["prefetch"])
-        self.assertEqual(r["usage"], [["입력 토큰", "10"], ["출력 토큰", "5"], ["비용", "$0.0132"], ["걸린 시간", "2.9초"]])
-        self.assertEqual(r["noUsage"][0][0], "토큰")
-        self.assertEqual(r["unknownCost"][-1], ["비용", "알 수 없음"])
-        self.assertEqual(r["ev"], "#3 tool_result [deep] 웹 DB 성공 1840B 1.5초")
-        self.assertEqual(r["none"], [])
-        self.assertEqual(r["toolsDot"], "웹 DB")
+          return { ms: [fmtMs(2900), fmtMs(850.4), fmtMs(null)], tool: [toolLabel('mcp__wowdb__search'), toolLabel('wowdb.search'), toolLabel('WebSearch'), toolLabel('')],
+            stage: [stageName('research'), stageName('zz')], ex: EXAMPLES.length, exok: EXAMPLES.every((e) => e.length > 5 && e.length <= 60) };""")
+        self.assertEqual(r["ms"], ["2.9초", "850ms", "-"])
+        self.assertEqual(r["tool"], ["웹 DB", "웹 DB", "웹 검색", "-"])
+        self.assertEqual(r["stage"], ["조사 중", "zz"])
+        self.assertEqual(r["ex"], 3)
+        self.assertTrue(r["exok"])
 
 
 if __name__ == "__main__":
