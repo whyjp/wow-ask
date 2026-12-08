@@ -783,9 +783,9 @@ def build_cmd(prompt: str, *, model: str = MODEL, budget: float | None = None,
                                                 wiki_mcp=wiki_mcp, remote=remote, harness=harness, persona=persona))
 
 
-def parse_output(stdout: str, tier: str = "deep") -> dict:
+def parse_output(stdout: str, tier: str = "deep", shape=None) -> dict:
     """`claude -p --output-format json` 의 결과 봉투 → 결과 dict(비스트리밍 경로). 봉투 해석은 어댑터, 정리는 parse_final."""
-    return parse_final(_claude_cli.final_fields(json.loads(stdout)), tier)
+    return parse_final(_claude_cli.final_fields(json.loads(stdout)), tier, shape)
 
 
 def normalize_events(ev: dict) -> list[dict]:
@@ -853,8 +853,10 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     wdog = _wdg.Watchdog(stall_limits, hard_cap=timeout, clock=clock, trace=trace)
     cancel = CancelToken()
     watch = StallWatch(wdog, cancel, on_event, watch_poll)
+    shape = categories.answer_shape(q) if tier == "deep" else None    # 골격 꼬리 문장이 붙은 질문만 소제목을 정규화한다
     col = RunCollector(tier=tier, wdog=wdog, cancel=cancel, stop_watch=watch.stop, on_event=on_event, clock=clock, t_run0=t_run0,
-                       on_lines=on_lines, accept_rejected_on=ACCEPT_REJECTED, entities=entities, tool_events=tool_events)
+                       on_lines=on_lines, accept_rejected_on=ACCEPT_REJECTED, entities=entities, tool_events=tool_events,
+                       shape=shape)
     watch.start()
     try:
         run = executor.run(req, col.handle, cancel)
@@ -880,7 +882,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
         return {"ok": False, "error": run.error.message if run.error else "no result", "key": key, "wowdb": wd, "tool_counts": tc,
                 "prefetch": pf.summary() if pf else None, "tool_events": tool_events,
                 "timing": {"done_ms": int((now - t_run0) * 1000), **sch, **ins}}
-    res = parse_final(col.final, tier)
+    res = parse_final(col.final, tier, shape)
     if isinstance(res.get("meta"), dict):
         res["meta"]["schema_rejects"] = len(col.schema_errs)
         if accepted:   # result 이벤트 전에 끝냈다: 경과 시간, 턴 수, 사용량 기반 추정 비용으로 채운다
@@ -998,7 +1000,7 @@ def ask(query: dict, *, model: str = MODEL, budget: float | None = None,
     if cp.returncode != 0 and not cp.stdout.strip():
         return {"ok": False, "error": f"exit {cp.returncode}: {cp.stderr.strip()[:200]}", "key": cache_key(q)}
     try:
-        res = parse_output(cp.stdout, tier)
+        res = parse_output(cp.stdout, tier, categories.answer_shape(q) if tier == "deep" else None)
     except ValueError as e:
         return {"ok": False, "error": f"bad json: {e}", "key": cache_key(q)}
     res["key"] = cache_key(q)

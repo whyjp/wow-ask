@@ -272,6 +272,24 @@ QUEST_SHAPE_NOTICE = (
     + " ".join(f"[{x}]" for x in QUEST_SHAPE_LABELS) + ". "
     "같은 소제목은 한 번만 쓰고 소제목에 토큰을 넣지 않으며, 항목이 여럿이면 '· ' 줄로 잇는다. "
     "report 의 sections 는 lines 의 소제목과 같은 이름과 순서로 쓰고, 확인하지 못한 것은 caveats 에 쓰고 lines 에서는 [주의] 한 단락으로 줄인다. ")
+# 골격 목록 밖 소제목 → 정식 이름(답 정리가 결정적으로 바꾼다, answer_clean.normalize_shape_lines). 공백·끝 쌍점만 정리하고 정확히 같을 때만
+# 바꾼다(부분 일치 없음). 목록은 퀘스트 답 측정(claude·codex 반복)에 실제로 나온 변형이다. 뜻이 둘 이상인 소제목('보상 위치', '보상과 주의',
+# '수령 방법', '가는 길', '이동', '퀘스트 수')과 내용을 담은 소제목('레벨 40 전후, 지금 받을 수 있음')은 넣지 않는다(그대로 둔다).
+QUEST_SHAPE_ALIASES = {
+    "진행 상태": "진행 중", "진행중": "진행 중", "진행 중인 퀘스트": "진행 중",
+    "지금 받을 수 있음": "받을 수 있음", "받을 수 있는 퀘스트": "받을 수 있음", "새로 받을 퀘스트": "받을 수 있음",
+    "선행 확인 필요": "선행 필요", "선행 확인": "선행 필요", "선행 퀘스트": "선행 필요", "선행 조건": "선행 필요",
+    "받는 위치": "받는 곳", "시작 위치": "받는 곳", "수락 위치": "받는 곳", "시작 NPC": "받는 곳", "퀘스트 주는 곳": "받는 곳",
+    "받는 조건": "조건", "받을 조건": "조건", "받을 수 있는 조건": "조건", "수락 조건": "조건", "시작 조건": "조건",
+    "퀘스트 목표": "목표", "남은 목표": "목표", "남은 개수": "목표", "남은 수량": "목표", "필요 처치 수": "목표", "예상 처치 수": "목표",
+    "모으는 곳": "목표", "어디서 모으나": "목표", "수집 방법": "목표", "얻는 법": "목표", "사냥 위치": "목표", "드롭 몹": "목표",
+    "연퀘": "순서", "연퀘 순서": "순서", "진행 순서": "순서", "퀘스트 순서": "순서", "추천 순서": "순서", "이어지는 연퀘": "순서",
+    "후속 연퀘": "순서", "연계": "순서", "추천 동선": "순서",
+    "보상 아이템": "보상", "퀘스트 보상": "보상", "보상 선택지": "보상", "보상 비교": "보상", "보상 시점": "보상",
+    "제출": "완료", "퀘스트 제출": "완료", "퀘스트 완료": "완료", "납품": "완료", "반납": "완료", "완료 방법": "완료",
+    "참고": "주의", "유의": "주의", "유의 사항": "주의", "주의 사항": "주의", "주의할 점": "주의", "확인 필요": "주의",
+}
+QUEST_SHAPE = (QUEST_SHAPE_LABELS, QUEST_SHAPE_ALIASES)
 HARNESS = {"quest": QUEST_HARNESS, "growth": GROWTH_HARNESS, "gear": GEAR_HARNESS, "location": LOCATION_HARNESS,
            "profession": PROFESSION_HARNESS, "reputation": REPUTATION_HARNESS, "situation": SITUATION_HARNESS}
 
@@ -488,6 +506,18 @@ def in_log_quest_signal(q: dict) -> bool:
     return False
 
 
+def _quest_shape_on(p: Plan, intent, absent: bool) -> bool:
+    """퀘스트 답 골격(QUEST_SHAPE_NOTICE)을 붙이는 조건: 퀘스트 범주 자유 질문, 프리셋·NPC 부재 질문 제외."""
+    return "quest" in p.categories and intent not in PRESET and not absent
+
+
+def answer_shape(q: dict):
+    """골격 꼬리 문장이 붙는 질문이면 답 정리에 넘길 (소제목 목록, 별칭 사전), 아니면 None(answer_clean.normalize_shape_*)."""
+    text = (q or {}).get("text", "")
+    intent = (q or {}).get("intent")
+    return QUEST_SHAPE if _quest_shape_on(plan_for(text, intent), intent, npc_absent_signal(text)) else None
+
+
 def harness_for(q: dict) -> str:
     """질문 dict 에서 하네스 문자열을 만든다(자유 질문과 프리셋 모두). 범위 밖 신호가 있으면 범주와 무관하게 SCOPE_NOTICE 를 끝에 한 번 덧붙인다."""
     text = (q or {}).get("text", "")
@@ -495,7 +525,7 @@ def harness_for(q: dict) -> str:
     p = plan_for(text, intent)
     out = harness_prompt(p.categories, p.mode)
     absent = npc_absent_signal(text)
-    if "quest" in p.categories and intent not in PRESET and not absent:
+    if _quest_shape_on(p, intent, absent):
         out += QUEST_SHAPE_NOTICE
     if absent:
         out += ABSENT_NOTICE

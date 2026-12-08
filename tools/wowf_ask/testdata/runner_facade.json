@@ -193,7 +193,7 @@
 "new_exit_info": "def (mode: 'str') -> 'dict'",
 "normalize_events": "def (ev: 'dict') -> 'list[dict]'",
 "normalize_indent": "def (lines)",
-"parse_output": "def (stdout: 'str', tier: 'str' = 'deep') -> 'dict'",
+"parse_output": "def (stdout: 'str', tier: 'str' = 'deep', shape=None) -> 'dict'",
 "pick_rank": "def (ents: 'list', level: 'int | None')",
 "prompt_with_prefetch": "def (q: 'dict', tier: 'str', local_mcp: 'dict | None', wiki_mcp: 'dict | None', enabled: 'bool' = True)",
 "reap_grace_s": "def () -> 'float'",

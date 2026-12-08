@@ -190,6 +190,81 @@ def fill_report(rep: dict, lines: list) -> dict:
     return out
 
 
+_SHAPE_LABEL = re.compile(r"^\[([^\[\]]{1,80})\]\s*")
+_REF_TOKEN = re.compile(r"\{[a-z]:[^{}\r\n]{1,60}\}")
+
+
+def _label_key(s: str) -> str:
+    return re.sub(r"\s+", " ", s).strip().rstrip(":：").strip()
+
+
+def _canon(text: str, shape) -> str:
+    labels, aliases = shape
+    return text if text in labels else aliases.get(text, text)
+
+
+def normalize_shape_lines(lines: list, shape) -> list:
+    """골격 소제목 정규화(퀘스트 답 골격이 붙은 질문의 깊은 답, shape=(정식 소제목 목록, 별칭 사전)).
+    '[별칭] 본문' 은 '[정식] 본문' 으로(사전에 정확히 있을 때만, 없는 소제목은 그대로), 소제목 안 참조 토큰은 본문 앞으로 내린다
+    ('[{i:1}] 본문' → 앞 소제목의 항목 '· {i:1}: 본문', '[보상 {i:1}] 본문' → '[보상] {i:1}: 본문'). 같은 소제목이 다시 나오면
+    그 소제목 줄의 본문과 뒤따르는 줄을 처음 나온 소제목 묶음 끝으로 옮긴다(소제목 접두만 뗀다). 줄은 늘지 않고 두 번 돌려도 같다."""
+    blocks: list = []      # [소제목 또는 None, [줄]]
+    by_name: dict = {}
+    cur = None
+    for x in lines:
+        m = _SHAPE_LABEL.match(x) if isinstance(x, str) else None
+        if not m:
+            if cur is None:
+                cur = [None, []]
+                blocks.append(cur)
+            cur[1].append(x)
+            continue
+        inner, body = m.group(1), x[m.end():]
+        toks = _REF_TOKEN.findall(inner)
+        text = _label_key(_REF_TOKEN.sub(" ", inner)) if toks else _label_key(inner)
+        if toks:
+            body = " ".join(toks) + (": " + body if body else "")
+        if not text:                               # 토큰만 든 소제목: 앞 묶음의 항목으로
+            line = _cut("· " + body if cur is not None else body, MAX_LINE_CHARS)
+            if cur is None:
+                cur = [None, []]
+                blocks.append(cur)
+            cur[1].append(line)
+            continue
+        name = _canon(text, shape)
+        if name in by_name:                        # 중복 소제목: 처음 묶음에 본문을 잇는다
+            cur = by_name[name]
+            if body:
+                cur[1].append(body)
+            continue
+        line = x if (name == inner and not toks) else _cut(f"[{name}] {body}".rstrip(), MAX_LINE_CHARS)
+        cur = [name, [line]]
+        by_name[name] = cur
+        blocks.append(cur)
+    return [x for _, ls in blocks for x in ls]
+
+
+def normalize_shape_report(rep: dict, shape) -> dict:
+    """report sections 의 소제목을 lines 와 같은 사전으로 바꾼다(감싼 '[ ]' 와 토큰을 떼고 정확히 일치할 때만). 같은 이름의 섹션은
+    항목을 이어 합친다(8개 한도). 항목은 버리지 않고 lines 에서 다시 만들지도 않는다."""
+    secs = (rep or {}).get("sections")
+    if not secs:
+        return rep
+    out, merged = dict(rep), {}
+    new: list = []
+    for s in secs:
+        raw = s.get("heading") or ""
+        text = _label_key(_REF_TOKEN.sub(" ", raw.strip().removeprefix("[").removesuffix("]")))
+        name = _canon(text, shape) if text else raw
+        if name in merged:
+            merged[name]["items"] = (merged[name]["items"] + list(s.get("items") or []))[:8]
+            continue
+        merged[name] = {**s, "heading": name, "items": list(s.get("items") or [])}
+        new.append(merged[name])
+    out["sections"] = new
+    return out
+
+
 def _table(tb) -> dict:
     """report.table 정리. 객체가 아니면 레코드 배열([{열: 값}])만 표로 바꾸고 나머지 모양은 버린다."""
     if isinstance(tb, list) and tb and all(isinstance(r, dict) for r in tb):
@@ -228,8 +303,9 @@ def clean_sources(items) -> list[dict]:
     return out
 
 
-def parse_final(final: dict, tier: str = "deep") -> dict:
-    """정규 `final` 이벤트(is_error, subtype, data, text, cost_usd, ms, turns)를 결과 dict 로. meta 는 서비스가 읽는 키 이름으로 만든다."""
+def parse_final(final: dict, tier: str = "deep", shape=None) -> dict:
+    """정규 `final` 이벤트(is_error, subtype, data, text, cost_usd, ms, turns)를 결과 dict 로. meta 는 서비스가 읽는 키 이름으로 만든다.
+    shape: 답 골격(categories.answer_shape). 있으면 깊은 답의 소제목을 정규화한 뒤 report 를 채운다."""
     meta = {"total_cost_usd": final.get("cost_usd"), "duration_ms": final.get("ms"), "num_turns": final.get("turns"),
             "is_error": final.get("is_error"), "subtype": final.get("subtype")}
     if final.get("is_error"):
@@ -253,6 +329,9 @@ def parse_final(final: dict, tier: str = "deep") -> dict:
     rq = sanitize(clean_text(data.get("rq") or "", 120)) if isinstance(data.get("rq"), str) else ""
     report = clean_report(data.get("report"))
     if tier == "deep":       # 깊은 답만 report 가 있다(빠른 답·salvage 스키마에는 없다)
+        if shape:
+            lines = normalize_shape_lines(lines, shape)
+            report = normalize_shape_report(report, shape)
         report = fill_report(report, lines)
     out = {"ok": True, "lines": lines, "src": sanitize(flat_text(data.get("src")))[:60], "conf": conf, "rq": rq,
            "report": report, "sources": clean_sources(data.get("sources")), "meta": meta}
