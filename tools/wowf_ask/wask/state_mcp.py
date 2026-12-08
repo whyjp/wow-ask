@@ -27,6 +27,15 @@ MAX_LINE_BYTES = 1024 * 1024
 _CAT_ENUM = list(pf.CATEGORIES)
 _CAT_HELP = ", ".join(f"{k}({v['label']})" for k, v in pf.CATEGORIES.items())
 
+# 도구 주석(MCP tools/list 의 annotations). 모델에 가는 도구 정의(TOOLS)와 따로 두고 tools/list 응답에만 붙인다(프롬프트 해시 불변).
+# 판정과 근거는 docs/36a 6.3 표. 표에 없는 도구는 ANN_READ(읽기 전용, 파괴 없음, 같은 인자면 같은 결과, 이 PC 밖과 통신 없음)
+ANN_READ = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+ANNOTATIONS = {
+    "remember": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},      # 메모 추가(같은 메모는 무시)
+    "forget_note": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False},   # 번호로 메모 삭제(번호가 당겨진다)
+    "request_state": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},  # 갱신 요청 대기열에 합집합
+}
+
 TOOLS = [
     {
         "name": "player_state_index",
@@ -245,7 +254,7 @@ class StateServer:
         if method == "ping":
             return _ok(mid, {})
         if method == "tools/list":
-            return _ok(mid, {"tools": TOOLS})
+            return _ok(mid, {"tools": [{**t, "annotations": ANNOTATIONS.get(t["name"], ANN_READ)} for t in TOOLS]})
         if method == "tools/call":
             name = params.get("name")
             args = params.get("arguments") or {}
@@ -254,6 +263,7 @@ class StateServer:
                 return _ok(mid, _result("알 수 없는 도구입니다.", True))
             if not isinstance(args, dict):
                 return _ok(mid, _result("arguments 는 객체여야 합니다.", True))
+            args = {k: v for k, v in args.items() if v is not None}   # 선택 인자의 null 은 미지정으로 받는다(엄격 함수 도구는 선택 인자를 null 로 채운다)
             try:
                 return _ok(mid, _result(fn(args), False))
             except ToolError as e:

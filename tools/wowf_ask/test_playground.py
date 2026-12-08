@@ -1305,7 +1305,7 @@ class AnchorTest(unittest.TestCase):
     """docs/36f 5.3·6.5: 입구는 답 캐시 앵커에 닿지 않는다.
     기준 값은 G1 착수 때(main b7b7e7a + P5a)의 값이다. 36e B1 처럼 EPOCH_FILES 바이트를 의도해 바꾸는 묶음이 병합되면
     EPOCH_BASELINE 을 그 묶음의 값으로 한 곳에서 고친다(docs/36f 8절, 추가 조정 P-24)."""
-    EPOCH_BASELINE = "8260843b4b69"
+    EPOCH_BASELINE = "bdcc5cfaa15c"
     BODY_BASELINE = "5cda3634d7f72b34"
 
     def test_module_is_excluded_not_material(self):
