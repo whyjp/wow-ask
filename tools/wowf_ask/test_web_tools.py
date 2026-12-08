@@ -159,6 +159,13 @@ class CodexRunTest(unittest.TestCase):
         rig = self.rig("web_search", tools=("WebFetch",))           # WebFetch 만으로는 내장 검색 항목을 열지 않는다
         self.assertEqual(rig.run().error.message, "isolation_violation")
 
+    def test_violation_detail_names_the_item_kind_or_a_disallowed_tool(self):
+        from wask.executors.base import ERR_DETAIL
+        res = self.rig("web_search", tools=()).run()
+        self.assertEqual(res.extras["timing"][ERR_DETAIL], "item:web_search")
+        res = self.rig("web_ok").run()
+        self.assertNotIn(ERR_DETAIL, res.extras["timing"])               # 허용한 웹 도구는 기록되지 않는다
+
     def test_wowweb_call_without_web_fetch_in_the_request_is_a_violation(self):
         for tools, web_mcp in (((), WEB_MCP), (("WebSearch",), WEB_MCP), (BOTH, None)):
             rig = self.rig("web_fetch_mcp_only", tools=tools, web_mcp=web_mcp, reap_grace=30)
@@ -313,6 +320,18 @@ class AgyRunTest(unittest.TestCase):
         for tools, web_mcp in (((), WEB_MCP), (("WebSearch",), WEB_MCP), (BOTH, None)):
             _rig, res, events, _o = self.run_web("agy_web_fetch_only", tools=tools, web_mcp=web_mcp)
             self.assertEqual(res.error.message, "isolation_violation", (tools, web_mcp))
+
+    def test_violation_records_only_the_tool_that_is_not_allowed(self):
+        """허용한 웹 도구는 위반이 아니고 오류 상세에 안 남는다. 허용 밖 도구만 위반 + 이름(`tool:<이름>`)."""
+        from wask.executors.base import ERR_DETAIL
+        _rig, res, _events, _o = self.run_web("agy_web_ok")
+        self.assertIsNone(res.error)
+        self.assertNotIn(ERR_DETAIL, res.extras["timing"])
+        for tools, scenario, want in (((), "agy_web", "tool:search_web"), (("WebFetch",), "agy_web", "tool:search_web"),
+                                      (("WebSearch",), "agy_web_fetch_only", "tool:mcp__wowweb__web_fetch")):
+            _rig, res, _e, _o = self.run_web(scenario, tools=tools)
+            self.assertEqual(res.error.message, "isolation_violation", (tools, scenario))
+            self.assertEqual(res.extras["timing"][ERR_DETAIL], want, (tools, scenario))
 
     def test_without_the_server_config_the_fetch_never_gets_an_allow_rule(self):
         rig, res, _events, _o = self.run_web("agy_web_ok", web_mcp=None)                  # 서버가 없으면 가짜 agy 의 호출은 거부된다
