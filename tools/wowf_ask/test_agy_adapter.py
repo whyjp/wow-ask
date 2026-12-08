@@ -743,7 +743,7 @@ class LoginTest(unittest.TestCase):
         rig = self.rig(env={**os.environ, "GEMINI_API_KEY": SENTINEL}, clock=lambda: 1000.0)
         with mock.patch.object(rig.sp, "popen", wraps=rig.sp.popen) as popen:
             out = rig.auth.login()
-        self.assertEqual(set(out), {"kind", "login_id", "receive", "expires_at", "url"})
+        self.assertEqual(set(out), {"kind", "login_id", "receive", "expires_at", "url"})          # 터미널 안내용 command 는 없다
         self.assertEqual((out["kind"], out["receive"], out["url"]), ("browser", "loopback", FAKE_LOGIN_URL))
         self.assertRegex(out["login_id"], LOGIN_ID_RE)
         self.assertEqual(out["expires_at"], 1000 + int(agy_auth.LOGIN_TIMEOUT_S))
@@ -847,7 +847,9 @@ class LoginTest(unittest.TestCase):
                 rig = self.rig(scenario)
                 with mock.patch.object(agy_auth, "LOGIN_URL_WAIT_S", 0.5):
                     out = rig.auth.login()
-                self.assertNotIn("url", out)
+                self.assertIn("url", out)
+                self.assertIsNone(out["url"])
+                self.assertNotIn("command", out)
                 self.assertNotIn("url", rig.auth.login_state(out["login_id"]))
                 self.assertTrue(self.finish(rig))
 

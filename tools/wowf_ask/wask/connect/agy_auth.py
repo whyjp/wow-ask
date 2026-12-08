@@ -10,7 +10,7 @@
   `stdin=DEVNULL`, 생성 래퍼의 job 포함)로 실행하고 CLI 가 직접 브라우저 OAuth 를 한다. 토큰은 CLI 가 보관하고 와스크는 읽지도 쓰지도 않는다.
   CLI 가 출력한 인증 주소는 형식을 검증한 것(`auth_url`: https, 호스트 이름, 사용자 정보 없음, 제어 문자·공백 없음)만 로그인 응답과 `login_state` 의 `url` 로 낸다.
   FE 가 "브라우저가 열리지 않으면 이 주소를 여세요" 링크로 보이고, 와스크가 브라우저를 또 열지는 않는다. 응답은 `{"kind": "browser", "login_id", "receive": "loopback",
-  "expires_at", "url"?}` 이고 상태는 `login_state` 로 읽는다(`awaiting_browser` → `exchanging` → `succeeded` | `failed` | `cancelled` | `timeout`).
+  "expires_at", "url"}` 이고(`url` 은 검증된 https 주소, 없으면 null. `command` 는 없다) 상태는 `login_state` 로 읽는다(`awaiting_browser` → `exchanging` → `succeeded` | `failed` | `cancelled` | `timeout`).
   로그인 프로세스가 성공 종료(종료 코드 0)하면 연결 확인(모델 호출 1회)을 한 번 돌려 상태를 확정하고 상태 캐시에 쓴다(사용자 동작 뒤에만 부른다).
   취소는 자식 트리를 끝내고, 제한 시간(`LOGIN_TIMEOUT_S`)이 지나면 끝낸 뒤 `timeout` 으로 둔다. 로그아웃 명령 이름은 확인하지 못해(K-05 `[미검증]`) 지원하지 않는다
   (`ConnectError(501, not_implemented)`).
@@ -326,11 +326,7 @@ class AgyAuth(BaseAuth):
         threading.Thread(target=self._read_login, args=(lg,), daemon=True, name="wask-agy-login").start()
         threading.Thread(target=self._watch_login, args=(lg,), daemon=True, name="wask-agy-login-watch").start()
         lg.ready.wait(LOGIN_URL_WAIT_S)
-        out = {"kind": "browser", "login_id": lg.id, "receive": "loopback", "expires_at": int(lg.expires_at)}
-        url = lg.snapshot().get("url")
-        if url:
-            out["url"] = url
-        return out
+        return {"kind": "browser", "login_id": lg.id, "receive": "loopback", "expires_at": int(lg.expires_at), "url": lg.snapshot().get("url")}
 
     def _read_login(self, lg: "_Login") -> None:
         """로그인 프로세스의 출력을 끝까지 읽고(파이프가 차지 않게) 첫 검증된 인증 주소를 잡는다. 끝나면 결과를 정한다."""
