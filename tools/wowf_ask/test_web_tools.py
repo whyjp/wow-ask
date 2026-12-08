@@ -350,6 +350,20 @@ class RouteWebFlagTest(unittest.TestCase):
         svc.router = rt
         self.assertEqual({r["id"]: r["web"] for r in pg._connect_view(svc)["routes"]}, {k: v["web"] for k, v in rows.items()})
 
+    def test_runtime_built_like_the_service_gives_both_executors_the_wowweb_server(self):
+        """서비스가 ConnectRuntime 을 만드는 방식(실제 Paths)으로 실행기를 만들면 wowweb 서버 설정이 붙는다(None 이면 WebFetch 가 조용히 빠진다)."""
+        import test_connect as tcn
+        import wask.service as sv
+        import wask.wask_paths as wp
+        from wask.connect.runtime import ConnectRuntime
+        with tempfile.TemporaryDirectory(dir=ta.TMP_ROOT) as d:
+            rt = ConnectRuntime(tcn.store(d), wp.Paths.dev(), cache_route=sv.cache_route, environ={}, runner=tcn.GuardRunner())
+            for rid, cls in (("codex.cli", CodexCliExecutor), ("gemini.agy", AgyCliExecutor)):
+                ex = rt.build_executor(routes.get(rid), None)
+                self.assertIsInstance(ex, cls)
+                self.assertEqual((ex.web_mcp.name, ex.web_mcp.args), ("wowweb", ("-m", "wask.wowweb_mcp")), rid)
+                self.assertTrue(ex.web_mcp.command)
+
     def test_a_missing_executor_class_is_false(self):
         r = routes.Route(**{**routes.get("codex.cli").__dict__, "executor_impl": "wask.executors.codex_cli:NoSuchExecutor"})
         self.assertFalse(route_web(r))
