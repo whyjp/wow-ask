@@ -38,7 +38,7 @@
                           │ 실행 준비 확인, 자격 임대                ▲ 준비됨 / 오류 분류
 ══════════════════════════╪═══════════════════════════════════════╪══════════ 경계 2 (connect)
                           ▼                                      │
-        로그인·자격 증명: RouteRegistry · PolicyGate · AuthProvider(cli_owned | oauth_pkce) · Vault
+        로그인·자격 증명: RouteRegistry · PolicyGate · AuthProvider(cli_web | oauth_pkce) · Vault
 ```
 
 의존 규칙 `[설계 판단]`:

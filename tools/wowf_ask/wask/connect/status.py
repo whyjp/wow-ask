@@ -4,7 +4,7 @@
 B2(claude.cli), B3a(claude.oauth), B5(codex.cli), B6(gemini.agy)가 자기 모듈에서 메서드를 덮어쓴다. 덮어쓰지 않은 메서드는
 "아직 준비되지 않음"(`not_implemented`)으로 거부하고, 상태는 `unknown` 이다(질의를 막지 않는다).
 
-상태 캐시: `cli_owned` 상태는 저장하지 않는다(36b 4절). 메모리에만 두고 TTL 300초, 확인은 Route 당 10초에 1회.
+상태 캐시: CLI 경로의 로그인 상태는 파일에 저장하지 않는다(36b 4절). 메모리에만 두고 TTL 300초, 확인은 Route 당 10초에 1회.
 `GET /api/providers` 는 캐시만 읽고 서브프로세스를 띄우지 않는다.
 """
 from __future__ import annotations

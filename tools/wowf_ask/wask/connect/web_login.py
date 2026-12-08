@@ -1,25 +1,31 @@
-"""CLI 웹 로그인 공용 흐름(docs/36e 4.2·4.3). `codex.cli`·`claude.cli` 의 로그인이 같은 모양이라 한 곳에 둔다.
+"""CLI 웹 로그인 공용 흐름(docs/36e 4.2·4.3). `codex.cli`·`claude.cli`·`gemini.agy` 의 로그인이 같은 모양이라 한 곳에 둔다.
 
-로그인은 앱 안의 웹(브라우저) 방식이다. 터미널 창을 열지 않는다: 벤더 로그인 명령(`LOGIN_ARGS`)을 창 없는 자식 프로세스
-(`CREATE_NO_WINDOW`, `stdin=DEVNULL`, stdout·stderr 합침, 잡 오브젝트 없이)로 실행하고, 브라우저는 CLI 가 연다(와스크는 또 열지 않는다).
-CLI 가 출력한 https 인증 주소만 `auth_url.py`(공통 검증기)로 골라 응답의 `url` 로 FE 에 넘긴다(FE 가 "브라우저가 열리지 않으면 이 주소를 여세요" 링크로 보인다).
-토큰은 CLI 가 보관한다(와스크는 만지지 않는다). 출력은 읽은 뒤 버린다(주소 하나만 남는다).
+로그인은 앱 안의 웹(브라우저) 방식이다. 터미널 창을 열지 않는다: 벤더 로그인 명령(`login_args`)을 창 없는 자식 프로세스
+(`CREATE_NO_WINDOW`, stdout·stderr 합침, 잡 오브젝트 없이)로 실행한다. CLI 가 출력한 https 인증 주소만 `auth_url.py`(공통 검증기)로 골라
+응답의 `url` 로 FE 에 넘긴다. 토큰은 CLI 가 보관한다(와스크는 만지지 않는다). 출력은 읽은 뒤 버린다(주소 하나와 실패 사유 코드만 남는다).
 
-- 응답 `{"kind": "browser", "login_id", "receive": "loopback", "expires_at", "url": https 주소|None}`.
-- 흐름 상태 `login_state(login_id)`: awaiting_browser → succeeded(종료 코드 0 이고 공급자의 `status()` 가 `LOGIN_OK_STATES` 안. 이때 상태 캐시도 그 값으로 쓴다)
-  | failed | cancelled | timeout(`login_timeout_s`).
+받기 방식(`receive`, 하위 클래스가 정한다):
+- `loopback`(codex·claude): stdin 은 `DEVNULL`. 브라우저는 CLI 가 열고 CLI 의 로컬 콜백이 끝을 받는다. 흐름은 awaiting_browser 로 시작한다.
+- `paste`(agy): stdin 은 파이프. CLI 는 주소를 출력한 뒤 승인 코드(또는 도착한 페이지의 전체 주소)를 stdin 에서 기다린다. 사용자가 화면의
+  "승인 코드" 칸에 붙여 넣으면 `login_code()` 가 정리한 값에 줄바꿈을 붙여 한 번 쓰고 stdin 을 닫는다. 흐름은 awaiting_code 로 시작한다.
+  코드 값은 흐름 객체·로그·기록·예외 문구 어디에도 두지 않는다.
+
+- 응답 `{"kind": "browser", "login_id", "receive", "expires_at", "url": https 주소|None}`.
+- 흐름 상태 `login_state(login_id)`: awaiting_browser | awaiting_code → exchanging(paste 만, 코드를 넘긴 뒤) →
+  succeeded(종료 코드 0 이고 `_confirm_status()` 가 `LOGIN_OK_STATES` 안. 이때 상태 캐시도 그 값으로 쓴다) | failed(`error_code`) | cancelled | timeout(`login_timeout_s`).
+  실패 사유는 하위 클래스의 `_classify_line()` 이 출력 줄에서 고른 코드가 있으면 그것이고, 없으면 `login_failed` 다.
 - `login()` 은 락 안에서 흐름 자리를 먼저 잡으므로 동시에 불려도 로그인 프로세스는 하나다(나머지는 409 `login_in_progress`).
-- `login_cancel(login_id)` 와 시간 초과는 자식 프로세스 트리를 끝낸다. 정상 종료한 자식 뒤에는 정리하지 않는다(브라우저가 CLI 의 자손이어도 닫지 않는다).
-- 창 없이 실행했을 때 브라우저가 실제로 열리는지, 주소 출력 형식, 승인 코드를 붙여 넣는 단계가 있는지는 확인하지 못했다 `[미검증]`.
-  붙여 넣는 단계가 있으면 stdin 이 없으므로 시간 초과로 끝난다.
+- `login_cancel(login_id)` 와 시간 초과는 자식 프로세스 트리를 끝낸 뒤 stdin 을 닫는다. 정상 종료한 자식 뒤에는 정리하지 않는다(브라우저가 CLI 의 자손이어도 닫지 않는다).
+- loopback 경로에서 창 없이 실행했을 때 브라우저가 실제로 열리는지와 주소 출력 형식은 확인하지 못했다 `[미검증]`.
 
-하위 클래스가 채우는 것: `route_id`, `cli_name`(argv[0], 생성 래퍼가 찾은 실행 파일로 바꾼다), `login_args`, `thread_tag`, `LOGIN_OK_STATES`,
-`status()`, `_login_parts()`(찾기·창 없는 생성 래퍼).
+하위 클래스가 채우는 것: `route_id`, `cli_name`(argv[0], 생성 래퍼가 찾은 실행 파일로 바꾼다), `login_args`, `thread_tag`, `receive`, `LOGIN_OK_STATES`,
+`status()`, `_login_parts()`(찾기·창 없는 생성 래퍼). 필요하면 `_classify_line()`(실패 사유), `_confirm_status()`(성공 확인, 기본은 `status()`).
 """
 from __future__ import annotations
 
 import secrets
 import subprocess
+import unicodedata
 import threading
 import time
 from dataclasses import replace
@@ -32,6 +38,19 @@ LOGIN_TIMEOUT_S = 300.0        # 브라우저에서 끝내기를 기다리는 �
 URL_WAIT_S = 3.0               # 로그인 응답 전에 인증 주소가 출력되기를 기다리는 한도(없으면 url 은 null, 이후 login_state 에 실린다)
 NOTE_UNSUPPORTED_INSTALL = cli_locate.UNSUPPORTED_INSTALL
 WINDOWLESS = jobobj.CREATE_NO_WINDOW
+CODE_MAX = 1024                # 붙여 넣는 승인 코드(또는 도착 주소)의 상한(API 본문 상한과 같다)
+RECEIVE_LOOPBACK, RECEIVE_PASTE = "loopback", "paste"
+
+
+def clean_code(code) -> str | None:
+    """붙여 넣은 승인 코드를 정리한다. 공백·제어 문자를 모두 지우고(중간의 줄바꿈이 두 번째 입력 줄이 되지 않게) 남은 것이
+    인쇄 가능한 ASCII 이고 1~`CODE_MAX` 자일 때만 돌려준다. 도착 페이지의 전체 주소도 그대로 통과한다. 맞지 않으면 None(값은 어디에도 남기지 않는다)."""
+    if not isinstance(code, str):
+        return None
+    out = "".join(ch for ch in code if not ch.isspace() and unicodedata.category(ch)[0] != "C")
+    if not out or len(out) > CODE_MAX or not all(0x21 <= ord(ch) <= 0x7E for ch in out):
+        return None
+    return out
 
 
 def unsupported_install_message(cli_name: str) -> str:
@@ -55,13 +74,14 @@ def end(proc) -> None:
 class Flow:
     """진행 중이거나 끝난 로그인 한 번."""
 
-    def __init__(self, proc, started, expires_at, deadline):
+    def __init__(self, proc, started, expires_at, deadline, state="awaiting_browser"):
         self.proc, self.id = proc, secrets.token_urlsafe(12)
         self.started, self.expires_at, self.deadline = started, expires_at, deadline
         self.url: str | None = None
         self.url_hinted = False                  # url 이 인증 단서가 있는 주소로 확정됐다
+        self.reason: str | None = None           # 출력에서 고른 실패 사유 코드(원문은 두지 않는다)
         self.reader = None
-        self.state, self.error_code = "awaiting_browser", None
+        self.state, self.error_code = state, None
         self.cancelled, self.done, self.url_seen = threading.Event(), threading.Event(), threading.Event()
         self._lock = threading.Lock()
 
@@ -73,6 +93,14 @@ class Flow:
             if not self.done.is_set():
                 self.state, self.error_code = outcome
                 self.done.set()
+
+    def close_stdin(self) -> None:
+        stdin = getattr(self.proc, "stdin", None)
+        if stdin is not None:
+            try:
+                stdin.close()
+            except Exception:
+                pass
 
     def view(self) -> dict:
         with self._lock:
@@ -88,6 +116,7 @@ class WebLoginAuth(BaseAuth):
     cli_name = ""
     login_args: tuple = ()
     thread_tag = ""
+    receive = RECEIVE_LOOPBACK
     LOGIN_OK_STATES = ("logged_in",)
 
     def __init__(self, ctx):
@@ -103,6 +132,14 @@ class WebLoginAuth(BaseAuth):
         정상 종료 때 CLI 가 연 브라우저를 닫지 않기 위해서다."""
         return None, None
 
+    def _classify_line(self, line: str) -> str | None:
+        """출력 한 줄에서 실패 사유 코드를 고른다(없으면 None). 줄 원문은 어디에도 두지 않는다."""
+        return None
+
+    def _confirm_status(self):
+        """종료 코드 0 뒤에 로그인됨을 확인하는 상태(`RouteStatus`). 기본은 공급자의 `status()` 한 번."""
+        return self.status()
+
     def _now(self) -> float:
         c = self.ctx.clock
         return float(c()) if callable(c) else float(c)
@@ -114,14 +151,16 @@ class WebLoginAuth(BaseAuth):
             raise ConnectError(501, "not_implemented")
         if loc.find() is None:
             raise ConnectError(409, "not_installed")
+        paste = self.receive == RECEIVE_PASTE
         now = self._now()
-        flow = Flow(None, now, now + self.login_timeout_s, time.monotonic() + self.login_timeout_s)
+        flow = Flow(None, now, now + self.login_timeout_s, time.monotonic() + self.login_timeout_s,
+                    state="awaiting_code" if paste else "awaiting_browser")
         with self._lock:                                     # 자리표시 흐름을 먼저 등록한다: 동시에 불려도 프로세스는 하나다
             if self._flow is not None and not self._flow.finished():
                 raise ConnectError(409, "login_in_progress")
             self._flow = flow
         try:
-            proc = plain.popen([self.cli_name, *self.login_args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            proc = plain.popen([self.cli_name, *self.login_args], stdin=subprocess.PIPE if paste else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, encoding="utf-8", errors="replace", creationflags=WINDOWLESS)
         except BaseException as e:
             self._release(flow)
@@ -141,12 +180,13 @@ class WebLoginAuth(BaseAuth):
             threading.Thread(target=self._watch, args=(flow,), daemon=True, name=f"wask-{self.thread_tag}-login-watch").start()
         except BaseException as e:
             end(proc)
+            flow.close_stdin()
             flow.finish(("failed", "login_failed"))
             if isinstance(e, Exception):
                 raise ConnectError(500, "login_failed")
             raise
         flow.url_seen.wait(self.url_wait_s)
-        return {"kind": "browser", "login_id": flow.id, "receive": "loopback", "expires_at": flow.expires_at, "url": flow.url}
+        return {"kind": "browser", "login_id": flow.id, "receive": self.receive, "expires_at": flow.expires_at, "url": flow.url}
 
     def _release(self, flow) -> None:
         """프로세스를 만들지 못한 자리표시 흐름을 끝내고 자리를 비운다."""
@@ -156,10 +196,17 @@ class WebLoginAuth(BaseAuth):
                 self._flow = None
 
     def _read(self, flow) -> None:
-        """자식 출력을 읽어 인증 주소만 남기고 나머지는 버린다(토큰·이메일 등은 어디에도 두지 않는다). 인증 단서가 있는 주소가 나오면 그것이 확정이고
-        (`url_seen`), 단서 없는 주소는 더 나은 것이 없을 때의 임시 값이다(`login()` 은 확정을 `url_wait_s` 까지 기다린다)."""
+        """자식 출력을 읽어 인증 주소와 실패 사유 코드만 남기고 나머지는 버린다(토큰·이메일 등은 어디에도 두지 않는다). 인증 단서가 있는 주소가 나오면 그것이 확정이고
+        (`url_seen`), 단서 없는 주소는 더 나은 것이 없을 때의 임시 값이다(`login()` 은 확정을 `url_wait_s` 까지 기다린다).
+        실패 사유는 주소가 나온 뒤의 줄에서도 본다(코드 교환 실패 문구는 주소 뒤에 나온다)."""
         try:
             for line in flow.proc.stdout:
+                try:
+                    reason = self._classify_line(line)
+                except Exception:
+                    reason = None
+                if reason:
+                    flow.reason = reason
                 if flow.url_hinted:
                     continue
                 found = auth_url.find_auth_urls(line)
@@ -178,15 +225,23 @@ class WebLoginAuth(BaseAuth):
         try:
             while True:
                 if flow.cancelled.is_set():
-                    end(proc)
+                    end(proc)                                # 트리를 먼저 끝낸다(stdin 을 먼저 닫으면 CLI 가 EOF 로 먼저 끝나 손자가 트리에서 빠진다)
+                    flow.close_stdin()
                     flow.finish(("cancelled", None))
                     return
                 rc = proc.poll()
                 if rc is not None:
-                    flow.finish(self._after_exit(rc))
+                    reader = flow.reader                     # 마지막 줄(실패 문구)까지 읽은 뒤 판정한다
+                    if reader is not None:
+                        reader.join(2.0)
+                    outcome = self._after_exit(rc)
+                    if outcome[0] == "failed" and outcome[1] == "login_failed" and flow.reason:
+                        outcome = ("failed", flow.reason)
+                    flow.finish(outcome)
                     return
                 if time.monotonic() >= flow.deadline:
                     end(proc)
+                    flow.close_stdin()
                     flow.finish(("timeout", None))
                     return
                 flow.cancelled.wait(0.1)
@@ -194,6 +249,7 @@ class WebLoginAuth(BaseAuth):
             end(proc)
             flow.finish(("failed", "login_failed"))
         finally:
+            flow.close_stdin()
             flow.url_seen.set()
             reader = flow.reader
             if reader is not None:
@@ -211,7 +267,9 @@ class WebLoginAuth(BaseAuth):
             return ("failed", "login_failed")
         outcome = ("failed", "login_failed")
         try:
-            st = self.status()
+            st = self._confirm_status()
+            if st is None:
+                return outcome
             if st.checked_at is None:
                 st = replace(st, checked_at=self._now())
             cache = getattr(self.ctx, "status_cache", None)
@@ -232,6 +290,31 @@ class WebLoginAuth(BaseAuth):
         f = self._flow_for(login_id)
         return None if f is None else f.view()
 
+    def login_code(self, login_id: str, code: str) -> dict:
+        """paste 흐름에 승인 코드를 한 번 넘긴다: 정리한 값과 줄바꿈을 stdin 에 쓰고 닫는다. 값은 이 함수 밖으로 나가지 않는다
+        (흐름 객체에 두지 않고, 예외 문구에도 넣지 않는다). 줄바꿈은 `"\n"`(텍스트 모드라 Windows 에서 `\r\n` 으로 나간다. 콘솔 Enter 와 같다 `[미검증]`)."""
+        if self.receive != RECEIVE_PASTE:
+            raise ConnectError(501, "not_implemented")
+        f = self._flow_for(login_id)
+        if f is None:
+            raise ConnectError(404, "not_found")
+        clean = clean_code(code)
+        if clean is None:
+            raise ConnectError(422, "bad_code")
+        with f._lock:
+            if f.done.is_set() or f.state != "awaiting_code" or f.proc is None:
+                raise ConnectError(409, "bad_state")
+            f.state = "exchanging"
+        try:
+            f.proc.stdin.write(clean + "\n")
+            f.proc.stdin.flush()
+        except Exception:                      # 자식이 이미 끝났다(파이프 닫힘): 판정은 감시 스레드가 종료 코드로 한다
+            pass
+        finally:
+            clean = None
+            f.close_stdin()
+        return {"state": "exchanging"}
+
     def login_cancel(self, login_id: str) -> dict:
         f = self._flow_for(login_id)
         if f is None:
@@ -240,6 +323,7 @@ class WebLoginAuth(BaseAuth):
             f.cancelled.set()
             if f.proc is not None:
                 end(f.proc)
+            f.close_stdin()
             f.done.wait(5.0)
         return {"state": f.view()["state"]}
 
