@@ -179,6 +179,25 @@ class GateTableTest(unittest.TestCase):
             routes.GATE.clear()
             routes.GATE.update(old)
 
+    def test_dev_ungated_switch_opens_only_listed_gated_routes(self):
+        import os
+        from unittest import mock
+        codex, agy, cli = routes.get("codex.cli"), routes.get("gemini.agy"), routes.get("claude.cli")
+        with mock.patch.dict(os.environ, {routes.DEV_UNGATED_ENV: " codex.cli , nope.route,claude.cli"}):
+            self.assertTrue(routes.selectable(codex))
+            self.assertFalse(routes.selectable(agy))                       # 목록에 없는 관문 전 경로는 그대로 닫힌다
+            self.assertTrue(routes.selectable(cli))
+            self.assertIn(routes.BADGE_UNVERIFIED, routes.badges(codex, False))   # 기록은 그대로라 배지는 확인 전
+            self.assertTrue(gate.check_select("codex.cli", None, acked_doc(("transfer", "openai"))).passed)
+            self.assertEqual(gate.check_select("gemini.agy", None, {}).reason, "not_eligible")
+        for raw in (None, "", " , "):
+            env = {} if raw is None else {routes.DEV_UNGATED_ENV: raw}
+            with mock.patch.dict(os.environ, env):
+                if raw is None:
+                    os.environ.pop(routes.DEV_UNGATED_ENV, None)
+                self.assertFalse(routes.selectable(codex), raw)                  # 기본은 꺼져 있다
+                self.assertEqual(gate.check_select("codex.cli", None, acked_doc(("transfer", "openai"))).reason, "not_eligible")
+
     def test_login(self):
         self.assertEqual(gate.check_login("claude.oauth", {}).reason, "notice_required")
         self.assertTrue(gate.check_login("claude.oauth", acked_doc(("notice", "claude.oauth"))).passed)

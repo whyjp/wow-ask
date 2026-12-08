@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 
@@ -85,9 +86,24 @@ def get(route_id) -> Route | None:
     return BY_ID.get(route_id) if isinstance(route_id, str) else None
 
 
-def gate_passed(route_id: str) -> bool:
-    """유료 관문이 필요 없거나 통과했는가."""
+# 개발 시험 전용 스위치: 쉼표로 구분한 Route id 는 관문 기록이 없어도 활성 경로로 고를 수 있다(관문 통과 기록을 만들기 위한 실제 호출 시험용).
+# 환경변수로만 켜고 기본은 꺼져 있다. 기록(`GATE`)은 바꾸지 않아서 배지는 계속 `unverified` 다.
+DEV_UNGATED_ENV = "WASK_DEV_UNGATED"
+
+
+def _dev_ungated() -> frozenset:
+    raw = os.environ.get(DEV_UNGATED_ENV, "")
+    return frozenset(p.strip() for p in raw.split(",") if p.strip() in GATE)
+
+
+def gate_recorded(route_id: str) -> bool:
+    """유료 관문이 필요 없거나 통과 기록이 있는가(개발 스위치와 무관)."""
     return route_id not in GATE or bool(GATE[route_id])
+
+
+def gate_passed(route_id: str) -> bool:
+    """유료 관문이 필요 없거나 통과했는가(개발 스위치로 연 Route 도 통과로 본다)."""
+    return gate_recorded(route_id) or route_id in _dev_ungated()
 
 
 def adapter_missing(route_id: str) -> bool:
@@ -106,7 +122,7 @@ def badges(route: Route, active: bool) -> list:
         out.append(BADGE_EXPERIMENTAL)
     if route.id in RECOMMENDED:
         out.append(BADGE_RECOMMENDED)
-    if not gate_passed(route.id):
+    if not gate_recorded(route.id):
         out.append(BADGE_UNVERIFIED)
     if active:
         out.append(BADGE_ACTIVE)
