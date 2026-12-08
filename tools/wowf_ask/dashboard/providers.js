@@ -66,10 +66,13 @@
     login_cancelled: '로그인을 취소했습니다.',
     login_timeout: '로그인 시간이 지났습니다.',
     login_state_mismatch: '로그인 응답이 이 요청과 맞지 않아 버렸습니다.',
+    invalid_code: '승인 코드가 맞지 않거나 만료됐습니다. 다시 로그인해 새 코드를 받으세요.',
+    token_exchange_failed: '승인 코드로 로그인을 마치지 못했습니다. 잠시 뒤 다시 시도하세요.',
+    cancelled: '승인 코드를 받지 못해 로그인이 끝났습니다.',
   };
-  // 터미널 로그인 안내(경로별). agy 는 인자 없이 열리는 대화형이라 그 안에서 로그인한다
-  const TERMINAL_LOGIN_NOTE = {
-    'gemini.agy': '열린 터미널 창의 agy 에서 안내에 따라 로그인한 뒤 `연결 확인`(모델 호출 1회)을 누르세요.',
+  // 창 없는 로그인이 안 될 때(실패·시간 초과, 또는 CLI 가 인증 주소를 내지 않을 때) 보이는 수동 로그인 안내(경로별)
+  const MANUAL_LOGIN = {
+    'gemini.agy': '창 없는 로그인이 되지 않으면 터미널에서 `agy` 를 실행해 Google 계정으로 로그인한 뒤 `연결 확인` 버튼을 누르세요. 터미널에서 `agy acp --login` 으로도 로그인할 수 있습니다.',
   };
   const LOGOUT_ERR = {
     not_implemented: '이 경로는 와스크에서 로그아웃할 수 없습니다. agy 를 실행해 /logout 을 입력하세요.',
@@ -377,7 +380,7 @@
       if (kind === 'terminal') {
         P.flow[r.id] = { kind: 'terminal', intent: 'login', command: str(b.command), url, since: Date.now() };
         P.pollGiveUp = false;
-        note(r.id, TERMINAL_LOGIN_NOTE[r.id] || '터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요.', '');
+        note(r.id, '터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요.', '');
         P.last = `${r.label} 로그인 시작`;
       } else if (kind === 'browser') {
         P.flow[r.id] = { kind: 'browser', loginId: str(b.login_id), receive: b.receive === 'paste' ? 'paste' : 'loopback', expiresAt: num(b.expires_at), state: b.receive === 'paste' ? 'awaiting_code' : 'awaiting_browser', errorCode: '', url, since: Date.now() };
@@ -708,8 +711,16 @@
   }
   function urlHint(r, f) {
     if (!f || !f.url) return null;
-    return h('p', { class: 'pv-flow-url' }, '브라우저가 열리지 않으면 ',
-      h('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer', 'data-fk': `url:${r.id}`, text: '이 주소' }), '를 여세요.');
+    const link = h('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer', 'data-fk': `url:${r.id}`, text: '이 주소' });
+    if (f.receive === 'paste') return f.state !== 'awaiting_code' ? null : h('p', { class: 'pv-flow-url' }, link, '를 열어 로그인하고, 마지막 화면의 승인 코드를 복사해 아래 칸에 붙여 넣으세요.');   // CLI 가 브라우저를 열지 않는 경로
+    return h('p', { class: 'pv-flow-url' }, '브라우저가 열리지 않으면 ', link, '를 여세요.');
+  }
+  // 수동 로그인 안내를 보일 때: 붙여 넣기 흐름이 주소 없이 기다리거나, 실패·시간 초과로 끝났을 때
+  function manualHint(r, f) {
+    const text = MANUAL_LOGIN[r.id];
+    if (!text || !f || f.kind !== 'browser') return null;
+    const show = ['failed', 'timeout'].includes(f.state) || (f.receive === 'paste' && f.state === 'awaiting_code' && !f.url);
+    return show ? h('p', { class: 'pv-flow-sub muted', 'data-fk': `manual:${r.id}` }, rich(text)) : null;
   }
   function flowBox(r) {
     const f = P.flow[r.id];
@@ -734,6 +745,7 @@
       h('p', { class: 'pv-flow-line', text: line }),
       f.expiresAt ? h('p', { class: 'muted pv-flow-sub', text: `제한 시간 ${fmtClock(f.expiresAt)} 까지` }) : null,
       urlHint(r, f),
+      manualHint(r, f),
       open && f.receive === 'paste' && f.state === 'awaiting_code' ? h('div', { class: 'pv-code' },
         h('label', { class: 'pv-k', for: `pv-code-${r.id}`, text: '승인 코드' }),
         h('input', { type: 'password', id: `pv-code-${r.id}`, class: 'pv-code-input', autocomplete: 'off', spellcheck: 'false', maxlength: '1024', value: P.code[r.id] || '', 'data-fk': `code:${r.id}`,
