@@ -126,6 +126,7 @@
     ['cli_unsupported_install', '이 설치 방식(.cmd·.bat 래퍼)은 질의에 쓸 수 없습니다. claude.exe 로 설치된 Claude Code 가 필요합니다. 모델 선택 화면에서 안내를 확인하세요.'],
     ['cmdline_too_long', '질문이 너무 길어 CLI 명령줄 한도를 넘었습니다. 질문을 줄여 다시 시도하세요.'],
     ['adapter_missing', '이 빌드에는 고른 경로의 연결 어댑터가 없습니다. 모델 선택 화면에서 다른 경로를 고르세요.'],
+    ['model_unresolved', '고른 모델 단계에 맞는 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 다시 받으세요.'],
     ['unsupported_capability', '고른 경로의 실행기가 아직 이 기능을 지원하지 않습니다.'],
     ['isolation_violation', '허용하지 않은 도구 사용이 감지되어 결과를 버렸습니다.'],
     ['transient_network', '네트워크 연결에 실패했습니다. 잠시 후 다시 질문하세요.'],
@@ -1135,7 +1136,7 @@
     no_selection: '사용할 모델 경로를 고르세요.', notice_required: '고른 경로의 안내를 확인하세요.', not_installed: '고른 경로의 CLI 가 설치돼 있지 않습니다.',
     version_unsupported: '고른 경로의 CLI 버전이 지원 범위 밖입니다.', policy_blocked: '고른 경로를 지금 쓸 수 없습니다.',
     logged_out: '고른 경로에 로그인하세요.', expired: '고른 경로의 로그인이 만료됐습니다. 다시 로그인하세요.',
-    not_eligible: '고른 경로는 아직 활성 경로로 쓸 수 없습니다.', unavailable: '고른 경로를 이 빌드에서는 쓸 수 없습니다.', adapter_missing: '고른 경로를 이 빌드에서는 쓸 수 없습니다.',
+    not_eligible: '고른 경로는 아직 활성 경로로 쓸 수 없습니다.', unavailable: '고른 경로를 이 빌드에서는 쓸 수 없습니다.', adapter_missing: '고른 경로를 이 빌드에서는 쓸 수 없습니다.', model_unresolved: '고른 모델 단계에 맞는 모델을 아직 찾지 못했습니다. 연결 확인으로 모델 목록을 다시 받으세요.',
   };
   function renderSetupBadge() {
     const c = S.state && S.state.connect;

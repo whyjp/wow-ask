@@ -586,7 +586,7 @@ class ProvidersViewTest(unittest.TestCase):
             self.assertEqual((oauth["selectable"], oauth["gate"]), (False, {"passed": False, "reason": "adapter_missing"}))
             self.assertEqual(oauth["status"]["message"], "이 빌드에는 Claude 구독 연결 어댑터가 없습니다")
             rev = m.prov_view()["rev"]
-            for path, body in (("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev}),
+            for path, body in (("/api/providers/select", {"route": "claude.oauth", "model": "light", "rev": rev}),
                                ("/api/providers/claude.oauth/login", {}), ("/api/providers/claude.oauth/check", {}), ("/api/providers/claude.oauth/logout", {})):
                 code, res = m.prov_post(path, body)
                 self.assertEqual((code, res["error"]), (409, "adapter_missing"), path)
@@ -602,15 +602,15 @@ class ProvidersViewTest(unittest.TestCase):
         m = self.mock
         m.prov_reset("first", {"adapter": ["1"]})
         rev = m.prov_view()["rev"]
-        code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev})
+        code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "light", "rev": rev})
         self.assertEqual((code, body["error"], body["group"]), (409, "notice_required", "notice"))
         self.assertEqual(m.prov_post("/api/providers/claude.oauth/ack", {"group": "notice", "version": "old"})[0], 422)
         self.assertEqual(m.prov_post("/api/providers/claude.oauth/ack", {"group": "notice", "version": body["version"]})[0], 200)
         rev = m.prov_view()["rev"]
-        self.assertEqual(m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev - 1})[1]["error"], "rev_conflict")
+        self.assertEqual(m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "light", "rev": rev - 1})[1]["error"], "rev_conflict")
         self.assertEqual(m.prov_post("/api/providers/select", {"route": "gemini.agy", "model": None, "rev": rev})[1]["error"], "not_eligible")   # 관문 전
         self.assertEqual(m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "nope", "rev": rev})[0], 422)
-        code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev})
+        code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "light", "rev": rev})
         self.assertEqual((code, body["selection"]["route"]), (200, "claude.oauth"))
         self.assertEqual(m.prov_view()["setup"], {"needed": True, "reason": "logged_out"})     # 로그인이 남았다
         code, body = m.prov_post("/api/providers/claude.cli/login", {})                  # claude 로그인은 웹(창 없는 자식)
@@ -1827,7 +1827,7 @@ class PlaygroundNodeTests(unittest.TestCase):
     PROV = """
           const prov = { selection: { route: 'claude.cli', model: 'default' }, ready: true, setup: { needed: false, reason: null }, routes: [
             { id: 'claude.oauth', label: 'Claude · 구독 로그인(OAuth)', selectable: true, status: { state: 'logged_in' }, gate: { passed: true, reason: null },
-              models: [{ id: 'claude-haiku-5-5', label: '빠름', default: true }, { id: 'claude-opus-5-5', label: '깊음', default: false }] },
+              models: [{ id: 'default', label: '기본', default: true }, { id: 'high', label: '하이', default: false }] },
             { id: 'claude.cli', label: 'Claude · 로컬 CLI', selectable: true, status: { state: 'logged_in', version: '2.1.3' }, gate: { passed: true, reason: null },
               models: [{ id: 'default', label: '기본', default: true }, { id: 'medium', label: '미디엄', default: false }] },
             { id: 'gemini.agy', label: 'Gemini · agy', selectable: false, status: { state: 'unknown' }, gate: { passed: false, reason: 'not_eligible' },
@@ -1892,7 +1892,7 @@ class PlaygroundNodeTests(unittest.TestCase):
           };""")
         self.assertEqual(r["keep"], {"route": "claude.cli", "model": "medium"})
         self.assertEqual(r["badModel"], {"route": "claude.cli", "model": "default"})        # 목록에 없는 단계는 기본 단계로
-        self.assertEqual(r["noModel"], {"route": "claude.oauth", "model": "claude-haiku-5-5"})
+        self.assertEqual(r["noModel"], {"route": "claude.oauth", "model": "default"})
         for k in ("disabled", "unknown", "empty"):
             self.assertEqual(r[k], {"route": "", "model": None}, k)                        # 고를 수 없는 경로는 기본 경로로
         self.assertEqual(r["ungated"], {"route": "codex.cli", "model": "default"})

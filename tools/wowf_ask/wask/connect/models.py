@@ -3,8 +3,6 @@
 
 등급 `class`(`cli_default` 기본, `fast` 라이트, `standard` 미디엄, `deep` 하이)는 화면 라벨이다. 하네스의 tier(deep, fast, salvage)와 다른 축이고,
 고른 단계 하나를 서비스가 부르는 모든 tier 에 쓴다(A-10). 해석한 모델 id 는 답 캐시 서명에 들어간다(같은 경로라도 모델이 다르면 답을 다시 만든다).
-
-`FIXED`: 단계 해석 규칙이 없는 Route 의 고정 id 표(`claude.oauth`). 이 Route 는 어댑터가 없어 고를 수 없다(`routes.ADAPTERS`).
 """
 from __future__ import annotations
 
@@ -21,24 +19,13 @@ class ModelEntry:
     default: bool = False
 
 
-FIXED: dict = {
-    "claude.oauth": (
-        ModelEntry("claude-haiku-5-5", "빠름", "fast", True),          # A-11
-        ModelEntry("claude-sonnet-5-5", "표준", "standard"),
-        ModelEntry("claude-opus-5-5", "깊음", "deep"),
-    ),
-}
-# 이 Route 를 만들 때는 Models API 목록 조회로 같은 단계 해석을 쓴다 [미검증: 어댑터가 없어 목록 조회·모델 접근 조건을 확인하지 못했다, 36e K-04].
-
 TIER_ENTRIES: tuple = tuple(ModelEntry(t, mt.TIER_LABELS[t], mt.TIER_CLASS[t], t == mt.DEFAULT) for t in mt.TIERS)
 
 DROP = object()         # migrate 가 "버린다"를 돌려주는 값
 
 
 def models_for(route_id: str) -> tuple:
-    if mt.tiered(route_id):
-        return TIER_ENTRIES
-    return FIXED.get(route_id, ())
+    return TIER_ENTRIES if mt.tiered(route_id) else ()
 
 
 def default_model(route_id: str) -> str | None:
@@ -49,16 +36,14 @@ def default_model(route_id: str) -> str | None:
 
 
 def valid_model(route_id: str, model) -> bool:
-    """그 Route 의 선택지에 있는 값인가(단계 id, 고정 표 Route 는 모델 id)."""
+    """그 Route 의 선택지에 있는 값인가(단계 id)."""
     return any(m.id == model for m in models_for(route_id))
 
 
 def migrate(route_id: str, value):
     """파일에서 읽은 예전 값을 지금 선택지의 값으로(단계 id 는 그대로). 옮길 수 없으면 `DROP`."""
-    if mt.tiered(route_id):
-        t = mt.legacy_tier(route_id, value)
-        return DROP if t is None else t
-    return value if valid_model(route_id, value) else DROP
+    t = mt.legacy_tier(route_id, value)
+    return DROP if t is None else t
 
 
 def canonical(route_id: str, value):
@@ -71,12 +56,13 @@ def canonical(route_id: str, value):
 
 def view(route_id: str, resolve=None) -> list:
     """`GET /api/providers` 의 models 목록. `resolve(route_id, tier) -> Resolution` 이 있으면 `resolved` 를 채운다
-    (없으면 해석하지 않은 모양: 단계 Route 는 fallback, 고정 표 Route 는 그 id)."""
+    (없으면 해석하지 않은 모양: 기본 단계는 default, 그 밖은 fallback(모델 인자가 필수인 Route 는 unresolved))."""
     out = []
     for m in models_for(route_id):
-        if mt.tiered(route_id):
-            res = resolve(route_id, m.id) if resolve is not None else mt.Resolution(None, None, mt.SRC_DEFAULT if m.id == mt.DEFAULT else mt.SRC_FALLBACK)
+        if resolve is not None:
+            res = resolve(route_id, m.id)
         else:
-            res = mt.Resolution(m.id, None, mt.SRC_FIXED)
+            miss = mt.SRC_UNRESOLVED if mt.RULES[route_id].requires_model else mt.SRC_FALLBACK
+            res = mt.Resolution(None, None, mt.SRC_DEFAULT if m.id == mt.DEFAULT and not mt.RULES[route_id].requires_model else miss)
         out.append({"id": m.id, "label": m.label, "class": m.cls, "default": m.default, "resolved": res.view()})
     return out
