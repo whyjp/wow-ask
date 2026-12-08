@@ -241,7 +241,11 @@ class AgyArgvTest(unittest.TestCase):
         self.assertIn("wask_wowweb", p)
         self.assertIn("web_fetch", p)
         self.assertTrue(p.endswith("\n\n[요청]\n질문"))
-        self.assertEqual(agy_cli.compose_prompt(req((), system="SYS"), WEB_MCP), "[시스템 지침]\nSYS\n\n[요청]\n질문")      # 웹 도구가 없으면 같다
+        self.assertEqual(agy_cli.compose_prompt(req((), system="SYS"), WEB_MCP),
+                         f"[시스템 지침]\nSYS\n\n{agy_cli.NO_BUILTIN_NOTE}\n\n[요청]\n질문")      # 웹 도구가 없으면 내장 도구 금지 안내만
+        self.assertNotIn("search_web", agy_cli.compose_prompt(r, WEB_MCP).replace(agy_cli.web_note(r, WEB_MCP), ""))
+        self.assertNotIn(agy_cli.NO_BUILTIN_NOTE, agy_cli.compose_prompt(r, WEB_MCP))                           # 검색이 허용된 호출에는 붙지 않는다
+        self.assertIn(agy_cli.NO_BUILTIN_NOTE, agy_cli.compose_prompt(req(("WebFetch",), system="SYS"), WEB_MCP))   # 읽기만 허용: 내장 검색 금지
         self.assertEqual(agy_cli.compose_prompt(r, None).count("wask_wowweb"), 0)                                   # 서버 설정이 없으면 검색만
         self.assertIn("search_web", agy_cli.compose_prompt(r, None))
         self.assertEqual(agy_cli.compose_prompt(r), agy_cli.compose_prompt(r, None))

@@ -249,6 +249,7 @@ docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남
 | `gemini.agy` | 내장 `search_web`(`-p --sandbox` 에서 허용 규칙 없이 돈다) | 작업 폴더 플러그인에 붙인 `wask_wowweb` 서버의 `web_fetch`, 허용 규칙은 `mcp(wask_wowweb/web_fetch)` 한 줄 | 요청에 없는 웹 도구: 격리 위반 |
 | `claude.oauth`(실험) | 없음(`web="none"`, 하네스가 `WEB_OFF_PROMPT` 를 붙인다) | 없음 | 해당 없음 |
 
+- 내장 도구 차단: codex 는 `web_search="disabled"`·`features.shell_tool=false` 로 구조적으로 막힌다. agy 의 내장 `search_web` 은 권한 대상이 아니라 허용·deny 규칙(`search_web(*)`, `read_url(*)`, `execute_url(*)` 시험)으로 막을 수 없고 설정 키로 끄는 방법도 찾지 못했다 `[관찰 agy 1.5.26]`. 그래서 요청에 `WebSearch` 가 없는 호출에는 시스템 프롬프트 뒤에 "내장 `search_web`·`read_url_content`, 브라우저·셸·파일 도구를 쓰지 않는다" 안내를 붙이고(`agy_cli.NO_BUILTIN_NOTE`), 그래도 허용 밖 도구가 불리면 지금처럼 결과를 버리고 격리 위반으로 끝낸다(조용히 허용하면 `hard_isolation=False` 경로의 격리 보증이 사라진다). 안내만 준 호출에서 모델은 검색을 거절했다(1회 관찰).
 - 검색 결과 본문: codex 는 결과 제목·주소·발췌(8KB 이하)를 도구 결과 본문으로 낸다. agy 의 내장 검색은 결과 본문을 주지 않아(질의만 온다) 본문이 비어 있다.
 - 페이지 읽기 본문: 모든 경로에서 wowweb 가 가져온 텍스트가 도구 결과 본문이다(근거 검증이 읽는 증거). codex 의 내장 `open_page` 는 본문 대신 줄 수 같은 요약만 준다.
 - wowweb 서버 설정은 어댑터가 `rt.paths.mcp_command("wowweb_mcp")` 로 만든다(`base.web_mcp_from`, 덕 타이핑). 설정이 없으면 WebFetch 는 붙지 않는다(codex 는 내장 페이지 열기로만 된다). 서버는 요청에 `WebFetch` 가 있을 때만 붙고 그 서버의 허용 도구는 `web_fetch` 하나다.
