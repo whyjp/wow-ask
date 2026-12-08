@@ -266,7 +266,7 @@ service(agent_loop) ──> 질의 접수 시 SettingsStore 스냅샷 → regist
 | `POST /api/providers/{id}/login/{login_id}/cancel` | 예 | 없음 | 200. 프로세스 트리 종료 후 `cancelled` |
 | `GET /api/audit?limit=` | 아니오 | `limit` ≤ 200 | 4.7 항목 배열 |
 
-로그아웃은 `POST /api/providers/{id}/logout` 이다. CLI 경로는 새 터미널 창에서 벤더 로그아웃 명령을 열 뿐 그 입출력을 읽지 않고, 와스크 쪽 토큰 보관은 `claude.oauth` 의 vault 삭제(36e 3.4)가 맡는다.
+로그아웃은 `POST /api/providers/{id}/logout` 이다. `claude.cli` 는 서비스가 창 없이 `claude auth logout` 을 실행하고, `codex.cli` 는 새 터미널 창에서 벤더 로그아웃 명령을 열 뿐 그 입출력을 읽지 않으며, `gemini.agy` 는 지원하지 않고(대화형 안의 `/logout`), 와스크 쪽 토큰 보관은 `claude.oauth` 의 vault 삭제(36e 3.4)가 맡는다.
 
 ### 4.4 로그인 시작: 서브프로세스 수명과 출력 파싱
 

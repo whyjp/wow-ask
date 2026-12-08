@@ -16,7 +16,7 @@
 |---|---|---|---|
 | CLI 와 버전 | Claude Code, npm latest 2.1.337, stable 2.1.332 | Codex CLI, npm latest 0.174.0 | 개인 계정은 **Antigravity CLI `agy`** 1.5.25. Gemini CLI 0.72.0 은 배포 중이나 2026-06-18부터 개인 계정 로그인을 받지 않는다 |
 | Windows | 네이티브. PowerShell·CMD 설치 스크립트, winget, npm | 네이티브. PowerShell 스크립트, npm(winget 없음). 네이티브 Windows 샌드박스가 기본 | 네이티브. PowerShell·CMD 스크립트(winget 은 문서에 없음), 설치 위치 `%LOCALAPPDATA%\agy\bin` |
-| 로그인 | `claude auth login`(브라우저). 코드가 표시되면 터미널에 붙여 넣는 단계가 있을 수 있다. 헤드리스용 `claude setup-token`(1년 토큰 출력) | `codex login`(브라우저). `--device-auth` 는 베타이고 ChatGPT 보안 설정에서 켜야 한다 | 첫 `agy` 실행 때 브라우저 로그인. 기기 코드 방식은 문서에 없다. 헤드리스는 캐시된 자격 증명만 쓴다 |
+| 로그인 | `claude auth login`(브라우저, `--claudeai` 가 기본). 코드가 표시되면 터미널에 붙여 넣는 단계가 있을 수 있다. 헤드리스용 `claude setup-token`(1년 토큰 출력) | `codex login`(브라우저). `--device-auth` 는 베타이고 ChatGPT 보안 설정에서 켜야 한다 | 인자 없는 대화형 `agy` 첫 실행 때 브라우저 로그인(`auth` 하위 명령은 없다 `[관찰 agy --help 1.5.26]`). 기기 코드 방식은 문서에 없다. 헤드리스는 캐시된 자격 증명만 쓴다 |
 | 상태 확인 | `claude auth status` JSON. 로그인 0, 아니면 1. 필드 `authMethod`(none/claude.ai/oauth_token/api_key/api_key_helper/third_party), `loginExpiresAt`(v2.1.318+), `configDirectory` | `codex login status`. 출력 형식은 문서에 없다 | **비대화형 상태 명령이 문서에 없다.** 미인증 `-p` 는 `authentication required` 로 끝난다 |
 | 비대화형 출력 | `-p`, `--output-format json\|stream-json`, `--json-schema` | `codex exec`, `--json`(JSONL), `--output-schema`, `--ephemeral` | `agy -p`, `--output-format json\|stream-json`, `--json-schema`, `--print-timeout` |
 | 도구 제한 | `--tools ""`, `--disallowedTools "mcp__*"`, `--permission-mode dontAsk`, `--permission-prompts none` | `exec` 기본이 read-only 샌드박스. `features.shell_tool`, `web_search="disabled"`(exec 적용 `[미검증]`) | `permissions.deny:["command(*)"]`, `--sandbox`, `--mode plan`. v1.5.7부터 `-p` 기본 모드가 `auto`(작업 공간 쓰기 자동 승인). 읽기 전용 프리셋 없음 |
@@ -52,7 +52,7 @@ Google Antigravity Terms §6(요약 안의 조각): 허용은 "unmodified Antigr
 | 2.3 표: Gemini 는 "제3자 도구 경유 접근을 위반으로 명시, 지원 제외" | 그 조항은 **토큰 직접 사용** 금지다. 개인 계정의 CLI 는 `agy` 이고 Antigravity Terms §6 은 헤드리스 실행과 다른 하니스에서의 호출을 허용 예로 든다 |
 | 2.5: "무수정 바이너리에 본인 구독 로그인은 막지 않는다"는 문구가 `[미검증]` | 현재 legal 페이지에 원문이 있다(1.2) |
 | 2.3: Claude 상태의 허용 필드 `loggedIn`, `authMethod`, `apiProvider` | 문서의 필드는 `authMethod`, `loginExpiresAt`, `configDirectory` 다 |
-| 2.3·S5: Claude 로그인이 로컬 콜백만으로 끝나는지 `[미검증]` | 코드 붙여넣기 단계가 있을 수 있다. 터미널에서 하는 흐름이 맞다 |
+| 2.3·S5: Claude 로그인이 로컬 콜백만으로 끝나는지 `[미검증]` | 코드 붙여넣기 단계가 있을 수 있다. 와스크의 웹 로그인(창 없는 자식)은 입력을 닫아 두므로 붙여넣기를 요구하면 제한 시간(5분)으로 끝난다 `[미검증]` |
 | 2.2 (b): OpenAI 는 파트너 승인이 필요하고 개인 로컬 앱이 대상인지 `[미검증]` | SIWC 가 "open-source and locally hosted apps" 를 대상으로 동적 등록을 제공한다 |
 | docs/21 D3: Codex 셸을 끄는 방법이 없음 | config 참조에 `features.shell_tool` 이 있다. exec 에서의 적용은 `[미검증]` |
 | 5.1: 대시보드는 GET 전용 | `/api/persona` 의 PUT·DELETE 와 `/api/settings` 의 PUT 이 있고 모두 W1~W7 을 통과해야 한다(`Origin` 이 없으면 403). `[관찰 dashboard_server.py, write_guard.py]` |
@@ -63,9 +63,9 @@ Route 는 제공자 이름이 아니라 **인증 방식 + 실행기 + 사용 자
 
 | Route ID | 제공자 | 인증 | 실행기(36a) | 과금 | 정책 | 배포물 |
 |---|---|---|---|---|---|---|
-| `claude.cli` | Anthropic | `cli_owned`(`claude auth login`) | `ClaudeCliExecutor`(`claude -p` stream-json) | 구독 한도 차감 `[인용 LG A2]` | `default` | 포함, 기본 켜짐 |
+| `claude.cli` | Anthropic | `cli_web`(`claude auth login --claudeai`, 브라우저 OAuth) | `ClaudeCliExecutor`(`claude -p` stream-json) | 구독 한도 차감 `[인용 LG A2]` | `default` | 포함, 기본 켜짐 |
 | `codex.cli` | OpenAI | `cli_web`(`codex login`, 브라우저 OAuth) | `CodexCliExecutor`(`codex exec --json`) | 구독 | `default` + 평가 게이트 | 포함 |
-| `gemini.agy` | Google | `cli_web`(`agy` 로그인 명령, 브라우저 OAuth) | `AgyCliExecutor`(`agy -p` stream-json) | 구독(주간·5시간 한도) | `default` + 평가 게이트 | 포함 |
+| `gemini.agy` | Google | `cli_owned`(인자 없는 대화형 `agy` 를 터미널 창에서 연다) | `AgyCliExecutor`(`agy -p` stream-json) | 구독(주간·5시간 한도) | `default` + 평가 게이트 | 포함 |
 | `openai.siwc` | OpenAI | `oauth_pkce`(SIWC 동적 등록) | `LoopExecutor` + Responses | 구독, 앱별 주간 한도 | `experimental` | C16(기본 꺼짐) |
 | `claude.oauth` | Anthropic | `oauth_pkce` | `LoopExecutor` + Messages | 구독 | `experimental`(`selectable=True`, 36e A-02·A-08) | **포함, 고를 수 있는 선택지**(결정 10: C18·C19·C32 i, 2026-12-08 지시). 이 빌드에는 어댑터가 없어 `unavailable`(`adapter_missing`) |
 
@@ -90,7 +90,7 @@ class Bind:                      # oauth 경로만. 토큰이 갈 수 있는 곳
 class Route:
     id: str
     provider: str                # 고지 문안과 "한 질의 한 회사" 판정의 단위
-    auth: str                    # cli_owned(터미널 로그인) | cli_web(CLI 가 브라우저 OAuth 를 수행) | oauth_pkce
+    auth: str                    # cli_owned(터미널 로그인: 새 터미널 창에서 CLI 를 연다) | cli_web(CLI 가 브라우저 OAuth 를 수행, 창 없는 자식으로 돌린다) | oauth_pkce
     executor: str
     billing: str                 # subscription
     policy: str                  # default | experimental (research route 의 읽기 동의는 ack.research.read_creds, 12절)
@@ -131,7 +131,7 @@ oauth_pkce (UD 8절 그대로):
 ```
 
 - `cli_owned`·`cli_web` 의 상태는 저장하지 않는다. 벤더 상태 명령의 결과를 메모리 캐시(TTL 300초, docs/22 4.3)로만 둔다. 진실은 CLI 가 가진다.
-- `Authorizing` 에 해당하는 것은 "터미널에서 로그인 진행 중"이고, 우리는 그 터미널의 입출력을 읽지 않으므로 끝났는지는 상태 명령을 다시 돌려서 안다.
+- `Authorizing` 에 해당하는 것은 웹 로그인(`claude.cli`·`codex.cli`)에서는 자식 프로세스의 `login_state`, 터미널 로그인(`gemini.agy`)에서는 "터미널에서 로그인 진행 중"이다. 터미널의 입출력은 읽지 않으므로 끝났는지는 연결 확인으로 안다(`agy` 는 상태 명령이 없어 `연결 확인` 1회).
 - 로그인 성공과 "쓸 수 있음"은 다르다(UD 1절). `logged_in` 이어도 구독에 사용 권한이 없거나 한도가 찼을 수 있고, 이는 질의 결과의 오류 분류(8절)로만 드러난다.
 
 ## 5. 기본 경로 공통 설계
@@ -141,14 +141,14 @@ oauth_pkce (UD 8절 그대로):
 | 설치 감지 | `CliLocator`: 설정의 사용자 지정 경로가 **가장 먼저**(지정했는데 쓸 수 없으면 다른 곳을 뒤지지 않고 설치 안 됨) → `shutil.which` → 알려진 설치 위치. **질의 경로는 `.exe` 만 실행한다**: npm 설치의 `claude.cmd`·`.bat`·확장자 없는 래퍼는 cmd.exe 를 거쳐 프롬프트의 `&` 가 명령이 되고 8191자를 넘으면 실패하므로 `cli_unsupported_install` 로 거부하고, 상태·로그인(상수 인자)은 쓸 수 있다. Claude 네이티브 설치는 `%USERPROFILE%\.local\bin\claude.exe`, `agy` 는 `%LOCALAPPDATA%\agy\bin` | `[관찰 docs/33 1절]`, `[인용 LG C]` |
 | 설치 | **우리가 설치 스크립트를 대신 실행하지 않는다.** 공식 설치 명령을 복사용으로 보여 주고 공식 문서를 가리킨다 | 앱이 공식 설치 스크립트를 대신 실행해도 된다는 문구가 없다(확인 불가) `[인용 LG D3-c]`. CLI 를 동봉하지도 않는다(docs/22 I5) |
 | 버전 검사 | `<cli> --version`. 경로마다 최소 버전과 "시험한 최고 버전"을 둔다. 최소 미만은 차단, 최고 초과는 경고만 하고 실행한다 | CLI 가 스스로 갱신되므로 위쪽을 막으면 사용자가 계속 막힌다 `[설계 판단]` |
-| 로그인 | 화면의 `터미널에서 로그인` 버튼이 새 터미널 창(`wt`, 없으면 `cmd`)에서 벤더 로그인 명령을 실행한다. 우리 프로세스는 그 창의 입출력에 연결하지 않는다 | 코드 붙여넣기 단계가 있어도 터미널 안에서 끝난다. 기기 코드와 주소를 우리 프로세스가 보지 않으므로 중계 로직과 I7 의 대상 자체가 없어진다 `[설계 판단]` |
-| Codex·agy 로그인 | `codex.cli`·`gemini.agy` 는 터미널 창을 열지 않는다(agy 는 6.3). `codex login`(브라우저 OAuth)을 창 없는 자식 프로세스(`CREATE_NO_WINDOW`, `stdin=DEVNULL`)로 실행하고, CLI 가 출력한 https 인증 주소만 공통 규칙(36e 4.3 `auth_url.py`)으로 검증해 로그인 응답의 `url` 로 FE 에 넘긴다(브라우저는 CLI 가 연다. 와스크는 다시 열지 않는다). 토큰은 CLI 가 보관하고 와스크는 만지지 않는다. 끝남은 자식 종료 코드 0 과 `codex login status` 한 번이 로그인됨인 것으로 판정하고(성공이면 상태 캐시도 그 값으로 쓴다), 취소와 시간 초과는 자식 트리를 끝낸다. 정상 종료 뒤에는 정리하지 않아 CLI 가 연 브라우저를 닫지 않는다 | 사용자 지시(2026-12-08): codex·agy 로그인은 웹 OAuth. 창 없이 실행했을 때 CLI 가 브라우저를 실제로 여는지와 주소 출력 형식은 `[미검증]` |
+| 터미널 로그인(`gemini.agy`) | 화면의 `터미널에서 로그인` 버튼이 새 터미널 창(`wt`, 없으면 `cmd`)에서 인자 없는 대화형 `agy` 를 실행한다(로그인 하위 명령이 없다). 우리 프로세스는 그 창의 입출력에 연결하지 않는다 | 코드 붙여넣기 단계가 있어도 터미널 안에서 끝난다. 기기 코드와 주소를 우리 프로세스가 보지 않으므로 중계 로직과 I7 의 대상 자체가 없어진다 `[설계 판단]` |
+| 웹 로그인(`claude.cli`·`codex.cli`) | 터미널 창을 열지 않는다. `claude auth login --claudeai`·`codex login`(브라우저 OAuth)을 창 없는 자식 프로세스(`CREATE_NO_WINDOW`, `stdin=DEVNULL`)로 실행하고, CLI 가 출력한 https 인증 주소만 공통 규칙(36e 4.3 `auth_url.py`)으로 검증해 로그인 응답의 `url` 로 FE 에 넘긴다(브라우저는 CLI 가 연다. 와스크는 다시 열지 않는다). 토큰은 CLI 가 보관하고 와스크는 만지지 않는다. 끝남은 자식 종료 코드 0 과 상태 명령(`claude auth status`·`codex login status`) 한 번이 로그인됨인 것으로 판정하고(성공이면 상태 캐시도 그 값으로 쓴다), 취소와 시간 초과는 자식 트리를 끝낸다. 정상 종료 뒤에는 정리하지 않아 CLI 가 연 브라우저를 닫지 않는다 | 사용자 지시(2026-12-08): 로그인은 앱 안의 웹 흐름이 원칙이다. agy 는 로그인 하위 명령이 없어 터미널 방식이다(6.3, 36e 4.3 의 가상 터미널 후보 `[설계 판단]` `[미검증]`). 창 없이 실행했을 때 CLI 가 브라우저를 실제로 여는지와 주소 출력 형식은 `[미검증]` |
 | 기기 코드 중계 | 만들지 않는다(docs/22 S5 의 "Codex·Grok 은 기기 코드 중계"를 대체) | Codex `--device-auth` 는 베타이고 계정 설정이 필요하다 `[인용]`. 세 제공자를 같은 방식으로 다루는 편이 단순하다 `[설계 판단]` |
 | 상태 확인 | 화면을 열 때는 캐시만 읽고, `연결 확인` 버튼이 상태 명령을 즉시 실행한다(제공자당 10초에 1회) | docs/22 4.3 유지 |
 | 읽는 필드 | 허용 목록만 파싱하고 나머지 출력은 즉시 버린다(이메일, 조직, 등급 등) | docs/22 I3 유지 |
 | 다른 인증 변수 | 상태 명령과 추론을 **같은 환경**(허용 목록, 7절)에서 실행한다. 환경에 API 키 변수가 있으면 이름의 존재만 카드에 경고로 보이고 자식 환경에서 뺀다 | `-p` 는 `ANTHROPIC_API_KEY` 가 있으면 항상 그 키를 쓴다 `[인용 LG A3]`. 구독 표시가 거짓이 되고 과금이 바뀐다(docs/22 I6) |
 | 만료 감시 | 상태에 만료 시각이 있으면 `만료 N일 전` 을 보이고 3일 전부터 강조한다 | docs/22 2.4 유지 |
-| 로그아웃 | CLI 경로는 새 터미널 창에서 벤더 로그아웃 명령을 연다(`POST /api/providers/{id}/logout`, 202 `{kind:"terminal", command}`). 와스크는 그 입출력을 읽지 않고 이후 상태를 서버가 5초 간격 최대 5분 동안 다시 확인한다(36e 5.5, A-16) | API 의 정본은 36e 6.1 이다 |
+| 로그아웃 | `claude.cli` 는 `claude auth logout` 을 창 없이 서비스가 직접 실행한다(`POST /api/providers/{id}/logout`, 200 `{kind:"cli"}`). `codex.cli` 는 새 터미널 창에서 `codex logout` 을 연다(202 `{kind:"terminal", command}`, 와스크는 그 입출력을 읽지 않고 이후 상태를 서버가 5초 간격 최대 5분 동안 다시 확인한다). `gemini.agy` 는 지원하지 않는다(501 `not_implemented`, 대화형 안의 `/logout` 뿐)(36e 5.5, A-16) | API 의 정본은 36e 6.1 이다 |
 
 ## 6. 제공자별 설계
 
@@ -188,7 +188,8 @@ oauth_pkce (UD 8절 그대로):
 
 - CLI: Antigravity CLI `agy`. Gemini CLI 는 2026-06-18부터 개인 계정(무료, AI Pro, Ultra, Code Assist 개인)의 Google 로그인을 받지 않고 대체가 `agy` 다 `[인용 LG C]`. Google Workspace 요금제에는 Antigravity 가 들어 있지 않다 `[인용]`.
 - 벤더의 로그인: 터미널에서 `agy` 를 한 번 대화형으로 실행하면 브라우저 로그인이 열린다. 헤드리스는 그때 캐시된 자격 증명을 쓴다 `[인용]`.
-- 와스크의 로그인: 로그인 명령(`auth login`, `[미검증]`)을 창 없는 자식 프로세스로 실행해 CLI 가 직접 브라우저 OAuth 를 하게 한다. 토큰은 CLI 가 보관하고 와스크는 읽지 않는다. CLI 가 출력한 https 인증 주소만(Codex 와 같은 공통 규칙으로 검증한 뒤) 화면에 넘기고 와스크가 브라우저를 또 열지는 않는다. 로그인 프로세스가 성공 종료하면 연결 확인 1회로 상태를 확정한다(36e 4.3). 창 없이 실행했을 때 브라우저가 열리는지와 출력 주소의 형식은 `[미검증]`.
+- 와스크의 로그인: 터미널 방식이다. 새 터미널 창에서 인자 없는 `agy` 를 열고 사용자가 그 안에서 로그인한다. 와스크는 그 입출력을 읽지 않으며 모델도 호출하지 않는다. 로그인을 마친 뒤 `연결 확인`(모델 호출 1회)이 상태를 정한다(36e 4.3). 앱 안의 웹 로그인(가상 터미널로 `agy` 를 띄워 주소를 읽는 방식)은 구현하지 않았고 후보로만 둔다 `[설계 판단]` `[미검증]`(36e 4.3).
+- 로그아웃: 하위 명령이 없고 대화형 안의 `/logout` 슬래시 명령뿐이라 와스크가 대신 실행하지 않는다 `[관찰 agy --help]`.
 - **상태 확인의 대체 수단**(상태 명령이 문서에 없다):
 
 | 안 | 내용 | 평가 |
@@ -259,7 +260,7 @@ UD 10절의 표를 Python 분류로 옮기고 이 프로젝트에 있는 것(격
 | E6 | Route 당 계정 하나. 계정 풀, 한도에 걸렸을 때의 계정 전환은 만들지 않는다(UD 8절은 풀을 "명시적 계정 저장용"으로 두지만 여기서는 필요가 없다) |
 | E7 | 차단 스위치로 Route 단위로 끌 수 있다(3절) |
 
-**로그인 안내의 기본 `[설계 판단]`.** 사용자가 2026-12-06 에 "oauth 는 기술적, 기능적 통로로서 동작 하며 기본적으로는 사용자에게 claude cli 방식을 가이드 할예정 입니다 (oauth 는 기능 하도록 합니다 hermes/pi/opencode 처럼)"라고 했다(원문은 36 의 9.5). 어느 컨펌 항목의 답인지는 지정하지 않았다(내용 없이 "다르게"로만 답한 항목은 Q3(C14)와 Q6(C32 iii)이고, 이 문장이 Q6 의 내용일 가능성을 먼저 확인한다. C14 는 Gemini 항목이라 문장과 가장 맞지 않는다). 필자는 이를 "기본 안내는 claude CLI 방식이고 OAuth 는 기능으로 동작하게 둔다"로 읽는다 `[설계 판단]`: 제공자 화면과 랜딩의 첫 안내는 `claude.cli`(터미널 로그인)이고, OAuth 경로는 실험 경로 구역에서 쓸 수 있게 둔다. 실험 Route 를 기본 제공자로 지정할 수 없다는 12절의 공통 규칙은 그대로다. 기존 확정 사항과의 관계는 아래와 같고 모순으로 보이는 곳은 지우지 않고 열린 질문으로 둔다.
+**로그인 안내의 기본 `[설계 판단]`.** 사용자가 2026-12-06 에 "oauth 는 기술적, 기능적 통로로서 동작 하며 기본적으로는 사용자에게 claude cli 방식을 가이드 할예정 입니다 (oauth 는 기능 하도록 합니다 hermes/pi/opencode 처럼)"라고 했다(원문은 36 의 9.5). 어느 컨펌 항목의 답인지는 지정하지 않았다(내용 없이 "다르게"로만 답한 항목은 Q3(C14)와 Q6(C32 iii)이고, 이 문장이 Q6 의 내용일 가능성을 먼저 확인한다. C14 는 Gemini 항목이라 문장과 가장 맞지 않는다). 필자는 이를 "기본 안내는 claude CLI 방식이고 OAuth 는 기능으로 동작하게 둔다"로 읽는다 `[설계 판단]`: 제공자 화면과 랜딩의 첫 안내는 `claude.cli`(CLI 웹 로그인)이고, OAuth 경로는 실험 경로 구역에서 쓸 수 있게 둔다. 실험 Route 를 기본 제공자로 지정할 수 없다는 12절의 공통 규칙은 그대로다. 기존 확정 사항과의 관계는 아래와 같고 모순으로 보이는 곳은 지우지 않고 열린 질문으로 둔다.
 
 - 결정 4·E5("실험 기능은 기본 경로를 대체하지 않는다")와 같은 방향이다.
 - 결정 10·C32 (i)는 `claude.oauth` 를 배포물에 포함해 기본 켬으로 정했다. 위 문장의 뜻은 2026-12-08 지시로 확정됐다(36 결정 14, 36e A-26): OAuth 는 고를 수 있는 선택지로 동작하고, 기본 안내는 claude CLI(`권장` 배지)다.
@@ -353,7 +354,7 @@ docs/22 2.1 의 I1~I8 은 **기본 경로에 전부 그대로 적용**된다. �
 | I4 | 구독 사용은 벤더 CLI 서브프로세스 경유만 한다 | 유지 | **변경.** 동의를 받은 실험 Route 에 한해 매니페스트에 묶인 추론 주소로 직접 호출한다(E3) |
 | I5 | CLI 바이너리를 수정·재패키징하지 않는다 | 유지 | 유지(실험 경로는 CLI 를 쓰지 않는다) |
 | I6 | 자식 환경은 허용 목록. 다른 인증 변수를 제거한다 | 유지. **지금 구현돼 있지 않다**(7절, P5 에서 구현) | 토큰을 환경 변수나 명령줄 인자로 넘기지 않는다 |
-| I7 | 기기 코드와 주소는 메모리에만 두고 끝나면 폐기한다 | 대상이 없어진다(터미널 로그인이라 우리가 코드를 보지 않는다, 5절) | `state`, verifier, 승인 코드에 같은 규칙을 적용한다 |
+| I7 | 기기 코드와 주소는 메모리에만 두고 끝나면 폐기한다 | 웹 로그인은 인증 주소만 메모리에 두고 끝나면 폐기한다(출력은 보관하지 않는다). 터미널 로그인(`agy`)은 우리가 코드를 보지 않아 대상이 없다(5절) | `state`, verifier, 승인 코드에 같은 규칙을 적용한다 |
 | I8 | 한 대시보드는 한 사용자의 본인 계정만. 127.0.0.1 밖으로 내지 않는다 | 유지 | 유지 + Route 당 계정 하나(E6) |
 
 I2·I4 의 변경은 실험 경로 도입(사용자 결정 4)에서 나오는 필연이고, `openai.siwc` 는 공식 문서가 앱의 토큰 보관을 전제한다 `[인용 LG D1-g]`. 이 표(I2·I4)는 36의 C16 으로 승인됐다(Q4, 권고대로).
@@ -460,7 +461,7 @@ docs/22 의 제공자 화면, 등급별 모델 지정, 설정 스키마, API 표
 | docs/22 | 이 설계 |
 |---|---|
 | 카드: Claude, Codex, Grok | 카드 넷: Claude · 구독 로그인(OAuth), Claude · 로컬 CLI, Gemini · agy, OpenAI · Codex(36e 5.3). 접힌 `실험 경로` 구역은 `openai.siwc` 만 둔다(P6) |
-| `POST …/login/start` 가 기기 코드를 중계하고 `GET …/login/{id}` 가 코드와 주소를 돌려준다 | CLI 경로의 `POST /api/providers/{id}/login` 은 터미널 창을 열고 202 `{kind:"terminal", command}` 만 돌려준다(코드와 주소를 돌려주는 응답이 없다). `claude.oauth` 의 같은 경로는 시스템 브라우저를 열고 `{kind:"browser", login_id, receive}` 를 돌려준다. API 의 정본은 36e 6.1 |
+| `POST …/login/start` 가 기기 코드를 중계하고 `GET …/login/{id}` 가 코드와 주소를 돌려준다 | CLI 경로의 `POST /api/providers/{id}/login` 은 `claude.cli`·`codex.cli` 가 202 `{kind:"browser", login_id, receive:"loopback", expires_at, url}`(주소는 형식 검증을 통과한 https 뿐, 코드는 돌려주지 않는다)이고 `gemini.agy` 는 터미널 창을 열고 202 `{kind:"terminal", command}` 만 돌려준다. `claude.oauth` 의 같은 경로는 시스템 브라우저를 열고 `{kind:"browser", login_id, receive}` 를 돌려준다. API 의 정본은 36e 6.1 |
 | 상태 필드 `auth.mode`, `auth.state` | 같음. 값에 `unknown`(확인 안 됨, `agy`)과 `policy_blocked` 추가. Route 단위로 돌려준다 |
 | `data/ask/settings.json` | `%LOCALAPPDATA%\wask\ask\settings.json`(36c 5.2절). `ack` 에 `experimental.<route>`(켜기 동의)와 `research.read_creds`(자격 증명 읽기 동의, 12절) 추가, `routes.disabled` 추가 |
 | 쓰기 보안 W1~W7 | 그대로. `/api/persona` 쓰기에도 같은 조건이 적용돼 있다(P5 5a) |

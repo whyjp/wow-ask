@@ -20,7 +20,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from wask.connect import auth_url, child_env, cli_locate, codex_auth, errors, jobobj, spawn  # noqa: E402
+from wask.connect import auth_url, child_env, cli_locate, codex_auth, errors, jobobj, spawn, web_login  # noqa: E402
 from wask.connect.errors import ConnectError  # noqa: E402
 from wask.connect.status import AuthContext, RouteStatus, StatusCache  # noqa: E402
 
@@ -360,7 +360,7 @@ class WebLoginTest(unittest.TestCase):
             f = a._flow
             if f is not None and not f.finished():
                 f.cancelled.set()
-                codex_auth._end(f.proc)
+                web_login.end(f.proc)
                 f.done.wait(5)
 
     def login_auth(self, scenario, *, record=False, **kw):
@@ -524,7 +524,7 @@ class WebLoginTest(unittest.TestCase):
     def test_normal_exit_does_not_kill_descendants(self):
         # 정상 종료한 CLI 뒤에는 정리하지 않는다(CLI 가 연 브라우저를 닫지 않는다)
         killed = []
-        with mock.patch.object(codex_auth, "_end", lambda proc: killed.append(proc.pid)):
+        with mock.patch.object(web_login, "end", lambda proc: killed.append(proc.pid)):
             a = self.login_auth("login_ok")
             out = a.login()
             self.wait_state(a, out["login_id"], ("succeeded", "failed"))
@@ -572,7 +572,7 @@ class WebLoginTest(unittest.TestCase):
 
     def test_login_id_is_long_random_and_url_safe(self):
         import re
-        ids = {codex_auth._Flow(None, 0.0, 1.0, 1.0).id for _ in range(300)}
+        ids = {web_login.Flow(None, 0.0, 1.0, 1.0).id for _ in range(300)}
         self.assertEqual(len(ids), 300)
         for i in ids:
             self.assertRegex(i, r"^[A-Za-z0-9_-]{16,}$")

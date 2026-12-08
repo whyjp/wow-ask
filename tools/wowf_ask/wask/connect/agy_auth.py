@@ -1,4 +1,5 @@
-"""`gemini.agy` 인증 공급자(docs/36e 4.3, 36b 6.3). `agy` 에는 상태 명령이 없다(K-06 은 설치 뒤 `agy --help` 로 확인 `[미검증]`).
+"""`gemini.agy` 인증 공급자(docs/36e 4.3, 36b 6.3). `agy` 에는 상태 명령도 로그인·로그아웃 하위 명령도 없다(`agy --help` 의 하위 명령은 acp, agent(s), changelog,
+conversations, help, install, mcp, mic-serve, models, plugin(s), remote-control, update, usage 뿐이다 `[관찰 agy 1.5.26]`).
 
 - **상태는 `unknown` 으로 시작하고 질의 결과로 바뀐다**(가): 질의가 성공하면 `logged_in`, `authentication required` 로 끝나면 `logged_out`.
   실행기가 실행 끝에 `outcome_sink(상태 캐시)` 가 돌려준 함수를 불러 알린다(`AgyCliExecutor.for_runtime`). 추가 호출은 없다.
@@ -6,52 +7,39 @@
   로, 서비스 시작 때의 확인은 agy 제외로 건너뛴다). 그래서 `status()` 는 `--version`(모델 호출 아님)을 확인한 뒤 **가장 짧은 `agy -p` 를 한 번** 돌린다.
   동시에 여러 번 불려도 호출은 한 번이고 결과를 같이 쓴다. 보기(`GET /api/providers`)·로그인·로그아웃·폴링은 이 호출을 만들지 않는다.
   호출은 모델 호출 1회가 한도에서 차감되고 Google 로 요청이 간다(버튼에 그 사실을 적는다. C13).
-- **로그인은 웹(브라우저) OAuth 이고 터미널 창을 열지 않는다.** 와스크는 `agy` 의 로그인 명령(`LOGIN_ARGS`, `[미검증]`)을 창 없는 자식 프로세스(`CREATE_NO_WINDOW`,
-  `stdin=DEVNULL`)로 실행하고 CLI 가 직접 브라우저 OAuth 를 한다. 이 자식은 job 에 넣지 않는다: 정상 종료 때 job 이 닫히면 CLI 가 연 브라우저(자손)가
-  함께 끝나기 때문이다. 자손 트리는 취소·제한 시간·예외·서비스 종료(`atexit`) 때만 `taskkill /T` 로 끝낸다. 토큰은 CLI 가 보관하고 와스크는 읽지도 쓰지도 않는다.
-  CLI 가 출력한 인증 주소는 형식을 검증한 것(`auth_url.py`: https, 도메인 이름, 사용자 정보 없음, 제어 문자·공백 없음)만 로그인 응답과 `login_state` 의 `url` 로 낸다.
-  후보가 여럿이면 인증 단서(`oauth`·`auth`·`accounts`·`login` 등이 경로·쿼리에 있음)가 있는 첫 후보를, 없으면 첫 유효 후보를 낸다.
-  종료 판정은 프로세스 종료(`proc.wait`)를 기준으로 하고 출력 읽기는 종료 뒤 잠깐만 기다린다(자손이 출력 파이프를 붙들어도 상태가 멈추지 않는다).
-  FE 가 "브라우저가 열리지 않으면 이 주소를 여세요" 링크로 보이고, 와스크가 브라우저를 또 열지는 않는다. 응답은 `{"kind": "browser", "login_id", "receive": "loopback",
-  "expires_at", "url"}` 이고(`url` 은 검증된 https 주소, 없으면 null. `command` 는 없다) 상태는 `login_state` 로 읽는다(`awaiting_browser` → `exchanging` → `succeeded` | `failed` | `cancelled` | `timeout`).
-  로그인 프로세스가 성공 종료(종료 코드 0)하면 연결 확인(모델 호출 1회)을 한 번 돌려 상태를 확정하고 상태 캐시에 쓴다(사용자 동작 뒤에만 부른다).
-  취소는 자식 트리를 끝내고(성공 확인 중·끝난 로그인은 건드리지 않는다), 제한 시간(`LOGIN_TIMEOUT_S`)이 지나면 끝낸 뒤 `timeout` 으로 둔다. 로그아웃 명령 이름은 확인하지 못해(K-05 `[미검증]`) 지원하지 않는다
-  (`ConnectError(501, not_implemented)`).
+- **로그인은 터미널 방식이다**(`Route.auth` 는 `cli_owned`). `agy` 는 로그인을 인자 없는 대화형 실행에서만 한다: 비로그인 상태의 인쇄 모드(`-p`)는
+  `not logged in and no controlling terminal; cannot complete interactive login` 으로 거부하고, 대화형 안에 `/login`·`/logout` 슬래시 명령이 있다 `[관찰 바이너리 문구]`.
+  그래서 와스크는 새 터미널 창(`ctx.terminal`)에서 인자 없는 `agy` 를 열고 사용자가 그 안에서 로그인한다(CLI 가 브라우저 OAuth 를 연다). 그 입출력을 읽지 않는다.
+  끝났는지는 알 수 없으므로 사용자가 `연결 확인`(모델 호출 1회)을 눌러 확인한다. 상태 명령이 없어 runtime 은 `logging_in` 상태를 두지 않고 폴링하지 않는다.
+  `in_progress()` 는 터미널을 연 뒤 `LOGIN_WINDOW_S` 동안, 또는 연결 확인이 로그인됨을 보기 전까지만 참이다(영구히 막지 않는다).
+  창 없이 가상 콘솔(ConPTY)로 대화형을 몰고 가는 안은 36e 4.3 의 설계 메모에만 있다(구현하지 않는다).
+- **로그아웃은 지원하지 않는다**(501 `not_implemented`): 로그아웃 하위 명령이 없고 대화형 `/logout` 뿐이다. 화면은 "agy 를 실행해 /logout 을 입력하세요" 로 안내한다.
 - **격리 위반 뒤에는 서비스가 살아 있는 동안 차단한다**(`policy_blocked`, 사유 `isolation_violation`). 상태 캐시의 값은 TTL(300초)이 지나거나 `연결 확인`이
   덮으면 사라지므로, 이 객체의 `blocked` 가 따로 기억하고 실행기가 실행 전에 본다(`AgyCliExecutor` 의 `is_blocked`). 다른 결과로 풀리지 않는다.
 - 이 경로의 실행 파일 찾기와 생성 래퍼는 이 모듈이 따로 만든다(`ctx.locate`·`ctx.spawn` 은 claude 용이라 `agy` 를 거부한다). 연결되지 않은 컨텍스트
   (`ctx.spawn is None`)에서는 서브프로세스를 만들지 않는다. 사용자 지정 경로는 설정 `cli_paths.agy`(문자열)다.
 - 알려진 설치 위치 `%LOCALAPPDATA%\\agy\\bin` 은 환경의 `%LOCALAPPDATA%`(`wask_paths.local_appdata_dir`)에서 구한다. 환경에 없으면 알려진 위치가 없다 `[관찰 36b 5절 인용]`.
-  버전 하한은 근거가 없어 1.0.0, 시험한 최고는 문서에 적힌 1.5.25 이다 `[미검증]`.
+  버전 하한은 근거가 없어 1.0.0, 시험한 최고는 이 PC 의 1.5.26 이다 `[관찰]`.
 """
 from __future__ import annotations
 
-import atexit
 import os
-import secrets
 import shutil
 import subprocess
 import tempfile
 import threading
-import time
-import weakref
 
 import wask.wask_paths as wask_paths
-from wask.connect import auth_url, child_env, cli_locate, errors, jobobj, spawn
+from wask.connect import child_env, cli_locate, errors, spawn
 from wask.connect.cli_locate import CliLocator, CliSpec, Located
 from wask.connect.errors import ConnectError
 from wask.connect.jobobj import CREATE_NO_WINDOW
 from wask.connect.status import BaseAuth, RouteStatus
 from wask.executors import agy_cli
 
-AGY = CliSpec("agy", ("agy",), (1, 0, 0), (1, 5, 25))
-DISPLAY_LOGIN = "agy"
-LOGIN_ARGS = ("auth", "login")          # 로그인 명령의 인자 [미검증]: 실제 agy 의 로그인 명령 이름은 확인하지 못했다(claude 의 `auth login` 에 맞춘 가정)
-LOGIN_TIMEOUT_S = 300.0                 # 로그인 프로세스를 기다리는 한도(지나면 끝내고 timeout)
-LOGIN_URL_WAIT_S = 5.0                  # login() 이 인증 주소가 나오기를 기다리는 한도(없어도 응답한다. 주소는 login_state 로도 나온다)
-ERR_LOGIN_FAILED = "login_failed"       # 로그인 프로세스가 0 이 아닌 코드로 끝났다
-DRAIN_WAIT_S = 2.0                      # 프로세스가 끝난 뒤 남은 출력을 읽도록 기다리는 한도(자손이 출력 파이프를 붙들면 이 시간만 기다린다)
-WATCH_TICK_S = 0.2
+AGY = CliSpec("agy", ("agy",), (1, 0, 0), (1, 5, 26))
+DISPLAY_LOGIN = "agy"                   # 터미널 창에서 인자 없이 실행하는 명령(로그인은 그 대화형 안에서 한다)
+LOGIN_WINDOW_S = 60.0                   # 터미널을 연 뒤 login.in_progress 로 보는 시간
 CHECK_TIMEOUT_S = 45.0                  # 연결 확인 호출의 프로세스 한도(`--print-timeout` 30초보다 길다)
 CHECK_WAIT_S = 60.0                     # 진행 중인 확인을 기다리는 쪽의 한도
 OUTPUT_MAX = 64 * 1024
@@ -111,57 +99,16 @@ class _Flight:
         self.result: RouteStatus | None = None
 
 
-class _Login:
-    """진행 중이거나 끝난 로그인 하나(가장 최근 것만 둔다). 상태 전이는 `AgyAuth._lock` 아래에서만 바꾼다."""
-
-    def __init__(self, login_id: str, proc, run_dir: str, expires_at: float, deadline: float):
-        self.id, self.proc, self.run_dir, self.expires_at, self.deadline = login_id, proc, run_dir, expires_at, deadline
-        self.state = "awaiting_browser"
-        self.error_code: str | None = None
-        self.url: str | None = None
-        self.url_hinted = False               # `url` 에 인증 단서가 있다(없는 주소는 단서 있는 주소가 나오면 바뀐다)
-        self.reader: threading.Thread | None = None
-        self.ready = threading.Event()        # 인증 주소가 잡혔거나 프로세스가 끝났다
-        self.exited = threading.Event()       # 프로세스가 끝났다(감시 스레드가 멈춘다)
-
-    def is_open(self) -> bool:
-        return self.state in ("awaiting_browser", "exchanging")
-
-    def snapshot(self) -> dict:
-        out = {"state": self.state}
-        if self.error_code:
-            out["error_code"] = self.error_code
-        if self.url:
-            out["url"] = self.url
-        return out
-
-
-_LIVE_LOGINS: "weakref.WeakSet[_Login]" = weakref.WeakSet()       # 서비스가 끝날 때 끝내야 할 로그인 자식(job 이 없어서 직접 정리한다)
-
-
-def _end_live_logins() -> None:
-    for lg in list(_LIVE_LOGINS):
-        try:
-            if lg.is_open():
-                AgyAuth._end_tree(lg.proc)
-        except Exception:
-            pass
-
-
-atexit.register(_end_live_logins)
-
-
 class AgyAuth(BaseAuth):
     route_id = "gemini.agy"
 
-    def __init__(self, ctx, *, locator: CliLocator | None = None, spawner: "spawn.ChildSpawner | None" = None, cache=None, login_spawner=None):
+    def __init__(self, ctx, *, locator: CliLocator | None = None, spawner: "spawn.ChildSpawner | None" = None, cache=None):
         super().__init__(ctx)
         self._lock = threading.Lock()
-        self._login: _Login | None = None
+        self._login_at: float | None = None       # 터미널을 연 시각(in_progress 창)
         self._cache = cache
         self._blocked: str | None = None
         self._flight: _Flight | None = None
-        self._plain_sp = login_spawner            # 로그인 자식용(job 없음). 없으면 `spawner` 에서 만든다
         if locator is None and spawner is not None:
             locator = spawner.locator
         if locator is None and getattr(ctx, "spawn", None) is not None:      # 연결된 컨텍스트만
@@ -212,6 +159,8 @@ class AgyAuth(BaseAuth):
             if self.blocked:                     # 차단 중에는 다른 결과로 풀리지 않는다
                 return
             if code == "ok":
+                with self._lock:
+                    self._login_at = None
                 cache.set(self.route_id, RouteStatus("logged_in", prev.version, None, now, self._env_keys(), prev.notes))
             elif code == errors.AUTH_REQUIRED:
                 cache.set(self.route_id, RouteStatus("logged_out", prev.version, None, now, self._env_keys(), prev.notes))
@@ -281,191 +230,31 @@ class AgyAuth(BaseAuth):
             return RouteStatus("logged_out", ins.version, checked_at=now, env_keys=env_keys, notes=notes)
         return RouteStatus("unknown", ins.version, checked_at=now, env_keys=env_keys, notes=(*notes, NOTE_CHECK_FAILED))
 
-    # ---------- 로그인(웹 OAuth, 창 없는 자식 프로세스) ----------
-    def _login_spawner(self):
-        """로그인 자식을 만드는 생성 래퍼: 환경 정리는 같고 job 이 없다(정상 종료 때 CLI 가 연 브라우저를 닫지 않는다)."""
-        sp = self._sp
-        if self._plain_sp is None and sp is not None:
-            self._plain_sp = spawn.ChildSpawner(sp.locator, environ=getattr(sp, "environ", None), popen_cls=subprocess.Popen)
-        return self._plain_sp
-
+    # ---------- 로그인(터미널) ----------
     def login(self) -> dict:
-        """`agy` 의 로그인 명령을 창 없는 자식으로 실행한다(CLI 가 브라우저 OAuth 를 한다). 인증 주소가 나오면(최대 `LOGIN_URL_WAIT_S`) 응답의 `url` 로 낸다."""
-        loc, sp = self._loc, self._sp
-        if loc is None or sp is None:
+        """새 터미널 창에서 인자 없는 `agy` 를 연다. 로그인은 사용자가 그 대화형 안에서 한다(와스크는 입출력을 읽지 않는다)."""
+        loc, term = self._loc, self.ctx.terminal
+        if loc is None:
             raise ConnectError(501, "not_implemented")
-        if loc.find() is None:
+        located = loc.find()
+        if located is None:
             raise ConnectError(409, "not_installed")
+        if term is None:
+            raise ConnectError(501, "terminal_unavailable", command=DISPLAY_LOGIN)
+        term((*located.argv,), display=DISPLAY_LOGIN)          # 열 수 없으면 ConnectError(501, terminal_unavailable{command})
         with self._lock:
-            if self._login is not None and self._login.is_open():
-                raise ConnectError(409, "login_in_progress")
-            run_dir = tempfile.mkdtemp(prefix="wask-agy-login-")
-            try:
-                proc = self._login_spawner().popen([AGY.name, *LOGIN_ARGS], cwd=run_dir, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                                   stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW)
-            except FileNotFoundError as e:                       # 생성 래퍼의 거부(SpawnRefused.code)나 실행 파일 없음
-                shutil.rmtree(run_dir, ignore_errors=True)
-                code = getattr(e, "code", None)
-                if code == errors.CLI_UNSUPPORTED_INSTALL:
-                    raise ConnectError(409, code, errors.MESSAGES[code])
-                raise ConnectError(409, "not_installed")
-            except OSError:
-                shutil.rmtree(run_dir, ignore_errors=True)
-                raise ConnectError(502, "login_start_failed", "로그인 명령을 실행하지 못했습니다.")
-            lg = _Login(secrets.token_urlsafe(12), proc, run_dir, self._now() + LOGIN_TIMEOUT_S, time.monotonic() + LOGIN_TIMEOUT_S)
-            self._login = lg
-            _LIVE_LOGINS.add(lg)
-        try:
-            lg.reader = threading.Thread(target=self._read_login, args=(lg,), daemon=True, name="wask-agy-login")
-            lg.reader.start()
-            threading.Thread(target=self._watch_login, args=(lg,), daemon=True, name="wask-agy-login-watch").start()
-        except BaseException:
-            self._end_tree(proc)
-            raise
-        lg.ready.wait(LOGIN_URL_WAIT_S)
-        return {"kind": "browser", "login_id": lg.id, "receive": "loopback", "expires_at": int(lg.expires_at), "url": lg.snapshot().get("url")}
-
-    @staticmethod
-    def _end_tree(proc) -> None:
-        """자식 트리를 끝낸다(취소·제한 시간·예외 때만 부른다. 정상 종료한 자식 뒤에는 부르지 않는다: 브라우저가 CLI 의 자손이어도 닫지 않는다)."""
-        try:
-            if proc.poll() is None:
-                jobobj.taskkill_tree(getattr(proc, "pid", None))
-        except Exception:
-            pass
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        try:
-            proc.wait(timeout=5.0)
-        except Exception:
-            pass
-
-    def _read_login(self, lg: "_Login") -> None:
-        """로그인 프로세스의 출력을 끝까지 읽고(파이프가 차지 않게) 인증 주소를 잡는다. 종료 판정은 하지 않는다(감시 스레드가 프로세스 종료로 정한다)."""
-        try:
-            for raw in lg.proc.stdout:
-                best = auth_url.find_auth_url(raw)
-                if best is None:
-                    continue
-                hinted = auth_url.has_auth_hint(best)
-                with self._lock:
-                    if lg.url is None or (hinted and not lg.url_hinted):       # 단서 있는 첫 주소가 이긴다. 나중 주소는 덮지 못한다
-                        lg.url, lg.url_hinted = best, hinted
-                if hinted:
-                    lg.ready.set()
-        except Exception:
-            pass
-        finally:
-            try:
-                lg.proc.stdout.close()
-            except Exception:
-                pass
-
-    def _watch_login(self, lg: "_Login") -> None:
-        """프로세스 종료·제한 시간을 보고 결과를 정한다. 종료는 `proc.wait` 기준이다(출력 파이프가 열려 있어도 상관없다)."""
-        proc = lg.proc
-        try:
-            while True:
-                try:
-                    rc = proc.wait(timeout=WATCH_TICK_S)
-                    break
-                except subprocess.TimeoutExpired:
-                    pass
-                if time.monotonic() >= lg.deadline:
-                    with self._lock:
-                        if lg.state == "awaiting_browser":
-                            lg.state, lg.error_code = "timeout", errors.LOGIN_TIMEOUT
-                    self._end_tree(proc)
-                    rc = proc.poll()
-                    break
-            self._finish_login(lg, rc)
-        except BaseException:
-            self._end_tree(proc)
-            with self._lock:
-                if lg.is_open():
-                    lg.state, lg.error_code = "failed", ERR_LOGIN_FAILED
-            self._cleanup_login(lg)
-            self._release_logging_in()
-
-    def _cleanup_login(self, lg: "_Login") -> None:
-        lg.exited.set()
-        lg.ready.set()
-        reader = lg.reader
-        if reader is not None and reader is not threading.current_thread():
-            reader.join(DRAIN_WAIT_S)                      # 끝난 뒤 남은 출력(주소)을 잠깐 비운다. 자손이 파이프를 붙들면 그냥 둔다(읽기 스레드는 daemon)
-        shutil.rmtree(lg.run_dir, ignore_errors=True)
-
-    def _finish_login(self, lg: "_Login", rc) -> None:
-        self._cleanup_login(lg)
-        with self._lock:
-            if lg.state == "awaiting_browser":
-                if rc == 0:
-                    lg.state = "exchanging"
-                else:
-                    lg.state, lg.error_code = "failed", ERR_LOGIN_FAILED
-            verify = lg.state == "exchanging"
-        try:
-            if verify:
-                self._verify_login(lg)
-        finally:
-            self._release_logging_in()
-
-    def _verify_login(self, lg: "_Login") -> None:
-        """로그인 프로세스가 성공 종료한 뒤의 연결 확인 한 번(모델 호출 1회). 결과를 상태 캐시에 쓰고 로그인 결과를 정한다.
-        어디서 예외가 나도 `exchanging` 에 남지 않는다(기록하지 못했으면 `failed`)."""
-        state, code = "failed", ERR_LOGIN_FAILED
-        try:
-            try:
-                st = self.status()
-            except Exception:
-                st = RouteStatus("unknown", checked_at=self._now(), notes=(NOTE_CHECK_FAILED,))
-            cache = self.status_cache
-            if cache is not None:
-                cache.set(self.route_id, st)
-            if st.state in ("logged_in", "unknown"):          # unknown: 확인이 끝나지 않았다(카드가 `확인 안 됨`으로 남고 사용자가 `연결 확인`을 누른다)
-                state, code = "succeeded", None
-            else:
-                code = errors.AUTH_REQUIRED if st.state == "logged_out" else st.state
-        finally:
-            with self._lock:
-                lg.state, lg.error_code = state, code
-
-    def _release_logging_in(self) -> None:
-        """상태 캐시가 `logging_in` 에 남아 있으면 풀어 `unknown` 으로 둔다(로그인 프로세스가 끝났다)."""
-        cache = self.status_cache
-        if cache is None:
-            return
-        try:
-            cur = cache.get(self.route_id)
-            if cur.state == "logging_in":
-                cache.set(self.route_id, RouteStatus("unknown", cur.version, None, self._now(), self._env_keys(), cur.notes))
-        except Exception:
-            pass
-
-    def login_state(self, login_id: str) -> dict | None:
-        with self._lock:
-            lg = self._login
-            return lg.snapshot() if lg is not None and lg.id == login_id else None
-
-    def login_cancel(self, login_id: str) -> dict:
-        with self._lock:
-            lg = self._login
-            if lg is None or lg.id != login_id:
-                raise ConnectError(404, "not_found")
-            cancel = lg.state == "awaiting_browser"
-            if cancel:
-                lg.state, lg.error_code = "cancelled", errors.LOGIN_CANCELLED
-            state = lg.state
-        if cancel:
-            self._end_tree(lg.proc)
-        return {"state": state}
+            self._login_at = self._now()
+        return {"kind": "terminal", "command": DISPLAY_LOGIN}
 
     def logout(self) -> dict:
-        raise ConnectError(501, "not_implemented")             # 벤더 로그아웃 명령 이름 미확인(K-05 [미검증])
+        raise ConnectError(501, "not_implemented")             # 로그아웃 하위 명령이 없다(대화형 `/logout` 뿐)
 
     def in_progress(self) -> bool:
         with self._lock:
-            lg = self._login
-            return lg is not None and lg.is_open()
+            t = self._login_at
+            if t is None:
+                return False
+            if self._now() - t >= LOGIN_WINDOW_S:
+                self._login_at = None
+                return False
+            return True

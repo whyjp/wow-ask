@@ -17,5 +17,21 @@
   "expires_epoch_ms": {"expires_format": "epoch_ms"},
   "unknown_method": {"auth_method": "something_new"},
   "logged_in_stderr_warning": {"status_stderr": "warning: deprecated option in settings, see documentation"},
-  "status_garbage_stderr_warning": {"status_raw": "not json", "status_stderr": "warning: deprecated option in settings"}
+  "status_garbage_stderr_warning": {"status_raw": "not json", "status_stderr": "warning: deprecated option in settings"},
+  "login_ok": {"login_url": "https://auth.example.invalid/oauth/authorize?client_id=x&state=abc123", "login_after": "wait_ok", "login_sleep": 0.5, "auth_method": "claude.ai"},
+  "login_ok_status_out": {"login_url": "https://auth.example.invalid/oauth/authorize?client_id=x&state=abc123", "login_after": "wait_ok", "auth_method": "none", "expires_days": null, "login_sleep": 0.3},
+  "login_fail": {"login_url": "https://auth.example.invalid/oauth/authorize?client_id=x&state=abc123", "login_after": "wait_fail", "auth_method": "none", "expires_days": null, "login_sleep": 0.3},
+  "login_hang": {"login_url": "https://auth.example.invalid/oauth/authorize?client_id=x&state=abc123", "login_after": "hang", "auth_method": "none", "expires_days": null},
+  "login_no_url": {"login_after": "hang", "auth_method": "none", "expires_days": null, "login_lines": ["Starting login server on localhost"]},
+  "login_http_url": {"login_url": "http://auth.example.invalid/authorize", "login_after": "hang", "auth_method": "none", "expires_days": null},
+  "login_bad_urls": {"login_lines": ["see https://", "user:pass https://u:p@evil.example.invalid/x", "bad https://exa mple.invalid/x", "ctl https://auth.example.invalid/a\u0007b", "javascript:alert(1)", "https://localhost/x"], "login_after": "hang", "auth_method": "none", "expires_days": null},
+  "login_ansi_url": {"login_lines": ["\u001b[1mOpen\u001b[0m: \u001b[4mhttps://auth.example.invalid/ansi?a=1&b=2\u001b[0m."], "login_after": "hang", "auth_method": "none", "expires_days": null},
+  "login_flood": {"login_url": "https://auth.example.invalid/oauth/authorize?client_id=x&state=abc123", "login_flood": 3000000, "login_after": "wait_ok", "login_sleep": 0.3},
+  "login_grandchild": {"login_url": "https://auth.example.invalid/oauth/authorize?client_id=x&state=abc123", "login_after": "grandchild", "auth_method": "none", "expires_days": null},
+  "login_fail_logged_in": {"login_url": "https://auth.example.invalid/oauth/authorize?client_id=x&state=abc123", "login_after": "wait_fail", "login_sleep": 0.3},
+  "login_two_urls": {"login_lines": ["Docs: https://docs.example.invalid/help"], "login_url": "https://auth.example.invalid/oauth/authorize?client_id=x&state=abc123", "login_after": "hang", "auth_method": "none", "expires_days": null},
+  "login_docs_only": {"login_lines": ["Docs: https://docs.example.invalid/help"], "login_after": "hang", "auth_method": "none", "expires_days": null},
+  "login_url_then_docs": {"login_url": "https://auth.example.invalid/oauth/authorize?client_id=x&state=abc123", "login_lines_after": ["Docs: https://docs.example.invalid/help"], "login_after": "hang", "auth_method": "none", "expires_days": null},
+  "logout_fail": {"logout_exit": 1},
+  "login_ok_expiring": {"login_url": "https://auth.example.invalid/oauth/authorize?client_id=x&state=abc123", "login_after": "wait_ok", "login_sleep": 0.3, "expires_days": 2}
 }

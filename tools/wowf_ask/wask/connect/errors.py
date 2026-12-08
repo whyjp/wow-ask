@@ -99,6 +99,8 @@ API_MESSAGES = {
     "not_installed": "CLI 가 설치되어 있지 않습니다.",
     "version_unsupported": "CLI 버전이 지원 범위 밖입니다.",
     "login_in_progress": "로그인이 이미 진행 중입니다.",
+    "logout_failed": "로그아웃 명령이 실패했습니다.",
+    "login_failed": "로그인을 시작하지 못했습니다.",
     "terminal_unavailable": "터미널 창을 열 수 없습니다. 명령을 복사해 직접 실행하세요.",
     "not_implemented": "이 기능은 아직 준비되지 않았습니다.",
     "version_mismatch": "안내 문안이 바뀌었습니다. 다시 읽어 주세요.",

@@ -65,8 +65,12 @@
     login_timeout: '로그인 시간이 지났습니다.',
     login_state_mismatch: '로그인 응답이 이 요청과 맞지 않아 버렸습니다.',
   };
+  // 터미널 로그인 안내(경로별). agy 는 인자 없이 열리는 대화형이라 그 안에서 로그인한다
+  const TERMINAL_LOGIN_NOTE = {
+    'gemini.agy': '열린 터미널 창의 agy 에서 안내에 따라 로그인한 뒤 `연결 확인`(모델 호출 1회)을 누르세요.',
+  };
   const LOGOUT_ERR = {
-    not_implemented: '이 경로는 와스크에서 로그아웃할 수 없습니다. 해당 CLI 에서 직접 로그아웃하세요.',
+    not_implemented: '이 경로는 와스크에서 로그아웃할 수 없습니다. agy 를 실행해 /logout 을 입력하세요.',
   };
   const DAY = 86400;
 
@@ -358,7 +362,7 @@
       if (kind === 'terminal') {
         P.flow[r.id] = { kind: 'terminal', intent: 'login', command: str(b.command), url, since: Date.now() };
         P.pollGiveUp = false;
-        note(r.id, '터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요.', '');
+        note(r.id, TERMINAL_LOGIN_NOTE[r.id] || '터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요.', '');
         P.last = `${r.label} 로그인 시작`;
       } else if (kind === 'browser') {
         P.flow[r.id] = { kind: 'browser', loginId: str(b.login_id), receive: b.receive === 'paste' ? 'paste' : 'loopback', expiresAt: num(b.expires_at), state: b.receive === 'paste' ? 'awaiting_code' : 'awaiting_browser', errorCode: '', url, since: Date.now() };
@@ -464,6 +468,9 @@
       } else if (res.status === 501 && b.error === 'terminal_unavailable') {
         P.flow[r.id] = { kind: 'manual', command: str(b.command) };
         note(r.id, '터미널 창을 열지 못했습니다. 아래 명령을 터미널에 붙여 넣어 실행하세요.', 'warn');
+      } else if (res.ok && b.kind === 'cli') {   // CLI 가 로그인을 소유하는 경로: 서비스가 창 없이 로그아웃 명령을 실행했다(토큰은 CLI 가 지웠다)
+        note(r.id, '로그아웃했습니다.', 'ok');
+        P.last = '로그아웃';
       } else if (res.ok) {
         note(r.id, b.deleted === false ? '보관한 로그인 정보가 없었습니다.' : `로그아웃했습니다. 보관한 로그인 정보를 지웠습니다.${b.revoked === false ? ' 서버 쪽 폐기는 확인하지 못했습니다.' : ''}`, 'ok');
         P.last = '로그아웃';
@@ -510,10 +517,10 @@
       .map((r) => ({ id: r.id, label: r.label, disabled: !!(r.status && BLOCKED_STATES.indexOf(r.status.state) >= 0) }));
   }
   // 서비스가 로그아웃을 지원하지 않는 경로(501 not_implemented). 카드에 지원 여부 필드가 없어 FE 가 경로 id 로 안다.
-  // 근거: wask/connect/agy_auth.py 의 logout() 은 벤더 로그아웃 명령 이름을 확인하지 못해(docs/36e K-05 [미검증]) 늘 501 을 준다.
-  // 그 명령을 확인해 구현하면 이 목록에서 뺀다.
+  // 근거: wask/connect/agy_auth.py 의 logout() 은 늘 501 을 준다. agy 에는 로그아웃 하위 명령이 없고 대화형 안의 /logout 슬래시 명령뿐이다(docs/36e 4.3).
+  // 와스크가 그 명령을 대신 실행할 수 있게 되면 이 목록에서 뺀다.
   const NO_LOGOUT = {
-    'gemini.agy': 'agy 는 와스크에서 로그아웃할 수 없습니다. agy 에서 직접 로그아웃하세요.',
+    'gemini.agy': 'agy 는 와스크에서 로그아웃할 수 없습니다. agy 를 실행해 /logout 을 입력하세요.',
   };
   const noLogoutHint = (r) => (r && Object.prototype.hasOwnProperty.call(NO_LOGOUT, r.id) ? NO_LOGOUT[r.id] : '');
   // `⋯` 메뉴 항목: 재인증(로그인 호출)과 연결 해제(로그아웃 호출). 지금 쓰는 경로를 해제할 때만 확인(confirm)을 받는다.

@@ -11,8 +11,7 @@
 
 1. 선택지는 넷이다. Route id 는 `claude.oauth`, `claude.cli`, `gemini.agy`, `codex.cli` 다. 이 중 하나를 **활성 경로**로 고르고 경로마다 모델을 고른다.
 2. `claude.oauth` 는 앱 자신의 PKCE 브라우저 로그인으로 받은 토큰을 DPAPI vault 에 두고 Messages API 를 직접 부르는 경로다. 도구 루프는 실행기 계층의 `ToolLoop` 가 돌고, MCP 도구 5개는 프로세스 안에서 디스패치한다. 전송은 **표준 라이브러리 HTTP** 이고 `anthropic` 패키지는 넣지 않는다. **이 빌드에서 구현된 것은 전송·`ToolLoop`·도구 호스트(B3b)까지이고, 로그인·vault·갱신·어댑터(B3a)는 없다.** 그래서 `claude.oauth` 는 상태 `unavailable`(사유 `adapter_missing`)이고 선택·로그인·질의가 모두 막힌다(2.2·3절 머리, 12절) `[관찰]`.
-3. `claude.cli`·`codex.cli`·`gemini.agy` 는 각 CLI 의 로그인 명령을 새 터미널 창에서 연다. 와스크는 그 입출력을 읽지 않는다(36b 5절).
-3. `claude.cli` 는 CLI 의 로그인 명령을 새 터미널 창에서 연다. 와스크는 그 입출력을 읽지 않는다(36b 5절). `codex.cli`·`gemini.agy` 는 CLI 가 브라우저 OAuth 를 직접 수행하고, 와스크는 로그인 명령을 창 없는 자식 프로세스로 돌려 CLI 가 출력한 https 인증 주소(형식 검증)만 `url` 로 FE 에 넘긴다(4.3, 36b 5절). 토큰은 CLI 가 보관하고 와스크는 읽지 않는다.
+3. `claude.cli`·`codex.cli` 는 CLI 가 브라우저 OAuth 를 직접 수행하고, 와스크는 로그인 명령을 창 없는 자식 프로세스로 돌려 CLI 가 출력한 https 인증 주소(형식 검증)만 `url` 로 FE 에 넘긴다(4.2, 4.3, 36b 5절). 토큰은 CLI 가 보관하고 와스크는 읽지 않는다. `gemini.agy` 는 로그인 하위 명령이 없고 인자 없는 대화형 `agy` 안에서만 로그인하므로 새 터미널 창에서 `agy` 를 열고 와스크는 그 입출력을 읽지 않는다(4.3).
 4. Codex·`agy` 는 유료 관문(36b 6.2·6.3)을 사용자가 라이브로 확인하기 전까지 `확인 전` 배지를 달고 **활성 경로로 고를 수 없다.** 시험은 36f playground 의 경로 지정으로 한다. 두 경로의 인증 공급자와 실행기는 구현돼 있고 가짜 CLI 로 시험한다. 실제 CLI 의 로그인 명령·출력 형식은 `[미검증]` 이다(12절).
 6. 선택은 질의 **접수 시점의 스냅샷**으로 질의 경로에 반영된다. 답 캐시 서명의 `경로|모델` 도 그 스냅샷에서 나온다.
 7. 앵커(통합 브랜치 `a6a47b6`): `SYSTEM_PROMPT` sha12 `62daab772287`, `EPOCH_SERVICE_NAMES` 본문 해시 `5cda3634d7f72b34`, `CACHE_SCHEMA` 2. **답 캐시 epoch(DB·위키 제외 재료)는 `8260843b4b69`** 이고, 이 값은 B1 의 실행기 주입 커밋(`claude_runner.py`·`prompts.py`)이 정한다(2.8절, 조정 A-01 확정). 그 밖의 묶음은 epoch 재료 파일을 고치지 않는다. 같은 값이 `docs/11` 45절 릴리스 메모에 있다 `[관찰]`.
@@ -25,7 +24,7 @@
 | # | 요구 |
 |---|---|
 | U1 | 기본 경로 로그인을 구현한다. Claude 는 OAuth 경로와 로컬 CLI(`claude -p`) 경로를 **둘 다** 구현한다 |
-| U2 | 서비스 첫 실행 때와 새 메뉴에서 모델을 고를 수 있다. 선택지: claude(oauth), claude(local), gemini(agy), openai(codex). 로그인은 각각 OAuth 로 한다(claude oauth 는 자체 PKCE 브라우저 로그인, codex·agy 는 CLI 가 수행하는 웹 OAuth 를 창 없는 자식 프로세스로 돌려 인증 주소만 FE 에 넘긴다, claude.cli 만 터미널에서 CLI 로그인을 연다) |
+| U2 | 서비스 첫 실행 때와 새 메뉴에서 모델을 고를 수 있다. 선택지: claude(oauth), claude(local), gemini(agy), openai(codex). 로그인은 각각 OAuth 로 한다(claude oauth 는 자체 PKCE 브라우저 로그인, claude.cli·codex 는 CLI 가 수행하는 웹 OAuth 를 창 없는 자식 프로세스로 돌려 인증 주소만 FE 에 넘긴다, agy 만 터미널에서 대화형 `agy` 를 열어 그 안에서 로그인한다) |
 | U3 | 라이브 로그인은 사용자가 아침에 직접 한다. 에이전트는 설계·구현·빌드까지 하고 가짜 CLI·모의 인증 서버로 시험한다 |
 | U4 | 첫 설치 뒤 FE 를 열 때 선택이나 로그인이 없으면 모델 선택(로그인) 뷰로 보낸다. 트레이 `로그인…` 도 같은 뷰를 연다 |
 | U5 | 애드온과 별개의 debug playground 채팅 화면(36f 소유). 36e 는 선택 결과를 질의 경로에 반영하는 방식과 상태 조회 API 를 정의한다 |
@@ -37,7 +36,7 @@
 - **(i) Claude OAuth 는 기본 경로의 선택지다.** 36 결정 3·10 과 C11~C21 은 Claude OAuth 의 설계(부품, 약관 위험, 설계 제약)를 정하고, 2026-12-08 지시(U1·U2)가 그 Route 를 **P5 의 선택지**로 둔다(36 결정 14). 이 문서는 그 Route 를 `claude.oauth` 로 부르고, 36b 의 부품 설계(PKCE, vault, 갱신 coordinator, `ToolLoop`/`LoopExecutor`, 두 어댑터)는 그대로 쓴다.
 - **(ii) C21(API 키 경로를 도입하지 않는다)은 유지한다.** `claude.oauth` 가 쓰는 것은 사용자가 브라우저에서 로그인해 받은 구독 OAuth 토큰이고 API 키가 아니다. API 키 입력 UI 는 만들지 않는다. 36b 13절의 약관 위험과, 사용자가 확정한 설계 제약 둘(결정 10: 다른 앱의 자격 증명 읽기는 동의 뒤에만 하고 원문을 남기지 않는다, 첫 사용 때 위험을 고지한다)은 그대로 지킨다.
 - **(iii) Claude SDK(OAuth) 구독 경로는 2026-12-08 지시가 정한 방향이다(메모리 방침 "Claude SDK 구독 모드 미채택"은 이 지시와 맞지 않는다).** 사용자가 말한 "Claude SDK(OAuth)"는 구독 OAuth 토큰으로 Claude 를 직접 부르는 경로로 읽는다 `[설계 판단]`. 구현은 `anthropic` 패키지나 Agent SDK 가 아니라 표준 라이브러리 HTTP 다(3.5절, A-12).
-- 유지: Route 매니페스트는 코드 상수이고 설정은 고르기와 끄기만 한다(36b 2절). 자동 폴백 없음(36b 8절). 터미널 로그인, 상태 명령 허용 필드만 읽기, 인증 변수 제거, Job Object 정리(36b 5·7절). `openai.siwc` 는 이 문서의 범위가 아니다(P6 그대로).
+- 유지: Route 매니페스트는 코드 상수이고 설정은 고르기와 끄기만 한다(36b 2절). 자동 폴백 없음(36b 8절). 웹 로그인(창 없는 자식)과 터미널 로그인(agy), 상태 명령 허용 필드만 읽기, 인증 변수 제거, Job Object 정리(36b 5·7절). `openai.siwc` 는 이 문서의 범위가 아니다(P6 그대로).
 
 ### 1.3 이 문서가 정본인 내용과 반영 위치
 
@@ -50,7 +49,7 @@
 | 36 3절 "실험 경로" 불릿 | `claude.oauth` 는 고를 수 있는 선택지이고 `실험` 배지를 단다. 이 빌드에서는 어댑터가 없어 선택할 수 없다 |
 | 36b 2절 Route 표 | id `claude.oauth`, 정책 `experimental`, `selectable=True`(A-02, A-08) |
 | 36b 3절 Gate | 검사 시점은 선택·로그인·추론과 OAuth 토큰 교환 확인이다(2.4절) |
-| 36b 5절 설치 감지·로그아웃 행 | 사용자 지정 경로가 먼저이고 질의 경로는 `.exe` 만이다(A-41). CLI 경로의 로그아웃은 터미널에서 벤더 명령을 연다(A-16) |
+| 36b 5절 설치 감지·로그아웃 행 | 사용자 지정 경로가 먼저이고 질의 경로는 `.exe` 만이다(A-41). CLI 경로의 로그아웃은 `claude.cli` 가 창 없이 `claude auth logout` 을 직접 실행하고, `codex.cli` 는 터미널에서 `codex logout` 을 열며, `gemini.agy` 는 지원하지 않는다(A-16) |
 | 36b 9.1 E5, 12절 | `claude.oauth` 는 경로 넷 중 하나이고 `openai.siwc` 만 접힌 구역에 둔다. `claude.oauth` 는 위험 고지 확인 뒤 활성 경로로 고를 수 있다(A-08) |
 | 36b 15절 | 경로 넷의 행 목록(5.3절). API 의 정본은 이 문서 6.1절 |
 | 36c 11.2 메뉴 | `모델 선택…`, 상태 줄에 선택 경로의 준비 여부(A-23) |
@@ -74,8 +73,8 @@
 | Route id | 제공자(`provider`) | 표시 이름 | 인증 | 실행기 | 답 캐시 경로 id | 정책 | 활성 선택 | 비고 |
 |---|---|---|---|---|---|---|---|---|
 | `claude.oauth` | `anthropic` | Claude · 구독 로그인(OAuth) | `oauth_pkce` | `LoopExecutor` + Messages 전송 | `claude_oauth.<어댑터 해시 8자>` | `experimental` | 가능(위험 고지 확인 뒤) | `실험` 배지. hard_isolation=True(준 도구만 보인다) |
-| `claude.cli` | `anthropic` | Claude · 로컬 CLI | `cli_owned` | `ClaudeCliExecutor`(현행) | `claude_cli`(현행 그대로) | `default` | 가능 | `권장` 배지(A-07) |
-| `gemini.agy` | `google` | Gemini · agy | `cli_web` | `AgyCliExecutor` | `gemini_agy.<해시 8자>` | `default` | 관문 통과 뒤 | `확인 전` 배지. hard_isolation=False |
+| `claude.cli` | `anthropic` | Claude · 로컬 CLI | `cli_web` | `ClaudeCliExecutor`(현행) | `claude_cli`(현행 그대로) | `default` | 가능 | `권장` 배지(A-07) |
+| `gemini.agy` | `google` | Gemini · agy | `cli_owned` | `AgyCliExecutor` | `gemini_agy.<해시 8자>` | `default` | 관문 통과 뒤 | `확인 전` 배지. hard_isolation=False |
 | `codex.cli` | `openai` | OpenAI · Codex | `cli_web` | `CodexCliExecutor` | `codex_cli.<해시 8자>` | `default` | 관문 통과 뒤 | `확인 전` 배지. hard_isolation=False |
 
 - 표시 순서는 사용자가 지시에 쓴 순서다(A-06). 36 C12 의 "Claude(기본) → Codex → Gemini" 와 다르다.
@@ -92,7 +91,7 @@ class Route:
     id: str                 # "claude.cli"
     provider: str           # "anthropic" | "openai" | "google". 고지와 "한 질의 한 회사" 의 단위
     label: str
-    auth: str               # "cli_owned"(터미널 로그인) | "cli_web"(CLI 가 브라우저 OAuth 를 수행) | "oauth_pkce"
+    auth: str               # "cli_owned"(터미널 로그인: 새 터미널 창에서 CLI 를 연다) | "cli_web"(CLI 가 브라우저 OAuth 를 수행, 와스크는 창 없는 자식으로 돌린다) | "oauth_pkce"
     auth_impl: str          # 지연 import 경로 "wask.connect.claude_cli_auth:ClaudeCliAuth"
     executor_impl: str      # "wask.executors.claude_cli:ClaudeCliExecutor"
     cache_id: str           # "claude_cli". 새 경로는 runtime 이 ROUTE_SIG_FILES 해시를 붙인다
@@ -116,7 +115,7 @@ class Route:
 | `not_installed` | 실행 파일 없음 | `CliLocator` 실패 | 해당 없음 |
 | `version_unsupported` | 최소 버전 미만 | `--version` 비교 | 해당 없음 |
 | `logged_out` | 로그인 없음 | 상태 명령 | vault 레코드 없음 |
-| `logging_in` | 로그인 진행 중 | 터미널을 연 뒤 다음 확인 전까지(`codex.cli`·`gemini.agy` 는 이 상태를 쓰지 않고 `login_state` 로 진행을 본다) | PKCE 흐름 진행 중 |
+| `logging_in` | 로그인 진행 중 | 터미널을 연 뒤 다음 확인 전까지(상태 명령이 있는 터미널 경로만. 웹 로그인 경로 `claude.cli`·`codex.cli` 는 이 상태를 쓰지 않고 `login_state` 로 진행을 보며, 상태 명령이 없는 `gemini.agy` 는 풀 수단이 없어 쓰지 않고 시간 창 `in_progress` 로 표시한다) | PKCE 흐름 진행 중 |
 | `logged_in` | 사용 가능 | 상태 명령 | 레코드 있음(access 만료는 자동 갱신) |
 | `expiring` | 만료 3일 전부터 | `loginExpiresAt` | refresh 만료 정보가 있으면 |
 | `expired` | 재로그인 필요 | 상태 명령 | 갱신이 `invalid_grant`(A-31) |
@@ -405,19 +404,21 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 ### 4.2 `claude.cli` (B2)
 
 - 상태: `claude auth status` 의 종료 코드와 `authMethod`, `loginExpiresAt` 만 읽는다(36b 6.1 표 그대로). 나머지 출력은 즉시 버린다.
-- 로그인: `claude auth login`. 로그아웃: `claude auth logout`(상수이고 이 PC 에서 실행해 확인하지 않았다 `[미검증]`, K-05). 상태 판정: 종료 코드 0 과 `authMethod=claude.ai` 만 구독 로그인이고, `none` 은 `logged_out`, `api_key`·`api_key_helper`·`oauth_token`·`third_party` 는 `policy_blocked`, 그 밖은 `unknown`. `loginExpiresAt` 이 지났으면 `expired`, 3일 안이면 `expiring`(형식은 ISO 8601 문자열과 숫자를 모두 받는다 `[미검증]`). 최소 버전 2.1.318, 시험한 최고 2.1.337(A-33).
+- 로그인: `claude auth login --claudeai` 를 **웹 로그인**으로 돌린다(공용 흐름 `wask/connect/web_login.py`, 4.3 의 `codex.cli` 와 같다). 창 없는 자식 프로세스(`CREATE_NO_WINDOW`, `stdin=DEVNULL`, 출력은 합쳐 읽는다)이고 job 에 넣지 않는다(정상 종료 때 job 이 닫히면 CLI 가 연 브라우저가 함께 끝난다). 응답은 `{kind:"browser", login_id, receive:"loopback", expires_at, url}` 이고 `url` 은 CLI 출력에서 공통 규칙(4.3 `auth_url.py`)으로 고른 https 주소뿐이다. 진행은 `login_state`(`awaiting_browser` → `exchanging` → `succeeded`·`failed`·`cancelled`·`timeout`, 5분 한도)로 본다. 성공은 종료 코드 0 과 `claude auth status` 가 로그인됨(`logged_in`·`expiring`)인 것이고(모델 호출 없음) 이때 상태 캐시도 그 값으로 쓴다. 취소·제한 시간·예외에서만 자손 트리를 끝낸다(정상 종료 뒤에는 끝내지 않는다). 같은 Route 의 로그인이 진행 중이면 409 `login_in_progress`, 설치 안 됨은 409 `not_installed`, `.cmd`·`.bat` 설치는 409 `cli_unsupported_install`. 창 없이 실행했을 때 CLI 가 브라우저를 실제로 여는지, 출력 주소의 형식, 로컬 콜백 없이 코드 붙여넣기를 요구하는 경우(그러면 제한 시간으로 끝난다)는 `[미검증]` 이다.
+- 로그아웃: `claude auth logout` 을 창 없이 서비스가 직접 실행한다(`POST /api/providers/claude.cli/logout` 은 200 `{kind:"cli"}`, 종료 코드가 0 이 아니면 502 `logout_failed`). 끝나면 상태 캐시를 무효화하고 상태 명령을 한 번 다시 돌려 카드를 확정한다. `claude auth --help` 의 하위 명령에 `login`·`logout`·`status` 가 있다 `[관찰]`; 로그아웃을 실제로 실행해 보지는 않았다 `[미검증]`. 상태 판정: 종료 코드 0 과 `authMethod=claude.ai` 만 구독 로그인이고, `none` 은 `logged_out`, `api_key`·`api_key_helper`·`oauth_token`·`third_party` 는 `policy_blocked`, 그 밖은 `unknown`. `loginExpiresAt` 이 지났으면 `expired`, 3일 안이면 `expiring`(형식은 ISO 8601 문자열과 숫자를 모두 받는다 `[미검증]`). 최소 버전 2.1.318, 시험한 최고 2.1.337(A-33).
 - 실행: 지금의 argv 그대로(골든 불변). 바뀌는 것은 `popen`·`runner` 래퍼를 통한 환경과 job 뿐이다. `executors/claude_cli.py` 는 고치지 않는다.
 - 명령줄 길이 계측(R21): 하네스 조합별(`deep_system_prompt` 조합, 페르소나, 사전 조회 상한 6,000바이트, 대화 맥락)로 `build_cmd` 결과의 Windows 명령줄 길이를 재는 시험(`test_cmdline_length.py`)이 있다. 32,767자 한도 대비 보통 조합 69.9%, 무거운 조합 88.6%, 상한 조합 110.2% 다(한도 초과 조합이 있다) `[관찰]`. stdin 전달로 바꾸는 일은 argv 골든과 epoch 를 바꾸므로 이 묶음에서 하지 않았고 결정을 기다린다(A-34). 한도를 넘으면 spawn 이 실행하지 않고 `cmdline_too_long` 으로 끝낸다.
 - 실패 뒤 재확인: `should_recheck(res)`(`no result`·`exit N`)가 참이면 runtime 이 상태 캐시로 다시 확인하고 `classify_failure` 가 `auth_required` 또는 힌트(`bare_default_suspected`)를 낸다. spawn 이 거부한 구체 사유는 재확인 없이 그대로 `error_kind` 가 된다.
 
-### 4.3 `codex.cli` (B5), `gemini.agy` (B6)
+### 4.3 `codex.cli` (B5), `gemini.agy` (B6), 웹 로그인 공용 흐름
 
-**이 빌드의 상태**: 두 경로 모두 인증 공급자(`codex_auth.py`, `agy_auth.py`)와 실행기(`codex_cli.py`, `agy_cli.py`)가 구현돼 있고 가짜 CLI(`testdata/fake_cli/fake_codex.py`, `fake_agy.py`)로 시험한다. 두 경로의 로그인은 웹 OAuth 이고 `Route.auth` 는 `cli_web` 이다. 인증 주소 검증·선택은 공통 모듈 `wask/connect/auth_url.py` 가 한다(아래). 실제 CLI 의 로그인 명령 이름·출력 형식·창 없는 실행 때의 브라우저 동작은 `[미검증]` 이다 `[관찰]`.
+**이 빌드의 상태**: 두 경로 모두 인증 공급자(`codex_auth.py`, `agy_auth.py`)와 실행기(`codex_cli.py`, `agy_cli.py`)가 구현돼 있고 가짜 CLI(`testdata/fake_cli/fake_codex.py`, `fake_agy.py`)로 시험한다. `codex.cli` 의 로그인은 웹 OAuth 이고 `Route.auth` 는 `cli_web` 이다(`claude.cli` 와 공용 흐름 `wask/connect/web_login.py` 를 쓴다). `gemini.agy` 의 로그인은 터미널 방식이고 `Route.auth` 는 `cli_owned` 이다(아래). 인증 주소 검증·선택은 공통 모듈 `wask/connect/auth_url.py` 가 한다(아래). 창 없는 실행 때의 브라우저 동작과 출력 형식은 `[미검증]` 이다.
 
 - 실행 인자, 상태 확인, 격리 판정은 36b 6.2·6.3 그대로다. 어댑터는 문서에 적힌 이벤트 형식으로 만든 **가짜 CLI** 로 시험한다.
 - `codex.cli`: 상태 `codex login status`(종료 코드와 "ChatGPT" 여부만, 파싱 실패는 `unknown`). 로그인 `codex login`(웹 OAuth: 창 없는 자식 프로세스, 응답 `{kind:"browser", login_id, receive:"loopback", expires_at, url}`, `login_state`·`login_cancel` 로 끝남·취소). 로그인 호출은 락 안에서 흐름 자리를 먼저 잡아 동시에 불려도 프로세스는 하나다(나머지는 409 `login_in_progress`). 인증 주소는 공통 검증·선택 규칙(아래 `auth_url.py`)을 따른다. 성공은 종료 코드 0 과 상태 명령 한 번의 `logged_in` 이고, 이때 상태 캐시도 그 값으로 쓴다(카드가 바로 `로그인됨`). 설치가 `.cmd`·`.bat` 이면 409 `cli_unsupported_install`. 실행기는 허용한 항목 형식(`agent_message`·`reasoning`·`mcp_tool_call`·`todo_list`·`error`) 밖의 이벤트(대소문자 무시, `item.failed`·`item.cancelled` 포함)나 허용 목록에 없는 MCP 도구 이름(정확히 일치해야 한다)이 오면 결과를 버리고 `isolation_violation` 으로 Route 를 차단한다.
-- `gemini.agy`: 상태 명령이 없어 `unknown` 으로 시작하고 질의 결과로 갱신한다. `연결 확인` 은 가장 짧은 `agy -p` 한 번이고 버튼에 "모델 호출 1회가 한도에서 차감됩니다"를 적는다(C13). 로그인은 `agy` 의 로그인 명령(`auth login`, `[미검증]`)을 창 없는 자식 프로세스(`CREATE_NO_WINDOW`, `stdin=DEVNULL`)로 실행해 CLI 가 직접 브라우저 OAuth 를 한다. 이 자식은 job 에 넣지 않는다(정상 종료 때 job 이 닫히면 CLI 가 연 브라우저가 함께 끝난다). 자손 트리는 취소·제한 시간·예외·서비스 종료 때만 `taskkill /T` 로 끝낸다. 종료 판정은 프로세스 종료를 기준으로 하고 출력 읽기는 종료 뒤 2초만 기다린다(자손이 출력 파이프를 붙들어도 상태가 멈추지 않는다). 응답은 `{kind:"browser", login_id, receive:"loopback", expires_at, url}` 이고 `url` 은 CLI 출력에서 읽은 https 인증 주소(공통 검증·선택 규칙을 통과한 것만, 없으면 null)이며 터미널 안내용 `command` 는 보내지 않고 와스크가 브라우저를 또 열지는 않는다. 진행은 `login_state`(`awaiting_browser` → `exchanging` → `succeeded`·`failed`·`cancelled`·`timeout`)로 본다. 로그인 프로세스가 성공 종료(종료 코드 0)하면 연결 확인(모델 호출 1회)을 한 번 돌려 상태를 확정한다. 취소는 자식 트리를 끝내고, 5분이 지나면 끝낸 뒤 `timeout` 이다. `agy` 가 도구 루프를 소유하는 실행에만 쓰고, 이 Route 의 salvage 단발 호출은 끈다(Q3 권고, A-18). 허용 밖 도구 이벤트는 Codex 와 같다.
-- **인증 주소 공통 규칙**(`wask/connect/auth_url.py`, 두 경로가 같이 쓴다). 거부: https 가 아닌 것(스킴 대소문자는 소문자로 고쳐 낸다), 2,048자 초과, 공백·제어 문자·비ASCII·역슬래시, 사용자 정보, 포트가 있고 `443` 이 아닌 것(빈 포트·0 포함), 점이 없는 호스트, IP 표기(10진·16진·8진·축약·정수형·IPv6), `localhost`·`*.localhost`, 마지막 라벨이 영문자 2자 이상(또는 `xn--`)이 아닌 호스트, 하이픈으로 시작하거나 끝나는 라벨. 후보 추출은 색 코드(ANSI)를 지운 뒤 `https://…` 를 찾고 끝 문장 부호를 뗀다(짝이 맞는 닫는 괄호는 주소에 남긴다). 선택은 경로·쿼리에 인증 단서(oauth·auth·accounts·login·signin·authorize·client_id·redirect_uri·response_type)가 있는 첫 후보가 먼저이고, 없으면 첫 유효 후보다(호스트 이름의 단서는 세지 않는다). 시험은 `test_auth_url.py` 의 공통 사례 표와 두 어댑터의 사례 시험이 한다.
+- `gemini.agy`: 상태 명령이 없어 `unknown` 으로 시작하고 질의 결과로 갱신한다(`agy --help` 1.5.26 의 하위 명령은 `acp`·`agent(s)`·`changelog`·`conversations`·`help`·`install`·`mcp`·`mic-serve`·`models`·`plugin(s)`·`remote-control`·`update`·`usage` 이고 `auth`·상태 명령은 없다 `[관찰]`). `연결 확인` 은 가장 짧은 `agy -p` 한 번이고 버튼에 "모델 호출 1회가 한도에서 차감됩니다"를 적는다(C13). **로그인은 터미널 방식이다**(`Route.auth=cli_owned`, `login_kind=terminal`): agy 에는 로그인 하위 명령이 없고 인자 없는 대화형 `agy` 를 실행했을 때만 로그인이 열린다 `[관찰 agy --help]`. 그래서 `POST /api/providers/gemini.agy/login` 은 새 터미널 창에서 인자 없는 `agy` 를 열고 202 `{kind:"terminal", command:"agy"}` 를 준다. 와스크는 그 창의 입출력을 읽지 않고 모델도 호출하지 않는다. 열 수 없으면 501 `terminal_unavailable`, 설치 안 됨은 409 `not_installed` 다. 상태 명령이 없어 `logging_in` 상태를 두지 않고(풀어 줄 폴링이 없어 카드가 멈춘다) 터미널을 연 뒤 60초 동안 카드의 `login.in_progress` 가 참이며 같은 창을 또 열지 않는다. 사용자가 창에서 로그인을 마치고 `연결 확인`(모델 호출 1회)을 누르면 상태가 정해진다. 화면 안내는 "열린 터미널 창의 agy 에서 안내에 따라 로그인한 뒤 `연결 확인`을 누르세요"다. **로그아웃은 지원하지 않는다**: 하위 명령이 없고 대화형 안의 `/logout` 슬래시 명령뿐이라 서버는 501 `not_implemented` 를 주고, 화면은 `연결 해제` 를 "agy 를 실행해 /logout 을 입력하세요" 사유 문구와 함께 꺼서 보인다. `agy` 가 도구 루프를 소유하는 실행에만 쓰고, 이 Route 의 salvage 단발 호출은 끈다(Q3 권고, A-18). 허용 밖 도구 이벤트는 Codex 와 같다.
+- `gemini.agy` 의 웹 로그인 `[설계 판단]` `[미검증]`: 사용자 지시(2026-12-08)는 agy 도 가능하면 codex 처럼 앱 안의 웹 로그인이다. 그러나 로그인은 대화형 `agy` 안에서만 일어나므로 와스크가 이를 앱 안에서 하려면 가상 터미널(Windows ConPTY)로 `agy` 를 자식으로 띄워 화면 출력에서 인증 주소를 읽고, 완료는 `연결 확인` 으로 판정해야 한다. 이는 대화형 화면의 문자 흐름(이스케이프 시퀀스, 줄 바꿈, 안내 문구)을 읽는 일이라 출력 형식이 바뀌면 깨지고, 자식이 대화형 세션을 계속 붙들기 때문에 정상 종료·취소 규칙도 따로 필요하다. 인증 주소가 화면에 나오는지, 나오면 어떤 형식인지는 확인하지 못했으므로 이 경로는 구현하지 않았고, 확인되면 같은 공용 흐름(`web_login.py`)에 가상 터미널 spawner 를 끼우는 방식으로 후보로 둔다.
+- **인증 주소 공통 규칙**(`wask/connect/auth_url.py`, 웹 로그인 두 경로 `claude.cli`·`codex.cli` 가 `web_login.py` 를 거쳐 같이 쓴다). 거부: https 가 아닌 것(스킴 대소문자는 소문자로 고쳐 낸다), 2,048자 초과, 공백·제어 문자·비ASCII·역슬래시, 사용자 정보, 포트가 있고 `443` 이 아닌 것(빈 포트·0 포함), 점이 없는 호스트, IP 표기(10진·16진·8진·축약·정수형·IPv6), `localhost`·`*.localhost`, 마지막 라벨이 영문자 2자 이상(또는 `xn--`)이 아닌 호스트, 하이픈으로 시작하거나 끝나는 라벨. 후보 추출은 색 코드(ANSI)를 지운 뒤 `https://…` 를 찾고 끝 문장 부호를 뗀다(짝이 맞는 닫는 괄호는 주소에 남긴다). 선택은 경로·쿼리에 인증 단서(oauth·auth·accounts·login·signin·authorize·client_id·redirect_uri·response_type)가 있는 첫 후보가 먼저이고, 없으면 첫 유효 후보다(호스트 이름의 단서는 세지 않는다). 시험은 `test_auth_url.py` 의 공통 사례 표와 두 어댑터(`test_claude_login.py`·`test_codex_auth.py`)의 사례 시험이 한다.
 
 ### 4.4 관문 전 표시 규칙
 
@@ -473,7 +474,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 
 - **행의 조건.** 로그인 정보가 있는 경로(상태 `logged_in`, `expiring`, `expired`, `rate_limited`), 지금 쓰는 경로(연결이 풀렸어도 남아 로그인을 안내한다), 로그인·로그아웃 흐름이 진행 중인 경로, 이 화면에서 로그인을 시작했거나 설치 안 됨으로 거절된 경로(고정, 화면을 새로 읽을 때까지)가 행이다. 고정은 연결 해제(로그아웃)가 성공하거나 `목록에서 빼기` 를 누르면 풀린다. 나머지는 `+ 추가` 목록에 있다. 이 판정은 `providers.js` 의 순수 함수 `isRow`·`addItems`·`heldRoutes` 가 한다(`@pure-start rows`, node 시험).
 - **행의 구성.** 왼쪽부터 사용 선택 단추(`aria-pressed`, 활성 경로가 ◉), 이름 첫 글자 아이콘, 이름·배지·상태 줄·설명, 모델 라디오(모델이 하나뿐이면 글자), 안내 보기 단추, `연결 확인`, `⋯` 단추. 사용 선택 단추를 누르면 `POST /api/providers/select` 가 바로 간다(고지가 필요하면 대화상자, 409 `notice_required`·`rev_conflict` 는 아래 선택 규칙). 선택 불가 경로(`status.state=unavailable`, 관문 전, 차단)는 이 단추가 꺼지고 사유가 행에 보인다. 모델 라디오를 바꾸면 그 경로가 활성 경로일 때만 바로 저장하고, 아니면 사용 선택 때 함께 저장한다.
-- **`⋯` 메뉴.** 항목은 `재인증`(`POST …/login`)과 `연결 해제`(`POST …/logout`, 빨간색) 둘이다. 연결이 안 된 행(활성이지만 로그아웃)은 `재인증` 이 `로그인` 으로 보이고 `연결 해제` 는 꺼진다. 상태가 `unknown`(상태 명령이 없는 `gemini.agy` 는 `연결 확인` 전까지 늘 이 상태)인 행은 로그인 정보가 있는지 알 수 없으므로 `로그인` 과 `연결 해제` 가 모두 켜져 있다(로그아웃 명령은 정보가 없어도 해롭지 않고, 막으면 `연결 확인`(모델 호출 1회) 없이는 해제할 길이 없다). 활성 경로면 같은 확인 대화상자를 거친다. 로그인 진행 중, 설치 안 됨, 지원하지 않는 버전, 차단, 어댑터 없음에서는 로그인 항목이 꺼진다. **활성 경로를 연결 해제할 때만** 확인 대화상자를 보인다("지금 질문에 쓰는 경로입니다…", 취소에 포커스). 서버가 거부하면 그 오류를 행의 줄에 보인다. 항목 구성은 순수 함수 `menuModel` 이 정한다.
+- **`⋯` 메뉴.** 항목은 `재인증`(`POST …/login`)과 `연결 해제`(`POST …/logout`, 빨간색) 둘이다. 연결이 안 된 행(활성이지만 로그아웃)은 `재인증` 이 `로그인` 으로 보이고 `연결 해제` 는 꺼진다. 상태가 `unknown` 인 행은 로그인 정보가 있는지 알 수 없으므로 `로그인` 과 `연결 해제` 가 모두 켜져 있다(로그아웃 명령은 정보가 없어도 해롭지 않고, 막으면 `연결 확인` 없이는 해제할 길이 없다). 로그아웃을 지원하지 않는 `gemini.agy`(상태 명령이 없어 `연결 확인` 전까지 늘 `unknown`)는 예외로 `연결 해제` 가 "agy 를 실행해 /logout 을 입력하세요" 사유와 함께 꺼진다. 활성 경로면 같은 확인 대화상자를 거친다. 로그인 진행 중, 설치 안 됨, 지원하지 않는 버전, 차단, 어댑터 없음에서는 로그인 항목이 꺼진다. **활성 경로를 연결 해제할 때만** 확인 대화상자를 보인다("지금 질문에 쓰는 경로입니다…", 취소에 포커스). 서버가 거부하면 그 오류를 행의 줄에 보인다. 항목 구성은 순수 함수 `menuModel` 이 정한다.
 - **`+ 추가` 팝오버.** 검색 칸(`경로 검색`)과 구분 제목 `구독`, 그 아래 행이 아닌 경로(아이콘+이름)가 나온다. API 구분은 없다(구독 로그인 전용). 항목을 고르면 그 경로의 로그인이 시작되고 행으로 올라온다. 어댑터 없음(`claude.oauth` 의 이 빌드), 차단, 지원하지 않는 버전 경로는 같은 목록에서 `aria-disabled` 와 사유 문구로 보이며 고를 수 없다(행으로는 올라오지 않는다). 설치 안 됨은 고를 수 있고, 로그인이 `not_installed` 로 거절되면 그 경로가 행으로 올라와 행의 `설치 안내`·`연결 확인`·`목록에서 빼기` 와 설치 안내 문구를 보인다. 설치한 뒤 같은 행에서 `연결 확인` 을 누르면(서버가 CLI 를 다시 찾는다) 상태가 바뀌고 `⋯` > `로그인` 으로 로그인을 다시 시도한다(로그인 호출은 캐시된 상태가 설치 안 됨이면 거절하므로 `연결 확인` 이 먼저다). 행이 없는 경로의 진행·오류 문구는 `+ 추가` 아래 줄(`aria-live="polite"`)에 `이름 · 문구` 로 보인다.
 - **키보드.** `⋯` 단추는 Enter·Space·ArrowDown 으로 열고 첫 활성 항목에 포커스가 간다(첫 항목이 꺼져 있으면 건너뛰고, 활성 항목이 없으면 `⋯` 에 둔다). 열린 메뉴·팝오버 안에서는 ArrowDown·ArrowUp 이 처음과 끝을 이어 돌고, Home·End 는 양 끝, Tab·Shift+Tab 은 안쪽에서만 돈다(열린 채 포커스가 뒤 화면으로 빠져 메뉴가 열려 있다는 것을 놓치지 않게 하고, 나가는 길은 Esc 하나로 둔다). 팝오버의 검색 칸에서는 ArrowDown·ArrowUp 만 목록으로 옮기고 Home·End 는 글자 이동이다. Esc 는 닫고 포커스를 `⋯` 또는 `+ 추가` 단추로 돌린다. 밖을 누르면 닫는다. 이동·순환 계산은 순수 함수 `stepIndex`·`cycleIndex` 다.
 - 어댑터가 없는 경로(`claude.oauth`)의 위험 안내는 행이 없으므로 위쪽 `전송 내용 보기` 로 본다.
@@ -496,15 +497,15 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | 경로 | 로그인 | 진행 표시 | 취소 | 재시도 | 연결 해제(로그아웃) |
 |---|---|---|---|---|---|
 | `claude.oauth` | 시스템 브라우저(3.2절) | 상태 폴링, 붙여넣기 칸 | `취소` 버튼 | `다시 시도`(새 흐름), `닫기` | vault 레코드 삭제와 원격 폐기 시도 |
-| `claude.cli`(터미널 방식) | 새 터미널 창에서 벤더 명령 | "터미널 창에서 로그인을 마친 뒤 `연결 확인`을 누르세요". 상태를 `logging_in` 으로 두고, 이후 상태 재확인은 서버가 한다(아래) | `닫기`(기다림만 멈춘다) | `⋯` > `재인증` | 새 터미널 창에서 벤더 로그아웃 명령(A-16) |
-| `codex.cli`·`gemini.agy`(웹 방식) | 창 없는 자식 프로세스가 CLI 의 브라우저 OAuth 를 한다. 인증 주소는 login 응답과 `login_state` 의 `url` 로 돌려준다 | "브라우저에서 로그인을 마치면 자동으로 이어집니다". `login_state` 폴링(`awaiting_browser` → `succeeded` \| `failed` \| `cancelled` \| `timeout`, 5분 한도). 성공하면 `codex.cli` 는 상태 명령 한 번으로, `gemini.agy` 는 연결 확인 1회로 카드 상태를 확정한다 | `취소` 버튼(자식 트리 종료) | `⋯` > `재인증`(새 흐름) | `codex.cli` 는 새 터미널 창에서 `codex logout`, `gemini.agy` 는 지원하지 않는다(501 `not_implemented`, K-05) |
+| `gemini.agy`(터미널 방식) | 새 터미널 창에서 인자 없는 대화형 `agy` | "열린 터미널 창의 agy 에서 안내에 따라 로그인한 뒤 `연결 확인`(모델 호출 1회)을 누르세요". 상태 명령이 없어 `logging_in` 을 두지 않고 카드의 `login.in_progress`(60초)만 표시한다 | `닫기`(기다림만 멈춘다) | `⋯` > `재인증` | 지원하지 않는다(501 `not_implemented`, "agy 를 실행해 /logout 을 입력하세요", A-16) |
+| `claude.cli`·`codex.cli`(웹 방식) | 창 없는 자식 프로세스가 CLI 의 브라우저 OAuth 를 한다. 인증 주소는 login 응답과 `login_state` 의 `url` 로 돌려준다 | "브라우저에서 로그인을 마치면 자동으로 이어집니다". `login_state` 폴링(`awaiting_browser` → `succeeded` \| `failed` \| `cancelled` \| `timeout`, 5분 한도). 성공하면 상태 명령 한 번(`claude auth status`·`codex login status`)으로 카드 상태를 확정한다 | `취소` 버튼(자식 트리 종료) | `⋯` > `재인증`(새 흐름) | `claude.cli` 는 서비스가 창 없이 `claude auth logout`(200 `{kind:"cli"}`), `codex.cli` 는 새 터미널 창에서 `codex logout` |
 
 - 응답의 `url` 이 `https:` 주소(아이디·비밀번호가 없고 2,048자 이하)이면 진행 표시에 "브라우저가 열리지 않으면 이 주소를 여세요" 링크(`rel="noopener noreferrer"`, 새 탭)를 보인다. 그 밖의 주소는 링크로 쓰지 않는다. 터미널 안내 문구는 응답 `kind` 가 `terminal` 일 때만 보인다.
 - 활성 경로의 `연결 해제` 는 확인 대화상자를 거치고, 서버 거부는 행의 줄에 보인다(5.3절).
 
-터미널 로그인에서 터미널을 열 수 없으면 501 `terminal_unavailable` 과 함께 `명령 복사` 를 보인다.
+터미널 로그인(`gemini.agy`)에서 터미널을 열 수 없으면 501 `terminal_unavailable` 과 함께 `명령 복사` 를 보인다.
 
-터미널 로그인·로그아웃 뒤의 상태 재확인은 runtime 의 `start_poll` 이 한다: 5초 간격으로 최대 5분 동안 상태 명령을 다시 돌려 끝 조건이 되면 그 상태를 캐시에 둔다(로그인은 상태가 `logged_out`·`unknown`·`logging_in` 이 아니게 될 때, 로그아웃은 `logged_out`·`not_installed`·`expired` 가 될 때). 같은 Route 의 새 폴링은 세대 번호로 이전 폴링을 끝낸다. FE 는 `GET /api/providers` 만 다시 읽는다. 상태 명령이 없는 `gemini.agy` 는 폴링하지 않는다 `[관찰 runtime.start_poll]`. 후속 항목은 A-39 다.
+터미널 로그인(상태 명령이 있는 경로)과 터미널 로그아웃(`codex.cli`) 뒤의 상태 재확인은 runtime 의 `start_poll` 이 한다: 5초 간격으로 최대 5분 동안 상태 명령을 다시 돌려 끝 조건이 되면 그 상태를 캐시에 둔다(로그인은 상태가 `logged_out`·`unknown`·`logging_in` 이 아니게 될 때, 로그아웃은 `logged_out`·`not_installed`·`expired` 가 될 때). 같은 Route 의 새 폴링은 세대 번호로 이전 폴링을 끝낸다. FE 는 `GET /api/providers` 만 다시 읽는다. 상태 명령이 없는 `gemini.agy` 는 폴링하지 않는다 `[관찰 runtime.start_poll]`. 후속 항목은 A-39 다.
 
 ### 5.6 FE 모듈 분리
 
@@ -527,15 +528,15 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | `GET /api/providers` | 읽기(Host 만). 쿼리가 붙으면 404 | 없음 | `{schema, rev, selection:{route, model}, ready, setup:{needed, reason}, routes:[{id, provider, label, auth, policy, selectable, badges[], status:{state, reason, message, version, expires_at, checked_at, env_keys[], notes[]}, gate:{passed, reason}, models:[{id, label, class, default}], model, login:{kind:"terminal"\|"browser", in_progress}, notice:{group, key, version, acked}\|null}], notices:{<group.key>:{version, title, body}}, tiers_ignored}`. 서브프로세스를 띄우지 않는다 | | |
 | `POST /api/providers/select` | 전부. 속도 분당 10 | `{route, model\|null, rev}` | 200 `{schema, selection:{route, model}, rev}` | 409 `rev_conflict{rev}`, 409 `not_eligible`, 409 `adapter_missing`, 409 `notice_required{route, group, version}`, 409 `policy_blocked`, 422 `invalid`, 500 `settings_save_failed` | `provider_select` |
 | `POST /api/providers/{id}/check` | 전부. Route 당 10초 1회 | `{}` | 200 `{schema, status}` | 404 `unknown_route`, 409 `not_installed`, 409 `adapter_missing`, 429 | `provider_check` |
-| `POST /api/providers/{id}/login` | 전부. Route 당 분당 3 | `{}` | 202 `{kind:"terminal", command, url?}`(`claude.cli`) 또는 `{kind:"browser", login_id, receive:"loopback"\|"paste", expires_at, url?}`(`claude.oauth` 은 loopback·paste. `codex.cli`·`gemini.agy` 는 loopback 이고 `url` 은 공통 규칙을 통과한 https 주소 또는 `null`, 터미널 안내 `command` 는 없다). 진행은 `login_state` 로 본다. `url` 은 FE 가 https 일 때만 링크로 쓴다 | 409 `not_installed`, 409 `version_unsupported`, 409 `login_in_progress`, 409 `notice_required`, 409 `policy_blocked`, 409 `adapter_missing`, 409 `cli_unsupported_install`(`.cmd`·`.bat` 설치의 웹 로그인), 501 `terminal_unavailable{command}` | `provider_login` |
+| `POST /api/providers/{id}/login` | 전부. Route 당 분당 3 | `{}` | 202 `{kind:"terminal", command}`(`gemini.agy`) 또는 `{kind:"browser", login_id, receive:"loopback"\|"paste", expires_at, url?}`(`claude.oauth` 은 loopback·paste. `claude.cli`·`codex.cli` 는 loopback 이고 `url` 은 공통 규칙을 통과한 https 주소 또는 `null`, 터미널 안내 `command` 는 없다). 진행은 `login_state` 로 본다. `url` 은 FE 가 https 일 때만 링크로 쓴다 | 409 `not_installed`, 409 `version_unsupported`, 409 `login_in_progress`, 409 `notice_required`, 409 `policy_blocked`, 409 `adapter_missing`, 409 `cli_unsupported_install`(`.cmd`·`.bat` 설치의 웹 로그인), 501 `terminal_unavailable{command}` | `provider_login` |
 | `GET /api/providers/{id}/login/{login_id}` | 읽기 | 없음 | `{schema, state, error_code?, url?}`(코드 원문 없음. `url` 은 웹 로그인이 인증 주소를 얻으면 공통 규칙을 통과한 https 주소) | 404 `unknown_route`·`not_found` | |
 | `POST /api/providers/{id}/login/{login_id}/code` | 전부 | `{code}`(붙여넣기 방식만, 길이 상한 1KB) | 200 `{state:"exchanging"}` | 409 `bad_state`, 409 `adapter_missing`, 422 `bad_code` | `provider_login_code`(값 없음) |
 | `POST /api/providers/{id}/login/{login_id}/cancel` | 전부 | `{}` | 200 `{state:"cancelled"}` | 404, 409 `adapter_missing` | `provider_login_cancel` |
-| `POST /api/providers/{id}/logout` | 전부. Route 당 분당 3 | `{}` | oauth 200 `{revoked, deleted}`. CLI 202 `{kind:"terminal", command}` | 404, 409 `adapter_missing`, 501 `terminal_unavailable`, 501 `not_implemented`(`gemini.agy`: 벤더 로그아웃 명령을 확인하지 못했다) | `provider_logout` |
+| `POST /api/providers/{id}/logout` | 전부. Route 당 분당 3 | `{}` | oauth 200 `{revoked, deleted}`. `claude.cli` 200 `{kind:"cli"}`(창 없이 `claude auth logout` 실행). `codex.cli` 202 `{kind:"terminal", command}` | 404, 409 `adapter_missing`, 409 `not_installed`, 501 `terminal_unavailable`, 501 `not_implemented`(`gemini.agy`: 로그아웃 하위 명령이 없다), 502 `logout_failed`(`claude.cli` 종료 코드 0 아님) | `provider_logout` |
 | `POST /api/providers/{id}/ack` | 전부 | `{group:"notice"\|"transfer", version}` | 200 `{ack}` | 404 `unknown_route`, 422 `invalid`(고지가 없는 Route 이거나 `group` 이 다름), 422 `version_mismatch`(현재 문안 버전과 다름), 500 `settings_save_failed`. 어댑터가 없는 Route 도 받는다 | `provider_ack` |
 | `GET /api/state` | 읽기 | | 기존 + `connect:{route, ready, reason}` | | |
 
-- `command` 는 표시용 문자열이다(예: `claude auth login`). 서버는 이 값을 다시 받지 않는다.
+- `command` 는 표시용 문자열이다(예: `agy`). 서버는 이 값을 다시 받지 않는다.
 - 속도 제한은 Route 별로 센다. `rate_rule` 의 세 번째 값이 속도 키이고 `<action>:<Route id>` 다(`select` 는 `provider_select` 하나). 키가 없으면 서버가 action 으로 센다.
 - **위임 지점(B1).** `dashboard_server.py` 에 확장 모듈 목록 `API_EXTENSIONS`(지금 `[connect.api]` 하나)를 둔다. 각 모듈은 두 함수를 낸다:
   - `write_route(path, method) -> (action, kind, max_body, rate_rule) | None`: P5a 의 `WRITE_ROUTES`(정확한 경로 표)에 없는 경로를 이 함수들이 차례로 해석한다(경로 변수 `{id}`·`{login_id}` 를 받기 위해서다). 4튜플이고 `rate_rule` 은 `None` 또는 `(횟수, 초, 속도 키)` 다. 경로 모양만 보고 Route 가 실제로 있는지는 보지 않는다(모르는 Route 도 W2~W7 을 지난 뒤 404 `unknown_route`).
@@ -561,7 +562,8 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | `wask/connect/runtime.py` | `ConnectRuntime`, `Resolved`, 경로별 ask 함수 | B1 | 제외 |
 | `wask/connect/api.py` | `/api/providers*` 처리 | B1 | 제외 |
 | `wask/connect/cli_locate.py`, `child_env.py`, `jobobj.py`, `spawn.py`, `terminal.py` | CLI 공통 | B2 | 제외 |
-| `wask/connect/claude_cli_auth.py` | `claude.cli` 상태·로그인 명령 | B2 | 제외 |
+| `wask/connect/claude_cli_auth.py` | `claude.cli` 상태·웹 로그인·로그아웃 명령 | B2 | 제외 |
+| `wask/connect/web_login.py` | CLI 웹 로그인 공용 흐름(`claude.cli`·`codex.cli`) | B2·B5 | 제외 |
 | `wask/connect/oauth/__init__.py`, `pkce.py`, `receive.py`, `vault.py`, `refresh.py`, `adapters.py` | OAuth 엔진 | B3a | 제외(`adapters.py` 는 경로 서명 재료) |
 | `wask/connect/claude_oauth_auth.py` | `claude.oauth` 인증 공급자 | B3a | 제외 |
 | `wask/executors/anthropic_messages.py`, `wask/executors/loop.py` | 전송 계층, `ToolLoop`/`LoopExecutor` | B3b | 제외(경로 서명 재료) |
@@ -723,16 +725,16 @@ settings_store  ◀── (검증기 주입) ── service
 - **`wask app`(트레이)은 B 용으로 쓰지 않는다**: `--repo` 옵션이 없고 `--` 뒤 서비스 옵션으로만 넘기므로, 앱이 보는 `service.json` 위치와 서비스의 쓰기 위치가 갈릴 수 있다 `[미검증]`(코드 읽기). 그래서 `serve` 와 브라우저를 쓴다. 옵션 없는 `wask app` 은 A 와 같은 위치라 단계 0b(트레이)에만 쓴다.
 - 대시보드 주소: 콘솔의 `[ask] 대시보드: http://127.0.0.1:<포트>/` 줄, 또는 `<쓰기 위치>\service.json`. 포트는 18000 부터 첫 빈 포트라 실행마다 바뀔 수 있다. 브라우저로 그 주소를 연다.
 - 로그 위치: 서비스 로그는 `%LOCALAPPDATA%\wask\logs`(dev 변형 `wask-dev`), 쓰기 감사는 `<쓰기 위치>\ask\audit.jsonl`, 설정은 `<쓰기 위치>\ask\settings.json`.
-- **이 빌드에서 할 수 있는 단계**: 0(A), 0b(옵션 없는 `wask app`), C1, X1 의 로그인·상태, G1, G2 의 `연결 확인`, 그리고 C2 의 사용 선택 단추와 게임 질문(B). 연결 해제(`⋯` 메뉴)는 `claude.cli`(터미널 `claude auth logout`)와 `codex.cli`(터미널 `codex logout`)에서 된다. X·G 단계는 설치된 실제 CLI 가 있어야 하고 유료 관문 단계(G2 의 `연결 확인`은 모델 호출 1회)는 사용자 승인 뒤에만 한다.
-- **이 빌드에서 할 수 없는 단계**: X2 와 C2 의 playground 질문(`?view=playground` 보기 없음(G3), 질의별 경로 지정 없음(G6)), codex·agy 로 질문 실행(두 경로 모두 관문 전이라 활성 경로로 고를 수 없다), O1~O3(`claude.oauth` 가 `unavailable`, `adapter_missing` 이라 `+ 추가` 에서 고를 수 없다), agy 로그아웃(서비스가 501 `not_implemented` 를 주고 화면은 `연결 해제` 를 사유 문구와 함께 꺼서 보인다. 명령 이름 미확인, K-05 `[미검증]`).
+- **이 빌드에서 할 수 있는 단계**: 0(A), 0b(옵션 없는 `wask app`), C1, X1 의 로그인·상태, G1, G2 의 `연결 확인`, 그리고 C2 의 사용 선택 단추와 게임 질문(B). 연결 해제(`⋯` 메뉴)는 `claude.cli`(서비스가 창 없이 `claude auth logout` 실행)와 `codex.cli`(터미널 `codex logout`)에서 된다. X·G 단계는 설치된 실제 CLI 가 있어야 하고 유료 관문 단계(G2 의 `연결 확인`은 모델 호출 1회)는 사용자 승인 뒤에만 한다.
+- **이 빌드에서 할 수 없는 단계**: X2 와 C2 의 playground 질문(`?view=playground` 보기 없음(G3), 질의별 경로 지정 없음(G6)), codex·agy 로 질문 실행(두 경로 모두 관문 전이라 활성 경로로 고를 수 없다), O1~O3(`claude.oauth` 가 `unavailable`, `adapter_missing` 이라 `+ 추가` 에서 고를 수 없다), agy 로그아웃(서비스가 501 `not_implemented` 를 주고 화면은 `연결 해제` 를 "agy 를 실행해 /logout 을 입력하세요" 사유 문구와 함께 꺼서 보인다. agy 에는 로그아웃 하위 명령이 없고 대화형 안의 슬래시 명령뿐이다).
 - **주의**: 브라우저 승인 화면과 터미널 창에는 코드·주소·계정 정보가 보인다. 화면 공유나 녹화를 끄고 하고, 코드·토큰을 대화나 이슈에 붙여 넣지 않는다. 로그에는 비밀이 남지 않아야 하므로 실패 보고에는 감사 줄과 오류 코드만 보낸다.
 
 | 단계 | 할 일 | 기대 화면 | 실패하면 볼 것 |
 |---|---|---|---|
 | 0 | A 로 시작해 대시보드를 연다 | 모델 선택 뷰로 이동, "처음 쓰기 전에…" 띠, 연결된 행(또는 빈 목록 안내)과 `+ 추가` | 브라우저 콘솔, `GET /api/providers` 응답 |
 | 0b | 옵션 없는 `wask app` 의 트레이 `모델 선택…` | 같은 뷰가 열린다 | 트레이 로그 |
-| C1 `claude.cli` | (행이 없으면) `+ 추가` > `Claude · 로컬 CLI`, 있으면 `⋯` > `재인증` → 터미널에서 로그인 완료 → `연결 확인` | `로그인됨`, 만료 표시 | 상태가 `unknown` 이면 CLI 버전(`claude --version`) |
-| C1b 연결 해제 | `⋯` > `연결 해제`(활성 경로면 확인 대화상자) → 터미널에서 로그아웃 → `연결 확인` | `로그아웃` 상태, 행이 목록에서 빠진다 | 감사 줄 `provider_logout`, 터미널 명령 |
+| C1 `claude.cli` | (행이 없으면) `+ 추가` > `Claude · 로컬 CLI`, 있으면 `⋯` > `재인증` → 브라우저에서 로그인 완료(열리지 않으면 행의 주소를 연다) | `로그인됨`, 만료 표시 | 상태가 `unknown` 이면 CLI 버전(`claude --version`) |
+| C1b 연결 해제 | `⋯` > `연결 해제`(활성 경로면 확인 대화상자) → 서비스가 `claude auth logout` 실행 | `로그아웃` 상태, 행이 목록에서 빠진다 | 감사 줄 `provider_logout` |
 | C2 | 행의 사용 선택 단추(빠름). 질문은 B 로 시작했을 때만: 게임에서 질문 1개 | 선택 표시가 바뀐다. B 에서는 답이 오고 질문 상세의 경로 표시가 `claude_cli` | 질문 상세의 오류 코드 |
 | X1 Codex | (설치돼 있으면) `+ 추가` > `OpenAI · Codex`(브라우저가 열린다. 열리지 않으면 행에 보이는 주소를 연다) → 브라우저에서 승인. 이어서 `⋯` > `연결 해제`(터미널 `codex logout`) | 행이 `로그인됨` 으로 바뀐다(성공 뒤 상태 명령 한 번), 배지 `확인 전`, 사용 선택 단추 비활성. 해제 뒤 `로그아웃` | 로그인 명령이 창 없이 브라우저를 여는지, 출력 주소 형식(`[미검증]`), `unknown` 이면 `codex login status` 출력 형식 |
 | G1 Gemini | `+ 추가` > `Gemini · agy`(창 없는 `agy` 로그인 명령) | 브라우저에서 승인하면 연결 확인 1회 뒤 `로그인됨`. 브라우저가 열리지 않으면 카드의 주소 링크. `⋯` 메뉴의 `연결 해제` 는 꺼져 있고 "agy 는 와스크에서 로그아웃할 수 없습니다. agy 에서 직접 로그아웃하세요." 가 보인다 | 로그인 명령 이름·출력 주소 형식·창 없이 실행했을 때 브라우저가 열리는지(`[미검증]`) |
@@ -763,7 +765,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-13 | OAuth 코드 받기 방식 | 루프백과 붙여넣기 둘 다 지원, 어댑터가 고른다 | 하나로 줄이면 `receive.py`·FE 입력 칸 | B3a | 열림 | 36b 13 표 |
 | A-14 | 어댑터 (나)의 값(식별자·헤더·접두·scope)의 출처와 위치 | 문서·로그에 쓰지 않고 `adapters.py` 한 모듈의 상수, 구현 전 확인(K-01~K-04) | 없음 | B3a 착수 전 | 열림 | 36b 13 |
 | A-15 | 로그아웃 때 지우는 범위 | 그 Route 의 vault 레코드와 잠금 파일, 원격 폐기 시도. 설정·동의 기록은 유지 | 동의까지 지우면 다음 로그인 때 고지 재확인 | B3a | 열림 | 36b 10.3 |
-| A-16 | CLI 경로 로그아웃 | 새 터미널에서 벤더 로그아웃 명령 | 안내만으로 바꾸면 `logout` API 가 `command` 만 돌려줌 | B2 | 열림 | 36b 5 |
+| A-16 | CLI 경로 로그아웃 | `claude.cli` 는 창 없이 `claude auth logout` 을 직접 실행하고 200 `{kind:"cli"}` 를 준다. `codex.cli` 는 새 터미널에서 `codex logout`. `gemini.agy` 는 하위 명령이 없어 501 `not_implemented`(화면은 "agy 를 실행해 /logout 을 입력하세요") | 안내만으로 바꾸면 `logout` API 가 `command` 만 돌려줌 | B2 | 열림 | 36b 5 |
 | A-17 | Codex·agy 관문 전 활성 선택 | 막는다. playground 경로 지정으로만 시험. 개발 스위치 없음 | 허용하면 `selectable` 규칙과 고지 | B5·B6 | 열림 | U2, C12 |
 | A-18 | `agy` 의 사용 범위 | CLI 가 루프를 소유하는 실행만, salvage 끔(실행기가 `salvage`·`verify`·`judge` 등급을 프로세스 전에 거절한다) | salvage 를 켜면 runtime 의 `agy` ask 함수 한 곳 | B6 | 닫힘 | Q3(C14) |
 | A-19 | 관문 결과에 따른 기본 제공자 | 기본 제공자를 자동으로 정하지 않는다. 사용자가 고르고, 없으면 A-04 | 자동 추천을 넣으면 FE 문구 | B4 | 열림 | |
@@ -793,16 +795,16 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-43 | playground 의 `internal` 500 과 `Job.route` None 대체 | 입구가 접수 도중 예외를 `internal`(500)로 끝내고 세션·대기 수를 푼다. `Job.route` 가 None 인 Job 은 `_job_route` 가 부를 때마다 새 스냅샷을 잡아 접수 시점 고정이 없다. 경로 지정 질의는 G6 몫 | `playground.py`, `service.py` `_job_route`, 36f P-24 | G6 | 열림 | 구현 중 발견 |
 | A-44 | `claude.oauth` 어댑터(B3a) | 사용자 판단 전까지 만들지 않는다. `routes.ADAPTERS["claude.oauth"]=False` 라 상태 `unavailable`, 선택·로그인·질의 모두 `adapter_missing`. 켜는 방법은 어댑터가 붙은 뒤 이 값 하나를 True 로 바꾸는 것 | `routes.py`, `connect/oauth/*`, `claude_oauth_auth.py` | B3a | 열림(사용자 판단 대기) | 1.2 iii, A-14, A-36 |
 | A-45 | 위험 고지 문안과 36d 7.3 의 차이 | 코드 문안(`notice.claude.oauth`, 버전 `36e-risk-1`)에는 36d 7.3 이 "반드시 넣는다"고 한 Anthropic 의 금지 문구 요약과 원문 링크가 없다. 외부 전송 고지(`transfer.openai`·`transfer.google`, 버전 `36d-7.2-1`)는 한 줄 초안이다 | `connect/notices.py`, 36d 7.2·7.3 | B3a·B5·B6 병합 전 | 열림 | A-09 |
-| A-46 | `Route.auth` 의 웹 로그인 값 | `cli_web`(CLI 가 브라우저 OAuth 를 수행하고 와스크는 창 없는 자식 프로세스로 돌린다). `codex.cli`·`gemini.agy` 가 쓰고 `login_kind` 는 `oauth_pkce`·`cli_web` 이면 `browser` 다. Route id 목록 상수는 두지 않는다 | `routes.py` 한 줄 | 통합 | 닫힘 | A-16 |
-| A-47 | 인증 주소 검증기 통합 | codex·agy 가 `wask/connect/auth_url.py` 하나를 쓴다. 거부 규칙은 두 어댑터가 가진 규칙의 합집합이라 포트는 없거나 `443` 만 받는다(인증 주소는 표준 https 포트). 인증 단서는 `signin`·`sign-in`·`response_type` 까지 센다 | `auth_url.py`, `test_auth_url.py` | 통합 | 닫힘 | 36b 5절 |
+| A-46 | `Route.auth` 의 웹 로그인 값 | `cli_web`(CLI 가 브라우저 OAuth 를 수행하고 와스크는 창 없는 자식 프로세스로 돌린다). `claude.cli`·`codex.cli` 가 쓰고(`gemini.agy` 는 `cli_owned`) `login_kind` 는 `oauth_pkce`·`cli_web` 이면 `browser` 다. Route id 목록 상수는 두지 않는다 | `routes.py` 한 줄 | 통합 | 닫힘 | A-16 |
+| A-47 | 인증 주소 검증기 통합 | claude·codex 의 웹 로그인이 `wask/connect/auth_url.py` 하나를 쓴다. 거부 규칙은 두 어댑터가 가진 규칙의 합집합이라 포트는 없거나 `443` 만 받는다(인증 주소는 표준 https 포트). 인증 단서는 `signin`·`sign-in`·`response_type` 까지 센다 | `auth_url.py`, `test_auth_url.py` | 통합 | 닫힘 | 36b 5절 |
 | A-48 | 로그인 성공이 카드 상태에 닿는 길 | `AuthContext.status_cache`(runtime 이 `self.status` 로 채운다)로 공급자가 성공 뒤 확정한 상태를 쓴다. codex 는 상태 명령 한 번, agy 는 연결 확인 1회 | `status.py`, `runtime.py`, `test_codex_route.py` | 통합 | 닫힘 | |
 | A-49 | 격리 위반 뒤 salvage | `isolation_violation` 은 `SALVAGE_SKIP` 에 든다(결과를 버린 질의를 다른 호출로 되살리지 않는다) | `errors.py` | 통합 | 닫힘 | A-29 |
 | K-01 | Anthropic OAuth 승인·토큰·폐기 주소 | 구현 전 확인 `[미검증]` | `adapters.py` | B3a 착수 전 | 조사 중 | 36b 13 |
 | K-02 | 클라이언트 식별자(어댑터 (가) 등록 정보, (나) 값) | 구현 전 확인 `[미검증]`. 저장소 문서에 적지 않는다 | `adapters.py` | B3a 착수 전 | 조사 중 | 36b 13 |
 | K-03 | scope 와 승인 뒤 코드 전달 방식(루프백·붙여넣기) | 구현 전 확인 `[미검증]` | `adapters.py`, `receive.py` | B3a 착수 전 | 조사 중 | 36b 13 |
 | K-04 | OAuth 토큰으로 Messages 를 부를 때 필요한 요청 조건과 쓸 수 있는 모델 id | 구현 전 확인 `[미검증]`, 아침 O2 에서 확인 | `anthropic_messages.py`, `models.py` | B3b 착수 전 | 조사 중 | 36b 13 |
-| K-05 | 벤더 로그아웃 명령 이름(claude, codex, agy) | claude 는 `claude auth logout`, codex 는 `codex logout` 상수로 두었고 실행해 확인하지 않았다 `[미검증]`. agy 는 이름을 확인하지 못해 로그아웃을 지원하지 않는다(501 `not_implemented`) | `*_auth.py` 상수 | B2·B5·B6 | 열림 | |
-| K-06 | `agy --help` 의 상태 하위 명령 | 설치 뒤 확인 `[미검증]` | `agy_auth.py` | B6 | 열림 | 36b 6.3 라 |
+| K-05 | 벤더 로그아웃 명령 이름(claude, codex, agy) | claude 는 `claude auth logout`(`claude auth --help` 의 하위 명령 목록에 있는 것을 확인), codex 는 `codex logout` 상수로 두었고 실행해 확인하지 않았다 `[미검증]`. agy 에는 `auth` 하위 명령이 없고 로그아웃은 대화형 안의 `/logout` 이라 와스크가 대신 실행하지 않는다(501 `not_implemented`) `[관찰 agy --help]` | `*_auth.py` 상수 | B2·B5·B6 | 열림 | |
+| K-06 | `agy --help` 의 상태 하위 명령 | 없다(`agy --help` 1.5.26 의 하위 명령은 `mcp`·`models` 등이고 `auth`·상태 명령이 없다). 상태는 `unknown` 으로 시작해 `연결 확인`(모델 호출 1회)이 정한다 `[관찰]` | `agy_auth.py` | B6 | 닫힘 | 36b 6.3 라 |
 
 ## 11. 확인하지 못한 것
 
@@ -819,7 +821,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | 묶음 | 상태 | 이 빌드의 동작 `[관찰]` |
 |---|---|---|
 | B1 연결 계층 코어 | 구현됨 | Route 넷, 모델 카탈로그, Gate, 오류 분류, 상태 캐시, `selection`, `ConnectRuntime`, `/api/providers*`, 질의별 스냅샷, 실행기 주입(epoch `8260843b4b69`) |
-| B2 `claude.cli` | 구현됨 | 찾기(`.exe` 만 질의), 자식 환경 거부 목록, Job Object, 터미널 로그인·로그아웃, 상태 판정, 실패 뒤 재확인, 명령줄 한도 거부, 가짜 CLI(`testdata/fake_cli/`) |
+| B2 `claude.cli` | 구현됨 | 찾기(`.exe` 만 질의), 자식 환경 거부 목록, Job Object, 웹 로그인(창 없는 자식, `web_login.py`)과 창 없는 로그아웃, 상태 판정, 실패 뒤 재확인, 명령줄 한도 거부, 가짜 CLI(`testdata/fake_cli/`) |
 | B3a OAuth 엔진·vault·갱신·어댑터 | **빈 틀(보류)** | 모듈은 4줄 `docstring` 뿐. `claude.oauth` 는 `unavailable`(`adapter_missing`) |
 | B3b Messages 전송·`ToolLoop`·도구 호스트 | 구현됨 | 모의 Messages 서버(`testdata/mock_messages.py`)로 시험. 인증 공급자가 없어 실제 질의에는 연결되지 않는다 |
 | B4 FE·가드·트레이 | 구현됨 | 모델 선택 보기, `guardSetup`, `모델 선택…` 메뉴, 상태 줄 |

@@ -612,26 +612,27 @@ class ProvidersViewTest(unittest.TestCase):
         code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev})
         self.assertEqual((code, body["selection"]["route"]), (200, "claude.oauth"))
         self.assertEqual(m.prov_view()["setup"], {"needed": True, "reason": "logged_out"})     # 로그인이 남았다
-        code, body = m.prov_post("/api/providers/claude.cli/login", {})
-        self.assertEqual((code, body["kind"], body["command"]), (202, "terminal", "claude auth login"))
+        code, body = m.prov_post("/api/providers/claude.cli/login", {})                  # claude 로그인은 웹(창 없는 자식)
+        self.assertEqual((code, body["kind"], body["receive"]), (202, "browser", "loopback"))
+        code, body = m.prov_post("/api/providers/gemini.agy/login", {})                  # agy 로그인은 터미널(인자 없는 agy)
+        self.assertEqual((code, body["kind"], body["command"]), (202, "terminal", "agy"))
         m.prov_reset("ready", {"termfail": ["1"]})
-        code, body = m.prov_post("/api/providers/claude.cli/login", {})
-        self.assertEqual((code, body["error"], body["command"]), (501, "terminal_unavailable", "claude auth login"))
+        code, body = m.prov_post("/api/providers/gemini.agy/login", {})
+        self.assertEqual((code, body["error"], body["command"]), (501, "terminal_unavailable", "agy"))
 
     def test_mock_login_url_and_web_options(self):
         m = self.mock
         m.prov_reset("allok", {"url": ["1"]})
-        code, body = m.prov_post("/api/providers/codex.cli/login", {})      # codex·agy 는 늘 웹 로그인(kind=browser)
+        code, body = m.prov_post("/api/providers/codex.cli/login", {})      # codex·claude 는 웹 로그인(kind=browser)
         self.assertEqual((code, body["kind"], body["url"].startswith("https://")), (202, "browser", True))
         self.assertTrue(body["login_id"])
         self.assertTrue(m.prov_login_state("codex.cli", body["login_id"])[1]["url"].startswith("https://"))   # 진행 응답에도 주소가 있다
         self.assertEqual(m.prov_view()["routes"][3]["status"]["state"], "logged_in")        # 웹 로그인은 상태를 logging_in 으로 바꾸지 않는다
         m.prov_reset("allok", {"url": ["1"]})
         code, body = m.prov_post("/api/providers/claude.cli/login", {})
-        self.assertEqual((code, body["kind"], body["command"], body["url"].startswith("https://")), (202, "terminal", "claude auth login", True))
-        m.prov_reset("allok", {"url": ["1"], "web": ["1"]})
-        code, body = m.prov_post("/api/providers/claude.cli/login", {})      # web=1: 터미널 경로도 웹으로
-        self.assertEqual((code, body["kind"]), (202, "browser"))
+        self.assertEqual((code, body["kind"], body["url"].startswith("https://")), (202, "browser", True))
+        self.assertEqual(m.prov_post("/api/providers/claude.cli/logout", {}), (200, {"schema": 1, "kind": "cli"}))      # 창 없이 직접 로그아웃
+        self.assertEqual(m.prov_view()["routes"][1]["status"]["state"], "logged_out")
         m.prov_reset("allok", {"urlkind": ["http"]})
         self.assertTrue(m.prov_post("/api/providers/codex.cli/login", {})[1]["url"].startswith("http://"))
         m.prov_reset("allok")
@@ -641,7 +642,7 @@ class ProvidersViewTest(unittest.TestCase):
         m.prov_reset("allok")
         self.assertEqual(m.prov_post("/api/providers/codex.cli/logout", {})[0], 202)      # codex 로그아웃은 터미널
         self.assertEqual(m.prov_view()["routes"][3]["status"]["state"], "logged_out")
-        code, body = m.prov_post("/api/providers/gemini.agy/logout", {})                  # agy 는 로그아웃 명령 미확인
+        code, body = m.prov_post("/api/providers/gemini.agy/logout", {})                  # agy 는 로그아웃 하위 명령이 없다(대화형 /logout 뿐)
         self.assertEqual((code, body["error"]), (501, "not_implemented"))
 
     def test_mock_not_installed_check_and_install_after(self):
@@ -659,10 +660,11 @@ class ProvidersViewTest(unittest.TestCase):
         self.assertEqual((code, body["kind"]), (202, "browser"))
         m.prov_reset("ready")
         m.prov_post("/api/providers/gemini.agy/login", {})
-        self.assertEqual(m.prov_view()["routes"][2]["status"]["state"], "unknown")   # 상태 명령이 없는 경로는 웹 로그인을 시작해도 확인 안 됨으로 남는다
+        self.assertEqual(m.prov_view()["routes"][2]["status"]["state"], "unknown")   # 상태 명령이 없는 경로는 터미널을 열어도 확인 안 됨으로 남는다(logging_in 을 두지 않는다)
+        self.assertEqual(m.prov_post("/api/providers/gemini.agy/check", {})[1]["status"]["state"], "logged_in")     # 사용자의 `연결 확인` 이 상태를 정한다
         m.prov_reset("ready")
         m.prov_post("/api/providers/claude.cli/login", {})
-        self.assertEqual(m.prov_view()["routes"][1]["status"]["state"], "logging_in")      # 터미널 로그인은 상태 재확인을 기다린다
+        self.assertEqual(m.prov_view()["routes"][1]["status"]["state"], "logged_in")      # 웹 로그인은 상태를 logging_in 으로 바꾸지 않는다(login_state 로 진행을 본다)
 
 
 class ViewRegistryNodeTests(unittest.TestCase):
@@ -879,7 +881,7 @@ class ViewRegistryNodeTests(unittest.TestCase):
           return { agyUnk: d('gemini.agy', 'unknown', null), agyIn: d('gemini.agy', 'logged_in', 'gemini.agy'), agyOut: d('gemini.agy', 'logged_out', null),
                    agyReauth: menuModel(R('gemini.agy', 'logged_in'), null, false)[0].disabled,
                    codex: d('codex.cli', 'logged_in', null), cli: d('claude.cli', 'unknown', null), proto: d('constructor', 'logged_in', null) };""")
-        hint = "agy 는 와스크에서 로그아웃할 수 없습니다. agy 에서 직접 로그아웃하세요."
+        hint = "agy 는 와스크에서 로그아웃할 수 없습니다. agy 를 실행해 /logout 을 입력하세요."
         self.assertEqual(r["agyUnk"], [True, False, hint])
         self.assertEqual(r["agyIn"], [True, True, hint])           # 연결돼 있어도(로그인됨) 끈다
         self.assertEqual(r["agyOut"], [True, False, hint])
@@ -893,6 +895,9 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertIn("if (item.disabled) return;", js.split("async function disconnect(r)", 1)[1].split("const MENU_ACTIONS", 1)[0])
         logout = js.split("async function logout(r)", 1)[1].split("async function copyCommand", 1)[0]
         self.assertIn("errLine(res, LOGOUT_ERR)", logout)           # 로그아웃 문맥의 501 은 로그인용 문구를 쓰지 않는다
+        self.assertIn("res.ok && b.kind === 'cli'", logout)          # 창 없이 로그아웃한 CLI 경로(claude)는 oauth 의 "보관한 로그인 정보를 지웠습니다" 문구를 쓰지 않는다
+        self.assertIn("'gemini.agy': '열린 터미널 창의 agy 에서", js)       # agy 터미널 로그인 안내
+        self.assertIn("TERMINAL_LOGIN_NOTE[r.id]", js)
         self.assertRegex(js, r"LOGOUT_ERR = \{\s*not_implemented: '이 경로는 와스크에서 로그아웃할 수 없습니다\.")
 
     def test_pinned_rows_first_enabled_and_outside_click(self):

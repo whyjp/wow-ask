@@ -746,356 +746,76 @@ class LoginUrlTest(unittest.TestCase):
 
 
 class LoginTest(unittest.TestCase):
-    """로그인은 웹 OAuth 다: 창 없는 자식 프로세스가 브라우저 OAuth 를 하고, 와스크는 주소만 FE 에 넘긴다. 터미널을 열지 않는다."""
+    """로그인은 터미널 방식이다: 새 터미널 창에서 인자 없는 `agy`(대화형)를 열고 사용자가 그 안에서 로그인한다. 와스크는 입출력을 읽지 않는다.
+    `agy` 에는 로그인·로그아웃 하위 명령이 없다(`/login`·`/logout` 은 대화형 안의 슬래시 명령)."""
 
-    def rig(self, scenario="login_ok", more=(), **kw):
-        d = Path(tempfile.mkdtemp(dir=TMP_ROOT))
-        self.addCleanup(shutil.rmtree, str(d), True)
-        gate = d / "gate"
-        rig = Rig(self, scenario, extra=("--login-gate", str(gate), *more), **kw)
-        rig.gate = gate
-        rig.dir = d
-        self.addCleanup(self.end, rig)
-        return rig
-
-    def grandchild(self, scenario, **kw):
-        """자손(브라우저 대역)을 띄우는 가짜 로그인. pid 파일이 생길 때까지 기다린 뒤 (rig, pid) 를 돌려준다. 시험이 끝나면 자손을 끝낸다."""
-        pidfile = Path(tempfile.mkdtemp(dir=TMP_ROOT)) / "pids.json"
-        self.addCleanup(shutil.rmtree, str(pidfile.parent), True)
-        rig = self.rig(scenario, more=("--pidfile", str(pidfile)), **kw)
-        rig.pidfile = pidfile
-        rig.pid = lambda: json.loads(pidfile.read_text(encoding="utf-8"))["grandchild"]
-        self.addCleanup(lambda: pidfile.exists() and jobobj.taskkill_tree(rig.pid()))
-        return rig
-
-    @staticmethod
-    def end(rig):
-        rig.gate.touch()
-        lg = rig.auth._login
-        if lg is not None and lg.proc.poll() is None:
-            wait_for(lambda: lg.proc.poll() is not None, 10.0) or lg.proc.kill()
-
-    @staticmethod
-    def finish(rig, timeout=30.0):
-        rig.gate.touch()
-        return wait_for(lambda: not rig.auth.in_progress(), timeout)
-
-    def test_login_runs_a_windowless_child_and_returns_the_address_without_opening_anything(self):
-        rig = self.rig(env={**os.environ, "GEMINI_API_KEY": SENTINEL}, clock=lambda: 1000.0)
-        plain = rig.auth._login_spawner()
-        with mock.patch.object(plain, "popen", wraps=plain.popen) as popen:
-            out = rig.auth.login()
-        self.assertEqual(set(out), {"kind", "login_id", "receive", "expires_at", "url"})          # 터미널 안내용 command 는 없다
-        self.assertEqual((out["kind"], out["receive"], out["url"]), ("browser", "loopback", FAKE_LOGIN_URL))
-        self.assertRegex(out["login_id"], LOGIN_ID_RE)
-        self.assertEqual(out["expires_at"], 1000 + int(agy_auth.LOGIN_TIMEOUT_S))
-        (call,) = popen.call_args_list
-        self.assertEqual(call.args[0], ["agy", *agy_auth.LOGIN_ARGS])
-        kw = call.kwargs
-        self.assertIs(kw["stdin"], subprocess.DEVNULL)
-        self.assertTrue(kw["creationflags"] & jobobj.CREATE_NO_WINDOW)
-        self.assertNotIsInstance(rig.auth._login.proc, jobobj.JobPopen)          # job 에 넣지 않는다(정상 종료 때 브라우저를 닫지 않는다)
-        (row,) = rig.rows("login")
-        self.assertEqual(row["stdin"], "eof")
-        self.assertEqual(row["flags"], [])
-        self.assertNotIn("GEMINI_API_KEY", {n.upper() for n in row["env_names"]})
-        self.assertNotEqual(Path(row["cwd"]).resolve(), Path(cr.sandbox_dir()).resolve())
+    def test_login_opens_a_terminal_with_the_located_executable_and_no_arguments(self):
+        calls = []
+        rig = Rig(self, "ok", terminal_fn=lambda argv, display=None: calls.append((tuple(argv), display)))
+        out = rig.auth.login()
+        self.assertEqual(out, {"kind": "terminal", "command": "agy"})
+        self.assertEqual(len(calls), 1)
+        argv, display = calls[0]
+        self.assertEqual(argv, tuple(rig.loc.find().argv))               # 찾은 실행 파일 그대로, 상수 인자도 없다
+        self.assertNotIn("auth", argv)
+        self.assertNotIn("login", argv)
+        self.assertEqual(display, "agy")
         self.assertTrue(rig.auth.in_progress())
-        self.assertEqual(rig.auth.login_state(out["login_id"]), {"state": "awaiting_browser", "url": FAKE_LOGIN_URL})
-        self.assertEqual(rig.rows("p"), [])                                  # 로그인 중에는 모델 호출이 없다
-        self.assertEqual(rig.auth.login_state("no-such-login"), None)
-        with self.assertRaises(ConnectError) as cm:
-            rig.auth.login()
-        self.assertEqual((cm.exception.status, cm.exception.code), (409, "login_in_progress"))
+        self.assertEqual(rig.rows(), [])                                  # 와스크는 agy 를 직접 실행하지 않는다(모델 호출도 없다)
 
-    def test_success_runs_one_connection_check_and_settles_the_status(self):
-        rig = self.rig(clock=lambda: 1000.0)
-        out = rig.auth.login()
-        self.assertEqual(rig.cache.get(ROUTE).state, "unknown")
-        self.assertTrue(self.finish(rig))
-        self.assertEqual(rig.auth.login_state(out["login_id"])["state"], "succeeded")
-        self.assertNotIn("error_code", rig.auth.login_state(out["login_id"]))
-        self.assertEqual(len(rig.rows("p")), 1)                              # 성공 종료 뒤 연결 확인 한 번
-        (check,) = rig.rows("p")
-        self.assertEqual(check["output_format"], "json")
-        self.assertEqual((rig.cache.get(ROUTE).state, rig.cache.get(ROUTE).version), ("logged_in", "1.5.25"))
-        self.assertFalse(rig.auth.in_progress())
-        self.assertEqual(len(rig.rows("p")), 1)
-
-    def test_failed_exit_makes_no_check_and_keeps_the_status(self):
-        rig = self.rig("login_fail", clock=lambda: 1000.0)
-        out = rig.auth.login()
-        self.assertTrue(self.finish(rig))
-        self.assertEqual(rig.auth.login_state(out["login_id"]), {"state": "failed", "error_code": "login_failed", "url": FAKE_LOGIN_URL})
-        self.assertEqual(rig.rows("p"), [])
-        self.assertEqual(rig.cache.get(ROUTE).state, "unknown")
-        self.assertFalse(rig.auth.in_progress())
-
-    def test_success_exit_with_a_logged_out_check_is_a_failure(self):
-        rig = self.rig("login_ok_but_logged_out", clock=lambda: 1000.0)
-        out = rig.auth.login()
-        self.assertTrue(self.finish(rig))
-        st = rig.auth.login_state(out["login_id"])
-        self.assertEqual((st["state"], st["error_code"]), ("failed", "auth_required"))
-        self.assertEqual(rig.cache.get(ROUTE).state, "logged_out")
-        self.assertEqual(len(rig.rows("p")), 1)
-
-    def test_the_end_of_the_process_releases_logging_in(self):
-        for scenario in ("login_fail", "login_ok_but_logged_out"):
-            with self.subTest(scenario):
-                rig = self.rig(scenario, clock=lambda: 1000.0)
-                rig.cache.set(ROUTE, RouteStatus("logging_in", "1.5.25", checked_at=999.0))
-                rig.auth.login()
-                self.assertTrue(self.finish(rig))
-                self.assertNotEqual(rig.cache.get(ROUTE).state, "logging_in")
-        rig = self.rig("login_fail", clock=lambda: 1000.0)
-        rig.cache.set(ROUTE, RouteStatus("logging_in", "1.5.25", checked_at=999.0))
+    def test_in_progress_is_a_short_window_and_ends_when_the_connection_check_sees_a_login(self):
+        t = [1000.0]
+        rig = Rig(self, "ok", terminal_fn=lambda argv, display=None: None, clock=lambda: t[0])
         rig.auth.login()
-        self.assertTrue(self.finish(rig))
-        self.assertEqual((rig.cache.get(ROUTE).state, rig.cache.get(ROUTE).version), ("unknown", "1.5.25"))
-
-    def test_cancel_ends_the_child_tree_and_makes_no_model_call(self):
-        rig = self.rig()
-        out = rig.auth.login()
-        lg = rig.auth._login
-        self.assertEqual(rig.auth.login_cancel(out["login_id"]), {"state": "cancelled"})
-        self.assertEqual(rig.auth.login_state(out["login_id"]), {"state": "cancelled", "error_code": "login_cancelled", "url": FAKE_LOGIN_URL})
+        self.assertTrue(rig.auth.in_progress())
+        t[0] += agy_auth.LOGIN_WINDOW_S + 1
+        self.assertFalse(rig.auth.in_progress())                           # 창을 닫았을 수 있다: 시간이 지나면 다시 시도할 수 있다
+        rig.auth.login()
+        self.assertTrue(rig.auth.in_progress())
+        self.assertEqual(rig.auth.status().state, "logged_in")             # 연결 확인이 로그인됨을 보면 끝
         self.assertFalse(rig.auth.in_progress())
-        self.assertTrue(wait_for(lambda: lg.proc.poll() is not None), "취소했는데 로그인 프로세스가 살아 있다")
-        self.assertTrue(wait_for(lambda: lg.exited.is_set()))
-        self.assertEqual(rig.auth.login_cancel(out["login_id"]), {"state": "cancelled"})
-        self.assertEqual(rig.rows("p"), [])
-        self.assertEqual(rig.cache.get(ROUTE).state, "unknown")
-        with self.assertRaises(ConnectError) as cm:
-            rig.auth.login_cancel("no-such-login")
-        self.assertEqual((cm.exception.status, cm.exception.code), (404, "not_found"))
-        again = rig.auth.login()                                              # 취소 뒤 다시 시작할 수 있다
-        self.assertNotEqual(again["login_id"], out["login_id"])
-        self.assertTrue(self.finish(rig))
-
-    def test_timeout_ends_the_child_and_reports_timeout(self):
-        rig = self.rig()
-        with mock.patch.object(agy_auth, "LOGIN_TIMEOUT_S", 1.0):
-            out = rig.auth.login()
-            lg = rig.auth._login
-            self.assertTrue(wait_for(lambda: rig.auth.login_state(out["login_id"])["state"] == "timeout", 10.0))
-        self.assertEqual(rig.auth.login_state(out["login_id"])["error_code"], "login_timeout")
-        self.assertTrue(wait_for(lambda: lg.proc.poll() is not None), "시간이 지났는데 로그인 프로세스가 살아 있다")
-        self.assertFalse(rig.auth.in_progress())
-        self.assertEqual(rig.rows("p"), [])
-
-    def test_addresses_that_fail_validation_are_never_passed_on(self):
-        for scenario in ("login_bad_urls", "login_no_url"):
-            with self.subTest(scenario):
-                rig = self.rig(scenario)
-                with mock.patch.object(agy_auth, "LOGIN_URL_WAIT_S", 0.5):
-                    out = rig.auth.login()
-                self.assertIn("url", out)
-                self.assertIsNone(out["url"])
-                self.assertNotIn("command", out)
-                self.assertNotIn("url", rig.auth.login_state(out["login_id"]))
-                self.assertTrue(self.finish(rig))
-
-    def test_normal_exit_leaves_the_browser_child_alive_but_cancel_and_timeout_end_it(self):
-        rig = self.grandchild("login_browser_child")
-        rig.auth.login()
-        self.assertTrue(wait_for(rig.pidfile.exists), "가짜 로그인이 자손을 띄우지 않았다")
-        pid = rig.pid()
-        self.assertTrue(jobobj.pid_alive(pid))
-        self.assertTrue(self.finish(rig))                                      # 종료 코드 0 → 확인 → succeeded
-        self.assertEqual(rig.auth.login_state(rig.auth._login.id)["state"], "succeeded")
-        time.sleep(0.5)
-        self.assertTrue(jobobj.pid_alive(pid), "정상 종료인데 CLI 가 연 브라우저(자손)가 같이 끝났다")
-        rig = self.grandchild("login_browser_child")
-        out = rig.auth.login()
-        self.assertTrue(wait_for(rig.pidfile.exists))
-        pid = rig.pid()
-        self.assertEqual(rig.auth.login_cancel(out["login_id"]), {"state": "cancelled"})
-        self.assertTrue(wait_for(lambda: not jobobj.pid_alive(pid), 10.0), "취소했는데 자손이 남았다")
-        rig = self.grandchild("login_browser_child")
-        with mock.patch.object(agy_auth, "LOGIN_TIMEOUT_S", 1.0):
-            out = rig.auth.login()
-            self.assertTrue(wait_for(rig.pidfile.exists))
-            pid = rig.pid()
-            self.assertTrue(wait_for(lambda: rig.auth.login_state(out["login_id"])["state"] == "timeout", 10.0))
-        self.assertTrue(wait_for(lambda: not jobobj.pid_alive(pid), 10.0), "제한 시간이 지났는데 자손이 남았다")
-
-    def test_a_grandchild_holding_stdout_does_not_hold_the_login_open(self):
-        rig = self.grandchild("login_holds_stdout", clock=lambda: 1000.0)
-        out = rig.auth.login()
-        self.assertTrue(wait_for(rig.pidfile.exists))
-        pid = rig.pid()
-        t0 = time.monotonic()
-        rig.gate.touch()                                                       # 자식은 종료 코드 0 으로 끝나고 손자는 출력 파이프를 쥔 채 산다
-        self.assertTrue(wait_for(lambda: rig.auth.login_state(out["login_id"])["state"] == "succeeded", 20.0), rig.auth.login_state(out["login_id"]))
-        self.assertLess(time.monotonic() - t0, agy_auth.DRAIN_WAIT_S + 15.0)
-        self.assertTrue(jobobj.pid_alive(pid))                                 # 손자는 그대로 산다(건드리지 않는다)
-        self.assertEqual(rig.cache.get(ROUTE).state, "logged_in")
-        self.assertEqual(len(rig.rows("p")), 1)
-        self.assertFalse(rig.auth.in_progress())
-
-    def test_a_check_that_could_not_decide_still_ends_in_succeeded(self):
-        rig = self.rig("login_ok_check_unknown", clock=lambda: 1000.0)
-        out = rig.auth.login()
-        self.assertTrue(self.finish(rig))
-        self.assertEqual(rig.auth.login_state(out["login_id"])["state"], "succeeded")
-        self.assertEqual(rig.cache.get(ROUTE).state, "unknown")
-        self.assertEqual(len(rig.rows("p")), 1)
-
-    def test_a_failure_while_recording_the_check_does_not_leave_exchanging(self):
-        rig = self.rig(clock=lambda: 1000.0)
-
-        def boom(*a, **k):
-            raise RuntimeError("cache down")
-        rig.cache.set = boom
-        out = rig.auth.login()
-        self.assertTrue(self.finish(rig))
-        st = rig.auth.login_state(out["login_id"])
-        self.assertEqual((st["state"], st["error_code"]), ("failed", "login_failed"))
-        self.assertFalse(rig.auth.in_progress())
-        rig.gate.touch()
-        again = rig.auth.login()                                                # 막히지 않고 다시 시작할 수 있다
-        self.assertNotEqual(again["login_id"], out["login_id"])
-        self.assertTrue(self.finish(rig))
-
-    def test_the_address_may_come_on_stderr(self):
-        rig = self.rig("login_url_on_stderr")
-        out = rig.auth.login()
-        self.assertEqual(out["url"], FAKE_LOGIN_URL)
-        self.assertTrue(self.finish(rig))
-
-    def test_a_docs_line_before_the_sign_in_line_does_not_win(self):
-        rig = self.rig("login_docs_first")
-        t0 = time.monotonic()
-        out = rig.auth.login()
-        self.assertEqual(out["url"], FAKE_LOGIN_URL)
-        self.assertLess(time.monotonic() - t0, agy_auth.LOGIN_URL_WAIT_S - 1.0)
-        self.assertEqual(rig.auth.login_state(out["login_id"])["url"], FAKE_LOGIN_URL)
-        self.assertTrue(self.finish(rig))
-        rig = self.rig("login_docs_only")
-        with mock.patch.object(agy_auth, "LOGIN_URL_WAIT_S", 0.5):
-            out = rig.auth.login()
-        self.assertEqual(out["url"], "https://antigravity.google/docs/help")        # 단서가 있는 주소가 없으면 첫 유효 주소
-        self.assertTrue(self.finish(rig))
-
-    def test_the_first_of_two_auth_addresses_is_kept(self):
-        rig = self.rig("login_two_auth")
-        out = rig.auth.login()
-        self.assertEqual(out["url"], FAKE_LOGIN_URL)
-        time.sleep(0.6)                                                          # 두 번째 주소 줄도 읽혔을 때
-        self.assertEqual(rig.auth.login_state(out["login_id"])["url"], FAKE_LOGIN_URL)
-        self.assertTrue(self.finish(rig))
-        self.assertEqual(rig.auth.login_state(out["login_id"])["url"], FAKE_LOGIN_URL)
-
-    def test_login_returns_as_soon_as_the_address_is_known(self):
-        rig = self.rig()
-        t0 = time.monotonic()
-        out = rig.auth.login()
-        self.assertEqual(out["url"], FAKE_LOGIN_URL)
-        self.assertLess(time.monotonic() - t0, agy_auth.LOGIN_URL_WAIT_S - 1.0)
-
-    def test_cancel_after_success_or_while_checking_does_not_overwrite_the_state(self):
-        rig = self.rig("login_ok_slow_check", clock=lambda: 1000.0)
-        out = rig.auth.login()
-        rig.gate.touch()
-        self.assertTrue(wait_for(lambda: rig.auth.login_state(out["login_id"])["state"] == "exchanging", 10.0))
-        self.assertEqual(rig.auth.login_cancel(out["login_id"]), {"state": "exchanging"})
-        self.assertEqual(rig.auth.login_state(out["login_id"])["state"], "exchanging")
-        self.assertTrue(self.finish(rig))
-        self.assertEqual(rig.auth.login_state(out["login_id"])["state"], "succeeded")
-        self.assertEqual(rig.auth.login_cancel(out["login_id"]), {"state": "succeeded"})
-        st = rig.auth.login_state(out["login_id"])
-        self.assertEqual(st["state"], "succeeded")
-        self.assertNotIn("error_code", st)
-        self.assertEqual(rig.cache.get(ROUTE).state, "logged_in")
-
-    def test_the_login_run_folder_is_removed_when_the_login_ends(self):
-        rig = self.rig(clock=lambda: 1000.0)
-        rig.auth.login()
-        (row,) = rig.rows("login")
-        cwd = Path(row["cwd"])
-        self.assertTrue(cwd.is_dir())
-        self.assertTrue(self.finish(rig))
-        self.assertTrue(wait_for(lambda: not cwd.exists(), 10.0), "성공 종료 뒤 실행 폴더가 남았다")
-        rig = self.rig()
-        out = rig.auth.login()
-        cwd = Path(rig.rows("login")[0]["cwd"])
-        rig.auth.login_cancel(out["login_id"])
-        self.assertTrue(wait_for(lambda: not cwd.exists(), 10.0), "취소 뒤 실행 폴더가 남았다")
-        rig = self.rig("login_fail")
-        rig.auth.login()
-        cwd = Path(rig.rows("login")[0]["cwd"])
-        self.assertTrue(self.finish(rig))
-        self.assertTrue(wait_for(lambda: not cwd.exists(), 10.0), "실패 종료 뒤 실행 폴더가 남았다")
-
-    def test_service_exit_ends_open_login_trees_only(self):
-        rig = self.grandchild("login_browser_child")
-        rig.auth.login()
-        self.assertTrue(wait_for(rig.pidfile.exists))
-        lg, pid = rig.auth._login, rig.pid()
-        agy_auth._end_live_logins()
-        self.assertTrue(wait_for(lambda: lg.proc.poll() is not None and not jobobj.pid_alive(pid), 10.0))
-        rig = self.grandchild("login_browser_child")
-        rig.auth.login()
-        self.assertTrue(wait_for(rig.pidfile.exists))
-        self.assertTrue(self.finish(rig))
-        pid = rig.pid()
-        agy_auth._end_live_logins()                                              # 이미 끝난 로그인의 자손은 건드리지 않는다
-        self.assertTrue(jobobj.pid_alive(pid))
-
-    def test_the_login_state_carries_the_same_address_as_the_response(self):
-        rig = self.rig()
-        out = rig.auth.login()
-        self.assertEqual(rig.auth.login_state(out["login_id"])["url"], out["url"])
 
     def test_start_problems(self):
-        rig = Rig(self, custom=["D:/nonexistent-agy-dir/agy.exe"])
+        rig = Rig(self, custom=["D:/nonexistent-agy-dir/agy.exe"], terminal_fn=lambda argv, display=None: None)
         with self.assertRaises(ConnectError) as cm:
             rig.auth.login()
         self.assertEqual((cm.exception.status, cm.exception.code), (409, "not_installed"))
-        d = Path(tempfile.mkdtemp(dir=TMP_ROOT))
-        self.addCleanup(shutil.rmtree, str(d), True)
-        shim = d / "agy.cmd"
-        shim.write_text("@echo off", encoding="ascii")                       # 래퍼 설치는 실행하지 않는다
-        rig = Rig(self, custom=[str(shim)])
+        self.assertFalse(rig.auth.in_progress())
+        rig = Rig(self, "ok")
+        rig.ctx.terminal = None
         with self.assertRaises(ConnectError) as cm:
             rig.auth.login()
-        self.assertEqual((cm.exception.status, cm.exception.code), (409, "cli_unsupported_install"))
+        self.assertEqual((cm.exception.status, cm.exception.code, cm.exception.extra), (501, "terminal_unavailable", {"command": "agy"}))
         self.assertFalse(rig.auth.in_progress())
 
-        class Boom:
-            def __init__(self):
-                self.locator = AgyLocator(AGY, environ={}, custom="C:/n/agy.exe", is_file=lambda p: True)
-
-            def popen(self, *a, **k):
-                raise PermissionError("denied")
-        auth = AgyAuth(AuthContext(clock=lambda: 7.0, environ={}), spawner=Boom(), login_spawner=Boom())
+        def boom(argv, display=None):
+            raise ConnectError(501, "terminal_unavailable", command=display)
+        rig = Rig(self, "ok", terminal_fn=boom)
         with self.assertRaises(ConnectError) as cm:
-            auth.login()
-        self.assertEqual((cm.exception.status, cm.exception.code), (502, "login_start_failed"))
-        self.assertFalse(auth.in_progress())
+            rig.auth.login()
+        self.assertEqual((cm.exception.status, cm.exception.code, cm.exception.extra), (501, "terminal_unavailable", {"command": "agy"}))
+        self.assertFalse(rig.auth.in_progress())                           # 열지 못했으면 진행 중이 아니다
         unwired = AgyAuth(AuthContext(clock=lambda: 5.0, environ={}))
         with self.assertRaises(ConnectError) as cm:
             unwired.login()
         self.assertEqual(cm.exception.code, "not_implemented")
 
-    def test_no_terminal_is_ever_opened(self):
-        opened = []
-        rig = self.rig(terminal_fn=lambda argv, display=None: opened.append(argv))
-        rig.auth.login()
-        self.assertTrue(self.finish(rig))
-        self.assertEqual(opened, [])
-        self.assertNotIn("terminal", inspect.getsource(agy_auth.AgyAuth.login))
+    def test_no_web_login_code_remains(self):
+        """`auth login` 은 실제 agy 에 없는 명령이다. 창 없는 자식 로그인(웹) 코드도 이 모듈에 없다."""
+        src = inspect.getsource(agy_auth)
+        for gone in ('"auth", "login"', "LOGIN_ARGS", "CREATE_NO_WINDOW,\n                                                   ", "_read_login", "_watch_login", "login_state", "login_cancel"):
+            self.assertNotIn(gone, src, gone)
+        self.assertFalse(hasattr(AgyAuth, "login_state") and AgyAuth.login_state is not AgyAuth.__mro__[1].login_state)
 
-    def test_logout_is_not_implemented_because_the_command_name_is_unverified(self):
+    def test_logout_is_not_implemented_because_agy_has_only_the_interactive_slash_command(self):
         rig = Rig(self, "ok")
         with self.assertRaises(ConnectError) as cm:
             rig.auth.logout()
         self.assertEqual((cm.exception.status, cm.exception.code), (501, "not_implemented"))
 
-    def test_the_card_kind_is_browser_for_this_route_only(self):
+    def test_the_card_kind_is_terminal_for_both_cli_owned_routes_and_browser_for_the_web_ones(self):
         kinds = {r.id: routes.login_kind(r) for r in routes.ROUTES}
-        self.assertEqual((kinds["claude.oauth"], kinds["claude.cli"], kinds["gemini.agy"]), ("browser", "terminal", "browser"))
+        self.assertEqual((kinds["claude.oauth"], kinds["claude.cli"], kinds["gemini.agy"], kinds["codex.cli"]), ("browser", "browser", "terminal", "browser"))
 
 
 class RuntimeWiringTest(unittest.TestCase):
@@ -1162,50 +882,30 @@ class RuntimeWiringTest(unittest.TestCase):
         self.assertEqual(len(rig.rows("p")), 1)
         self.assertEqual(rt.providers_view()["routes"][2]["status"]["state"], "logged_in")
 
-    def test_login_through_the_runtime_is_a_web_flow_and_settles_the_status(self):
-        d = Path(tempfile.mkdtemp(dir=TMP_ROOT))
-        self.addCleanup(shutil.rmtree, str(d), True)
-        gate = d / "gate"
+    def test_login_through_the_runtime_opens_the_terminal_and_leaves_the_card_unchanged_until_a_connection_check(self):
         opened = []
-        rig, rt = self.rt("login_ok", extra=("--login-gate", str(gate)), terminal_fn=lambda argv, display=None: opened.append(display))
-        self.addCleanup(gate.touch)
-        self.assertEqual(rt.providers_view()["routes"][2]["login"], {"kind": "browser", "in_progress": False})
+        rig, rt = self.rt("ok", terminal_fn=lambda argv, display=None: opened.append(display))
+        card = lambda: rt.providers_view()["routes"][2]                      # noqa: E731
+        self.assertEqual(card()["login"], {"kind": "terminal", "in_progress": False})
         out = rt.login(ROUTE)
-        self.assertEqual((out["kind"], out["receive"], out["url"]), ("browser", "loopback", FAKE_LOGIN_URL))
-        self.assertEqual(rt.status.get(ROUTE).state, "unknown")              # 터미널 흐름이 아니라 logging_in 으로 두지 않는다
-        self.assertEqual(rt.providers_view()["routes"][2]["login"], {"kind": "browser", "in_progress": True})
-        self.assertEqual(rt.login_state(ROUTE, out["login_id"]), {"state": "awaiting_browser", "url": FAKE_LOGIN_URL})
+        self.assertEqual(out, {"kind": "terminal", "command": "agy"})
+        self.assertEqual(opened, ["agy"])
+        self.assertEqual(rt.status.get(ROUTE).state, "unknown")              # 상태 명령이 없는 경로는 logging_in 을 두지 않는다(풀 수단이 없어 카드가 멈춘다)
+        self.assertEqual(card()["login"], {"kind": "terminal", "in_progress": True})
+        self.assertIsNone(rt.start_poll(ROUTE, done=lambda st: True))        # 폴링도 하지 않는다
         with self.assertRaises(ConnectError) as cm:
             rt.login(ROUTE)
         self.assertEqual(cm.exception.code, "login_in_progress")
         with self.assertRaises(ConnectError) as cm:
             rt.logout(ROUTE)
         self.assertEqual(cm.exception.code, "not_implemented")
-        with self.assertRaises(ConnectError) as cm:
-            rt.login_code(ROUTE, out["login_id"], "x")
-        self.assertEqual(cm.exception.code, "not_implemented")
-        self.assertEqual(rig.rows("p"), [])
-        gate.touch()
-        self.assertTrue(wait_for(lambda: rt.login_state(ROUTE, out["login_id"])["state"] == "succeeded", 30.0))
-        self.assertEqual(rt.status.get(ROUTE).state, "logged_in")             # 연결 확인 결과가 서비스의 상태 캐시에 들어갔다
-        self.assertEqual(rt.providers_view()["routes"][2]["login"], {"kind": "browser", "in_progress": False})
+        self.assertEqual(rig.rows("p"), [])                                  # 로그인도, 보기도 모델 호출을 만들지 않는다
+        self.assertEqual(rt.check(ROUTE).state, "logged_in")                 # 사용자가 로그인을 마치고 `연결 확인` 을 누른다
         self.assertEqual(len(rig.rows("p")), 1)
-        self.assertEqual(opened, [])
+        self.assertEqual(card()["login"], {"kind": "terminal", "in_progress": False})
+        self.assertEqual(card()["status"]["state"], "logged_in")
 
-    def test_cancel_through_the_runtime(self):
-        d = Path(tempfile.mkdtemp(dir=TMP_ROOT))
-        self.addCleanup(shutil.rmtree, str(d), True)
-        rig, rt = self.rt("login_ok", extra=("--login-gate", str(d / "gate")))
-        out = rt.login(ROUTE)
-        self.assertEqual(rt.login_cancel(ROUTE, out["login_id"]), {"state": "cancelled"})
-        self.assertEqual(rt.providers_view()["routes"][2]["login"], {"kind": "browser", "in_progress": False})
-        self.assertEqual(rt.status.get(ROUTE).state, "unknown")
-        self.assertEqual(rig.rows("p"), [])
-        with self.assertRaises(ConnectError) as cm:
-            rt.login_state(ROUTE, "no-such-login")
-        self.assertEqual(cm.exception.status, 404)
-
-    def test_connect_check_is_still_the_only_model_call_besides_a_login_that_ended_well(self):
+    def test_connect_check_is_the_only_model_call(self):
         rig, rt = self.rt("ok")
         rt.providers_view()
         self.assertEqual(rig.rows(), [])
@@ -1226,7 +926,7 @@ class SelectionRefusedTest(unittest.TestCase):
         self.assertFalse(routes.selectable(r))
         self.assertIn(routes.BADGE_UNVERIFIED, routes.badges(r, False))
         self.assertFalse(r.hard_isolation)
-        self.assertEqual((r.auth, r.provider, r.notice, r.cache_id), ("cli_web", "google", "transfer", "gemini_agy"))
+        self.assertEqual((r.auth, r.provider, r.notice, r.cache_id), ("cli_owned", "google", "transfer", "gemini_agy"))
 
     def test_select_is_refused_and_an_active_selection_does_not_run(self):
         tmp = tempfile.mkdtemp(dir=TMP_ROOT)

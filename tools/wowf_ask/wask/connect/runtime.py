@@ -452,7 +452,8 @@ class ConnectRuntime:
         if a.in_progress():
             raise ConnectError(409, "login_in_progress")
         out = a.login()
-        if out.get("kind") == "terminal":
+        if out.get("kind") == "terminal" and route_id not in NO_STATUS_COMMAND:
+            # 상태 명령이 있는 Route 만: 상태 명령이 없는 Route(agy)는 `logging_in` 을 둘 수도 풀 수도 없어 카드가 멈춘다. 그 Route 는 사용자의 `연결 확인` 이 상태를 정한다
             self.status.set(route_id, RouteStatus("logging_in", checked_at=self.clock()))
             self.start_poll(route_id, done=lambda st: st.state not in ("logged_out", "unknown", "logging_in"))
         return out
