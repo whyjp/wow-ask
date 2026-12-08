@@ -761,7 +761,7 @@ class RouteTest(Base):
         self.assertEqual(cm.exception.result.reason, "not_eligible")
         r, rec = self.run_one(self.pinned("codex.cli"))
         self.assertEqual(rec["status"], "done")
-        self.assertEqual([(c.route_id, c.model) for c in self.rt.made if c.calls], [("codex.cli", "gpt-6-luna")])
+        self.assertEqual([(c.route_id, c.model) for c in self.rt.made if c.calls], [("codex.cli", None)])
 
     def test_unverified_route_with_dev_switch_env(self):
         from unittest import mock

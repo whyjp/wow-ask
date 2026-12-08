@@ -1181,8 +1181,6 @@ def prov_post(path, body):
                 return _perr("adapter_missing", "이 빌드에는 이 경로의 연결 어댑터가 없습니다.", 409)
             if not _croutes.selectable(r):
                 return _perr("not_eligible", "이 경로는 아직 고를 수 없습니다.", 409)
-            if body.get("model") is None and not any(m.id is None for m in _cmodels.models_for(r.id)):   # 실제 서버처럼 모델이 없으면 기억된 모델(없으면 기본)
-                body = {**body, "model": PROV["selection"]["models"].get(r.id, _cmodels.default_model(r.id))}
             if not any(m.id == body.get("model") for m in _cmodels.models_for(r.id)):
                 return _perr("invalid", "모델이 맞지 않습니다.", 422)
             nk = _cnotices.notice_key(r)

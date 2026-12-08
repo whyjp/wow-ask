@@ -612,11 +612,6 @@ class ProvidersViewTest(unittest.TestCase):
         self.assertEqual(m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "nope", "rev": rev})[0], 422)
         code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": "claude-haiku-5-5", "rev": rev})
         self.assertEqual((code, body["selection"]["route"]), (200, "claude.oauth"))
-        code, body = m.prov_post("/api/providers/select", {"route": "claude.oauth", "model": None, "rev": m.prov_view()["rev"]})   # 모델 없음 = 기억된 모델(없으면 기본)
-        self.assertEqual((code, body["selection"]), (200, {"route": "claude.oauth", "model": "claude-haiku-5-5"}))
-        codex = next(r for r in m.prov_view()["routes"] if r["id"] == "codex.cli")
-        self.assertEqual([x["id"] for x in codex["models"]], ["gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra"])
-        self.assertEqual((codex["model"], [x["label"] for x in codex["models"]]), ("gpt-6-luna", ["빠름", "표준", "깊음"]))
         self.assertEqual(m.prov_view()["setup"], {"needed": True, "reason": "logged_out"})     # 로그인이 남았다
         code, body = m.prov_post("/api/providers/claude.cli/login", {})                  # claude 로그인은 웹(창 없는 자식)
         self.assertEqual((code, body["kind"], body["receive"]), (202, "browser", "loopback"))
@@ -1836,7 +1831,7 @@ class PlaygroundNodeTests(unittest.TestCase):
             { id: 'claude.cli', label: 'Claude · 로컬 CLI', selectable: true, status: { state: 'logged_in', version: '2.1.3' }, gate: { passed: true, reason: null },
               models: [{ id: 'haiku', label: '빠름', default: true }, { id: 'sonnet', label: '표준', default: false }] },
             { id: 'gemini.agy', label: 'Gemini · agy', selectable: false, status: { state: 'unknown' }, gate: { passed: false, reason: 'not_eligible' }, models: [{ id: 'gemini-4-hydrogen-low', label: '빠름', default: true }, { id: 'gemini-4-hydrogen-xhigh', label: '최고 깊이', default: false }] },
-            { id: 'codex.cli', label: 'OpenAI · Codex', selectable: true, status: { state: 'logged_out' }, gate: { passed: false, reason: 'not_eligible' }, models: [{ id: 'gpt-6-luna', label: '빠름', default: true }, { id: 'gpt-6.2-sol', label: '표준', default: false }, { id: 'gpt-6.2-astra', label: '깊음', default: false }] },
+            { id: 'codex.cli', label: 'OpenAI · Codex', selectable: true, status: { state: 'logged_out' }, gate: { passed: false, reason: 'not_eligible' }, models: [{ id: null, label: 'CLI 기본', default: true }] },
             { id: 'x.none', label: '없는 어댑터', selectable: false, status: { state: 'unavailable' }, gate: { passed: false, reason: 'adapter_missing' }, models: [] },
             { id: 'x.out', label: '만료', selectable: false, status: { state: 'logged_in' }, gate: { passed: true, reason: null }, models: [] },
           ] };
@@ -1854,7 +1849,7 @@ class PlaygroundNodeTests(unittest.TestCase):
             en: ch.map((c) => [c.id, c.enabled]),
             agy: by('gemini.agy').reason, codex: by('codex.cli').reason, none: by('x.none').reason, ok: by('claude.cli').reason, out: by('x.out').reason,
             warnCodex: by('codex.cli').warn, warnOk: by('claude.cli').warn, warnAgy: by('gemini.agy').warn,
-            models: by('gemini.agy').models, def: defaultModel(by('claude.cli')), defNull: defaultModel({ models: [{ id: null, label: '모델 없음', def: true }] }), defCodex: defaultModel(by('codex.cli')),
+            models: by('gemini.agy').models, def: defaultModel(by('claude.cli')), defNull: defaultModel(by('codex.cli')),
             connNo: cby('claude.cli').reason, connNoWarn: cby('claude.cli').warn, connYes: cby('claude.oauth').reason, connEn: cby('claude.cli').enabled,
             only: onlyConn.map((c) => [c.id, c.enabled, c.reason, c.models.length]), empty: [routeChoices(null, null), routeChoices({}, {})],
           };""")
@@ -1869,7 +1864,7 @@ class PlaygroundNodeTests(unittest.TestCase):
         self.assertEqual((r["warnOk"], r["warnAgy"]), ("", ""))
         self.assertEqual(r["models"], [{"id": "gemini-4-hydrogen-low", "label": "빠름", "def": True},
                                        {"id": "gemini-4-hydrogen-xhigh", "label": "최고 깊이", "def": False}])
-        self.assertEqual((r["def"], r["defNull"], r["defCodex"]), ("haiku", None, "gpt-6-luna"))
+        self.assertEqual((r["def"], r["defNull"]), ("haiku", None))
         # capabilities.connect 가 있으면 준비 여부와 사유가 덧붙지만, 고를 수 있는지는 여전히 selectable
         self.assertEqual(r["connNo"], "로그인됨 · 준비 안 됨: 고른 경로에 로그인하지 않았습니다.")
         self.assertIn("거부할 수 있습니다", r["connNoWarn"])
@@ -1886,7 +1881,7 @@ class PlaygroundNodeTests(unittest.TestCase):
             disabled: routeSelection(ch, 'gemini.agy', null), unknown: routeSelection(ch, 'nope', 'x'), empty: routeSelection(ch, '', 'sonnet'),
             ungated: routeSelection(ch, 'codex.cli', null),
             dflt: defaultRouteDetail(prov), none: defaultRouteDetail({ selection: { route: null } }), label: DEFAULT_ROUTE_LABEL,
-            noteDef: routeNote(ch, '', null, prov), noteNoProv: routeNote([], '', null, null), noteSel: routeNote(ch, 'claude.cli', 'sonnet', prov), noteNoModel: routeNote(ch, 'codex.cli', null, prov), noteCodex: routeNote(ch, 'codex.cli', 'gpt-6.2-astra', prov),
+            noteDef: routeNote(ch, '', null, prov), noteNoProv: routeNote([], '', null, null), noteSel: routeNote(ch, 'claude.cli', 'sonnet', prov), noteNoModel: routeNote(ch, 'codex.cli', null, prov),
             rConn: defaultReady(prov, { ready: false, setup: { reason: 'logged_out' } }), rProv: defaultReady(prov, null), rNone: defaultReady(null, null),
             rBadConn: defaultReady({ ready: false, setup: { reason: 'no_selection' } }, { routes: [] }),
             setup: setupText('logged_out'), setupUnk: setupText('zzz'), setupNone: setupText(undefined),
@@ -1896,15 +1891,14 @@ class PlaygroundNodeTests(unittest.TestCase):
         self.assertEqual(r["noModel"], {"route": "claude.oauth", "model": "claude-haiku-5-5"})
         for k in ("disabled", "unknown", "empty"):
             self.assertEqual(r[k], {"route": "", "model": None}, k)                        # 고를 수 없는 경로는 기본 경로로
-        self.assertEqual(r["ungated"], {"route": "codex.cli", "model": "gpt-6-luna"})
+        self.assertEqual(r["ungated"], {"route": "codex.cli", "model": None})
         self.assertEqual(r["dflt"], "Claude · 로컬 CLI · 빠름")
         self.assertEqual(r["none"], "설정에서 고른 경로가 없습니다")
         self.assertEqual(r["label"], "기본 경로(설정에서 고른 경로)")
         self.assertEqual(r["noteDef"], "기본 경로로 보냅니다: Claude · 로컬 CLI · 빠름.")
         self.assertEqual(r["noteNoProv"], "기본 경로로 보냅니다.")
         self.assertEqual(r["noteSel"], "이 질문은 Claude · 로컬 CLI · 표준 경로로 보냅니다.")
-        self.assertEqual(r["noteNoModel"], "이 질문은 OpenAI · Codex 경로로 보냅니다.")
-        self.assertEqual(r["noteCodex"], "이 질문은 OpenAI · Codex · 깊음 경로로 보냅니다.")
+        self.assertEqual(r["noteNoModel"], "이 질문은 OpenAI · Codex · CLI 기본 경로로 보냅니다.")
         self.assertEqual(r["rConn"], {"ready": False, "reason": "logged_out"})
         self.assertEqual(r["rProv"], {"ready": True, "reason": None})
         self.assertEqual(r["rNone"]["ready"], None)                                         # 모르면 막지 않는다
