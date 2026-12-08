@@ -258,7 +258,7 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(css_dir, Path(__file__).resolve().parents[2] / "css")   # 저장소의 와스크 CSS 원천을 읽는다
         html = (root / "index.html").read_text(encoding="utf-8")
         sheets = re.findall(r'<link rel="stylesheet" href="/static/([^"]+)">', html)
-        self.assertEqual(sheets, ["fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "faction-horde.css"])
+        self.assertEqual(sheets, ["fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "dashboard-playground.css", "faction-horde.css"])
         self.assertEqual(list(root.glob("*.css")), [], "dashboard/ 에 CSS 사본을 두지 않는다(원천은 css/)")
         refs = set(re.findall(r"/static/([A-Za-z0-9_./-]+)", html))
         for f in sheets:  # CSS 안의 상대 url() 은 /static/ 기준으로 풀린다
@@ -434,7 +434,8 @@ class DashboardTextTest(unittest.TestCase):
         cls.html = (cls.root / "index.html").read_text(encoding="utf-8")
         cls.css = (ds.CSS_DIR / "wow.css").read_text(encoding="utf-8") + (ds.CSS_DIR / "dashboard.css").read_text(encoding="utf-8")
         cls.readme = (cls.root / "README.md").read_text(encoding="utf-8")
-        cls.pjs = (cls.root / "providers.js").read_text(encoding="utf-8") + (ds.CSS_DIR / "dashboard-providers.css").read_text(encoding="utf-8")
+        cls.pjs = ((cls.root / "providers.js").read_text(encoding="utf-8") + (ds.CSS_DIR / "dashboard-providers.css").read_text(encoding="utf-8")
+                   + (cls.root / "playground.js").read_text(encoding="utf-8") + (ds.CSS_DIR / "dashboard-playground.css").read_text(encoding="utf-8"))
 
     def test_glossary_terms_are_on_screen(self):
         import re
@@ -517,7 +518,7 @@ class ProvidersViewTest(unittest.TestCase):
         self.assertIn("providers: () => {}", self.app)                       # mark() 가 던지지 않는다
         self.assertIn('<script src="/static/providers.js" defer></script>', self.html)
         self.assertLess(self.html.index("/static/app.js"), self.html.index("/static/providers.js"))   # 등록부가 먼저
-        self.assertEqual(self.html.count("<script"), 2)
+        self.assertEqual(self.html.count("<script"), 3)
         # 쓰기는 P5a 의 writeFetch 로만(fetch 직접 POST 없음)
         self.assertEqual(self.pjs.count("fetch("), 1)                       # 직접 fetch 는 읽기(jget) 하나뿐
         self.assertIn("window.WaskDash.writeFetch(url, {", self.pjs)
@@ -1574,6 +1575,367 @@ class FactionThemeTests(unittest.TestCase):
         for glyph, need in ((stops[2], 3.0), (stops[3], 3.0), (cream, 4.5)):
             for bgc in (stops[0], stops[1]):
                 self.assertGreaterEqual(self._cr(glyph, bgc), need, f"로고 {glyph} / 바탕 {bgc}")
+
+
+class PlaygroundViewTest(unittest.TestCase):
+    """playground 보기(docs/36f 4절, 6.3): 등록 배선, CSP·문구 규칙, 목업의 API 규칙. 브라우저 없이 코드와 목업 함수로 본다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = ds.STATIC_DIR
+        cls.app = (cls.root / "app.js").read_text(encoding="utf-8")
+        cls.js = (cls.root / "playground.js").read_text(encoding="utf-8")
+        cls.css = (ds.CSS_DIR / "dashboard-playground.css").read_text(encoding="utf-8")
+        cls.html = (cls.root / "index.html").read_text(encoding="utf-8")
+        cls.readme = (cls.root / "README.md").read_text(encoding="utf-8")
+        sys.path.insert(0, str(cls.root))
+        import dev_mock
+        cls.mock = dev_mock
+
+    @classmethod
+    def tearDownClass(cls):
+        sys.path.remove(str(cls.root))
+
+    def test_new_files_follow_the_csp_rules(self):
+        """HTML 문자열 삽입, 문자열 코드 실행, 인라인 스타일, 외부 주소, 자체 EventSource 가 없다. 화면 글과 문서에 `칩`·이력 표현이 없다."""
+        import re
+        for name, text in (("playground.js", self.js), ("dashboard-playground.css", self.css)):
+            for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "setAttribute('style'", ".style.", "cssText", "EventSource"):
+                self.assertNotIn(bad, text, f"{name}: {bad}")
+            self.assertNotIn("칩", text, name)
+            self.assertIsNone(re.search(r"https?://", text), name)
+            self.assertNotIn("@import", text)
+            for old in ("예전에는", "이제 "):
+                self.assertNotIn(old, text, name)
+        self.assertNotIn("<style", self.js)
+
+    def test_registry_and_wiring(self):
+        self.assertIn("window.WaskDash.registerView('playground'", self.js)
+        self.assertIn("['playground', 'playground']", self.app)
+        self.assertIn("playground: 'playground'", self.app)
+        self.assertIn("playground: () => {}", self.app)                       # mark() 가 던지지 않는다
+        for tag in ('<script src="/static/providers.js" defer></script>', '<script src="/static/playground.js" defer></script>'):
+            self.assertIn(tag, self.html)
+        self.assertLess(self.html.index("/static/app.js"), self.html.index("/static/providers.js"))
+        self.assertLess(self.html.index("/static/providers.js"), self.html.index("/static/playground.js"))
+        self.assertLess(self.html.index("dashboard-providers.css"), self.html.index("dashboard-playground.css"))
+        self.assertLess(self.html.index("dashboard-playground.css"), self.html.index("faction-horde.css"))
+        # 쓰기는 P5a 의 writeFetch 로만, 직접 fetch 는 읽기(jget) 하나, SSE 는 등록부(onSse)로만
+        self.assertEqual(self.js.count("fetch("), 1)
+        self.assertEqual(self.js.count("window.WaskDash.writeFetch('/api/playground/"), 2)
+        reg = self.js.split("window.WaskDash.registerView('playground'", 1)[1]
+        for name in ("query", "stage", "progress", "answer", "pg_trace"):
+            self.assertIn(f"'{name}'", reg)
+        self.assertIn("wowf-pg-cache-read", self.js)
+        self.assertIn("wowf-pg-cache-write", self.js)
+        # 질문 이력과 질문 상세의 playground 배지(P-20)
+        self.assertIn("PL0[2-9ACDEFGHJKMNPQRTWXY]{3}-", self.app)
+        self.assertEqual(self.app.count("pgBadge("), 2)                       # 질문 상세 머리와 질문 이력 표에서 쓴다
+        self.assertEqual(self.app.count("const pgBadge ="), 1)
+
+    def test_mock_ask_follows_the_real_entrance_rules(self):
+        m = self.mock
+        m.pg_reset({})
+        ok = {"intent": "ask", "text": "질문", "ctx": {"race": "Human", "faction": "Alliance", "class": "WARRIOR", "level": 60},
+              "options": {"cache_read": False, "cache_write": False, "persona": True, "followup": True}}
+        self.assertEqual(m.pg_ask({**ok, "options": {**ok["options"], "route": "claude.cli", "model": "haiku"}})[:2],
+                         (400, {"error": "bad_query", "message": "질문 형식이 올바르지 않습니다: options.route", "field": "options.route"}))
+        self.assertEqual(m.pg_ask({**ok, "text": ""})[1]["field"], "text")
+        self.assertEqual(m.pg_ask({**ok, "extra": 1})[1]["field"], "extra")
+        m.prov_reset("allok")
+        m.pg_reset({"g6": ["1"]})
+        code, out, _ = m.pg_ask({**ok, "options": {**ok["options"], "route": "gemini.agy", "model": None}})
+        self.assertEqual((code, out["error"], out["gate"]["passed"]), (409, "gate", False))      # 관문 전
+        self.assertEqual(m.pg_ask({**ok, "options": {**ok["options"], "route": "nope", "model": None}})[1]["field"], "options.route")
+        self.assertEqual(m.pg_ask({**ok, "options": {**ok["options"], "route": "claude.cli", "model": "nope"}})[1]["field"], "options.model")
+        m.pg_reset({"fail": ["rate"]})
+        code, out, hdr = m.pg_ask(ok)
+        self.assertEqual((code, hdr), (429, {"Retry-After": "7"}))
+        self.assertEqual(m.pg_cancel({"qid": "PL0XXX-001"})[1]["result"], "unknown")
+        self.assertEqual(m.pg_cancel({"qid": "x"})[1]["field"], "qid")
+        self.assertEqual(m.pg_cancel({"qid": "PL0XXX-001", "a": 1})[1]["field"], "body")
+        m.pg_reset({})
+
+    def test_mock_capabilities_and_trace_shape(self):
+        m = self.mock
+        m.pg_reset({})
+        caps = m.pg_caps()
+        self.assertEqual(set(caps), {"executor", "game", "tools", "grounding", "limits"})
+        self.assertEqual([t["name"] for t in caps["tools"]], ["wowdb", "wowlocal", "wowwiki", "wowfstate", "wowgame", "web"])
+        self.assertEqual(m.pg_trace("PL0XXX-001", False)[0], 404)
+
+
+class PlaygroundNodeTests(unittest.TestCase):
+    """playground.js 의 `@pure-start` 구간(컨텍스트, 요청 본문, 경로 선택, 오류 문구, 질문 상태, 트레이스 값)을 node 로 실행해 값을 단언한다."""
+
+    NAMES = ("pgbase", "pgctx", "pgreq", "pgroute", "pgerr", "pgturn", "pgtrace")
+
+    @classmethod
+    def setUpClass(cls):
+        import re
+        import shutil as _sh
+        cls.node = _sh.which("node")
+        cls.src = (ds.STATIC_DIR / "playground.js").read_text(encoding="utf-8")
+        cls.blocks = {m.group(1): m.group(2) for m in re.finditer(r"// @pure-start (\w+)[^\n]*\n(.*?)// @pure-end \1", cls.src, re.S)}
+
+    def _run(self, body):
+        import subprocess
+        if not self.node:
+            self.skipTest("node 없음")
+        self.assertEqual(set(self.blocks), set(self.NAMES))
+        code = "\n".join(self.blocks[n] for n in self.NAMES)
+        script = code + "\nprocess.stdout.write(JSON.stringify((() => {\n" + body + "\n})()));\n"
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "case.js"
+            f.write_text(script, encoding="utf-8")
+            r = subprocess.run([self.node, str(f)], cwd=d, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_ctx_label_body_and_problems(self):
+        r = self._run("""
+          const c = ctxDefaults();
+          const e = Object.assign(ctxDefaults(), { race: 'Orc', faction: 'Horde', class: 'SHAMAN', level: '44', zone: '불모의 땅', xp: '37', spec: '정기' });
+          const bad = (o) => ctxProblem(Object.assign(ctxDefaults(), o));
+          return {
+            label: ctxLabel(c), body: ctxBody(c), extra: ctxLabel(e), ebody: ctxBody(e), ok: ctxProblem(c),
+            lv0: bad({ level: '0' }), lv101: bad({ level: '101' }), lvx: bad({ level: 'x6' }), lvempty: bad({ level: '' }), lv100: bad({ level: '100' }),
+            xp101: bad({ xp: '101' }), xpneg: bad({ xp: '-1' }), xp0: bad({ xp: '0' }), zone: bad({ zone: 'a'.repeat(41) }), spec: bad({ spec: 'a'.repeat(21) }),
+            faction: raceFaction('Troll'), none: raceFaction('Nope'),
+          };""")
+        self.assertEqual(r["label"], "가정 캐릭터(게임 정보 아님): 인간 전사 60레벨(얼라이언스)")
+        self.assertEqual(r["body"], {"preset": "assumed", "race": "Human", "faction": "Alliance", "class": "WARRIOR", "level": 60,
+                                     "zone": "", "subzone": "", "xp": None, "spec": ""})
+        self.assertEqual(r["extra"], "가정 캐릭터(게임 정보 아님): 오크 주술사 44레벨(호드) · 지역 불모의 땅 · 경험치 37% · 특성 정기")
+        self.assertEqual((r["ebody"]["level"], r["ebody"]["xp"]), (44, 37))
+        self.assertIsNone(r["ok"])
+        for k in ("lv0", "lv101", "lvx", "lvempty"):
+            self.assertEqual(r[k]["field"], "level", k)
+        self.assertIsNone(r["lv100"])
+        self.assertEqual((r["xp101"]["field"], r["xpneg"]["field"]), ("xp", "xp"))
+        self.assertIsNone(r["xp0"])
+        self.assertEqual((r["zone"]["field"], r["spec"]["field"]), ("zone", "spec"))
+        self.assertEqual((r["faction"], r["none"]), ("Horde", None))
+
+    def test_ask_body_default_route_omits_route_and_model(self):
+        """기본 경로 선택은 options 에 route·model 키를 넣지 않는다(G6 병합 전 서버도 받는다). 경로를 지정하면 둘을 함께 보낸다."""
+        r = self._run("""
+          const base = { intent: 'ask', text: '  경매장?  ', ctx: ctxDefaults(), session: null, route: '', model: null, cacheRead: false, cacheWrite: false, persona: true, followup: true };
+          const d = askBody(base);
+          const s = askBody(Object.assign({}, base, { session: 'PL0K7Q', route: 'claude.cli', model: 'sonnet', cacheRead: true, cacheWrite: true, persona: false, followup: false }));
+          const n = askBody(Object.assign({}, base, { route: 'codex.cli', model: null }));
+          const e = askBody(Object.assign({}, base, { route: 'codex.cli', model: '' }));
+          const h = askBody(Object.assign({}, base, { intent: 'hunt' }));
+          return { d, hasRoute: 'route' in d.options, hasModel: 'model' in d.options, s, n: n.options, e: e.options, h, dkeys: Object.keys(d) };""")
+        self.assertEqual(r["d"]["options"], {"cache_read": False, "cache_write": False, "persona": True, "followup": True})
+        self.assertEqual((r["hasRoute"], r["hasModel"]), (False, False))
+        self.assertEqual(sorted(r["dkeys"]), ["ctx", "intent", "options", "text"])          # session 은 없으면 빼고, 본문 키는 서버 허용 키 안
+        self.assertEqual(r["d"]["text"], "경매장?")
+        self.assertEqual(r["s"]["options"], {"cache_read": True, "cache_write": True, "persona": False, "followup": False, "route": "claude.cli", "model": "sonnet"})
+        self.assertEqual(r["s"]["session"], "PL0K7Q")
+        self.assertEqual(r["n"]["model"], None)
+        self.assertEqual(r["e"]["model"], None)
+        self.assertEqual(r["e"]["route"], "codex.cli")
+        self.assertNotIn("text", r["h"])
+        self.assertEqual(r["h"]["intent"], "hunt")
+
+    PROV = """
+          const prov = { selection: { route: 'claude.cli', model: 'haiku' }, ready: true, setup: { needed: false, reason: null }, routes: [
+            { id: 'claude.oauth', label: 'Claude · 구독 로그인(OAuth)', selectable: true, status: { state: 'logged_in' }, gate: { passed: true, reason: null },
+              models: [{ id: 'claude-haiku-5-5', label: '빠름', default: true }, { id: 'claude-opus-5-5', label: '깊음', default: false }] },
+            { id: 'claude.cli', label: 'Claude · 로컬 CLI', selectable: true, status: { state: 'logged_in', version: '2.1.3' }, gate: { passed: true, reason: null },
+              models: [{ id: 'haiku', label: '빠름', default: true }, { id: 'sonnet', label: '표준', default: false }] },
+            { id: 'gemini.agy', label: 'Gemini · agy', selectable: false, status: { state: 'unknown' }, gate: { passed: false, reason: 'not_eligible' }, models: [{ id: null, label: 'CLI 기본', default: true }] },
+            { id: 'codex.cli', label: 'OpenAI · Codex', selectable: true, status: { state: 'logged_out' }, gate: { passed: false, reason: 'not_eligible' }, models: [{ id: null, label: 'CLI 기본', default: true }] },
+            { id: 'x.none', label: '없는 어댑터', selectable: false, status: { state: 'unavailable' }, gate: { passed: false, reason: 'adapter_missing' }, models: [] },
+            { id: 'x.out', label: '만료', selectable: false, status: { state: 'logged_in' }, gate: { passed: true, reason: null }, models: [] },
+          ] };
+          const ch = routeChoices(prov);
+          const by = (id) => ch.find((c) => c.id === id);"""
+
+    def test_route_choices_follow_selectable_and_show_reasons(self):
+        r = self._run(self.PROV + """
+          return {
+            en: ch.map((c) => [c.id, c.enabled]),
+            agy: by('gemini.agy').reason, codex: by('codex.cli').reason, none: by('x.none').reason, ok: by('claude.cli').reason, out: by('x.out').reason,
+            warnCodex: by('codex.cli').warn, warnOk: by('claude.cli').warn, warnAgy: by('gemini.agy').warn,
+            models: by('gemini.agy').models, def: defaultModel(by('claude.cli')), defNull: defaultModel(by('codex.cli')),
+          };""")
+        self.assertEqual(r["en"], [["claude.oauth", True], ["claude.cli", True], ["gemini.agy", False], ["codex.cli", True], ["x.none", False], ["x.out", False]])
+        self.assertEqual(r["ok"], "로그인됨")
+        self.assertEqual(r["agy"], "확인 안 됨 · 관문 전 · 고를 수 없음")
+        self.assertIn("관문 전(개발 시험으로 고를 수 있음)", r["codex"])                  # 관문 전이어도 서버가 selectable 을 주면 고른다
+        self.assertIn("로그아웃", r["codex"])
+        self.assertIn("이 빌드에는 연결 어댑터가 없음", r["none"])
+        self.assertTrue(r["out"].endswith("고를 수 없음"))
+        self.assertIn("거부할 수 있습니다", r["warnCodex"])                                 # 고를 수 있어도 로그아웃이면 경고
+        self.assertEqual((r["warnOk"], r["warnAgy"]), ("", ""))
+        self.assertEqual(r["models"], [{"id": None, "label": "CLI 기본", "def": True}])
+        self.assertEqual((r["def"], r["defNull"]), ("haiku", None))
+
+    def test_route_selection_falls_back_to_default(self):
+        r = self._run(self.PROV + """
+          return {
+            keep: routeSelection(ch, 'claude.cli', 'sonnet'), badModel: routeSelection(ch, 'claude.cli', 'nope'), noModel: routeSelection(ch, 'claude.oauth', null),
+            disabled: routeSelection(ch, 'gemini.agy', null), unknown: routeSelection(ch, 'nope', 'x'), empty: routeSelection(ch, '', 'sonnet'),
+            ungated: routeSelection(ch, 'codex.cli', null),
+            dflt: defaultRouteDetail(prov), none: defaultRouteDetail({ selection: { route: null } }), label: DEFAULT_ROUTE_LABEL,
+            exec: execText(prov, null), execNone: execText({ selection: { route: null } }, null), execCaps: execText(null, { executor: { route_id: 'fake', model: 'haiku', fake: true } }),
+            execNo: execText(null, null),
+            setup: setupText({ setup: { reason: 'logged_out' } }), setupUnk: setupText({ setup: { reason: 'zzz' } }),
+          };""")
+        self.assertEqual(r["keep"], {"route": "claude.cli", "model": "sonnet"})
+        self.assertEqual(r["badModel"], {"route": "claude.cli", "model": "haiku"})
+        self.assertEqual(r["noModel"], {"route": "claude.oauth", "model": "claude-haiku-5-5"})
+        for k in ("disabled", "unknown", "empty"):
+            self.assertEqual(r[k], {"route": "", "model": None}, k)                        # 고를 수 없는 경로는 기본 경로로
+        self.assertEqual(r["ungated"], {"route": "codex.cli", "model": None})
+        self.assertEqual(r["dflt"], "Claude · 로컬 CLI · 빠름")
+        self.assertEqual(r["none"], "설정에서 고른 경로가 없습니다")
+        self.assertEqual(r["label"], "기본 경로(설정에서 고른 경로)")
+        self.assertEqual(r["exec"], "실행: Claude · 로컬 CLI · 빠름(haiku) · 로그인됨")
+        self.assertEqual(r["execNone"], "실행: 선택한 경로 없음")
+        self.assertEqual(r["execCaps"], "실행: fake · haiku")
+        self.assertEqual(r["execNo"], "실행: 확인하지 못함")
+        self.assertIn("고른 경로에 로그인하지 않았습니다.", r["setup"])
+        self.assertIn("모델 경로가 준비되지 않았습니다.", r["setupUnk"])
+
+    def test_error_text_tables(self):
+        r = self._run("""
+          const a = askErrorText;
+          return {
+            route: a(400, { error: 'bad_query', field: 'options.route' }), model: a(400, { error: 'bad_query', field: 'options.model' }),
+            text: a(400, { error: 'bad_query', field: 'text' }), level: a(400, { error: 'bad_query', field: 'ctx.level' }), unk: a(400, { error: 'bad_query', field: 'zz' }),
+            paused: a(409, { error: 'paused' }), busy: a(409, { error: 'busy' }), full: a(409, { error: 'queue_full' }),
+            gate: a(409, { error: 'gate', gate: { passed: false, reason: 'not_eligible' } }), gate2: a(409, { error: 'gate' }),
+            rate: a(429, { error: 'rate_limited' }, '7'), rate0: a(429, null, null), big: a(413, null), mt: a(415, null),
+            tok: a(403, { error: 'bad_token' }), f403: a(403, { error: 'origin' }), h421: a(421, null), nf: a(404, { error: 'not found' }), internal: a(500, { error: 'internal' }),
+            msg: a(418, { message: '서버 문구' }), none: a(0, null),
+            rec: ['bad_query', 'slots', 'giveup', 'error_max_budget_usd', 'daily_budget', 'auth_required', 'weird', '', 'login_timeout'].map(recErrorText),
+            cancel: ['skipped', 'suppressed', 'finished', 'unknown', 'zz'].map(cancelText),
+          };""")
+        self.assertEqual(r["route"], "이 서비스는 질문마다 경로를 지정받지 못합니다. 실행 경로를 기본 경로로 두고 보내세요.")
+        self.assertEqual(r["route"], r["model"])
+        self.assertEqual(r["text"], "질문 형식이 올바르지 않습니다: 질문")
+        self.assertEqual(r["level"], "질문 형식이 올바르지 않습니다: 레벨")
+        self.assertEqual(r["unk"], "질문 형식이 올바르지 않습니다: zz")
+        self.assertIn("트레이에서 다시 시작", r["paused"])
+        self.assertIn("앞 질문이 아직 끝나지 않았습니다", r["busy"])
+        self.assertIn("대기 질문이 많습니다", r["full"])
+        self.assertEqual(r["gate"], "고른 경로의 관문을 통과하지 못했습니다: 관문 전")
+        self.assertEqual(r["gate2"], "고른 경로의 관문을 통과하지 못했습니다.")
+        self.assertEqual(r["rate"], "요청이 너무 잦습니다. 7초 뒤 다시 보내세요.")
+        self.assertEqual(r["rate0"], "요청이 너무 잦습니다. 잠시 뒤 다시 보내세요.")
+        self.assertIn("너무 깁니다", r["big"])
+        self.assertIn("415", r["mt"])
+        self.assertIn("토큰", r["tok"])
+        self.assertIn("403", r["f403"])
+        self.assertIn("421", r["h421"])
+        self.assertIn("playground 가 없습니다", r["nf"])
+        self.assertIn("서비스 로그", r["internal"])
+        self.assertEqual(r["msg"], "서버 문구")
+        self.assertEqual(r["none"], "보내지 못했습니다(연결 실패).")
+        bq, slots, giveup, budget, daily, auth, weird, empty, lt = r["rec"]
+        self.assertNotIn("애드온", bq)                                                     # B6
+        self.assertIn("질문 형식이 올바르지 않아", bq)
+        self.assertIn("playground 에는 해당 없는", slots)                                   # B7
+        self.assertNotIn("게임이 답을 받을", slots)
+        self.assertIn("취소됨", giveup)
+        self.assertIn("요청당 예산", budget)                                               # 부분 일치
+        self.assertIn("오늘 쓸 수 있는 예산", daily)
+        self.assertIn("로그인이 필요합니다", auth)
+        self.assertEqual((weird, empty), ("오류(weird)", ""))
+        self.assertIn("로그인 시간이 지나", lt)                                                # login_timeout 이 부분 일치 timeout 보다 먼저 걸린다
+        self.assertEqual(r["cancel"][0], "취소했습니다. 조사를 시작하기 전이라 비용이 들지 않았습니다.")
+        self.assertEqual(r["cancel"][1], "취소했습니다. 이미 시작한 조사는 끝날 때까지 돌고 결과는 보이지 않습니다.")
+        self.assertIn("이미 끝난 질문", r["cancel"][2])
+        self.assertIn("취소할 수 없습니다", r["cancel"][3])
+        self.assertIn("(zz)", r["cancel"][4])
+
+    def test_turn_events_and_answer_flags(self):
+        r = self._run("""
+          const t = newTurn({ qid: 'PL0K7Q-001', session: 'PL0K7Q', status: 'queued', ctx_label: 'x', tools: [] }, { question: '질문', intent: 'ask', ctx: ctxDefaults(), routeText: '기본 경로' });
+          const o = {};
+          o.other = applyEvent(t, 'query', { qid: 'PL0K7Q-002', status: 'done' });
+          o.bad = [applyEvent(t, 'query', null), applyEvent(null, 'query', {}), applyEvent(t, 'zzz', { qid: t.qid })];
+          o.q = applyEvent(t, 'query', { qid: t.qid, status: 'running' }); o.s1 = t.status;
+          applyEvent(t, 'stage', { qid: t.qid, stage: 'research', tools: { wowdb: 2 } }); o.stage = [t.stage, t.tools];
+          applyEvent(t, 'progress', { qid: t.qid, stage: 'research', label: '웹 DB 조회', n: 1, ms: 5, facts: [{ text: '사실 A' }, { text: '사실 A' }, { text: '사실 B' }] }); o.facts = t.facts; o.prog = t.progress;
+          o.t3 = applyEvent(t, 'pg_trace', { qid: t.qid, seq: 3, type: 'tool_result' }); applyEvent(t, 'pg_trace', { qid: t.qid, seq: 1, type: 'init' });
+          o.dup = applyEvent(t, 'pg_trace', { qid: t.qid, seq: 3, type: 'tool_result' }); o.seqs = t.trace.map((e) => e.seq);
+          o.active1 = turnActive(t);
+          const ents = { 'q:7777': { ko: '디딤돌', n: 'Stepping' } };
+          applyEvent(t, 'answer', { qid: t.qid, status: 'done', lines: ['{q:7777} 진행', '{i:99} 모으기', '{m:센티넬 언덕@56.3,47.5}'], tools: { wowdb: 2 }, calls: [{ name: 'wowdb' }], entities: ents, cached: false });
+          o.done = [t.status, turnActive(t)]; o.noTool1 = noToolAnswer(t);
+          o.lines = turnRec(t).lines.map((l) => lineText(l, ents));
+          const u = newTurn({ qid: 'PL0K7Q-003', session: 'PL0K7Q', status: 'queued' }, { question: '', intent: 'hunt', ctx: null });
+          applyEvent(u, 'answer', { qid: u.qid, status: 'done', lines: ['a'], tools: {}, calls: [], cached: false }); o.noTool2 = noToolAnswer(u);
+          const v = newTurn({ qid: 'PL0K7Q-004', session: 'PL0K7Q', status: 'done' }, { question: '', intent: 'ask', ctx: null });
+          applyEvent(v, 'answer', { qid: v.qid, status: 'done', lines: ['a'], tools: {}, calls: [], cached: true }); o.noTool3 = noToolAnswer(v);
+          const w = newTurn({ qid: 'PL0K7Q-005', session: 'PL0K7Q', status: 'queued' }, { question: '', intent: 'ask', ctx: null });
+          applyEvent(w, 'query', { qid: w.qid, status: 'error', err: 'giveup' }); o.err = [w.status, w.err, noToolAnswer(w), turnActive(w)];
+          o.ids = [isPgQid('PL0K7Q-001'), isPgQid('PL0K7Q-1'), isPgQid('K7R4XQ-001'), isPgQid('PL0K7L-001'), isPgQid(null), isPgSession('PL0K7Q'), isPgSession('PL0K7Q-001')];
+          return o;""")
+        self.assertFalse(r["other"])
+        self.assertEqual(r["bad"], [False, False, False])
+        self.assertTrue(r["q"])
+        self.assertEqual(r["s1"], "running")
+        self.assertEqual(r["stage"], ["research", {"wowdb": 2}])
+        self.assertEqual(r["facts"], ["사실 A", "사실 B"])
+        self.assertEqual(r["prog"]["label"], "웹 DB 조회")
+        self.assertTrue(r["t3"])
+        self.assertFalse(r["dup"])
+        self.assertEqual(r["seqs"], [1, 3])
+        self.assertTrue(r["active1"])
+        self.assertEqual(r["done"], ["done", False])
+        self.assertFalse(r["noTool1"])
+        self.assertEqual(r["lines"], ["디딤돌 진행", "아이템 99 모으기", "센티넬 언덕 (56.3, 47.5)"])
+        self.assertTrue(r["noTool2"])                                                     # 도구를 쓰지 않은 답
+        self.assertFalse(r["noTool3"])                                                    # 캐시 적중은 해당 없음
+        self.assertEqual(r["err"], ["error", "giveup", False, False])
+        self.assertEqual(r["ids"], [True, False, False, False, False, True, False])
+
+    def test_send_block_rules(self):
+        r = self._run("""
+          const base = { noService: false, active: false, intent: 'ask', text: '질문', textMax: 200, ctxProblem: null, route: '', ready: true, setupText: '준비 안 됨', routeBlocked: '' };
+          const b = (o) => sendBlock(Object.assign({}, base, o));
+          return {
+            ok: b({}), noSvc: b({ noService: true, active: true }), active: b({ active: true }), empty: b({ text: '  ' }), emptyHunt: b({ intent: 'hunt', text: '' }),
+            long: b({ text: 'a'.repeat(201) }), edge: b({ text: 'a'.repeat(200) }), ctx: b({ ctxProblem: { message: '레벨 문제' } }),
+            notReady: b({ ready: false }), notReadyRoute: b({ ready: false, route: 'claude.cli' }), nullReady: b({ ready: null }),
+            routeBad: b({ route: 'claude.cli', routeBlocked: '쓸 수 없음' }), routeOkDefault: b({ route: '', routeBlocked: '쓸 수 없음' }),
+          };""")
+        self.assertEqual(r["ok"], "")
+        self.assertIn("playground 가 없습니다", r["noSvc"])                                  # 서비스 없음이 가장 먼저
+        self.assertIn("앞 질문이 끝나기를", r["active"])
+        self.assertEqual((r["empty"], r["emptyHunt"], r["edge"]), ("", "", ""))
+        self.assertEqual(r["long"], "질문은 200자까지입니다.")
+        self.assertEqual(r["ctx"], "레벨 문제")
+        self.assertIn("준비 안 됨", r["notReady"])                                          # 기본 경로가 준비 안 됨이면 막는다
+        self.assertEqual(r["notReadyRoute"], "")                                           # 경로를 지정하면 기본 경로 준비 여부는 상관없다
+        self.assertEqual(r["nullReady"], "")                                               # 상태를 모르면(404) 막지 않는다
+        self.assertEqual(r["routeBad"], "쓸 수 없음")
+        self.assertEqual(r["routeOkDefault"], "")
+
+    def test_trace_values(self):
+        r = self._run("""
+          const d = { stages: [{ name: 'queued', t: 0 }, { name: 'research', t: 0.8 }, { name: 'compose', t: 2.3 }, { name: 'done', t: 2.9 }],
+            marks: { compose: 2.3, exec: 0.8, first: 2.0, zz: 'x' },
+            calls: [{ name: 'mcp__wowdb__search', tier: 'deep', t0: 0.8, t1: 1.3, ok: true, bytes: 1840 }, { name: 'WebSearch', t0: 1.7, t1: 2.3, ok: false }, { name: 'mcp__wowwiki__find', t0: 2.0, t1: null, ok: null }, { name: 'wowdb', pf: true, t0: 0.1, t1: 0.2, ok: true }],
+            timing: { usage: { input_tokens: 10, output_tokens: 5 } }, ms: 2900, cost_usd: 0.0132 };
+          return { bars: stageBars(d), marks: markRows(d), calls: callRows(d), usage: usageRows(d), noUsage: usageRows({ cost_usd: 0 }), unknownCost: usageRows({ cost_unknown: true }),
+            ev: eventLine({ seq: 3, type: 'tool_result', name: 'mcp__wowdb__search', ok: true, bytes: 1840, tier: 'deep', ms: 1500 }), none: stageBars(null), toolsDot: toolLabel('wowdb.search') };""")
+        self.assertEqual([b["name"] for b in r["bars"]], ["접수", "조사 중", "답변 작성 중", "완료"])
+        self.assertEqual([round(b["dur"], 1) for b in r["bars"]], [0.8, 1.5, 0.6, 0])
+        self.assertEqual([m["name"] for m in r["marks"]], ["실행 시작", "첫 출력", "답 작성 시작"])
+        self.assertEqual([(c["name"], c["state"]) for c in r["calls"]], [("웹 DB", "성공"), ("웹 검색", "실패"), ("위키", "진행 중"), ("웹 DB", "성공")])
+        self.assertTrue(r["calls"][3]["prefetch"])
+        self.assertEqual(r["usage"], [["입력 토큰", "10"], ["출력 토큰", "5"], ["비용", "$0.0132"], ["걸린 시간", "2.9초"]])
+        self.assertEqual(r["noUsage"][0][0], "토큰")
+        self.assertEqual(r["unknownCost"][-1], ["비용", "알 수 없음"])
+        self.assertEqual(r["ev"], "#3 tool_result [deep] 웹 DB 성공 1840B 1.5초")
+        self.assertEqual(r["none"], [])
+        self.assertEqual(r["toolsDot"], "웹 DB")
 
 
 if __name__ == "__main__":
