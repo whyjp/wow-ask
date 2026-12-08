@@ -940,6 +940,21 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertEqual((r["other"], r["empty"], r["nobody"]), ("error", "error", "web"))
         self.assertEqual(r["give"], ["기다리는 시간이 지났습니다. 터미널에서 마친 뒤 `연결 확인`을 누르세요.", "기다리는 시간이 지났습니다. 다시 로그인하세요.", "", ""])
 
+    def test_provider_icons_are_the_vendor_logo_files(self):
+        """경로의 공급사 값마다 로고 파일을 쓰고, 모르는 값은 글자 아이콘으로 둔다. 로고 파일은 스크립트·외부 참조 없는 SVG 다."""
+        r = self._run(["p:rows", "p:loginflow"], """
+          return { a: logoFor('anthropic'), o: logoFor('openai'), g: logoFor('google'), none: logoFor('x'), proto: logoFor('constructor'), nul: logoFor(null) };""")
+        self.assertEqual((r["a"], r["o"], r["g"]), ("logo-claude.svg", "logo-openai.svg", "logo-gemini.svg"))
+        self.assertEqual((r["none"], r["proto"], r["nul"]), (None, None, None))
+        for name in (r["a"], r["o"], r["g"]):
+            svg = (Path(__file__).resolve().parent / "dashboard" / name).read_text(encoding="utf-8")
+            self.assertTrue(svg.lstrip().startswith("<svg"), name)
+            for bad in ("<script", "javascript:", "http://", "https://", "<image", "onload", "<foreignObject", "style="):
+                if bad == "http://":      # xmlns 선언 하나만 허용
+                    self.assertEqual(svg.count(bad), 1, name)
+                else:
+                    self.assertNotIn(bad, svg, (name, bad))
+
     def test_poll_login_takes_the_auth_url_that_appears_later(self):
         """login_state 응답의 url 을 진행 흐름이 받는다(시작 응답에는 null 이었다가 나중에 나온 주소). https 가 아니면 이전 값을 둔다."""
         r = self._run(["p:rows", "p:loginflow"], """

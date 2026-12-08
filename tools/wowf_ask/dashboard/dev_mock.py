@@ -32,7 +32,8 @@ MOCK_TOKEN = "dev-mock-token"             # 개발용 고정 토큰(실서버는
 
 HERE = Path(__file__).resolve().parent
 CSS = HERE.parents[2] / "css"   # 와스크 CSS 원천(실서버 dashboard_server.CSS_DIR 과 같은 폴더)
-STATIC = {"app.js": "text/javascript; charset=utf-8", "providers.js": "text/javascript; charset=utf-8", "wask-icon.svg": "image/svg+xml", "wask-icon-horde.svg": "image/svg+xml"}
+STATIC = {"app.js": "text/javascript; charset=utf-8", "providers.js": "text/javascript; charset=utf-8", "wask-icon.svg": "image/svg+xml", "wask-icon-horde.svg": "image/svg+xml",
+          "logo-claude.svg": "image/svg+xml", "logo-openai.svg": "image/svg+xml", "logo-gemini.svg": "image/svg+xml"}
 CSS_FILES = ("fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "faction-horde.css")
 RACE_OVERRIDE = ""      # --race Orc 처럼 raceFile 토큰으로 질문 상세의 race 를 덮어쓴다(종족 자동 판별 확인용)
 FACTION_OVERRIDE = ""   # --faction Horde|Alliance 로 모든 가짜 질문 상세의 faction 을 덮어쓴다(진영 색 자동 확인용)

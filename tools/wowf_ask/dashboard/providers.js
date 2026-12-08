@@ -587,6 +587,11 @@
   function polledUrl(prev, body) {
     return safeHttpsUrl(body && body.url) || prev || '';
   }
+  // 공급사 로고 파일(경로의 provider 값 → dashboard/ 의 SVG). 모르는 값은 null 이라 글자 아이콘으로 그린다
+  const LOGOS = { anthropic: 'logo-claude.svg', openai: 'logo-openai.svg', google: 'logo-gemini.svg' };
+  function logoFor(provider) {
+    return Object.prototype.hasOwnProperty.call(LOGOS, provider) ? LOGOS[provider] : null;
+  }
   // @pure-end loginflow
 
   const activeId = () => (P.data && P.data.selection ? P.data.selection.route : null);
@@ -598,7 +603,10 @@
     return arr(r.badges).filter((b) => BADGE[b]).map((b) => h('span', { class: `pv-badge ${BADGE[b][1]}`, title: BADGE[b][2], text: BADGE[b][0] }));
   }
   function icon(r) {
-    return h('span', { class: `pv-ic pv-ic-${str(r.provider).replace(/[^a-z]/g, '')}`, 'aria-hidden': 'true', text: str(r.label).trim().charAt(0).toUpperCase() });
+    const file = logoFor(r.provider);
+    const cls = `pv-ic pv-ic-${str(r.provider).replace(/[^a-z]/g, '')}`;
+    if (!file) return h('span', { class: cls, 'aria-hidden': 'true', text: str(r.label).trim().charAt(0).toUpperCase() });
+    return h('span', { class: `${cls} pv-ic-logo`, 'aria-hidden': 'true' }, h('img', { class: 'pv-ic-img', src: `/static/${file}`, alt: '', width: 20, height: 20 }));
   }
   function modelRow(r) {
     const models = arr(r.models);

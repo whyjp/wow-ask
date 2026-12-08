@@ -44,6 +44,9 @@
 .pv-ic-anthropic { color: var(--warn); }
 .pv-ic-google { color: var(--mid); }
 .pv-ic-openai { color: var(--high); }
+.pv-ic-logo { background: #fff; }
+.pv-ic-img { display: block; width: 20px; height: 20px; }
+.pv-ai .pv-ic-img { width: 18px; height: 18px; }
 .pv-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pv-id p { margin: 0; }
 .pv-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
