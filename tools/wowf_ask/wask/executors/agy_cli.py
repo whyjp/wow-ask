@@ -42,6 +42,8 @@ from pathlib import Path
 from wask.executors.base import Capabilities, ErrorInfo, RunResult
 from wask.executors.claude_cli import kill_tree
 
+_CREATE_NO_WINDOW = 0x08000000
+
 CLI = "agy"                                  # popen 의 argv[0]. 생성 래퍼가 찾은 실행 파일 경로로 바꾼다
 PRINT_TIMEOUT_S = 180                        # `--print-timeout`(서비스의 기본 질의 한도와 같다) [설계 판단]
 CHECK_PRINT_TIMEOUT_S = 60                   # 연결 확인 호출의 한도 [관찰: 30초에 한 번 시간 초과, 60초에는 성공]
@@ -411,9 +413,10 @@ class AgyCliExecutor:
         clock = self.clock
         t0 = clock()
         argv = prepare(req, run_dir)
+        kw = {"creationflags": _CREATE_NO_WINDOW} if os.name == "nt" else {}   # 콘솔 앱이라 플래그가 없으면 질의마다 창이 뜬다
         try:
             proc = self.popen(argv, cwd=run_dir, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              text=True, encoding="utf-8", errors="replace")
+                              text=True, encoding="utf-8", errors="replace", **kw)
         except FileNotFoundError as e:           # 생성 래퍼의 거부(SpawnRefused.code)나 실행 파일 없음
             code = getattr(e, "code", None)
             return RunResult("error", ErrorInfo("not_found", code if isinstance(code, str) and code else "cli_missing"))

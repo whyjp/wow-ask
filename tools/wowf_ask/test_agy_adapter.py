@@ -321,6 +321,21 @@ class ExecutorRunTest(unittest.TestCase):
         self.assertIsNotNone(res.extras["timing"]["init_ms"])                                  # init 줄을 읽었다
         self.assertIsNotNone(res.extras["timing"]["result_ms"])
 
+    @unittest.skipUnless(os.name == "nt", "창 없음 플래그는 Windows 에서만 의미가 있다")
+    def test_query_process_is_spawned_without_a_console_window(self):
+        rig = Rig(self, "ok")
+        seen = []
+
+        def popen(*a, **kw):
+            seen.append(kw.get("creationflags", 0))
+            return rig.auth.popen(*a, **kw)
+
+        ex = AgyCliExecutor(popen)
+        res = ex.run(rig.req(), lambda e: None, CancelToken())
+        self.assertEqual(res.end, "completed")
+        self.assertEqual(len(seen), 1)
+        self.assertTrue(seen[0] & 0x08000000, "agy 는 콘솔 앱이라 CREATE_NO_WINDOW 없이 띄우면 질의마다 창이 뜬다")
+
     def test_run_uses_a_fresh_empty_folder_and_the_safety_flags(self):
         rig = Rig(self, "ok", env={**os.environ, "ANTHROPIC_API_KEY": SENTINEL, "GEMINI_API_KEY": SENTINEL, "OPENAI_API_KEY": SENTINEL})
         servers = (McpServer("wowlocal", command="py", args=("a",)),)
