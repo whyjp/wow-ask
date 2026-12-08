@@ -147,6 +147,12 @@ E["트레이 아이콘 pystray, 앱 창 pywebview"] = "Tray icon (pystray), app 
 E["LGPL-3.0 외 MIT"] = "LGPL-3.0 and MIT"
 E["동봉 안 함, LGPL 전문 동봉, 교체 가능"] = "Not bundled; LGPL full text included; replaceable"
 E["트레이 아이콘은 pystray(LGPL-3.0)를 씁니다. pystray 는 와스크에 들어 있지 않고 설치할 때 PyPI 에서 받으며, 사용자는 다른 버전으로 바꿀 수 있습니다. LGPL-3.0 전문은 저장소의 LICENSE-LGPL-3.0 에 있습니다. 앱 창은 pywebview(BSD-3-Clause)를 쓰고 따라오는 패키지는 MIT·BSD·PSF 계열입니다."] = "The tray icon uses pystray (LGPL-3.0). pystray is not included in Wask; it is downloaded from PyPI at install time, and users can replace it with another version. The full LGPL-3.0 text is in LICENSE-LGPL-3.0 in the repository. The app window uses pywebview (BSD-3-Clause), and the packages it brings along are MIT, BSD or PSF family."
+-- vendor-logos
+E["공급사 로고"] = "Provider logos"
+E["모델 선택 화면의 경로 표시"] = "Route marks on the model selection screen"
+E["MIT, 상표는 각 사"] = "MIT; trademarks belong to each company"
+E["경로 표시용, 제휴 아님"] = "Used only to mark routes; not affiliated"
+E["모델 선택 화면의 연결 경로 행은 Claude, OpenAI, Gemini 로고로 공급사를 알려 줍니다. 그림 파일은 lobe-icons 의 정적 SVG(MIT)이고, 각 로고는 해당 공급사의 상표이며 와스크는 그 공급사와 제휴하지 않았습니다."] = "Rows on the model selection screen use the Claude, OpenAI and Gemini logos to show which provider a route belongs to. The image files are static SVGs from lobe-icons (MIT); each logo is a trademark of its provider, and Wask is not affiliated with any of them."
 -- wowf-io
 E["wowf.io (비공식 팬 사이트)"] = "wowf.io (unofficial fan site)"
 E["질문 단위 조회, 위키 포에버 차이 출처"] = "Per-question lookups; source for wiki Forever differences"

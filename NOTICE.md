@@ -216,6 +216,7 @@ SOFTWARE.
 - 대시보드의 연결 경로 행은 Claude, OpenAI, Gemini 의 로고를 경로가 어느 공급사 것인지 알려 주는 표시로만 쓴다. 각 로고는 해당 공급사(Anthropic, OpenAI, Google)의 상표이고 와스크는 그 공급사와 제휴하지 않았다.
 - 출처: lobe-icons 의 정적 SVG(`@lobehub/icons-static-svg` 1.107.0, MIT, https://github.com/lobehub/lobe-icons). 파일은 `tools/wowf_ask/dashboard/logo-claude.svg`, `logo-openai.svg`, `logo-gemini.svg` 이고 크기 속성과 인라인 스타일만 정리했다(확인일 2026-12-08).
 - 로고 파일은 와스크 CSS 패키지(`css/`, MIT)에 넣지 않았다. CSS 만 따로 가져다 써도 공급사 로고는 따라가지 않는다. 상표 사용 조건은 각 공급사의 브랜드 지침을 따른다 `[미검증: 배포 전 각 지침 확인]`.
+- 라이선스: 로고 그림 MIT, 상표는 각 공급사
 
 ## 실행 의존성
 
