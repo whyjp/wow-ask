@@ -1136,11 +1136,19 @@ def prov_connect():
 
 
 def _mock_resolve(route_id, tier):
-    """모의 단계 해석(실제는 제공자 목록으로 푼다). 별칭형은 그대로, 목록형은 예시 이름, 기본 단계는 제공자 기본."""
-    if tier == "default" or not _ctiers.tiered(route_id):
+    """모의 단계 해석(실제는 제공자 목록으로 푼다). 별칭형은 그대로, 목록형은 예시 이름, 기본 단계는 제공자 기본.
+    모델이 필수인 경로(claude.oauth)는 어댑터가 없으면(상태 unavailable) 풀지 못한 것으로 둔다(unresolved)."""
+    rule = _ctiers.RULES.get(route_id)
+    if rule is None:
         return _ctiers.Resolution(None, None, _ctiers.SRC_DEFAULT)
-    if _ctiers.RULES[route_id].aliases:
-        al = _ctiers.RULES[route_id].aliases[tier]
+    if rule.requires_model and PROV["status"][route_id]["state"] == "unavailable":
+        return _ctiers.Resolution(None, None, _ctiers.SRC_UNRESOLVED)
+    if tier == "default":
+        if not rule.default_tier:
+            return _ctiers.Resolution(None, None, _ctiers.SRC_DEFAULT)
+        tier = rule.default_tier
+    if rule.aliases:
+        al = rule.aliases[tier]
         return _ctiers.Resolution(al, al, _ctiers.SRC_ALIAS)
     return _ctiers.Resolution(f"mock-{route_id}-{tier}", f"예시 모델 ({tier})", _ctiers.SRC_LIVE)
 

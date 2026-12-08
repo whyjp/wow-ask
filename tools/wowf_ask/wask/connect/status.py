@@ -64,6 +64,9 @@ class BaseAuth:
       succeeded, failed, cancelled, timeout.
     - login_code(login_id, code) -> {"state": "exchanging"}. login_cancel(login_id) -> {"state": "cancelled"}.
     - logout() -> oauth {"revoked": bool|None, "deleted": bool}, CLI {"kind": "terminal", "command": str}.
+    - list_models(timeout) -> str | None. API 로 모델 목록을 받는 Route(`model_tiers.Rule.fetch == "api"`, claude.oauth)만 채운다: 저장된 자격 증명으로
+      Models API(`GET /v1/models`)를 불러 응답 본문(JSON 문자열)을 돌려주고, 못 받으면 None. 토큰·요청 헤더를 로그·예외 문구·반환값에 넣지 않는다
+      (모델 id·표시명·출시 시각만 `model_cache.json` 에 저장된다). 기본은 None(조회하지 않는다).
     """
     route_id: str = ""
 
@@ -91,6 +94,9 @@ class BaseAuth:
     def in_progress(self) -> bool:
         """로그인 흐름이 진행 중인가(카드의 login.in_progress)."""
         return False
+
+    def list_models(self, timeout: float) -> str | None:
+        return None
 
 
 class StatusCache:

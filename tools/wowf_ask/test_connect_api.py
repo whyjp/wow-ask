@@ -23,7 +23,6 @@ from wask.connect import notices, selection  # noqa: E402
 from wask.connect.api import ConnectApi  # noqa: E402
 from wask.connect.errors import ConnectError  # noqa: E402
 from wask.connect.runtime import ConnectRuntime  # noqa: E402
-from wask.connect.model_directory import ModelDirectory  # noqa: E402
 from wask.connect.status import BaseAuth, RouteStatus  # noqa: E402
 from wask.settings_store import SettingsStore  # noqa: E402
 from test_write_security import CASES, StubSvc, no_cors, request  # noqa: E402
@@ -100,7 +99,7 @@ class Env:
         self.srv.settings = self.store
         self.srv.audit = AuditLog(self.tmp / "audit.jsonl")
         self.srv.guard.limiter = wg.RateLimiter(__import__("time").monotonic)
-        self.rt = ConnectRuntime(self.store, None, cache_route=sv.cache_route, environ={}, runner=tc.GuardRunner(), model_dir=ModelDirectory(None))
+        self.rt = ConnectRuntime(self.store, None, cache_route=sv.cache_route, environ={}, runner=tc.GuardRunner(), model_dir=tc.oauth_dir())
         self.rt.poll_max_s = 0          # 터미널 로그인 뒤 폴링 스레드를 띄우지 않는다(공유 기록 FakeAuth.calls 가 다른 사례로 새지 않게)
         for rid in ("claude.cli", "claude.oauth"):
             a = FakeAuth(self.rt.ctx)
@@ -265,7 +264,7 @@ class ProviderApiTest(unittest.TestCase):
         self.assertEqual((code, out["rev"], out["ack"]["version"]), (200, 1, RISK_V))
         self.assertEqual(e.post("/api/providers/select", {"route": "claude.oauth", "model": None, "rev": 0})[1]["error"], "rev_conflict")
         code, out = e.post("/api/providers/select", {"route": "claude.oauth", "model": None, "rev": 1})
-        self.assertEqual((code, out["selection"], out["rev"]), (200, {"route": "claude.oauth", "model": "claude-haiku-5-5"}, 2))
+        self.assertEqual((code, out["selection"], out["rev"]), (200, {"route": "claude.oauth", "model": "default"}, 2))
         self.assertEqual(e.store.snapshot()["default_provider"], "claude")
         for body, want in (({"route": "claude.cli", "model": "gpt", "rev": 2}, (422, "invalid")),
                            ({"route": "nope.x", "model": None, "rev": 2}, (422, "invalid")),
@@ -280,7 +279,7 @@ class ProviderApiTest(unittest.TestCase):
         rows = e.audit_rows()
         self.assertIn(("provider_select", "ok", "claude.oauth"), [(r["action"], r["result"], r.get("provider")) for r in rows])
         text = (e.tmp / "audit.jsonl").read_text(encoding="utf-8")
-        for value in ("claude-haiku-5-5", RISK_V):
+        for value in ("default", RISK_V):
             self.assertNotIn(value, text)                     # 값은 감사에 남지 않는다(이름만)
 
     def test_ack_on_read_only_store_is_500(self):

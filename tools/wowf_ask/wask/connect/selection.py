@@ -1,6 +1,6 @@
 """설정 `selection` 의 검증과 선택 적용(docs/36e 2.6).
 
-`selection = {"route": Route id | None, "models": {Route id: 모델 단계 id}}`(단계는 `default`·`light`·`medium`·`high`, 고정 표 Route 만 모델 id). 경로를 바꿨다가 돌아와도 고른 모델을 기억한다.
+`selection = {"route": Route id | None, "models": {Route id: 모델 단계 id}}`(단계는 `default`·`light`·`medium`·`high`). 경로를 바꿨다가 돌아와도 고른 모델을 기억한다.
 `normalize` 는 설정 저장소에 주입하는 검증기다(저장소는 connect 를 import 하지 않는다). 선택은 `POST /api/providers/select`
 한 길로만 바뀐다(A-30): `apply` 가 Gate 의 선택 시점 검사를 지난 뒤 `selection` 과 `default_provider` 를 한 번에 쓴다.
 """
