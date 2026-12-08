@@ -141,9 +141,9 @@ class SpillReplayTest(unittest.TestCase):
         self.assertEqual((end["body"], end["body_kind"]), (BODY, "full"))
         self.assertFalse(next(e for e in events if e["type"] == "final")["is_error"])
 
-    def feed_until_spill_done(self, h, pr):
+    def feed_until_spill_done(self, h, pr, edit=None):
         """정본 줄을 넘긴 단계의 DONE 줄까지 넣는다. → (그 DONE 줄이 낸 도구 이벤트, 남은 줄)."""
-        lines = h.lines()
+        lines = h.lines(edit)
         for k, d in enumerate(lines):
             got = pr.feed(d)
             su = d.get("step_update") or {}
@@ -161,6 +161,19 @@ class SpillReplayTest(unittest.TestCase):
         evs = [e for d in rest if agy_cli.event_kind(d) != "result" for e in pr.feed(d)] + pr.flush()
         self.assertEqual(ends(evs), [], "같은 도구 끝을 두 번 내지 않는다")
         self.assertIsNone(pr.violation, "모델의 그 파일 읽기는 계속 허용된다")
+
+    def test_an_already_written_file_of_a_failed_step_ends_the_tool_as_failed(self):
+        h = Home(self)
+        h.spill()
+
+        def failed(d):
+            su = d.get("step_update")
+            if su and str(su.get("step_index")) == SPILL_SID and su.get("state") == "DONE":
+                su["state"] = "ERROR"
+            return d
+        pr = RawEventParser(agy_cli.allowed_names(("WebFetch",)), web_fetch=True, spill_root=h.root)
+        got, _rest = self.feed_until_spill_done(h, pr, failed)
+        self.assertEqual([(e["ok"], e["body"]) for e in ends(got)], [(False, BODY)])
 
     def test_a_file_written_after_the_done_line_is_read_on_the_next_line(self):
         h = Home(self)
