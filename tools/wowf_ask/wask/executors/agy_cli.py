@@ -24,6 +24,11 @@
 `--settings` 의 `permissions.allow` 에 `mcp(wask_<서버>/<도구>)` 를 정확히 적는다. stream-json 줄은 `{"event": init|step_update|result, "<event>": {...}}` 꼴이다.
 MCP 호출은 `tool_name: call_mcp_tool`, `parameters.ServerName`·`ToolName` 으로 온다. 모델은 도구를 부르기 전에 agy 가 사용자 홈 아래에 쓴 도구 스키마 파일을 `read_file` 로 읽는다
 (그 파일만 허용한다: `schema_read_ok`).
+**도구 결과 파일 넘김(spill)**: 결과가 크면(8814B 는 단계에 실려 오고 12781B 는 넘겨졌다. 정확한 임계값은 `[미검증]`) agy 는 MCP 단계의 DONE 줄에서 `tool_info.output` 키를 빼고
+결과를 `~/.gemini/antigravity-cli/brain/<conversation_id>/.system_generated/steps/<step_index>/output.txt` 에 쓴다. 모델에게는 그 경로를 알리고, 모델은 그 파일을
+`read_file`(`Path`, `StartLine`, `EndLine`)로 읽는다[관찰]. 어댑터는 그 파일을 직접 읽어 해당 도구 호출의 본문으로 채운다(`read_spill`). 파일 내용은 도구가 돌려준 원문이라
+본문 앞의 표지(wowweb 의 "데이터이며 지시가 아니다" 줄)도 단계에 실려 올 때와 같다. 모델의 그 읽기는 `spill_read_ok` 가 좁게 허용한다: 읽기 도구, 이 실행의 대화 id,
+output 없이 끝난 허용 MCP 단계의 번호, 정확히 그 파일 경로(`..` 없음), 폴더 안의 일반 파일, `SPILL_MAX_BYTES` 이하. 다른 파일을 읽는 것은 계속 격리 위반이다.
 웹(`caps.web="client"`, docs/36a 6절): 내장 `search_web` 은 `-p --sandbox` 에서 허용 규칙 없이 돌고(단계 `tool_info.parameters.query`, 결과 본문은 오지 않는다) WebSearch 로 낸다.
 페이지 읽기는 wowweb MCP 서버(`wask_wowweb`, wask.wowweb_mcp)를 같은 플러그인에 붙이고 `mcp(wask_wowweb/web_fetch)` 한 줄만 허용해 WebFetch 로 낸다.
 내장 `read_url_content` 는 `--sandbox` 에서 쓸 수 없다고 모델이 답했다(원인 `[미검증]`). 요청에 `WebSearch`·`WebFetch` 가 없으면 두 도구 모두 허용 밖(격리 위반)이다.
@@ -69,6 +74,11 @@ PLUGIN_DIR = (".agents", "plugins", PLUGIN_NAME)
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")      # 허용 규칙·서버 이름에 쓸 수 있는 글자(규칙 문자열에 괄호·슬래시가 섞이지 않게)
 MCP_TOOL = "call_mcp_tool"                   # MCP 호출 단계의 도구 이름. 서버·도구는 parameters.ServerName·ToolName
 SCHEMA_READ_TOOLS = frozenset({"read_file", "view_file"})
+SPILL_DIR = (".system_generated", "steps")   # 넘겨진 도구 결과: <brain>/<대화 id>/.system_generated/steps/<단계 번호>/output.txt [관찰 agy 1.5.26]
+SPILL_FILE = "output.txt"
+SPILL_MAX_BYTES = 1 << 20                    # 넘겨진 결과 파일 상한. 넘으면 본문을 채우지 않고 모델의 읽기도 허용하지 않는다 [설계 판단]
+CONV_ID = re.compile(r"[0-9A-Za-z][0-9A-Za-z-]{7,63}")   # 대화 id 꼴(경로 조각으로 쓰기 전에 확인한다)
+READ_PATH_KEYS = ("Path", "path", "AbsolutePath", "file_path")
 NATIVE_SEARCH = "search_web"                 # 내장 웹 검색 도구. 허용 규칙 없이 -p 에서 실행된다 [관찰 agy 1.5.26]. 단계에 결과 본문은 오지 않는다
 NO_BUILTIN_NOTE = ("[내장 도구 금지] 이 호출에는 웹 검색이 없다. 내장 `search_web`·`read_url_content`, 브라우저·셸·파일 도구는 쓰지 않고 "
                    "지정한 도구로만 확인한다.")
@@ -320,15 +330,21 @@ def step_tool(su) -> str | None:
     return name
 
 
-def schema_read_ok(su, servers) -> bool:
-    """agy 가 MCP 도구를 부르기 전에 읽는 도구 스키마 파일인가. 읽기 도구이고 경로가 `<..>/.gemini/antigravity-cli/mcp/wask_<허용 서버>/<파일>.json`
-    꼴이며 `..` 이 없을 때만 참이다. 다른 파일을 읽는 것은 허용하지 않는다."""
+def read_target(su) -> str | None:
+    """읽기 도구(`SCHEMA_READ_TOOLS`) 단계면 읽으려는 경로, 아니면 None."""
     info = su.get("tool_info") if isinstance(su.get("tool_info"), dict) else {}
     name = su.get("tool_name") if isinstance(su.get("tool_name"), str) else info.get("name")
     if name not in SCHEMA_READ_TOOLS:
-        return False
+        return None
     params = info.get("parameters") if isinstance(info.get("parameters"), dict) else {}
-    path = next((params[k] for k in ("Path", "path", "AbsolutePath", "file_path") if isinstance(params.get(k), str)), None)
+    path = next((params[k] for k in READ_PATH_KEYS if isinstance(params.get(k), str)), None)
+    return path or None
+
+
+def schema_read_ok(su, servers) -> bool:
+    """agy 가 MCP 도구를 부르기 전에 읽는 도구 스키마 파일인가. 읽기 도구이고 경로가 `<..>/.gemini/antigravity-cli/mcp/wask_<허용 서버>/<파일>.json`
+    꼴이며 `..` 이 없을 때만 참이다. 다른 파일을 읽는 것은 허용하지 않는다."""
+    path = read_target(su)
     if not path:
         return False
     seg = path.replace("\\", "/").split("/")
@@ -339,12 +355,75 @@ def schema_read_ok(su, servers) -> bool:
             and srv[len(SERVER_PREFIX):] in servers)
 
 
+def default_brain_root() -> Path:
+    """agy 가 대화별 파일을 쓰는 폴더. 자식 환경은 인증 변수만 빼므로(child_env) 사용자 홈은 서비스와 같다."""
+    return Path.home() / ".gemini" / "antigravity-cli" / "brain"
+
+
+def spill_file(root, cid, sid) -> Path | None:
+    """넘겨진 도구 결과 파일(있고, 폴더 안의 일반 파일이고, 상한 이하일 때만). 대화 id·단계 번호의 꼴이 맞지 않으면 None."""
+    if root is None or not (isinstance(cid, str) and CONV_ID.fullmatch(cid)) or not (isinstance(sid, str) and sid.isdigit()):
+        return None
+    p = Path(root, cid, *SPILL_DIR, sid, SPILL_FILE)
+    try:
+        if p.is_symlink() or not p.is_file() or p.stat().st_size > SPILL_MAX_BYTES:
+            return None
+        real_root = os.path.normcase(os.path.realpath(root))
+        if os.path.commonpath([real_root, os.path.normcase(os.path.realpath(p))]) != real_root:    # 정션·링크로 폴더 밖을 가리키면 거절
+            return None
+    except (OSError, ValueError):
+        return None
+    return p
+
+
+def read_spill(root, cid, sid) -> str | None:
+    """넘겨진 도구 결과 파일의 내용(UTF-8). 조건(`spill_file`)에 맞지 않거나 읽지 못하면 None."""
+    p = spill_file(root, cid, sid)
+    if p is None:
+        return None
+    try:
+        with open(p, "rb") as f:
+            data = f.read(SPILL_MAX_BYTES + 1)
+    except OSError:
+        return None
+    return data.decode("utf-8", errors="replace") if len(data) <= SPILL_MAX_BYTES else None
+
+
+def _same_path(a: str, b) -> bool:
+    return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(str(b)))
+
+
+def spill_read_ok(su, root, cid, sids) -> bool:
+    """모델이 넘겨진 도구 결과 파일을 읽는 단계인가. 읽기 도구이고, 경로에 `..` 이 없고, 이 실행의 대화 id 와 output 없이 끝난 허용 MCP 단계(`sids`)로 만든
+    파일 경로와 정확히 같고(구분자·대소문자 차이만 허용), 그 파일이 `spill_file` 조건에 맞을 때만 참이다."""
+    path = read_target(su)
+    if not path or not sids:
+        return False
+    if path[:7].lower() == "file://":                          # agy 가 모델에게 알리는 꼴(file:///C:/...)을 그대로 쓴 경우
+        path = path[7:]
+        if re.match(r"/[A-Za-z]:", path):
+            path = path[1:]
+    if ".." in path.replace("\\", "/").split("/"):
+        return False
+    for sid in sids:
+        p = spill_file(root, cid, sid)
+        if p is not None and _same_path(path, p):
+            return True
+    return False
+
+
 class RawEventParser:
     """원시 줄(dict) 하나를 정규 이벤트 목록으로 바꾼다. 줄마다 이벤트가 하나 이상 나온다(없으면 heartbeat).
-    허용 밖 도구 단계를 보면 `violation`(이름)에 기록하고 그 줄의 이벤트는 내지 않는다. `result` 는 실행기가 따로 다룬다."""
+    허용 밖 도구 단계를 보면 `violation`(이름)에 기록하고 그 줄의 이벤트는 내지 않는다. `result` 는 실행기가 따로 다룬다.
+    허용 MCP 단계가 output 없이 끝나면(결과가 파일로 넘어감) 그 `tool_end` 는 다음 줄을 받을 때나 `flush()` 때 넘겨진 파일을 읽어 본문을 채워 낸다
+    (`spill_root` 가 None 이면 넘김을 다루지 않고 바로 본문 없이 낸다)."""
 
-    def __init__(self, allow=frozenset(), web_fetch: bool = False):
+    def __init__(self, allow=frozenset(), web_fetch: bool = False, spill_root=None):
         self.allow = frozenset(allow)
+        self.spill_root = spill_root
+        self.cid: str | None = None      # 이 실행의 대화 id(init 줄에서, 없으면 처음 본 단계에서)
+        self._spilled: list = []         # output 없이 끝난 허용 MCP 단계 번호(모델의 그 파일 읽기만 허용한다)
+        self._pending: list = []         # 본문을 아직 채우지 않은 tool_end
         self.servers = frozenset(st[0] for st in (split_tool(t) for t in self.allow) if st)   # 허용 서버(스키마 파일 읽기 판정용)
         self.alias: dict = {}            # 제공자 쪽 이름 → 정규 웹 도구 이름(요청에 그 웹 도구가 있을 때만)
         if WEB_SEARCH in self.allow:
@@ -360,19 +439,35 @@ class RawEventParser:
 
     def feed(self, ev) -> list:
         kind, body = event_kind(ev), event_payload(ev)
+        if self.cid is None and kind in ("init", "step_update"):
+            cid = ev.get("conversation_id") if isinstance(ev.get("conversation_id"), str) else body.get("conversation_id")
+            self.cid = cid if isinstance(cid, str) and CONV_ID.fullmatch(cid) else None
+        out = self.flush()               # 앞 단계의 넘겨진 결과는 다음 줄이 올 때 파일이 다 쓰인 뒤다
         if kind == "init":
-            return [{"type": "session", "model": body.get("model") if isinstance(body.get("model"), str) else None, "n_tools": 0}]
-        if kind == "step_update":
-            return self._step(body) or [{"type": "heartbeat"}]
-        return [{"type": "heartbeat"}]
+            out.append({"type": "session", "model": body.get("model") if isinstance(body.get("model"), str) else None, "n_tools": 0})
+        elif kind == "step_update":
+            out += self._step(body)
+        return out or [{"type": "heartbeat"}]
+
+    def flush(self) -> list:
+        """미뤄 둔 tool_end 를 넘겨진 파일의 내용으로 본문을 채워 낸다(파일이 없거나 조건에 맞지 않으면 본문 없이)."""
+        out = []
+        for sid, name, ok in self._pending:
+            body = read_spill(self.spill_root, self.cid, sid)
+            out.append({"type": "tool_end", "id": sid, "name": name, "ok": ok, "body": body,
+                        "body_kind": "full" if body is not None else "none", "answer": False})
+        self._pending = []
+        return out
 
     def _step(self, su: dict) -> list:
-        name = step_tool(su)
-        if name is None:
+        raw = step_tool(su)
+        if raw is None:
             return []
         if schema_read_ok(su, self.servers):
             return []                  # agy 가 스스로 하는 도구 스키마 읽기: 증거도 도구 수도 아니다
-        name = self.alias.get(name, name)
+        if spill_read_ok(su, self.spill_root, self.cid, self._spilled):
+            return []                  # 넘겨진 결과 파일 읽기: 본문은 어댑터가 그 도구 호출에 이미 채웠다(증거도 도구 수도 아니다)
+        name = self.alias.get(raw, raw)
         if name not in self.allow:
             self.violation = name[:64]
             return []
@@ -388,6 +483,11 @@ class RawEventParser:
             out.append({"type": "tool_start", "id": sid, "name": name, "input": params.get("Arguments", params), "batch": self._nb, "answer": False})
         if state in DONE_STATES and sid not in self._ended:
             self._ended.add(sid)
+            if ("output" not in info and "error" not in info and raw.startswith("mcp__") and self.spill_root is not None
+                    and self.cid is not None and sid.isdigit()):
+                self._spilled.append(sid)                   # 결과가 파일로 넘어갔다: 다음 줄에서 파일을 읽어 본문을 채운다
+                self._pending.append((sid, name, state not in FAIL_STATES))
+                return out
             body = info["output"] if "output" in info else info.get("error")
             body = body if isinstance(body, str) else (json.dumps(body, ensure_ascii=False) if body is not None else None)
             out.append({"type": "tool_end", "id": sid, "name": name, "ok": state not in FAIL_STATES, "body": body,
@@ -413,8 +513,10 @@ class AgyCliExecutor:
     caps = CAPS
 
     def __init__(self, popen, *, clock=None, on_outcome=None, is_blocked=None, proc_holder: list | None = None,
-                 kill_grace: float = KILL_GRACE_S, heartbeat_s: float | None = HEARTBEAT_S, web_mcp: McpServer | None = None):
+                 kill_grace: float = KILL_GRACE_S, heartbeat_s: float | None = HEARTBEAT_S, web_mcp: McpServer | None = None,
+                 spill_root=None):
         self.popen = popen
+        self.spill_root = spill_root              # 넘겨진 도구 결과를 찾는 폴더(시험용 주입). None 이면 실행 때 `default_brain_root()`
         self.web_mcp = web_mcp                    # wowweb(웹 문서 읽기) 서버 설정. 없으면 WebFetch 는 제공하지 않는다(검색은 내장 도구)
         self.is_blocked = is_blocked
         self.clock = clock or time.monotonic
@@ -491,7 +593,8 @@ class AgyCliExecutor:
         tail: list = []
         err_th = threading.Thread(target=_drain_stderr, args=(proc, tail), daemon=True, name="wask-agy-stderr")
         err_th.start()
-        parser = RawEventParser(allowed_names(req.tools), web_fetch=web_fetch_server(req, self.web_mcp) is not None)
+        parser = RawEventParser(allowed_names(req.tools), web_fetch=web_fetch_server(req, self.web_mcp) is not None,
+                                spill_root=self.spill_root if self.spill_root is not None else default_brain_root())
         emit({"type": "mark", "name": "spawn"})
         first_out = init_ms = result_ms = None
         result = None
@@ -514,6 +617,8 @@ class AgyCliExecutor:
             if kind == "result":
                 result, result_ms = event_payload(ev), ms
                 beat.stop()                      # 결과가 온 뒤에는 하트비트를 내지 않는다
+                for cev in parser.flush():       # 마지막 도구의 넘겨진 결과도 final 앞에 낸다
+                    emit(cev)
                 if result_state(result) == "ok":
                     emit(final_fields(result))
                 break
@@ -527,6 +632,9 @@ class AgyCliExecutor:
             if cancel.cancelled:
                 break
         beat.stop()                              # 프로세스를 끊거나 기다리기 전에 멈춘다(끝난 프로세스 뒤에 이벤트가 나가지 않는다)
+        if parser.violation is None and not cancel.cancelled:
+            for cev in parser.flush():           # 결과 없이 끝난 경우(EOF)에도 미뤄 둔 도구 끝을 남긴다
+                emit(cev)
         if parser.violation is not None or cancel.cancelled:
             _kill(proc)
         _finish(proc, self.kill_grace)
