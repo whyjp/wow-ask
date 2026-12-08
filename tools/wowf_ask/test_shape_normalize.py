@@ -111,6 +111,13 @@ class ParseFinalShapeTest(unittest.TestCase):
         self.assertEqual(res["lines"], GOLDEN_OUT)
         self.assertEqual([s["heading"] for s in res["report"]["sections"]], ["목표", "완료", "보상", "방전 기준", "주의"])
 
+    def test_model_report_headings_mapped(self):
+        final = {"data": {"lines": GOLDEN_IN, "conf": "mid", "report": {"sections": [{"heading": "[보상 비교]", "items": ["a"]},
+                                                                                     {"heading": "추천 이유", "items": ["b"]}]}}}
+        self.assertEqual(ac.parse_final(final, "deep", SHAPE)["report"]["sections"],
+                         [{"heading": "보상", "items": ["a"]}, {"heading": "추천 이유", "items": ["b"]}])
+        self.assertEqual(ac.parse_final(final, "deep")["report"]["sections"][0]["heading"], "[보상 비교]")
+
     def test_without_shape_or_not_deep_unchanged(self):
         self.assertEqual(ac.parse_final(self.final, "deep")["lines"], GOLDEN_IN)
         for tier in ("fast", "salvage"):
