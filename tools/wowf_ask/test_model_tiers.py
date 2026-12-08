@@ -1159,7 +1159,9 @@ class CodexDefaultTierTest(unittest.TestCase):
     def test_no_low_on_the_light_model_means_no_depth_argument(self):
         es = mt.parse_listing(CODEX, codex_levels_json(gpt_6_luna=("medium", "high"), gpt_6P2_sol=ALL_LV))
         self.assertEqual(mt.resolve_pair(CODEX, "default", "default", es), ("gpt-6-luna", "gpt_6_luna", "listed", None, "fallback"))
-        self.assertIsNone(mt.exec_effort(CODEX, mt.EffortResolution(None, mt.SRC_FALLBACK)))
+        self.assertIsNone(mt.exec_effort(CODEX, mt.EffortResolution("low", mt.SRC_FALLBACK)))                 # 실행기에는 실제로 건 값만 간다
+        self.assertIsNone(mt.exec_effort(CODEX, mt.EffortResolution("low", "default")))
+        self.assertEqual(mt.exec_effort(CODEX, mt.EffortResolution("low", mt.SRC_LIVE)), "low")
 
     def test_unknown_levels_or_no_listing_fall_back_to_the_provider_default(self):
         unknown = mt.parse_listing(CODEX, codex_levels_json(gpt_6_luna=None, gpt_6P2_sol=ALL_LV))
