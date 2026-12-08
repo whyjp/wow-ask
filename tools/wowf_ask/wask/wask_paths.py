@@ -170,6 +170,24 @@ def local_appdata_dir(platform: str | None = None, environ=None) -> Path | None:
     return Path(base) if base else None
 
 
+CLAUDE_RUNTIME_DIR = ("wask-runtime", "claude")   # 첫 실행 때 받은 공식 claude 의 폴더(정식·dev 변형이 한 벌을 같이 쓴다, docs/36g 5.3)
+ENV_CLAUDE_RUNTIME_DIR = "WASK_CLAUDE_RUNTIME_DIR"  # 받은 claude 폴더 덮어쓰기(사용자가 다른 드라이브로 옮길 때)
+
+
+def claude_runtime_root(environ=None, platform: str | None = None) -> Path | None:
+    """받은 공식 claude 를 두는 폴더: `WASK_CLAUDE_RUNTIME_DIR` 가 있으면 그 값, 없으면 `%LOCALAPPDATA%\\wask-runtime\\claude`.
+    주입한 환경에 둘 다 없으면 None(받은 claude 를 찾지 않는다). Windows 가 아니면 None(다른 OS 는 아직 받기를 지원하지 않는다). 계산만 한다."""
+    env = os.environ if environ is None else environ
+    over = env.get(ENV_CLAUDE_RUNTIME_DIR)
+    if over:
+        return Path(over)
+    try:
+        base = local_appdata_dir(platform, env)
+    except NotImplementedError:
+        return None
+    return base.joinpath(*CLAUDE_RUNTIME_DIR) if base else None
+
+
 def checkout_sandbox_dir(write_root: str | os.PathLike, variant: str = DEV, environ=None, platform: str | None = None) -> Path:
     """개발 체크아웃이 쓰는 빈 작업 폴더: dev 변형은 `<뿌리>\\wask-dev\\sandbox-<쓰기 루트 해시 8자>`, 정식 변형은
     `<뿌리>\\wowf_ask\\sandbox-<해시>`. 뿌리는 `Host.sandbox_base`(Windows `%LOCALAPPDATA%`, 없으면 TEMP, 그것도 없으면 '.'. macOS `$TMPDIR`, 없으면 `/tmp`).

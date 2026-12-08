@@ -6,7 +6,7 @@
 - 모든 Route 의 ask 함수는 `claude_runner.ask` 와 같은 키워드를 받는다(서비스의 `_accepts` 검사를 그대로 통과).
   `**kwargs` 를 받지 않는다(그러면 `_accepts` 가 모든 이름에 참이 된다).
 - 추론 전 Gate 를 지나지 못하면 그 질의는 실행하지 않고 `ok=False` 와 `error_kind` 로 끝난다. 다른 경로로 자동 폴백하지 않는다(36b 8절).
-  활성 선택(경로를 지정하지 않은 질의)은 활성 경로로 고를 수 있는 Route 인지도 본다(손으로 고친 설정의 관문 전 경로를 막는다).
+  활성 선택(경로를 지정하지 않은 질의)은 활성 경로로 고를 수 있는 Route 인지도 본다(손으로 고친 설정이 매니페스트상 고를 수 없는 경로를 가리키면 막는다).
   playground 의 경로 지정은 이 검사를 하지 않는다(A-17). 이 빌드에 어댑터가 없는 Route(routes.ADAPTERS)는 어느 길로도 막힌다.
 - 이 모듈은 `wask.service` 를 import 하지 않는다. 서명 함수(`cache_route`)와 실행 기본값은 생성자로 받는다.
 """
@@ -344,7 +344,7 @@ class ConnectRuntime:
         m = rs.model
         ex_eff = self._exec_effort(r.id, er)
         g = self._infer_gate(r, doc, rs)
-        if g.passed and route is None and not routes.selectable(r):    # 활성 선택인데 활성 경로로 고를 수 없는 Route(관문 전)
+        if g.passed and route is None and not routes.selectable(r):    # 활성 선택인데 매니페스트가 활성 경로 선택을 막은 Route
             g = GateResult(False, errors.POLICY_BLOCKED, {"cause": "not_eligible"})
         sig_m = self._sig_model(r.id, m, er.value if er.source not in ("default", model_tiers.SRC_FALLBACK) else None)
         if self.fake_ask is not None:
@@ -601,7 +601,7 @@ class ConnectRuntime:
         r = routes.get(active)
         if routes.adapter_missing(active):
             return {"needed": True, "reason": errors.ADAPTER_MISSING}
-        if not routes.selectable(r):              # 손으로 고친 설정의 관문 전 경로
+        if not routes.selectable(r):              # 손으로 고친 설정이 매니페스트상 고를 수 없는 경로를 가리킨다
             return {"needed": True, "reason": "not_eligible"}
         nk = notices.notice_key(r)
         if nk is not None and not notices.acked(doc, *nk):
@@ -616,6 +616,11 @@ class ConnectRuntime:
         if rule is not None and rule.requires_model and self._unresolved(active, self._resolution(active, self._model_for(r, doc), self._effort_for(r, doc))):
             return {"needed": True, "reason": errors.MODEL_UNRESOLVED}      # 고른 단계를 모델로 풀지 못했다(선택은 되지만 질의는 거부된다)
         return {"needed": False, "reason": None}
+
+    @staticmethod
+    def _selectable(r: Route, st: RouteStatus, disabled: frozenset, unavail: frozenset) -> bool:
+        """카드의 `selectable`(화면 라디오와 같은 규칙, 36e 2.4): 매니페스트 허용, 어댑터 있음, 차단 스위치 밖, 연동 상태(`routes.LINKED_STATES`)."""
+        return routes.selectable(r) and r.id not in unavail and r.id not in disabled and routes.linked(st.state)
 
     def providers_view(self) -> dict:
         """`GET /api/providers` 응답. 캐시만 읽는다(서브프로세스를 띄우지 않는다)."""
@@ -638,7 +643,7 @@ class ConnectRuntime:
                 busy = False
             out.append({
                 "id": r.id, "provider": r.provider, "label": r.label, "auth": r.auth, "policy": r.policy,
-                "selectable": routes.selectable(r) and r.id not in disabled and r.id not in unavail, "badges": routes.badges(r, r.id == active),
+                "selectable": self._selectable(r, st, disabled, unavail), "badges": routes.badges(r, r.id == active),
                 "status": st.view(), "gate": g.view() if g.reason != "notice_required" else {"passed": True, "reason": None},
                 "models": models.view(r.id, lambda rid, tier, _e=eff: self._resolution(rid, tier, _e)), "model": m,
                 "efforts": models.effort_view(r.id, lambda rid, e, _t=m: self._effort_resolution(rid, _t, e)), "effort": eff,

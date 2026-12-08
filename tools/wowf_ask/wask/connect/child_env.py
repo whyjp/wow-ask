@@ -43,9 +43,14 @@ ALLOW_NAMES = frozenset(n.upper() for n in (      # 이름은 소문자로 적�
 ALLOW_PREFIXES = ("PROGRAMFILES", "COMMONPROGRAMFILES", "PROGRAMW6432", "COMMONPROGRAMW6432")
 # CLI 별 설정 변수. Claude 는 Windows 에서 Git Bash 위치(CLAUDE_CODE_GIT_BASH_PATH)가 필요할 수 있다 [미검증].
 CLI_ALLOW = {
-    "claude": frozenset({"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_GIT_BASH_PATH"}),
+    "claude": frozenset({"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_GIT_BASH_PATH", "DISABLE_AUTOUPDATER"}),
     "codex": frozenset({"CODEX_HOME"}),
     "agy": frozenset(),
+}
+# CLI 별 고정 값: 와스크가 띄우는 자식에는 늘 이 값을 준다(사용자 환경의 값보다 먼저). claude 는 자동 갱신을 끈다: 받은 공식 claude(docs/36g 5.3)가
+# 스스로 바뀌거나 `~/.local/bin` 에 설치하지 않게 하고, 시험한 버전 범위(cli_locate.CLAUDE)에 머물게 한다. 갱신은 와스크 릴리스의 상수 표로 한다.
+CLI_FIXED = {
+    "claude": {"DISABLE_AUTOUPDATER": "1"},
 }
 # 허용 목록을 켜도 되는가: 실제 CLI 의 `--version`·상태 명령이 허용 목록 환경에서 성공함을 확인한 뒤 True 로 바꾼다(36b 7절). 지금은 모두 끔.
 ALLOWLIST_VERIFIED = {"claude": False, "codex": False, "agy": False}
@@ -96,4 +101,8 @@ def build(base=None, *, cli: str | None = None, allowlist: bool | None = None, e
     for k, v in (extra or {}).items():
         if isinstance(k, str) and not is_auth_var(k):
             env[k] = v
+    for k, v in CLI_FIXED.get(cli or "", {}).items():
+        for old in [n for n in env if n.upper() == k]:      # Windows 이름은 대소문자를 가리지 않는다: 다른 표기의 사용자 값을 지운다
+            del env[old]
+        env[k] = v
     return ChildEnv(env, tuple(sorted(stripped, key=str.upper)))

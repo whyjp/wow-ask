@@ -17,7 +17,6 @@
   const BADGE = {
     experimental: ['실험', 'pv-badge-warn', '약관·계정 위험이 있는 경로입니다. 선택하기 전에 안내를 확인합니다.'],
     recommended: ['권장', 'pv-badge-good', '처음 쓰는 경우 이 경로를 권장합니다.'],
-    unverified: ['확인 전', 'pv-badge-low', '유료 관문을 확인하기 전이라 활성 경로로 고를 수 없습니다.'],
     active: ['사용 중', 'pv-badge-active', '지금 질문에 쓰는 경로입니다.'],
   };
   const DESC = {
@@ -160,6 +159,7 @@
     last: '',              // 마지막 기록(footer)
     timers: { status: null, login: {} },
     fromSetup: false, back: '', install: {}, pendingFk: null, forceFk: null, rendering: false, pollSince: 0, pollGiveUp: false,
+    fetch: { info: null, job: null, timer: null },   // 공식 claude 받기(claude.cli 만): GET …/install 의 정보와 진행 중 작업
   };
   const qs = new URLSearchParams(location.search);
 
@@ -201,6 +201,7 @@
       P.loadErr = '서비스에 연결하지 못했습니다.';
     }
     P.loading = false;
+    await loadFetchInfo();
     syncFlows();
     render(quiet);
     return P.data;
@@ -521,6 +522,7 @@
     return !!(r && r.status && CONNECTED_STATES.indexOf(r.status.state) >= 0);
   }
   // 연동이 끝난 상태: 로그인 정보가 있고 지금 쓸 수 있다(만료됨은 다시 로그인해야 하므로 뺀다). 이 상태의 경로만 질문에 쓸 경로로 고른다.
+  // 서비스의 routes.LINKED_STATES 와 같은 집합이다(서비스가 카드의 selectable 을 이 규칙으로 계산한다).
   const LINKED_STATES = CONNECTED_STATES.filter((s) => s !== 'expired');
   function isLinked(r) {
     return !!(r && r.status && LINKED_STATES.indexOf(r.status.state) >= 0);
@@ -534,11 +536,13 @@
     expired: '다시 로그인하면 질문에 쓸 수 있습니다.',
     unknown: '`연결 확인` 으로 로그인을 확인하면 질문에 쓸 수 있습니다.',
   };
-  // 질문에 쓸 경로 라디오를 켤 수 있는가와 꺼진 이유. 어댑터 없음·차단·관문 전은 상태 줄과 관문 줄이 이미 이유를 말하므로 why 가 빈 문자열이다
+  // 질문에 쓸 경로 라디오를 켤 수 있는가와 꺼진 이유. 켜짐은 서비스가 준 selectable 하나만 본다(어댑터 있음, 차단 밖, 연동 상태).
+  // 어댑터 없음·차단·정책 거부는 상태 줄과 안내 줄(gateLine)이 이미 이유를 말하므로 why 가 빈 문자열이다
   function pickState(r) {
     const st = (r && r.status && r.status.state) || '';
-    if (!r || st === 'unavailable' || st === 'policy_blocked' || !r.selectable || (r.gate && r.gate.passed === false)) return { enabled: false, why: '' };
-    if (isLinked(r)) return { enabled: true, why: '' };
+    if (!r || st === 'unavailable' || st === 'policy_blocked' || (r.gate && r.gate.passed === false)) return { enabled: false, why: '' };
+    if (r.selectable === true) return { enabled: true, why: '' };
+    if (isLinked(r)) return { enabled: false, why: '' };
     return { enabled: false, why: Object.prototype.hasOwnProperty.call(PICK_WHY, st) ? PICK_WHY[st] : '`연결 확인` 으로 연결을 확인하면 질문에 쓸 수 있습니다.' };
   }
   // 서비스가 로그아웃을 지원하지 않는 경로(501 not_implemented). 카드에 지원 여부 필드가 없어 FE 가 경로 id 로 안다.
@@ -704,9 +708,7 @@
   function gateLine(r) {
     const g = r.gate || {};
     if (isUnavailable(r)) return '';   // 상태 줄이 이미 이유를 말한다
-    if (r.selectable && arr(r.badges).includes('unverified')) return '';   // 고를 수 있는 경로는 확인 전 안내를 띄우지 않는다
-    if (arr(r.badges).includes('unverified')) return '유료 관문 확인 전이라 아직 사용 경로로 고를 수 없습니다.';
-    if (!r.selectable || g.passed === false) return API_ERR[g.reason] || '이 경로는 지금 고를 수 없습니다.';
+    if (g.passed === false) return API_ERR[g.reason] || '이 경로는 지금 고를 수 없습니다.';   // 연동 전 이유는 pickState 의 why 가 말한다
     return '';
   }
   function urlHint(r, f) {
@@ -761,9 +763,124 @@
     if (st !== 'not_installed' || !INSTALL[r.id]) return null;
     const open = !!P.install[r.id];
     return h('div', { class: 'pv-install' },
+      r.id === FETCH_ROUTE ? fetchBox(r) : null,
       h('div', { class: 'pv-install-btns' },
         h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: open ? '설치 안내 닫기' : '설치 안내', 'aria-expanded': String(!!open), 'data-fk': `install:${r.id}`, on: { click: () => { P.install = { ...P.install, [r.id]: !open }; render(); } } })),
       open ? h('p', { class: 'pv-install-text' }, rich(INSTALL[r.id])) : null);
+  }
+  // ----- 공식 Claude Code 받기(docs/36g 5.3). claude.cli 가 설치 안 됨일 때만 보인다. 동의 → 진행률 → 완료(상태를 다시 읽어 `로그인` 버튼이 켜진다)
+  const FETCH_ROUTE = 'claude.cli';
+  const FETCH_BASE = '/api/providers/claude.cli/install';
+  const FETCH_POLL_MS = 700;
+  const FETCH_ERR = {
+    consent_required: '안내에 동의해야 받을 수 있습니다.',
+    install_in_progress: '이미 받는 중입니다.',
+    already_installed: '이 PC 에 쓸 수 있는 Claude Code 가 이미 있습니다. `연결 확인`을 누르세요.',
+    version_mismatch: '받을 버전이 바뀌었습니다. 화면을 다시 읽은 뒤 다시 누르세요.',
+    unsupported_platform: '이 운영체제에서는 공식 Claude Code 받기를 지원하지 않습니다. 직접 설치하세요.',
+  };
+  const mb = (n) => `${Math.round((num(n) || 0) / 1048576)} MB`;
+  async function loadFetchInfo() {
+    const r = routeById(FETCH_ROUTE);
+    const need = (r && r.status && r.status.state === 'not_installed') || (P.fetch.job && ['running', 'verifying'].includes(P.fetch.job.state));
+    if (!need) return;
+    try {
+      const res = await jget(FETCH_BASE);
+      if (!res.ok || !res.body) { P.fetch.info = null; return; }
+      P.fetch.info = res.body;
+      const j = res.body.job;   // 다른 창에서 시작한 받기도 이어서 보인다
+      if (j && (!P.fetch.job || P.fetch.job.id === j.id)) { P.fetch.job = j; if (['running', 'verifying'].includes(j.state)) pollFetch(); }
+    } catch (_) { P.fetch.info = null; }
+  }
+  function consentDialog(info) {
+    return openDialog((dlg, close) => {
+      const box = h('input', { type: 'checkbox', id: 'pv-fetch-box' });
+      const go = h('button', { type: 'button', class: 'btn', disabled: true, text: '동의하고 받기', on: { click: () => close(true) } });
+      box.addEventListener('change', () => { go.disabled = !box.checked; });
+      dlg.setAttribute('aria-labelledby', 'pv-dlg-title');
+      dlg.appendChild(h('div', { class: 'pv-dlg-body' },
+        h('h3', { id: 'pv-dlg-title', class: 'pv-dlg-title', text: '공식 Claude Code 받기' }),
+        h('p', { class: 'pv-dlg-text', text: `Anthropic 의 공식 Claude Code(버전 ${str(info.version)}, 약 ${mb(info.size)})를 Anthropic 배포 서버(downloads.claude.ai)에서 이 PC 로 직접 받습니다. 와스크는 이 프로그램을 재배포하지 않으며, 받은 파일은 크기와 해시가 공식 값과 같을 때만 씁니다.` }),
+        h('p', { class: 'pv-dlg-text', text: 'Claude Code 는 Anthropic 의 소프트웨어이고, 사용에는 Anthropic 의 약관이 적용됩니다. 로그인은 Anthropic 의 공식 로그인 화면에서 본인 구독 계정으로 합니다. 이미 직접 설치한 Claude Code 가 있으면 그것을 먼저 씁니다.' }),
+        h('label', { class: 'pv-ack', for: 'pv-fetch-box' }, box, h('span', { text: '위 내용을 읽었고 Anthropic 에서 직접 받는 데 동의합니다.' })),
+        h('div', { class: 'pv-dlg-actions' }, go, h('button', { type: 'button', class: 'btn btn-ghost', text: '취소', on: { click: () => close(false) } }))));
+      setTimeout(() => box.focus(), 0);
+    });
+  }
+  async function startFetch(r) {
+    const info = P.fetch.info;
+    if (!info || !info.supported) return;
+    if (!(await consentDialog(info))) return;
+    await act(r, 'fetch', async () => {
+      const res = await jpost(FETCH_BASE, { consent: true, version: str(info.version) });
+      if (res.ok && res.body) {
+        P.fetch.job = res.body;
+        note(r.id, '', '');
+        P.last = '공식 Claude Code 받기 시작';
+        pollFetch();
+      } else note(r.id, errLine(res, FETCH_ERR), 'err');
+    });
+  }
+  function stopFetchPoll() { if (P.fetch.timer) { clearTimeout(P.fetch.timer); P.fetch.timer = null; } }
+  function pollFetch() {
+    stopFetchPoll();
+    P.fetch.timer = setTimeout(async () => {
+      P.fetch.timer = null;
+      const j = P.fetch.job;
+      if (!j || !document.body.contains(P.root)) return;
+      try {
+        const res = await jget(`${FETCH_BASE}/${encodeURIComponent(j.id)}`);
+        if (res.ok && res.body) P.fetch.job = res.body;
+        else if (res.status === 404) { P.fetch.job = null; render(); return; }
+      } catch (_) { /* 다음 주기에 다시 */ }
+      const st = P.fetch.job && P.fetch.job.state;
+      if (st === 'done') {
+        note(FETCH_ROUTE, '받기를 마쳤습니다. `로그인`을 눌러 본인 구독 계정으로 로그인하세요.', 'ok');
+        P.last = '공식 Claude Code 받기 완료';
+        P.fetch.job = null;
+        await load(true);
+        return;
+      }
+      if (st === 'running' || st === 'verifying') { render(true); pollFetch(); return; }
+      render();
+    }, FETCH_POLL_MS);
+  }
+  async function cancelFetch(r) {
+    const j = P.fetch.job;
+    if (!j) return;
+    await act(r, 'fetch_cancel', async () => {
+      const res = await jpost(`${FETCH_BASE}/${encodeURIComponent(j.id)}/cancel`, {});
+      if (!res.ok) note(r.id, errLine(res, FETCH_ERR), 'err');
+    });
+  }
+  // @pure-start fetchview  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다)
+  // 받기 상태 -> 화면 모양. info 가 없거나 지원하지 않으면 null(버튼을 그리지 않는다)
+  function fetchView(info, job) {
+    if (job && (job.state === 'running' || job.state === 'verifying')) {
+      const total = Number(job.total) || 0;
+      const got = Math.min(Number(job.received) || 0, total);
+      const pct = total ? Math.floor((got * 100) / total) : 0;
+      return { kind: 'progress', pct, text: job.state === 'verifying' ? '받은 파일을 검증하는 중입니다…' : `받는 중 ${pct}%` };
+    }
+    if (!info || !info.supported) return null;
+    if (job && job.state === 'failed') return { kind: 'failed', text: String(job.message || '받기에 실패했습니다.'), button: '다시 받기' };
+    if (job && job.state === 'cancelled') return { kind: 'idle', text: '받기를 취소했습니다.', button: '공식 Claude Code 받기' };
+    return { kind: 'idle', text: '', button: '공식 Claude Code 받기' };
+  }
+  // @pure-end fetchview
+  function fetchBox(r) {
+    const v = fetchView(P.fetch.info, P.fetch.job);
+    if (!v) return null;
+    if (v.kind === 'progress') {
+      const j = P.fetch.job;
+      return h('div', { class: 'pv-fetch' },
+        h('progress', { class: 'pv-fetch-bar', max: '100', value: String(v.pct), 'aria-label': '공식 Claude Code 받기 진행률' }),
+        h('p', { class: 'pv-fetch-text', role: 'status', text: `${v.text} · ${mb(j.received)} / ${mb(j.total)}` }),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '받기 취소', disabled: !!P.busy[r.id] || j.state !== 'running', 'data-fk': `fetch-cancel:${r.id}`, on: { click: () => cancelFetch(r) } }));
+    }
+    return h('div', { class: 'pv-fetch' },
+      h('button', { type: 'button', class: 'btn btn-sm', text: v.button, disabled: !!P.busy[r.id], 'data-fk': `fetch:${r.id}`, on: { click: () => startFetch(r) } }),
+      h('p', { class: `pv-fetch-text${v.kind === 'failed' ? ' pv-fetch-err' : ''}`, text: v.text || `Anthropic 에서 공식 프로그램(약 ${mb(P.fetch.info.size)})을 직접 받아 씁니다. 직접 설치하지 않아도 됩니다.` }));
   }
   function noticeButton(r) {
     if (!r.notice) return null;
@@ -940,7 +1057,7 @@
   // ------------------------------------------------------------------ 그리기
   function render(quiet) {
     if (!P.root) return;
-    const sig = JSON.stringify([P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.pick, P.pickEffort, P.last, P.install, P.fromSetup, P.usage && [P.usage.routes, Math.floor((P.usage.now || 0) / 60)]]);
+    const sig = JSON.stringify([P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.pick, P.pickEffort, P.last, P.install, P.fromSetup, P.fetch.info, P.fetch.job, P.usage && [P.usage.routes, Math.floor((P.usage.now || 0) / 60)]]);
     if (quiet && sig === P.sig) return;
     P.sig = sig;
     const ae = document.activeElement;
@@ -1008,6 +1125,6 @@
     });
     // 터미널에서 로그인하고 창으로 돌아오면 다시 읽는다
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !Object.keys(P.busy).length) load(true); });
-    window.addEventListener('pagehide', () => { stopStatusPoll(); for (const id of Object.keys(P.timers.login)) stopLoginPoll(id); });
+    window.addEventListener('pagehide', () => { stopStatusPoll(); stopFetchPoll(); for (const id of Object.keys(P.timers.login)) stopLoginPoll(id); });
   });
 })();
