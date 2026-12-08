@@ -11,13 +11,15 @@ local call, makeText, makeFrame, show, C = K.call, K.makeText, K.makeFrame, K.sh
 local FONT_SMALL, WHITE, PAD, Y_USAGE, ROW_USAGE = K.FONT_SMALL, K.WHITE, K.PAD, K.Y_USAGE, K.ROW_USAGE
 
 A.USAGE_WARN, A.USAGE_DANGER = 70, 90          -- 주의/위험 기준(%)
-A.USAGE_STALE_EVENT, A.USAGE_STALE_COMMAND = 1800, 900   -- 오래됨 기준(초): 이벤트(claude)·명령형(codex, agy) 값
+A.USAGE_STALE_COMMAND = 900                    -- 오래됨 기준(초): 명령형(codex, agy) 값. 이벤트형(claude)은 값이 바뀔 때만 오므로 나이로 오래됨을 정하지 않는다(나이만 보인다)
 local MAX_WINDOWS, MAX_STR = 6, 40
 local BAR_W, BAR_H, PCT_W, GAP = 80, 8, 40, 6      -- 막대 폭·높이, 퍼센트 글자 칸 폭, 막대와 글자 사이
-local WARN_W, LABEL_MAX = 10, 24                 -- 경고 표시 칸 폭(경고가 있을 때만 퍼센트 오른쪽에 붙는다), 창 라벨 표시 상한(글자)
+local WARN_W, LABEL_MAX = 10, 40                 -- 경고 표시 칸 폭(경고가 있을 때만 퍼센트 오른쪽에 붙는다), 창 라벨 표시 상한(글자)
+local DAY = 86400
 local STATES = { ok = true, empty = true, unsupported = true, not_ready = true }
 local SOURCES = { event = true, command = true, none = true }
 local LEVELS = { ok = true, warn = true, danger = true }
+local WSTATUS = { ok = true, warn = true, full = true }      -- 창 상태(서비스 값): full 은 한도 도달
 
 ---------------------------------------------------------------------------
 -- 받기: 검증하고 저장한다. 개인정보는 싣지 않는 계약이라 허용 필드만 이름으로 골라 읽는다(나머지는 버린다).
@@ -46,8 +48,9 @@ local function cleanWindow(w)
   if type(w) ~= "table" then return nil end
   local out = { id = str(w, "id"), label = str(w, "label"), pct = int(w, "pct", 0, 100), resets = int(w, "resets", 1, EPOCH_MAX) }
   local status = str(w, "status")
-  if status and LEVELS[status] then out.status = status end
+  if status and WSTATUS[status] then out.status = status end
   if A.Field(w, "passed") == true then out.passed = true end
+  if A.Field(w, "ex") == true then out.ex = true end         -- 이 속도면 리셋 전 소진 예상(참일 때만 온다)
   if not (out.id or out.label) then return nil end
   return out
 end
@@ -69,6 +72,7 @@ function A.UsageClean(u)
   if level and LEVELS[level] then out.level = level end
   if A.Field(u, "stale") == true then out.stale = true end
   if A.Field(u, "warn") == true then out.warn = true end   -- 막대에 보이지 않는 다른 창이 90% 이상(참일 때만 온다)
+  if A.Field(u, "extra") == true then out.extra = true end  -- 추가 사용량 사용 중(참일 때만 온다)
   local ws = A.Field(u, "windows")
   if type(ws) == "table" then
     local list = {}
@@ -120,9 +124,16 @@ local function word(label, ctx)
 end
 
 local function staleLimit(source)
-  if source == "event" then return A.USAGE_STALE_EVENT end
   if source == "command" then return A.USAGE_STALE_COMMAND end
   return nil
+end
+
+local function remain(sec)
+  local m = math.max(0, math.floor(sec / 60))
+  local h = math.floor(m / 60)
+  if h >= 24 then return L("%s일 %s시간", math.floor(h / 24), h % 24) end
+  if h > 0 then return L("%s시간 %s분", h, m % 60) end
+  return L("%s분", m)
 end
 
 local function windowPassed(w, now)
@@ -144,16 +155,26 @@ function A.UsageView(u, now)
   v.windows = {}
   for i, w in ipairs(u.windows or {}) do
     v.windows[i] = { id = w.id, label = A.Utf8Truncate(word(w.label or w.id, "window") or "?", LABEL_MAX), pct = w.pct, resets = w.resets, passed = windowPassed(w, now),
-                     level = w.pct and levelOf(w.pct) or w.status, binding = (u.binding ~= nil and w.id == u.binding) }
+                     level = w.pct and levelOf(w.pct) or ((w.status == "full") and "danger" or w.status), binding = (u.binding ~= nil and w.id == u.binding), ex = (w.ex == true), full = (w.status == "full") }
   end
+  v.extra = (u.extra == true)
   if u.state ~= "ok" then v.note = u.state; return v end
-  if type(u.pct) ~= "number" then v.note = "empty"; return v end
-  v.hasBar, v.pct = true, u.pct
-  v.warn = (u.warn == true)
-  v.level = u.level or levelOf(u.pct)
+  local bw
   for _, w in ipairs(v.windows) do
+    if w.binding then bw = w end
     if w.binding and w.passed then v.stale = true end   -- 기준 창이 리셋된 뒤 새 값이 없으면 지금 값은 믿을 수 없다
   end
+  -- 한도 도달: 기준 창이 가득 찼으면 막대 대신 문구(퍼센트를 몰라도 상태가 full 이면 도달)
+  v.limit = (bw ~= nil and not bw.passed and bw.full == true) or (type(u.pct) == "number" and u.pct >= 100 and not (bw and bw.passed))
+  if v.limit then
+    local sec = bw and type(bw.resets) == "number" and (bw.resets - now) or nil
+    v.limitText = (sec and sec > 0) and L("한도 도달, %s 뒤 리셋", remain(sec)) or L("한도 도달")
+    v.pct = 100
+  elseif type(u.pct) ~= "number" then v.note = "empty"; return v
+  else v.pct = u.pct end
+  v.hasBar = true
+  v.warn = (u.warn == true)
+  v.level = v.limit and "danger" or u.level or levelOf(u.pct)
   v.dim = v.stale
   return v
 end
@@ -164,14 +185,6 @@ local function noteText(note)
   if note == "not_ready" then return L("곧 받아옵니다") end
   if note == "empty" then return L("아직 받은 값이 없습니다. 질문을 한 번 하면 채워집니다") end
   return L("아직 받은 값이 없습니다. 질문을 한 번 하면 채워집니다")
-end
-
-local function remain(sec)
-  local m = math.max(0, math.floor(sec / 60))
-  local h = math.floor(m / 60)
-  if h >= 24 then return L("%s일 %s시간", math.floor(h / 24), h % 24) end
-  if h > 0 then return L("%s시간 %s분", h, m % 60) end
-  return L("%s분", m)
 end
 
 -- 툴팁 줄 목록: { { text, kind }, ... } kind = title | line | ok | warn | danger | dim
@@ -186,16 +199,29 @@ function A.UsageTipLines(u, now)
     out[#out + 1] = { noteText(v.note), "dim" }
     return out
   end
+  local exLabels = {}
   for _, w in ipairs(v.windows) do
-    local pct = w.pct and string.format("%d%%", w.pct) or "—"
+    local pct = "—"
+    if w.pct and not w.passed then
+      pct = L("%s%% 사용", w.pct) .. " · " .. L("%s%% 남음", math.max(0, 100 - w.pct))
+    end
     local reset = ""
     if w.passed then reset = L("리셋됨(확인 전)")
-    elseif type(w.resets) == "number" then reset = L("리셋까지 %s", remain(w.resets - now)) end
+    elseif type(w.resets) == "number" then
+      reset = L("리셋까지 %s", remain(w.resets - now))
+      if w.resets - now > DAY then      -- 하루가 넘게 남으면 날짜도 병기
+        local ok, d = A.CallG("date", "%m/%d %H:%M", w.resets)
+        if ok and type(d) == "string" and d ~= "" then reset = reset .. " (" .. d .. ")" end
+      end
+    end
     local line = string.format("%s  %s", w.label or "?", pct)
     if reset ~= "" then line = line .. "  " .. reset end
     if w.binding then line = line .. "  " .. L("기준") end
     out[#out + 1] = { line, (w.passed and "dim") or w.level or "line" }
+    if w.ex and not w.passed then exLabels[#exLabels + 1] = w.label or "?" end
   end
+  if #exLabels > 0 then out[#out + 1] = { L("이 속도면 리셋 전 소진 예상") .. ": " .. table.concat(exLabels, ", "), "warn" } end
+  if v.extra then out[#out + 1] = { L("추가 사용량 사용 중"), "line" } end
   if v.age then out[#out + 1] = { L("%s 값", K.ago(now - v.age)), "dim" } end
   if v.warn then out[#out + 1] = { L("다른 창이 거의 찼습니다"), "warn" } end
   if v.stale then out[#out + 1] = { L("오래된 값일 수 있습니다"), "warn" } end
@@ -328,7 +354,30 @@ function A.RefreshUsage()
   call(U.usagePct, "SetAlpha", alpha)
   call(U.usageWarn, "SetAlpha", alpha)
   setColor(U.usageText, col("text", { 1, 1, 1 }))
-  if v.hasBar then
+  if v.hasBar and v.limit then
+    -- 한도 도달: 막대와 퍼센트 대신 위험 색 문구를 막대 자리(오른쪽)에 둔다. 폭이 모자라면 글자를 줄이고, 이름 글은 남는 칸에 맞춘다.
+    show(U.usageBg, false); show(U.usageFill, false); show(U.usagePct, false); show(U.usageWarn, false)
+    local maxW = math.max(BAR_W + GAP + PCT_W, math.floor(avail * 0.55))
+    local msg = v.limitText
+    call(U.usageNote, "SetText", msg)
+    local n = A.Utf8Len(msg)
+    while n > 1 and textWidth(U.usageNote) > maxW do
+      n = n - 1
+      call(U.usageNote, "SetText", A.Utf8Truncate(msg, n) .. "…")
+    end
+    local noteW = math.ceil(textWidth(U.usageNote)) + 1
+    local noteX = avail - noteW
+    local text = fitIdentity(U.usageText, v, math.max(0, noteX - 10), "")
+    call(U.usageText, "SetText", text)
+    geom.textX, geom.textW, geom.text = 0, math.max(1, noteX - 10), text
+    place(U.usageText, 0, 0, geom.textW)
+    geom.noteX, geom.noteW = noteX, noteW
+    place(U.usageNote, noteX, 0, noteW)
+    setColor(U.usageNote, levelColor("danger"))
+    call(U.usageNote, "SetAlpha", alpha)
+    show(U.usageNote, true)
+    geom.limit = true
+  elseif v.hasBar then
     local warnW = v.warn and WARN_W or 0
     local rightW = BAR_W + GAP + PCT_W + warnW
     local rightX = avail - rightW
@@ -361,6 +410,7 @@ function A.RefreshUsage()
     end
     show(U.usageWarn, v.warn == true)
     show(U.usageNote, false)
+    call(U.usageNote, "SetAlpha", 1)
     geom.text = text
   else
     show(U.usageBg, false); show(U.usageFill, false); show(U.usagePct, false); show(U.usageWarn, false)
@@ -381,6 +431,7 @@ function A.RefreshUsage()
     geom.noteX, geom.noteW = noteX, math.min(avail - noteX, math.ceil(noteW) + 1)
     place(U.usageNote, noteX, 0, geom.noteW)
     setColor(U.usageNote, col("dim", { 0.7, 0.7, 0.75 }))
+    call(U.usageNote, "SetAlpha", 1)
     show(U.usageNote, true)
     geom.text = text
   end

@@ -9515,11 +9515,15 @@ def sc_usage():
     check("usage: 막대 길이는 폭 x 퍼센트(80 x 42% = 33), 배경은 전체 폭", f._w == 33 and u.usageBg._w == 80 and u.usageBg._shown is True, str((f._w, u.usageBg._w)))
     check("usage: 42% 는 ok 색, 흐리지 않음(알파 1)", fill_rgb(f) == rgb(C.ok) and (u.usageText._alpha or 1) == 1 and f._vc[4] == 1, str(fill_rgb(f)))
     # --- 임계 색
-    for pct, want, why in ((69, "ok", "69%"), (70, "warn", "70%(주의 경계)"), (89, "warn", "89%"), (90, "danger", "90%(위험 경계)"), (100, "danger", "100%")):
+    for pct, want, why in ((69, "ok", "69%"), (70, "warn", "70%(주의 경계)"), (89, "warn", "89%"), (90, "danger", "90%(위험 경계)"), (99, "danger", "99%")):
         note(usage_rec(now, pct=pct, level=None))
         t, p, n, f = view()
         col = {"ok": C.ok, "warn": C.warn, "danger": C.errBorder}[want]
         check(f"usage: {why} -> {want} 색(level 이 없으면 퍼센트로 계산), 글 `{pct}%`", fill_rgb(f) == rgb(col) and p == f"{pct}%" and f._w == max(1, int(80 * pct / 100)), str((fill_rgb(f), p, f._w)))
+    note(usage_rec(now, pct=100, level=None, windows=[{"id": "5h", "label": "5시간", "pct": 100, "resets": now + 8000, "status": "full"}]))
+    t, p, n, f = view()
+    check("usage: 100% 는 막대·퍼센트 대신 위험 색 `한도 도달, 2시간 13분 뒤 리셋`", u.usagePct._shown is False and f._shown is False and u.usageBg._shown is False
+          and text(u.usageNote) == "한도 도달, 2시간 13분 뒤 리셋" and u.usageNote._shown is True and rgb(u.usageNote._tc) == rgb(C.errBorder), str((p, text(u.usageNote))))
     note(usage_rec(now, pct=10, level="danger"))
     t, p, n, f = view()
     check("usage: 서비스가 준 level 이 있으면 그것을 쓴다", fill_rgb(f) == rgb(C.errBorder))
@@ -9530,13 +9534,22 @@ def sc_usage():
     # --- 오래됨: 흐리게
     note(usage_rec(now, as_of=now - 3600))
     t, p, n, f = view()
-    check("usage: 이벤트 값이 30분보다 오래되면 흐리게(글 알파 .55, 막대 알파 .5)", u.usageText._alpha == 0.55 and u.usagePct._alpha == 0.55 and f._vc[4] == 0.5, str((u.usageText._alpha, f._vc[4])))
+    check("usage: 이벤트 값은 나이로 흐려지지 않는다(1시간 전이어도 알파 1, 나이는 툴팁에만)", (u.usageText._alpha or 1) == 1 and (u.usagePct._alpha or 1) == 1 and f._vc[4] == 1, str((u.usageText._alpha, f._vc[4])))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage: 이벤트 값의 나이는 툴팁 `1시간 전 값` 으로 보이고 오래됨 안내는 없다", "line:1시간 전 값" in tt and "line:오래된 값일 수 있습니다" not in tt, str(tt))
+    note(usage_rec(now, as_of=now - 800, source="command"))
+    t, p, n, f = view()
+    check("usage: 명령형 값은 15분 안(800초)이면 신선", (u.usageText._alpha or 1) == 1)
+    note(usage_rec(now, as_of=now - 901, source="command"))
+    t, p, n, f = view()
+    check("usage: 명령형 값은 900초를 넘으면 흐리게(글 알파 .55, 막대 알파 .5)", u.usageText._alpha == 0.55 and u.usagePct._alpha == 0.55 and f._vc[4] == 0.5, str((u.usageText._alpha, f._vc[4])))
     note(usage_rec(now, as_of=now - 1200, source="command"))
     t, p, n, f = view()
     check("usage: 명령형 값은 15분 기준(20분이면 오래됨)", u.usageText._alpha == 0.55)
     note(usage_rec(now, as_of=now - 1200, source="event"))
     t, p, n, f = view()
-    check("usage: 이벤트 값은 20분이면 아직 신선", (u.usageText._alpha or 1) == 1)
+    check("usage: 이벤트 값은 20분이어도 신선", (u.usageText._alpha or 1) == 1)
     note(usage_rec(now, as_of=now - 5, stale=True))
     t, p, n, f = view()
     check("usage: 서비스가 stale 이라 하면 흐리게", u.usageText._alpha == 0.55)
@@ -9572,9 +9585,9 @@ def sc_usage():
     a.UsageTip(u.usageRow)
     tt = [U(x) for x in lua_list(m.mock.tt)]
     check("usage: 툴팁 제목과 첫 줄(제공자 / 모델 / 추론)", tt[0] == "text:구독 사용량" and tt[1] == "line:Claude / Claude Haiku 5.5 / 중간", str(tt[:3]))
-    check("usage: 툴팁 창 줄 `라벨  NN%  리셋까지 N시간 M분`, 기준 창 표시", "line:5시간  95%  리셋까지 1시간 30분  기준" in tt, str(tt))
-    check("usage: 지난 창은 `리셋됨(확인 전)`(0% 로 보이지 않음)", "line:주간  20%  리셋됨(확인 전)" in tt, str(tt))
-    check("usage: 리셋 시각을 모르는 창은 퍼센트만", "line:주간 Opus  71%" in tt, str(tt))
+    check("usage: 툴팁 창 줄 `라벨  NN% 사용 · MM% 남음  리셋까지 N시간 M분`, 기준 창 표시", "line:5시간  95% 사용 · 5% 남음  리셋까지 1시간 30분  기준" in tt, str(tt))
+    check("usage: 지난 창은 퍼센트 없이 `—` 와 `리셋됨(확인 전)`(이전 값을 그리지 않음)", "line:주간  —  리셋됨(확인 전)" in tt and not any(x.startswith("line:주간  20%") for x in tt), str(tt))
+    check("usage: 리셋 시각을 모르는 창은 퍼센트만", "line:주간 Opus  71% 사용 · 29% 남음" in tt, str(tt))
     check("usage: `N분 전 값`과 이벤트 안내", "line:10분 전 값" in tt and "line:다른 곳에서 쓴 사용량은 반영되지 않을 수 있습니다" in tt, str(tt))
     check("usage: 오래되지 않았으면 오래됨 안내 없음", "line:오래된 값일 수 있습니다" not in tt)
     note(usage_rec(now, as_of=now - 7200, source="command"))
@@ -9613,7 +9626,7 @@ def sc_usage():
     note(usage_rec(now, warn=True, state="empty", pct=None, level=None, windows=None))
     t, p, n, f = view()
     check("usage(warn): 막대가 없는 상태에서는 `!` 도 없다", u.usageWarn._shown is False)
-    note(usage_rec(now, warn=True, as_of=now - 7200))
+    note(usage_rec(now, warn=True, as_of=now - 7200, source="command"))
     view()
     check("usage(warn): 오래된 값이면 `!` 도 같이 흐리게", u.usageWarn._alpha == 0.55)
     note(usage_rec(now, warn=True))
@@ -9632,12 +9645,12 @@ def sc_usage():
     tt = [U(x) for x in lua_list(m.mock.tt)]
     t, p, n, f = view()
     check("usage(기준): 5시간(10%)이 기준 표시, 91% 주간에는 표시 없음, 막대는 10%",
-          "line:5시간  10%  리셋까지 10분  기준" in tt and "line:주간  91%  리셋까지 1일 0시간" in tt and p == "10%" and f._w == 8, str((tt, p, f._w)))
+          "line:5시간  10% 사용 · 90% 남음  리셋까지 10분  기준" in tt and "line:주간  91% 사용 · 9% 남음  리셋까지 1일 0시간" in tt and p == "10%" and f._w == 8, str((tt, p, f._w)))
     note(usage_rec(now, binding="7d", pct=91, level=None, windows=[{"id": "5h", "label": "5시간", "pct": 10, "resets": now + 600},
                                                                    {"id": "7d", "label": "주간", "pct": 91, "resets": now + 86400}]))
     a.UsageTip(u.usageRow)
     tt = [U(x) for x in lua_list(m.mock.tt)]
-    check("usage(기준): binding 이 바뀌면 표시도 따라간다(애드온이 다시 고르지 않는다)", "line:주간  91%  리셋까지 1일 0시간  기준" in tt and "line:5시간  10%  리셋까지 10분" in tt, str(tt))
+    check("usage(기준): binding 이 바뀌면 표시도 따라간다(애드온이 다시 고르지 않는다)", "line:주간  91% 사용 · 9% 남음  리셋까지 1일 0시간  기준" in tt and "line:5시간  10% 사용 · 90% 남음  리셋까지 10분" in tt, str(tt))
 
     # --- 창 개수 가변(1~6)과 아무 문자열 라벨
     for n_win in (1, 2, 6):
@@ -9651,11 +9664,65 @@ def sc_usage():
         {"id": "x", "label": "GPT X 주간", "pct": 7}, {"id": "y", "label": "100%% %s %d {x} |cFF붉|r", "pct": 1}, {"id": "z", "label": "가" * 40, "pct": 2}]))
     a.UsageTip(u.usageRow)
     tt = [U(x) for x in lua_list(m.mock.tt)]
-    check("usage(라벨): 모르는 종류는 원문 그대로, 코덱스식 `3시간`·`GPT X 주간` 도 그대로", "line:seven_day_fable_5  25%  리셋까지 1시간 0분  기준" in tt and "line:3시간  5%" in tt and "line:GPT X 주간  7%" in tt, str(tt))
-    check("usage(라벨): 서식 문자와 색 이스케이프가 든 라벨도 오류 없이 지나가고(| 는 제거), 긴 라벨은 24자로 자른다",
-          any(x.startswith("line:100%% %s %d {x} cFF붉r  1%") for x in tt) and any(x == "line:" + "가" * 24 + "  2%" for x in tt) and not m.lua_errors, str((tt, m.lua_errors[:2])))
+    check("usage(라벨): 모르는 종류는 원문 그대로, 코덱스식 `3시간`·`GPT X 주간` 도 그대로", "line:seven_day_fable_5  25% 사용 · 75% 남음  리셋까지 1시간 0분  기준" in tt and "line:3시간  5% 사용 · 95% 남음" in tt and "line:GPT X 주간  7% 사용 · 93% 남음" in tt, str(tt))
+    check("usage(라벨): 서식 문자와 색 이스케이프가 든 라벨도 오류 없이 지나가고(| 는 제거), 긴 라벨은 40자(받는 상한)까지 보인다",
+          any(x.startswith("line:100%% %s %d {x} cFF붉r  1% 사용") for x in tt) and any(x == "line:" + "가" * 40 + "  2% 사용 · 98% 남음" for x in tt) and not m.lua_errors, str((tt, m.lua_errors[:2])))
     t, p, n, f = view()
     check("usage(라벨): 창이 달라져도 막대 줄은 기준 창 값(25%)", p == "25%")
+
+    # --- 한도 도달: 막대 대신 문구
+    w_full = [{"id": "5h", "label": "5시간", "resets": now + 5400, "status": "full"}, {"id": "7d", "label": "주간", "pct": 30, "resets": now + 86400 * 3}]
+    note(usage_rec(now, pct=None, level="danger", binding="5h", windows=w_full))
+    t, p, n, f = view()
+    check("usage(한도): 퍼센트 없이 상태만 full 이어도 `한도 도달, 1시간 30분 뒤 리셋`(위험 색, 막대·퍼센트 숨김)",
+          text(u.usageNote) == "한도 도달, 1시간 30분 뒤 리셋" and u.usageNote._shown is True and f._shown is False and u.usagePct._shown is False
+          and u.usageBg._shown is False and rgb(u.usageNote._tc) == rgb(C.errBorder), str((text(u.usageNote), p)))
+    g = u.usageGeom
+    check("usage(한도): 글과 문구가 겹치지 않고 줄 안에 든다", g.textX + g.textW <= g.noteX and g.noteX + g.noteW <= g.w + 1, str({k: g[k] for k in ("textX", "textW", "noteX", "noteW", "w")}))
+    note(usage_rec(now, pct=100, level=None, binding="5h", windows=[{"id": "5h", "label": "5시간", "pct": 100, "status": "full"}]))
+    t, p, n, f = view()
+    check("usage(한도): 리셋 시각을 모르면 `한도 도달` 만", text(u.usageNote) == "한도 도달" and f._shown is False, text(u.usageNote))
+    note(usage_rec(now, pct=100, level=None, binding="5h", windows=[{"id": "5h", "label": "5시간", "pct": 100, "resets": now - 10, "status": "full", "passed": True}]))
+    t, p, n, f = view()
+    check("usage(한도): 기준 창이 리셋된 뒤에는 `한도 도달` 문구를 쓰지 않는다", u.usageNote._shown is False and f._shown is True, str((text(u.usageNote), p)))
+    note(usage_rec(now, pct=40, level="ok", binding="5h", windows=[{"id": "5h", "label": "5시간", "pct": 40, "resets": now + 600},
+                                                                   {"id": "7d", "label": "주간", "status": "full", "resets": now + 9000}]))
+    t, p, n, f = view()
+    check("usage(한도): 기준이 아닌 창이 가득 차도 막대는 기준 창(40%)", p == "40%" and f._shown is True and u.usageNote._shown is False)
+    note(usage_rec(now, pct=None, level="danger", binding="5h", model="Claude Opus 5.5 Extended Thinking Preview", windows=w_full))
+    u.frame.SetSize(u.frame, a.MIN_W, a.MIN_H)
+    t, p, n, f = view()
+    g = u.usageGeom
+    check("usage(한도): 최소 폭에서도 겹치지 않고 줄 안에 든다", g.textX + g.textW <= g.noteX and g.noteX + g.noteW <= g.w + 1 and text(u.usageNote).startswith("한도 도달"), str({k: g[k] for k in ("textX", "textW", "noteX", "noteW", "w")}))
+    u.frame.SetSize(u.frame, a.WIN_W, a.WIN_H)
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage(한도): 툴팁에는 모든 창이 그대로(퍼센트 없는 가득 찬 창은 `—`)", "line:5시간  —  리셋까지 1시간 30분  기준" in tt and any(x.startswith("line:주간  30% 사용 · 70% 남음  리셋까지 3일 0시간 (") for x in tt), str(tt))
+
+    # --- 툴팁: 날짜 병기(하루 넘게 남을 때만), 소진 예상, 추가 사용량
+    note(usage_rec(now, binding="5h", windows=[{"id": "5h", "label": "5시간", "pct": 42, "resets": now + 5400, "ex": True},
+                                                {"id": "7d", "label": "주간", "pct": 20, "resets": now + 2 * 86400 + 3 * 3600},
+                                                {"id": "7o", "label": "주간 Opus", "pct": 20, "resets": now + 86400},
+                                                {"id": "7s", "label": "주간 Sonnet", "pct": 90, "resets": now - 5, "passed": True, "ex": True}], extra=True))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    d_epoch = now + 2 * 86400 + 3 * 3600
+    check("usage(툴팁): 하루 넘게 남으면 날짜 병기", f"line:주간  20% 사용 · 80% 남음  리셋까지 2일 3시간 (D(%m/%d %H:%M,{d_epoch}))" in tt, str(tt))
+    check("usage(툴팁): 정확히 하루(86400초)와 그 안은 날짜 없음", "line:주간 Opus  20% 사용 · 80% 남음  리셋까지 1일 0시간" in tt and "line:5시간  42% 사용 · 58% 남음  리셋까지 1시간 30분  기준" in tt, str(tt))
+    check("usage(툴팁): 소진 예상은 지나지 않은 창의 라벨만(`이 속도면 리셋 전 소진 예상: 5시간`)", "line:이 속도면 리셋 전 소진 예상: 5시간" in tt, str(tt))
+    check("usage(툴팁): 추가 사용량 사용 중 한 줄", tt.count("line:추가 사용량 사용 중") == 1, str(tt))
+    note(usage_rec(now))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage(툴팁): ex·extra 가 없으면 두 줄 모두 없다", not any("소진 예상" in x or "추가 사용량" in x for x in tt), str(tt))
+    c = clean(usage_rec(now, extra=True, windows=[{"id": "a", "label": "x", "ex": True}, {"id": "b", "label": "y", "ex": 1}, {"id": "c", "label": "z", "ex": "true"}]))
+    check("usage(받기): ex·extra 는 정확히 true 일 때만 남긴다", c.get("extra") is True and c["windows"][0].get("ex") is True and "ex" not in c["windows"][1] and "ex" not in c["windows"][2], str(c))
+    check("usage(받기): extra 가 참이 아니면 버린다", all("extra" not in clean(usage_rec(now, extra=v)) for v in (1, "true", False, "yes")))
+    c = clean(usage_rec(now, windows=[{"id": "5h", "label": "5시간", "status": "full"}, {"id": "a", "label": "b", "status": "danger"}, {"id": "c", "label": "d", "status": "warn"}]))
+    check("usage(받기): 창 상태는 ok·warn·full 만 받는다(full 은 한도 도달)", c["windows"][0].get("status") == "full" and "status" not in c["windows"][1] and c["windows"][2].get("status") == "warn", str(c))
+    note(usage_rec(now, windows=None))
+    a.UsageTip(u.usageRow)
+    check("usage(툴팁): 창 목록이 없어도 오류 없이 지나간다", not m.lua_errors, str(m.lua_errors[:2]))
 
     # --- 최소 폭과 긴 이름: 겹치지 않고 추론단계를 먼저 줄인다
     note(usage_rec(now, model="Claude Opus 5.5 Extended Thinking Preview", effort_label="아주아주긴추론단계이름"))
@@ -9688,8 +9755,8 @@ def sc_usage():
     a.UsageTip(u.usageRow)
     tt = [U(x) for x in lua_list(m.mock.tt)]
     check("usage(en): 줄 글 `Claude / High / High`(단계·추론 라벨 번역)", t == "Claude / High / High", t)
-    check("usage(en): 툴팁 번역 — 5 hours / Weekly (incl. extra) / 리셋 문구", "line:5 hours  40%  Resets in 1h 0m  limiting" in tt and "line:Weekly (incl. extra)  20%  Reset (not yet confirmed)" in tt and tt[0] == "text:Subscription usage", str(tt))
-    check("usage(en): 모르는 창 라벨은 그대로 통과", "line:알 수 없는 창  1%" in tt, str(tt))
+    check("usage(en): 툴팁 번역 — 5 hours / Weekly (incl. extra) / 리셋 문구", "line:5 hours  40% used · 60% left  Resets in 1h 0m  limiting" in tt and "line:Weekly (incl. extra)  —  Reset (not yet confirmed)" in tt and tt[0] == "text:Subscription usage", str(tt))
+    check("usage(en): 모르는 창 라벨은 그대로 통과", "line:알 수 없는 창  1% used · 99% left" in tt, str(tt))
     note(usage_rec(now, state="unsupported", pct=None, windows=None, as_of=None, source="none", tier_label="기본", model=None, effort_label="기본"))
     t, p, n, f = view()
     check("usage(en): 막대 없는 줄 `No usage info`, `기본` 은 문맥 키(Default model / Default effort)", n == "No usage info" and t == "Claude / Default model / Default effort /", str((t, n)))
@@ -9701,6 +9768,21 @@ def sc_usage():
     t, p, n, f = view()
     hl = hangul_leaks(m)
     check("usage(en): 사용량 줄과 툴팁에 한글이 남지 않는다(서비스 라벨은 번역됨)", not [x for x in hl if "사용량" in x or "리셋" in x or "기본" in x], str(hl[:5]))
+    note(usage_rec(now, pct=None, level="danger", binding="5h", windows=w_full, extra=True))
+    t, p, n, f = view()
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage(en): 한도 도달 문구 `Limit reached, resets in 1h 30m`", text(u.usageNote) == "Limit reached, resets in 1h 30m", text(u.usageNote))
+    check("usage(en): 추가 사용량 줄 `Using extra usage`", "line:Using extra usage" in tt, str(tt))
+    note(usage_rec(now, windows=[{"id": "5h", "label": "5시간", "pct": 42, "resets": now + 5400, "ex": True}]))
+    a.UsageTip(u.usageRow)
+    tt = [U(x) for x in lua_list(m.mock.tt)]
+    check("usage(en): 소진 예상 줄과 사용·남음 형식", "line:At this pace it runs out before the reset: 5 hours" in tt and "line:5 hours  42% used · 58% left  Resets in 1h 30m  limiting" in tt, str(tt))
+    note(usage_rec(now, pct=100, level=None, windows=[{"id": "5h", "label": "5시간", "pct": 100, "status": "full"}]))
+    t, p, n, f = view()
+    check("usage(en): 리셋을 모르는 한도 도달은 `Limit reached`", text(u.usageNote) == "Limit reached", text(u.usageNote))
+    note(usage_rec(now, state="unsupported", pct=None, windows=None, as_of=None, source="none", tier_label="기본", model=None, effort_label="기본"))
+    t, p, n, f = view()
     m.slash("lang ko")
     t, p, n, f = view()
     check("usage(ko): 한국어로 돌아오면 `기본 모델`", n == "사용량 정보 없음" and "기본 모델" in t, t)
@@ -9708,7 +9790,7 @@ def sc_usage():
     # --- 영어 표 완전성(서비스 라벨 포함)
     en = m.to_py(a.EN)
     need = ["구독 사용량", "사용량 정보 없음", "이 경로는 사용량을 알 수 없습니다", "곧 받아옵니다", "아직 받은 값이 없습니다. 질문을 한 번 하면 채워집니다", "리셋됨(확인 전)",
-            "리셋까지 %s", "기준", "다른 창이 거의 찼습니다", "%s 값", "오래된 값일 수 있습니다", "다른 곳에서 쓴 사용량은 반영되지 않을 수 있습니다", "%s일 %s시간", "%s시간 %s분", "%s분", "기본 모델", "기본 추론",
+            "리셋까지 %s", "기준", "다른 창이 거의 찼습니다", "한도 도달", "한도 도달, %s 뒤 리셋", "%s%% 사용", "%s%% 남음", "이 속도면 리셋 전 소진 예상", "추가 사용량 사용 중", "%s 값", "오래된 값일 수 있습니다", "다른 곳에서 쓴 사용량은 반영되지 않을 수 있습니다", "%s일 %s시간", "%s시간 %s분", "%s분", "기본 모델", "기본 추론",
             "5시간", "주간", "주간 Opus", "주간 Sonnet", "주간(추가 포함)", "일간", "월간", "라이트", "미디엄", "하이", "낮음", "중간", "높음", "최고"]
     miss = [k for k in need if not en.get(k)]
     check("usage(en): 줄·툴팁·서비스 라벨(창, 단계, 추론)의 영어 항목이 모두 있다", not miss, str(miss))

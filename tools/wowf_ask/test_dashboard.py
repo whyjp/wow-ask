@@ -1845,7 +1845,7 @@ class UsageViewTest(unittest.TestCase):
         self.assertEqual(r["passedLevel"], "none")               # 마지막 값(95%)을 위험으로 칠하지 않는다
         self.assertEqual(r["passedText"], ["—", "리셋됨(확인 전)", 0])
         self.assertEqual(r["summary"], "Codex · 31%")
-        self.assertIn("주간 31% · 5일 뒤 · 기준", r["title"])
+        self.assertRegex(r["title"], r"주간 31% 사용 · 69% 남음 · 5일 뒤 \(\d{1,2}/\d{1,2} \d{2}:\d{2}\) · 기준")
         self.assertIn("5시간 — · 리셋됨(확인 전)", r["title"])
         self.assertIn("3분 전 값", r["title"])
         self.assertEqual(r["allPassed"], [None, "모든 창이 리셋됐습니다(새 값을 받기 전)", ""])
@@ -1895,6 +1895,77 @@ class UsageViewTest(unittest.TestCase):
         self.assertEqual(r["pcts"], ["0%", "10%", "—"])                              # 사용량을 모르는 창은 줄표(가득 찬 것으로 그리지 않는다)
         self.assertEqual(r["levels"], ["ok", "ok", "none"])
         self.assertEqual(r["bare"], ["—", ["a", "b"], ["", ""]])                     # 필드가 빠진 창도 오류 없이
+
+    def test_used_remaining_detail_and_reset_with_date(self):
+        r = self._run("""
+          const now = 1700000000;
+          const W = (o) => Object.assign({ id: '5h', label: '5시간', used_pct: 42, resets_at: now + 7980, status: 'ok', reset_passed: false, scope: null }, o);
+          const m = (w) => winModel(w, now, null);
+          const far = m(W({ resets_at: now + 2 * 86400 + 3600 }));
+          const edge = m(W({ resets_at: now + 86400 }));
+          const over = m(W({ resets_at: now + 86400 + 60 }));
+          const d = new Date((now + 2 * 86400 + 3600) * 1000);
+          const z = (n) => String(n).padStart(2, '0');
+          return { det: m(W()).detail, remain: m(W()).remain, zero: m(W({ used_pct: 0 })).detail, full100: m(W({ used_pct: 100 })).detail,
+                   unk: m(W({ used_pct: null, status: null })).detail, unkFull: m(W({ used_pct: null, status: 'full' })).detail,
+                   passed: m(W({ used_pct: null, status: null, reset_passed: true })).detail, passedRemain: m(W({ reset_passed: true, used_pct: null })).remain,
+                   far: far.remain, farDate: `${d.getMonth() + 1}/${d.getDate()} ${z(d.getHours())}:${z(d.getMinutes())}`, edge: edge.remain, over: over.remain,
+                   fmtDate: fmtDate(now + 2 * 86400 + 3600) === `${d.getMonth() + 1}/${d.getDate()} ${z(d.getHours())}:${z(d.getMinutes())}`, none: [fmtDate(null), fmtReset(null, now), fmtReset(now + 10, null)] };""")
+        self.assertEqual(r["det"], "42% 사용 · 58% 남음")
+        self.assertEqual(r["remain"], "2시간 13분 뒤")
+        self.assertEqual((r["zero"], r["full100"]), ("0% 사용 · 100% 남음", "100% 사용 · 0% 남음"))
+        self.assertEqual((r["unk"], r["unkFull"]), ("—", "한도 도달"))
+        self.assertEqual((r["passed"], r["passedRemain"]), ("—", "리셋됨(확인 전)"))
+        self.assertEqual(r["far"], f"2일 1시간 뒤 ({r['farDate']})")                    # 하루 넘게 남으면 날짜 병기
+        self.assertEqual(r["edge"], "1일 뒤")                                           # 정확히 24시간은 날짜 없음
+        self.assertRegex(r["over"], r"^1일 뒤 \(\d{1,2}/\d{1,2} \d{2}:\d{2}\)$")
+        self.assertTrue(r["fmtDate"])
+        self.assertEqual(r["none"], ["", "", ""])
+
+    def test_limit_text_replaces_bar(self):
+        r = self._run("""
+          const now = 1700000000;
+          const base = { route: 'codex.cli', state: 'ok', provider: 'Codex', binding: '5h', source: 'command', as_of: now - 30, stale: false };
+          const lim = (o) => Object.assign({ id: '5h', label: '5시간', used_pct: 100, resets_at: now + 2 * 3600 + 13 * 60, status: 'full', reset_passed: false, scope: null }, o);
+          const a = viewModel(Object.assign({}, base, { windows: [lim()], pct: 100, level: 'danger' }), now);
+          const b = viewModel(Object.assign({}, base, { windows: [lim({ used_pct: null })] }), now);
+          const c = viewModel(Object.assign({}, base, { windows: [lim({ resets_at: null })] }), now);
+          const day = viewModel(Object.assign({}, base, { windows: [lim({ resets_at: now + 3 * 86400 })] }), now);
+          const soon = viewModel(Object.assign({}, base, { windows: [lim({ resets_at: now + 20 })] }), now);
+          const under = viewModel(Object.assign({}, base, { windows: [lim({ used_pct: 99, status: 'ok' })] }), now);
+          return { a: [a.limit, a.text, a.level, a.main.atLimit], summary: summaryText(Object.assign({}, base, { windows: [lim()] }), now), b: [b.limit, b.text], c: [c.limit, c.text],
+                   day: day.text, soon: soon.text, under: [under.limit, under.text], title: titleText(Object.assign({}, base, { windows: [lim()] }), now) };""")
+        self.assertEqual(r["a"], [True, "한도 도달, 2시간 13분 뒤 리셋", "danger", True])
+        self.assertEqual(r["summary"], "Codex · 한도 도달, 2시간 13분 뒤 리셋")
+        self.assertEqual(r["b"], [True, "한도 도달, 2시간 13분 뒤 리셋"])              # 퍼센트를 몰라도 상태가 full 이면 한도 도달
+        self.assertEqual(r["c"], [True, "한도 도달"])                                  # 리셋을 모르면 문구만
+        self.assertRegex(r["day"], r"^한도 도달, 3일 뒤 리셋 \(\d{1,2}/\d{1,2} \d{2}:\d{2}\)$")
+        self.assertEqual(r["soon"], "한도 도달, 1분 안에 리셋")
+        self.assertEqual(r["under"], [False, "99%"])                                    # 99% 는 막대
+        self.assertIn("5시간 100% 사용 · 0% 남음", r["title"])
+
+    def test_exhaust_and_extra_lines(self):
+        r = self._run("""
+          const now = 1700000000;
+          const W = (id, label, pct, ex) => ({ id, label, used_pct: pct, resets_at: now + 4 * 3600, status: null, reset_passed: false, scope: null, exhaust: ex });
+          const v = { route: 'claude.cli', state: 'ok', provider: 'Claude', binding: '5h', source: 'event', as_of: now - 90000, stale: false, extra: true, warn: false,
+                      windows: [W('5h', '5시간', 40, true), W('week', '주간', 10, false)] };
+          const m = viewModel(v, now);
+          const plain = viewModel(Object.assign({}, v, { extra: false, windows: [W('5h', '5시간', 40, 'yes')] }), now);
+          const passed = viewModel({ route: 'x', state: 'ok', binding: 'b', windows: [Object.assign(W('a', 'A', null, true), { reset_passed: true }), W('b', 'B', 5, false)] }, now);
+          return { ex: m.windows.map((w) => w.exhaust), extra: m.extra, level: m.level, text: m.text, title: titleText(v, now).split('\\n'),
+                   plainEx: plain.windows[0].exhaust, plainExtra: plain.extra, passedEx: passed.windows[0].exhaust, stale: m.stale, asOf: m.asOf };""")
+        self.assertEqual(r["ex"], [True, False])
+        self.assertTrue(r["extra"])
+        self.assertEqual((r["level"], r["text"]), ("ok", "40%"))                       # 소진 예상은 막대 색·글자를 바꾸지 않는다
+        self.assertIn("5시간: 이 속도면 리셋 전 소진 예상", r["title"])
+        self.assertNotIn("주간: 이 속도면 리셋 전 소진 예상", r["title"])
+        self.assertIn("추가 사용량 사용 중", r["title"])
+        self.assertFalse(r["plainEx"])                                                  # true 만 인정(문자열은 아니다)
+        self.assertFalse(r["plainExtra"])
+        self.assertFalse(r["passedEx"])                                                 # 리셋이 지난 창은 예상하지 않는다
+        self.assertFalse(r["stale"])                                                    # 이벤트 값은 나이로 흐려지지 않는다(나이 글만)
+        self.assertEqual(r["asOf"], "1일 전 값")
 
     def test_state_messages_and_stale(self):
         r = self._run("""
@@ -1982,6 +2053,8 @@ class UsageViewTest(unittest.TestCase):
         self.assertIn("#usage-line[hidden]", self.css)
         self.assertIn(".us-warn", self.css)
         self.assertIn(".us-win-basis", self.css)
+        for cls in (".us-limit", ".us-win-ex", ".us-note", ".us-win-detail"):
+            self.assertIn(cls, self.css)
         self.assertIn(".pg-usage[hidden]", self.css)
 
     # ---- 목업
@@ -2015,9 +2088,27 @@ class UsageViewTest(unittest.TestCase):
         self.assertEqual((s["gemini.agy"]["binding"], s["gemini.agy"]["level"], s["gemini.agy"]["warn"]), ("week", "danger", False))     # 한도에 닿은 창이 이긴다(막대 창이 그 창이라 경고 표시는 없다)
         m.USAGE["scenario"] = "ok"
         for r in v["routes"]:                                                    # 응답 모양: 계정·토큰 필드 없음
-            self.assertEqual(set(r), {"route", "provider", "model", "tier", "tier_label", "effort", "effort_label", "as_of", "source", "stale", "state", "windows", "binding", "pct", "level", "warn"})
+            self.assertEqual(set(r), {"route", "provider", "model", "tier", "tier_label", "effort", "effort_label", "as_of", "source", "stale", "state", "windows", "binding", "pct", "level", "warn", "extra"})
             for w in r["windows"]:
-                self.assertEqual(set(w), {"id", "label", "used_pct", "resets_at", "status", "reset_passed", "scope"})
+                self.assertEqual(set(w), {"id", "label", "used_pct", "resets_at", "status", "reset_passed", "scope", "exhaust"})
+
+    def test_mock_rules_scenario(self):
+        m = self.mock
+        try:
+            m.USAGE["scenario"] = "rules"
+            by = {r["route"]: r for r in m.usage_view()["routes"]}
+        finally:
+            m.USAGE["scenario"] = "ok"
+        cc = by["claude.cli"]
+        self.assertEqual((cc["binding"], cc["pct"], cc["level"], cc["extra"]), ("5h", 100, "danger", True))
+        self.assertEqual(cc["windows"][0]["status"], "full")
+        self.assertFalse(cc["stale"])                                                    # 이벤트 값은 나이로 오래됨이 아니다
+        cx = by["codex.cli"]
+        self.assertTrue([w for w in cx["windows"] if w["id"] == "5h"][0]["exhaust"])
+        passed = [w for w in cx["windows"] if w["reset_passed"]]
+        self.assertEqual([(w["id"], w["used_pct"], w["status"]) for w in passed], [("m180", None, None)])     # 리셋 지난 창은 퍼센트가 없다
+        self.assertFalse(by["gemini.agy"]["extra"])
+        self.assertTrue(any(w["resets_at"] - by["gemini.agy"]["as_of"] > 86400 for w in by["gemini.agy"]["windows"]))
 
     def test_mock_serves_usage_and_static(self):
         import re

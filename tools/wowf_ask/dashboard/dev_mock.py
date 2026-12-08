@@ -1046,6 +1046,7 @@ def profile_summary(p):
 #            gemini.agy 창 넷(5시간·주간 묶음 둘, 하나는 사용량 모름, 오래됨), claude.oauth 미지원
 #   s=empty  claude.cli·codex.cli 아직 받은 값 없음, gemini.agy 로그인 전(not_ready), claude.oauth 미지원
 #   s=state  claude.cli 퍼센트 모르는 상태만(주의), codex.cli 5시간 한도 도달(막대는 그 창), gemini.agy 5시간 30%·주간 한도 도달(막대는 주간)
+#   s=rules  claude.cli 5시간 한도 도달(막대 대신 문구)·주간 40%(하루 넘게 남아 날짜 병기)·추가 사용량 사용 중, codex.cli 5시간 40%(리셋 전 소진 예상)·3시간 창 리셋 지남(퍼센트 없음)·주간 10%, gemini.agy 5시간 5%·주간 20%
 #   s=404    /api/usage 가 404(사용량을 모르는 서비스)
 USAGE = {"scenario": "ok"}
 USAGE_PROVIDER = {"claude.oauth": "Claude", "claude.cli": "Claude", "gemini.agy": "Gemini", "codex.cli": "Codex"}
@@ -1059,9 +1060,11 @@ def _uwin(wid, label, pct, resets_in, status=None, scope=None):
     return w
 
 
-def _uroute(rid, state, windows=(), source="none", age=None, model=None, **_kw):
+def _uroute(rid, state, windows=(), source="none", age=None, model=None, extra=False, **_kw):
     now = int(time.time())
     entry = {"as_of": None if age is None else now - age, "source": source, "windows": list(windows)} if windows else None
+    if entry and extra:
+        entry["extra"] = True
     v = _usage.view(rid, entry, now=now, model=model, supported=state != "unsupported", ready=state != "not_ready")
     v.update(provider=USAGE_PROVIDER[rid], model=model, tier="deep", tier_label="기본", effort=None, effort_label=None)
     return v
@@ -1073,6 +1076,11 @@ def usage_view():
     if sc == "empty":
         routes = [_uroute("claude.oauth", "unsupported"), _uroute("claude.cli", "empty", source="event"),
                   _uroute("gemini.agy", "not_ready"), _uroute("codex.cli", "empty", source="command")]
+    elif sc == "rules":
+        routes = [_uroute("claude.oauth", "unsupported"),
+                  _uroute("claude.cli", "ok", [_uwin(*five, 100, 2 * 3600 + 13 * 60, "full"), _uwin(*week, 40, 3 * 86400 + 5400, "ok")], "event", 20, model="Sonnet 5.5", extra=True),
+                  _uroute("gemini.agy", "ok", [_uwin("gemini-5h", "Gemini Models 5시간", 5, 4 * 3600), _uwin("gemini-weekly", "Gemini Models 주간", 20, 6 * 86400)], "command", 60, model="Gemini 4 Pro"),
+                  _uroute("codex.cli", "ok", [_uwin(*five, 40, 4 * 3600), _uwin("m180", "3시간", 55, -120), _uwin(*week, 10, 6 * 86400)], "command", 90)]
     elif sc == "state":
         routes = [_uroute("claude.oauth", "unsupported"),
                   _uroute("claude.cli", "ok", [_uwin(*five, None, 3600, "warn")], "event", 30),

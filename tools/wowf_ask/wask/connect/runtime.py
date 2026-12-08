@@ -354,7 +354,7 @@ class ConnectRuntime:
         kw = dict(sp.runner_kw()) if sp is not None and hasattr(sp, "runner_kw") else {}
         if "popen" in kw and self.usage.enabled:      # claude 의 rate_limit_event 줄만 읽는 중계(원래 줄은 그대로 흐른다)
             from wask import usage_sources
-            kw["popen"] = usage_sources.wrap_popen(kw["popen"], lambda ws: self.usage.feed_event(CLAUDE_CLI, ws))
+            kw["popen"] = usage_sources.wrap_popen(kw["popen"], lambda ws, extra=None: self.usage.feed_event(CLAUDE_CLI, ws, extra))
         return kw
 
     def claude_cli_ask(self, model) -> Callable:

@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from wask import usage as U
 
 CLAUDE_TYPES = {"five_hour": ("5h", None), "seven_day": ("week", None), "seven_day_opus": ("week_opus", "opus"),
-                "seven_day_sonnet": ("week_sonnet", "sonnet"), "seven_day_overage_included": ("week_extra", None)}      # 아는 종류의 id·범위(라벨은 usage.WINDOW_LABELS). 플랜(Pro·Max 등)을 가정하지 않는다
+                "seven_day_sonnet": ("week_sonnet", "sonnet")}      # 라벨이 확정된 종류의 id·범위(라벨은 usage.WINDOW_LABELS). 그 밖의 종류(`seven_day_overage_included`, `overage` 등)는 원문을 id·라벨로 쓴다. 플랜(Pro·Max 등)을 가정하지 않는다
 CLAUDE_STATUS = {"allowed": "ok", "allowed_warning": "warn", "rejected": "full"}
 EVENT_MARK = '"rate_limit_event"'
 RPC_TIMEOUT_S = 15.0
@@ -37,7 +37,7 @@ def _slug(s) -> str:
 def _claude_window(wid: str, scope, d: dict, label=None) -> dict:
     status = CLAUDE_STATUS.get(d.get("status"))
     u = _num(d.get("utilization"))
-    pct = U.pct_int(u * 100) if u is not None else None      # 이 이벤트의 utilization 은 0~1 비율(한도를 넘으면 1 초과 → 100 으로 자른다)
+    pct = U.pct_int(u * 100) if u is not None and u >= 0 else None      # 이 이벤트의 utilization 은 0~1 비율(한도를 넘으면 1 초과 → 100 으로 자른다)
     if pct is None and status == "full":
         pct = 100
     w = {"id": wid, "used_pct": pct, "resets_at": U.epoch_s(_num(d.get("resetsAt"))), "status": status, "scope": scope}
@@ -55,6 +55,17 @@ def _claude_kind(raw):
         return known[0], known[1], None
     wid = _slug(raw)
     return (wid, None, U.clean_label(raw)) if wid else None
+
+
+def parse_claude_extra(ev):
+    """추가 사용량을 쓰는 중인가(`isUsingOverage` 또는 `overageInUse`). 불리언 하나만 읽고 모르면 None."""
+    info = ev.get("rate_limit_info") if isinstance(ev, dict) else None
+    if not isinstance(info, dict):
+        return None
+    for k in ("isUsingOverage", "overageInUse"):
+        if isinstance(info.get(k), bool):
+            return info[k]
+    return None
 
 
 def parse_claude_event(ev) -> list:
@@ -80,7 +91,7 @@ def parse_claude_event(ev) -> list:
 
 
 class TeeLines:
-    """텍스트 스트림을 감싸 줄을 그대로 흘리면서 `rate_limit_event` 줄만 `sink(창 목록)` 에 넘긴다. 어떤 오류도 읽는 쪽에 번지지 않는다."""
+    """텍스트 스트림을 감싸 줄을 그대로 흘리면서 `rate_limit_event` 줄만 `sink(창 목록, 추가 사용량 여부)` 에 넘긴다. 어떤 오류도 읽는 쪽에 번지지 않는다."""
 
     def __init__(self, stream, sink):
         self._f = stream
@@ -89,9 +100,10 @@ class TeeLines:
     def _tap(self, line) -> None:
         try:
             if isinstance(line, str) and EVENT_MARK in line:
-                ws = parse_claude_event(json.loads(line))
+                ev = json.loads(line)
+                ws = parse_claude_event(ev)
                 if ws:
-                    self._sink(ws)
+                    self._sink(ws, parse_claude_extra(ev))
         except Exception:
             pass
 
@@ -136,7 +148,7 @@ def wrap_popen(inner, sink):
 def _codex_window(d, fallback_id: str):
     if not isinstance(d, dict):
         return None
-    pct = U.pct_int(_num(d.get("usedPercent")))           # 0~100(100 을 넘을 수 있다)
+    pct = U.pct_strict(_num(d.get("usedPercent")))        # 0~100 단위 고정(101 까지 허용, 그 밖은 다른 단위가 샌 값이라 버린다)
     if pct is None:
         return None
     mins = d.get("windowDurationMins")
@@ -296,6 +308,14 @@ def _agy_kind(*texts) -> str | None:
     return None
 
 
+def _agy_scope(group_name):
+    """모델 묶음 이름 → 계열(지금 쓰는 모델의 묶음만 막대에 쓴다). 모르면 None."""
+    t = group_name.lower() if isinstance(group_name, str) else ""
+    if "gemini" in t:
+        return "gemini"
+    return "claude_gpt" if ("claude" in t or "gpt" in t) else None
+
+
 def _agy_remaining(b: dict):
     r = _pick(b, "remaining_fraction", "remainingFraction")
     if r is None and isinstance(b.get("remaining"), dict):
@@ -324,7 +344,7 @@ def parse_agy_usage(text) -> list:
     out = []
     for gname, b in buckets:
         rem = _agy_remaining(b)
-        pct = U.pct_int((1 - rem) * 100) if rem is not None else None
+        pct = U.pct_int((1 - rem) * 100) if rem is not None and -0.01 <= rem <= 1.01 else None      # 남은 비율은 0~1 로 고정
         bid = _pick(b, "id", "bucketId", "bucket_id")
         win = _agy_kind(b.get("window"), bid)
         if len(buckets) == 1 and win:
@@ -333,7 +353,8 @@ def parse_agy_usage(text) -> list:
             wid = _slug(bid) or win or "bucket"
             label = U.clean_label(f"{gname or ''} {U.WINDOW_LABELS.get(win, '')}".strip()) if gname else None
         out.append({"id": wid, "used_pct": pct, "resets_at": _iso_epoch(_pick(b, "reset_time", "resetTime")),
-                    "status": "full" if pct is not None and pct >= 100 else None, "scope": None, **({"label": label} if label else {})})
+                    "status": "full" if pct is not None and pct >= 100 else None, "scope": _agy_scope(gname),
+                    **({"label": label} if label else {})})
     return out[:U.MAX_WINDOWS]
 
 

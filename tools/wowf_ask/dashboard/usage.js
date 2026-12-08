@@ -20,6 +20,9 @@
     eventNote: '질문 중에 받은 값이라 다른 곳에서 쓴 양은 다음 질문 뒤에 반영됩니다',
     basis: '기준',
     warnTip: '다른 창이 90% 이상입니다',
+    exhaust: '이 속도면 리셋 전 소진 예상',
+    extra: '추가 사용량 사용 중',
+    limit: '한도 도달',
   };
   const isNum = (v) => typeof v === 'number' && isFinite(v);
   const txt = (v) => (v === null || v === undefined ? '' : String(v));
@@ -60,6 +63,28 @@
     if (hours > 0) return mins > 0 ? `${hours}시간 ${mins}분 뒤` : `${hours}시간 뒤`;
     return `${mins}분 뒤`;
   }
+  // 리셋 시각의 날짜(브라우저 지역 시간): "12/10 14:30"
+  function fmtDate(ts) {
+    if (!isNum(ts)) return '';
+    const d = new Date(ts * 1000);
+    const z = (n) => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}/${d.getDate()} ${z(d.getHours())}:${z(d.getMinutes())}`;
+  }
+  // 리셋까지 남은 시간. 하루가 넘으면 날짜를 덧붙인다("2일 1시간 뒤 (12/10 14:30)")
+  function fmtReset(resetsAt, now) {
+    const r = fmtRemain(resetsAt, now);
+    if (r && isNum(resetsAt) && isNum(now) && resetsAt - now > 86400) return `${r} (${fmtDate(resetsAt)})`;
+    return r;
+  }
+  // 한도 도달 문구: "한도 도달, 2시간 13분 뒤 리셋". 리셋을 모르면 "한도 도달"
+  function limitLabel(resetsAt, now) {
+    const r = fmtReset(resetsAt, now);
+    if (!r || r === MSG.reset) return MSG.limit;
+    const m = r.match(/^(.*?)( \(.*\))?$/);
+    const base = m ? m[1] : r;
+    const date = m && m[2] ? m[2] : '';
+    return `${MSG.limit}, ${base}${base.endsWith('뒤') ? ' 리셋' : ''}${date}`;
+  }
   // 값을 받은 지 얼마나 됐는지
   function fmtAgo(asOf, now) {
     if (!isNum(asOf) || !isNum(now)) return '';
@@ -79,11 +104,15 @@
     const pct = w && isNum(w.used_pct) ? w.used_pct : null;
     const status = w ? w.status || null : null;
     const level = passed ? 'none' : levelOf(pct, status);
+    const atLimit = !passed && ((isNum(pct) && pct >= 100) || status === 'full');
+    const used = isNum(pct) ? Math.max(0, Math.min(100, Math.round(pct))) : null;
+    const detail = passed ? '—' : used !== null ? `${used}% 사용 · ${100 - used}% 남음` : pctText(pct, status);
     return {
       id: txt(w && w.id), label: txt(w && w.label) || txt(w && w.id), scope: w ? w.scope || null : null,
       basis: !!(w && binding && w.id === binding), passed, level, pct, value: passed ? 0 : barValue(pct, status),
-      pctText: passed ? '—' : pctText(pct, status),
-      remain: passed ? MSG.reset : fmtRemain(w && w.resets_at, now),
+      pctText: passed ? '—' : pctText(pct, status), detail, atLimit, exhaust: !passed && !!(w && w.exhaust === true),
+      remain: passed ? MSG.reset : fmtReset(w && w.resets_at, now),
+      limitText: atLimit ? limitLabel(w && w.resets_at, now) : '',
     };
   }
   // 창 목록: 서비스가 준 순서 그대로(막대에 보이는 창은 binding id 로 표시한다. 여기서 다시 고르지 않는다)
@@ -109,27 +138,30 @@
     const main = ws.find((w) => w.basis && !w.passed) || null;
     const pct = main ? main.pct : (v && isNum(v.pct) ? v.pct : null);
     const level = main ? main.level : 'none';
+    const limit = !!(main && main.atLimit);
     return {
       route: txt(v && v.route), state: txt(v && v.state), message: msg,
       provider: txt(v && (v.provider || v.label || v.route)), model: txt(v && v.model),
       tier: txt(v && v.tier_label), effort: txt(v && v.effort_label),
       stale: !!(v && v.stale), asOf: fmtAgo(v && v.as_of, now), eventNote: v && v.source === 'event' ? MSG.eventNote : '',
-      main, pct, level, value: main ? main.value : 0, text: main ? main.pctText : '', windows: ws, shows: !msg || !!ws.length,
-      warn: !!(main && v && v.warn === true),
+      main, pct, level, value: main ? main.value : 0, text: main ? (limit ? main.limitText : main.pctText) : '', limit, windows: ws, shows: !msg || !!ws.length,
+      warn: !!(main && v && v.warn === true), extra: !!(v && v.extra === true),
     };
   }
   // 상단 줄·작은 막대의 한 줄 요약("제공자 · NN%"). 값을 보일 수 없는 상태는 빈 글
   function summaryText(v, now) {
     const m = viewModel(v, now);
     if (m.state !== 'ok' || !m.main) return '';
-    return `${m.provider} · ${m.main.pctText}${m.warn ? ' !' : ''}`;
+    return `${m.provider} · ${m.text}${m.warn ? ' !' : ''}`;
   }
   // 마우스를 올렸을 때의 모든 창
   function titleText(v, now) {
     const m = viewModel(v, now);
     if (m.message && !m.windows.length) return m.message;
-    const lines = m.windows.map((w) => `${w.label} ${w.pctText}${w.remain ? ` · ${w.remain}` : ''}${w.basis ? ` · ${MSG.basis}` : ''}`);
+    const lines = m.windows.map((w) => `${w.label} ${w.detail}${w.remain ? ` · ${w.remain}` : ''}${w.basis ? ` · ${MSG.basis}` : ''}`);
+    for (const w of m.windows) if (w.exhaust) lines.push(`${w.label}: ${MSG.exhaust}`);
     if (m.warn) lines.push(MSG.warnTip);
+    if (m.extra) lines.push(MSG.extra);
     if (m.asOf) lines.push(m.stale ? `${m.asOf}(오래됨)` : m.asOf);
     return lines.join('\n');
   }
@@ -204,6 +236,10 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && U.subs.size) load(); });
 
   // ------------------------------------------------------------------ 그리기
+  // 한도에 닿은 창은 막대를 그리지 않고 문구만 보인다(위험 색)
+  function limitEl(m) {
+    return h('span', { class: 'us-limit us-tx-danger', text: m.text });
+  }
   function barEl(m, small) {
     return h('progress', { class: `us-bar us-lv-${m.level}${m.stale ? ' us-stale' : ''}${small ? ' us-bar-sm' : ''}`, max: 100, value: m.value, 'aria-label': `사용률 ${m.text || '없음'}` });
   }
@@ -216,8 +252,11 @@
     const m = viewModel(v, nowSrv());
     const wrap = h('span', { class: `us-line${m.stale ? ' us-stale' : ''}`, title: titleText(v, nowSrv()) });
     if (!m.main) { wrap.appendChild(h('span', { class: 'us-msg', text: m.message || '사용량 정보 없음' })); return wrap; }
-    wrap.appendChild(barEl(m, true));
-    wrap.appendChild(h('span', { class: `us-pct us-tx-${m.level}`, text: m.text }));
+    if (m.limit) wrap.appendChild(limitEl(m));
+    else {
+      wrap.appendChild(barEl(m, true));
+      wrap.appendChild(h('span', { class: `us-pct us-tx-${m.level}`, text: m.text }));
+    }
     if (m.warn) wrap.appendChild(warnEl());
     return wrap;
   }
@@ -229,9 +268,10 @@
     root.appendChild(h('p', { class: 'us-head', text: '구독 사용량' }));
     if (m.message && !m.windows.length) { root.appendChild(h('p', { class: 'us-msg', text: m.message })); return root; }
     if (m.main) {
-      root.appendChild(h('div', { class: 'us-main' }, barEl(m, false), h('span', { class: `us-pct us-tx-${m.level}`, text: m.text }),
+      root.appendChild(h('div', { class: 'us-main' },
+        m.limit ? limitEl(m) : [barEl(m, false), h('span', { class: `us-pct us-tx-${m.level}`, text: m.text })],
         m.warn ? warnEl() : null,
-        h('span', { class: 'us-main-label', text: `${m.main.label}${m.main.remain ? ` · ${m.main.remain}` : ''}` })));
+        h('span', { class: 'us-main-label', text: m.limit ? m.main.label : `${m.main.label}${m.main.remain ? ` · ${m.main.remain}` : ''}` })));
     } else if (m.message) {
       root.appendChild(h('p', { class: 'us-msg', text: m.message }));
     }
@@ -239,10 +279,14 @@
       root.appendChild(h('ul', { class: 'us-wins', 'aria-label': '창별 사용량' }, m.windows.map((w) => h('li', { class: `us-win us-lv-${w.level}${w.passed ? ' us-passed' : ''}${w.basis ? ' us-basis' : ''}` },
         h('span', { class: 'us-win-label', text: w.label }),
         w.basis ? h('span', { class: 'us-win-basis', text: MSG.basis }) : null,
-        h('progress', { class: `us-bar us-bar-sm us-lv-${w.level}`, max: 100, value: w.value, 'aria-label': `${w.label} ${w.pctText}` }),
-        h('span', { class: `us-pct us-tx-${w.level}`, text: w.pctText }),
-        h('span', { class: 'us-win-remain', text: w.remain })))));
+        w.atLimit ? h('span', { class: 'us-limit us-tx-danger', text: MSG.limit })
+          : h('progress', { class: `us-bar us-bar-sm us-lv-${w.level}`, max: 100, value: w.value, 'aria-label': `${w.label} ${w.detail}` }),
+        h('span', { class: `us-win-detail us-tx-${w.level}`, text: w.atLimit ? '' : w.detail }),
+        h('span', { class: 'us-win-remain', text: w.remain }),
+        w.exhaust ? h('span', { class: 'us-win-ex', title: MSG.exhaust, 'aria-label': MSG.exhaust, text: '소진 예상' }) : null))));
+      for (const w of m.windows) if (w.exhaust) root.appendChild(h('p', { class: 'us-note', text: `${w.label}: ${MSG.exhaust}` }));
     }
+    if (m.extra) root.appendChild(h('p', { class: 'us-note', text: MSG.extra }));
     const foot = [m.asOf ? (m.stale ? `${m.asOf}(오래됨)` : m.asOf) : '', m.eventNote].filter(Boolean).join(' · ');
     if (foot) root.appendChild(h('p', { class: 'us-foot', text: foot }));
     return root;

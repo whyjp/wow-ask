@@ -18,7 +18,7 @@ from pathlib import Path
 SCHEMA = 1
 FILE = "usage.json"
 KEEP_S = 8 * 86400                      # 이보다 오래된 항목은 읽을 때 버린다
-STALE_S = {"event": 1800, "command": 900}
+STALE_S = {"command": 900}               # 명령형만 나이로 오래됨을 판정한다. 이벤트형은 값이 바뀔 때만 오므로 나이가 오래됨의 근거가 아니다(나이만 표시)
 WARN_PCT, DANGER_PCT = 70, 90           # 기존 색 체계의 임계(주의, 위험)
 MAX_WINDOWS = 6
 SAVE_GAP_S = 5.0
@@ -28,14 +28,17 @@ FAIL_REST_S = 60.0
 ENV_OFF = "WASK_USAGE"                  # "0" 이면 수집을 하지 않는다
 SOURCES = ("event", "command", "none")
 STATUSES = ("ok", "warn", "full")
-SCOPES = (None, "opus", "sonnet")
+SCOPES = (None, "opus", "sonnet", "gemini", "claude_gpt")      # 창이 속한 모델 계열(claude 의 모델별 주간 창, agy 의 모델 묶음)
 ENTRY_KEYS = ("as_of", "source", "windows")
+ENTRY_OPTIONAL = ("extra",)             # 추가 사용량 사용 중(불리언 하나, 개인정보 아님)
+PREDICT_MIN_PCT = 10                    # 소진 예상은 사용 10% 미만이면 판정하지 않는다
+PREDICT_MIN_FRAC = 0.02
 WINDOW_KEYS = ("id", "used_pct", "resets_at", "status", "scope", "label")
-LABEL_MAX = 24
+LABEL_MAX = 40
 
-WINDOW_LABELS = {"5h": "5시간", "week": "주간", "week_opus": "주간 Opus", "week_sonnet": "주간 Sonnet", "week_extra": "주간(추가 포함)",
+WINDOW_LABELS = {"5h": "5시간", "week": "주간", "week_opus": "주간 Opus", "week_sonnet": "주간 Sonnet",
                  "day": "일간", "month": "월간"}
-WINDOW_ORDER = ("5h", "day", "week", "week_opus", "week_sonnet", "week_extra", "month")
+WINDOW_ORDER = ("5h", "day", "week", "week_opus", "week_sonnet", "month")
 PROVIDER_SHORT = {"claude.cli": "Claude", "claude.oauth": "Claude", "codex.cli": "Codex", "gemini.agy": "Gemini"}
 READY_STATES = ("logged_in", "expiring", "rate_limited")
 _ID_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,40}$")
@@ -55,6 +58,13 @@ def pct_int(v) -> int | None:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
         return None
     return max(0, min(100, int(round(v))))
+
+
+def pct_strict(v) -> int | None:
+    """0~100 단위로 고정된 출처의 값: 0~101 밖(다른 단위가 샌 값)은 버리고 101 은 100 으로 본다."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v < 0 or v > 101:
+        return None
+    return min(100, int(round(v)))
 
 
 def epoch_s(v) -> int | None:
@@ -129,8 +139,13 @@ def _severity(w: dict) -> int:
     return {"full": 100, "warn": WARN_PCT}.get(w.get("status"), -1)
 
 
-def model_family(model) -> str | None:
+def model_family(model, route=None) -> str | None:
+    """지금 모델이 속한 계열. agy 는 모델 묶음(gemini | claude_gpt), 그 밖은 claude 의 opus | sonnet."""
     s = model.lower() if isinstance(model, str) else ""
+    if route == "gemini.agy":
+        if "gemini" in s:
+            return "gemini"
+        return "claude_gpt" if any(x in s for x in ("claude", "gpt", "opus", "sonnet", "haiku")) else None
     return "opus" if "opus" in s else "sonnet" if "sonnet" in s else None
 
 
@@ -139,13 +154,18 @@ def _blocking(w: dict) -> bool:
     return w.get("status") == "full" or (w.get("used_pct") is not None and w["used_pct"] >= 100)
 
 
-def pick_binding(windows: list, model=None):
+def _in_scope(w: dict, fam) -> bool:
+    return w.get("scope") is None or w.get("scope") == fam
+
+
+def pick_binding(windows: list, model=None, route=None):
     """막대에 보일 창. 리셋이 지나지 않은 창 중에서
     1) 이미 한도에 닿아 막고 있는 창이 있으면 그 창(여럿이면 리셋이 이른 창),
     2) 없으면 리셋 시각이 가장 이른 창(다음 한도에 가장 가까운 창. 퍼센트가 큰 창이 아니다). 리셋을 모르는 창은 뒤, 동률은 짧은 창(`WINDOW_ORDER`) 순.
-    scope 가 있는 창은 지금 모델이 그 계열일 때만 후보."""
-    fam = model_family(model)
-    cands = [w for w in windows if not w["reset_passed"] and (w.get("scope") is None or w.get("scope") == fam)]
+    scope 가 있는 창은 지금 모델이 그 계열일 때만 후보(후보가 하나도 없으면 리셋 전 창 전부)."""
+    fam = model_family(model, route)
+    live = [w for w in windows if not w["reset_passed"]]
+    cands = [w for w in live if _in_scope(w, fam)] or live
     if not cands:
         return None
     key = lambda w: (w["resets_at"] is None, w["resets_at"] or 0, _order(w))      # noqa: E731
@@ -153,10 +173,37 @@ def pick_binding(windows: list, model=None):
     return sorted(blocked or cands, key=key)[0]
 
 
-def other_alert(windows: list, binding) -> bool:
-    """막대에 보이지 않는 다른 창(리셋 전)이 90% 이상이거나 한도에 닿았는가(작은 경고 표시)."""
-    return any(w is not binding and w["id"] != (binding or {}).get("id") and not w["reset_passed"]
+def other_alert(windows: list, binding, model=None, route=None) -> bool:
+    """막대에 보이지 않는 다른 창(리셋 전, 지금 모델 계열)이 90% 이상이거나 한도에 닿았는가(작은 경고 표시)."""
+    fam = model_family(model, route)
+    return any(w["id"] != (binding or {}).get("id") and not w["reset_passed"] and _in_scope(w, fam)
                and (_blocking(w) or (w.get("used_pct") is not None and w["used_pct"] >= DANGER_PCT)) for w in windows)
+
+
+def window_secs(wid: str) -> int | None:
+    """창 길이(초). id 에서 알아낸다(모르면 None)."""
+    base = wid.rsplit(".", 1)[-1].lower()
+    m = re.fullmatch(r"m(\d+)", base)
+    if m:
+        return int(m.group(1)) * 60
+    if re.search(r"five[-_]?hour|(?<![a-z0-9])5h(?![a-z])", base):
+        return 5 * 3600
+    if re.search(r"seven[-_]?day|week", base):
+        return 7 * 86400
+    if re.search(r"month", base):
+        return 30 * 86400
+    if re.search(r"(?<![a-z])day(?![a-z])|daily", base):
+        return 86400
+    return None
+
+
+def exhaust_forecast(w: dict, now: int) -> bool:
+    """지금 속도(지난 비율 대비 사용률)로는 리셋 전에 소진될 것으로 보이는가. 사용 10% 미만이거나 길이·리셋을 모르면 판정하지 않는다."""
+    pct, ra, dur = w.get("used_pct"), w.get("resets_at"), window_secs(w["id"])
+    if pct is None or ra is None or not dur or pct < PREDICT_MIN_PCT or pct >= 100 or ra <= now:
+        return False
+    frac = min(1.0, (dur - (ra - now)) / dur)
+    return frac >= PREDICT_MIN_FRAC and pct / frac >= 100
 
 
 # ------------------------------------------------------------------ 보기
@@ -164,7 +211,7 @@ def view(route: str, entry: dict | None, *, now: float, model=None, supported: b
     """통일 스키마의 경로 하나(docs/36h 3절). entry 는 저장소 항목({as_of, source, windows})."""
     now = int(now)
     out = {"route": route, "as_of": None, "source": "none", "stale": False, "state": "empty", "windows": [], "binding": None,
-           "pct": None, "level": None, "warn": False}
+           "pct": None, "level": None, "warn": False, "extra": False}
     if not supported:
         out["state"] = "unsupported"
         return out
@@ -179,13 +226,18 @@ def view(route: str, entry: dict | None, *, now: float, model=None, supported: b
     ws = []
     for w in sorted(wins, key=_order)[:MAX_WINDOWS]:
         ra = w.get("resets_at")
-        ws.append({"id": w["id"], "label": label_for(w), "used_pct": w.get("used_pct"), "resets_at": ra, "status": w.get("status"),
-                   "reset_passed": bool(ra is not None and ra <= now), "scope": w.get("scope")})
-    b = pick_binding(ws, model)
-    out.update(state="ok", source=src, as_of=as_of, windows=ws,
-               stale=bool(as_of is None or now - as_of > STALE_S.get(src, STALE_S["event"])))
+        passed = bool(ra is not None and ra <= now)
+        ws.append({"id": w["id"], "label": label_for(w), "resets_at": ra, "reset_passed": passed, "scope": w.get("scope"),
+                   "used_pct": None if passed else w.get("used_pct"),      # 리셋이 지난 창은 새 값을 받기 전까지 이전 퍼센트를 내지 않는다
+                   "status": None if passed else w.get("status")})
+        ws[-1]["exhaust"] = exhaust_forecast(ws[-1], now)
+    b = pick_binding(ws, model, route)
+    fam = model_family(model, route)
+    shown = [w for w in ws if _in_scope(w, fam) or w["used_pct"] != 0]       # 지금 모델과 무관하고 쓰지 않은(0%) 묶음은 접어 숨긴다
+    out.update(state="ok", source=src, as_of=as_of, windows=shown or ws, extra=bool(entry.get("extra")),
+               stale=bool(as_of is None or (src == "command" and now - as_of > STALE_S["command"])))
     if b is not None:
-        out.update(binding=b["id"], pct=b["used_pct"], level=level_for(b["used_pct"], b["status"]), warn=other_alert(ws, b))
+        out.update(binding=b["id"], pct=b["used_pct"], level=level_for(b["used_pct"], b["status"]), warn=other_alert(ws, b, model, route))
     return out
 
 
@@ -225,7 +277,12 @@ class UsageStore:
         if as_of is None or src not in ("event", "command") or now - as_of > KEEP_S:
             return None
         ws = [x for x in (norm_window(w) for w in (e.get("windows") if isinstance(e.get("windows"), list) else [])) if x]
-        return {"as_of": as_of, "source": src, "windows": ws[:MAX_WINDOWS]} if ws else None
+        if not ws:
+            return None
+        out = {"as_of": as_of, "source": src, "windows": ws[:MAX_WINDOWS]}
+        if e.get("extra") is True:
+            out["extra"] = True
+        return out
 
     def get(self, route: str) -> dict | None:
         with self._lock:
@@ -233,7 +290,7 @@ class UsageStore:
             return copy.deepcopy(e) if e else None
 
     # ---- 쓰기
-    def update_event(self, route: str, windows: list, now: float | None = None) -> None:
+    def update_event(self, route: str, windows: list, now: float | None = None, extra=None) -> None:
         """같은 id 의 창만 바꾸고 다른 창은 유지한다. 새 값에 퍼센트가 없고 같은 창 인스턴스(리셋 시각이 같거나 새 값에 없다)이면 이전 퍼센트를 유지한다."""
         new = [x for x in (norm_window(w) for w in windows) if x]
         if not new:
@@ -248,7 +305,11 @@ class UsageStore:
                         and (w["resets_at"] is None or w["resets_at"] == prev.get("resets_at")):
                     w["used_pct"] = prev["used_pct"]
                 cur[w["id"]] = w
-            self._d[route] = {"as_of": now, "source": "event", "windows": sorted(cur.values(), key=_order)[:MAX_WINDOWS]}
+            ent = {"as_of": now, "source": "event", "windows": sorted(cur.values(), key=_order)[:MAX_WINDOWS]}
+            keep = old.get("extra") if old and old.get("source") == "event" else None
+            if (extra if isinstance(extra, bool) else keep) is True:
+                ent["extra"] = True
+            self._d[route] = ent
             self._dirty = True
         self._save(False)
 
@@ -284,7 +345,7 @@ class UsageStore:
         with self._lock:
             if not self._dirty or (not force and self.clock() - self._last_save < SAVE_GAP_S):
                 return
-            body = {"schema": SCHEMA, "routes": {r: {k: e[k] for k in ENTRY_KEYS} for r, e in self._d.items()}}
+            body = {"schema": SCHEMA, "routes": {r: {k: e[k] for k in ENTRY_KEYS + ENTRY_OPTIONAL if k in e} for r, e in self._d.items()}}
             self._dirty = False
             self._last_save = self.clock()
         try:
@@ -320,10 +381,10 @@ class UsageHub:
         self.threads: list = []
 
     # ---- 이벤트형 입구(줄 중계기가 부른다)
-    def feed_event(self, route: str, windows: list) -> None:
+    def feed_event(self, route: str, windows: list, extra=None) -> None:
         if self.enabled and windows:
             try:
-                self.store.update_event(route, windows, self.clock())
+                self.store.update_event(route, windows, self.clock(), extra)
             except Exception:       # 수집 실패가 질의에 번지지 않는다
                 pass
 
@@ -416,9 +477,11 @@ class UsageHub:
         v = self.view(route)
         out = {"route": route, "provider": v.get("provider"), "model": v.get("model"), "tier": v.get("tier"), "tier_label": v.get("tier_label"),
                "effort": v.get("effort"), "effort_label": v.get("effort_label"), "state": v["state"], "source": v["source"],
-               "as_of": v["as_of"], "stale": v["stale"], "binding": v["binding"], "pct": v["pct"], "level": v["level"], "warn": True if v["warn"] else None}
-        out["windows"] = [{"id": w["id"], "label": w["label"], "pct": w["used_pct"], "resets": w["resets_at"], "status": w["status"],
-                           "passed": w["reset_passed"]} for w in v["windows"]]
+               "as_of": v["as_of"], "stale": v["stale"], "binding": v["binding"], "pct": v["pct"], "level": v["level"], "warn": True if v["warn"] else None,
+               "extra": True if v.get("extra") else None}
+        out["windows"] = [{k: x for k, x in {"id": w["id"], "label": w["label"], "pct": w["used_pct"], "resets": w["resets_at"], "status": w["status"],
+                                             "passed": w["reset_passed"], "ex": True if w["exhaust"] else None}.items() if x is not None}
+                          for w in v["windows"]]
         return {k: x for k, x in out.items() if x is not None}
 
     def slot_extra(self, store, record: dict) -> dict:
