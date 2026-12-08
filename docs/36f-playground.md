@@ -15,7 +15,7 @@
 1. **입구는 애드온 프레임 경로(`handle_line`·`on_q`)를 지나지 않는다.** 프레임을 흉내 내 넣으면 대시보드의 게임 연결 표시가 켜지고(`last_frame_t`), 게임 슬롯(`Data.lua`)에 답이 써진다 `[관찰]`(1.2). 새 모듈 `wask/playground.py` 가 `on_q` 의 가운데 부분(검증, 레코드, 캐시 판정, 예산, 큐 넣기)만 따라 하는 입구를 갖는다(2.1).
 2. **슬롯 쓰기는 래퍼로 막는다.** 쓰기 지점이 다섯 곳이고 그중 `_on_lines` 는 답 캐시 epoch 재료(`EPOCH_SERVICE_NAMES`)라 고칠 수 없다. `svc.slots` 를 playground 질의 ID 의 쓰기만 버리는 래퍼로 바꾼다(2.7).
 3. **playground 는 질의-답변 채팅이고 게임 상태를 흉내 내지 않는다.** `ctx` 를 보내지 않으면 입구는 가정 캐릭터도 게임 메타도 만들지 않는다. 하네스(`validate_query`·`build_prompt`)가 종족·진영·직업·레벨을 필수로 받고 `[캐릭터]` 줄을 항상 만든다 `[관찰]`. 둘 다 epoch 재료 파일(`claude_runner.py`)에 있어 고치지 않고, ctx 없는 질의에는 자리표시자(`Unknown`·`Unknown`·`Unknown`·60)를 넣는다. 하네스 안에서 줄 자체를 없애는 변경은 epoch 영향 평가를 붙인 별도 묶음(G4b)이다(2.4).
-4. **도구 다섯 가운데 게임 데이터 없이 도는 것은 셋(wowdb, wowlocal, wowwiki)이다.** wowfstate 는 프로필이 없어 붙지 않고, wowgame 은 playground 에서 항상 끈다(게임이 없으면 호출마다 15초 대기) `[추정]`(1.3).
+4. **도구 다섯 가운데 게임 데이터 없이 도는 것은 셋(wowdb, wowlocal, wowwiki)이다.** wowfstate 는 상단의 "사용자 정보"에서 적재된 프로필을 고른 질의에만 붙고(2.11), wowgame 은 playground 에서 항상 끈다(게임이 없으면 호출마다 15초 대기) `[추정]`(1.3).
 5. **답 캐시 앵커는 그대로다.** 변경은 새 파일 중심이고 `service.py` 는 `EPOCH_EXCLUDED` 한 줄과 `_serve` 서너 줄뿐이다. `EPOCH_FILES`, `EPOCH_SERVICE_NAMES` 의 본문, `CACHE_SCHEMA` 를 건드리지 않는다. 기준 값은 통합 브랜치 `a6a47b6` 에서 본문 해시 `5cda3634d7f72b34`, epoch `8260843b4b69` 이다. epoch 는 36e B1 의 실행기 주입 커밋이 정한 값이고(`docs/11` 45절 릴리스 메모), 36c 에 적힌 `2ecca5dae80e2413`·`a1760857daba` 는 `36cc0d7` 의 값이다 `[관찰]`(5.3).
 6. **취소는 지금 "시작 전 취소"와 "결과 억제"만 된다.** 단일 실행 경로는 `proc_holder` 를 넘기지 않아 실행 중인 `claude` 를 끝낼 수 없다 `[관찰]`. 실제 종료는 별도 묶음(G5)이다(3.5).
 7. **후속 질문은 하네스 변경 없이 된다.** 검증된 `history`(최근 4턴)를 입구가 채우면 프롬프트에 `[이전 대화]` 블록이 붙는다 `[관찰]`. 맥락 의존 질의의 캐시 생략은 하네스가 아니라 `on_q` 의 규칙이라 입구가 같은 판정을 따라 한다(2.1, 3.6).
@@ -71,7 +71,7 @@
 | `wowdb`(`wowdb_proxy_mcp`, 원격 `azeroth.wiki`) | 네트워크 | 서킷 브레이커가 닫혀 있고 로컬 우선 모드가 원격을 빼지 않을 때 | 원격 실패는 `isError` 결과로 바뀌고 실패가 이어지면 서킷이 열려 다음 질의에서 빠진다 `[관찰]` 코드 | 켬(네트워크 필요) |
 | `wowlocal`(`local_mcp`) | `local.sqlite`(읽기 전용), wowf.io 조회 캐시 | 서비스 시작 때 DB 를 열었을 때 | 시작 때 없으면 붙지 않는다. 시작 뒤 파일이 사라지면 도구 결과가 `로컬 DB 파일이 없습니다(tools/wowf_db/build.py build 로 생성). wowdb 를 쓰세요.` 오류다(개발자용 안내가 사용자에게 보인다) `[관찰]` 코드 | DB 가 있으면 켬 |
 | `wowwiki`(`wiki_mcp`) | 위키 폴더 | 위키 폴더와 모듈이 있을 때 | 붙지 않는다 | 위키가 있으면 켬 |
-| `wowfstate`(`state_mcp`) | 플레이어 프로필 `<pid>.json` | 프레임의 `pid` 에 프로필이 있을 때 | 붙지 않는다. 붙었는데 비었으면 `저장된 플레이어 정보가 없습니다.` | 끔(프로필 없음) `[설계 판단]` P-15 |
+| `wowfstate`(`state_mcp`) | 플레이어 프로필 `<pid>.json` | 프레임의 `pid` 에 프로필이 있을 때 | 붙지 않는다. 붙었는데 비었으면 `저장된 플레이어 정보가 없습니다.` | 사용자 정보를 고른 질의에만 켠다(질의별 프로필 사본, 2.11) `[설계 판단]` P-15·P-33 |
 | `wowgame`(`game_mcp`) | 게임 API 사전, 질의별 `rpc` 폴더(게임이 슬롯으로 응답) | 사전이 있으면 게임 연결과 무관하게 붙는다 | 게임이 응답하지 않으면 호출마다 `--timeout 15` 초를 기다린 뒤 `timeout` 결과 `[추정]` | 항상 끔 `[설계 판단]` P-15 |
 | `WebSearch`, `WebFetch`(CLI 내장) | 네트워크 | 로컬 우선 모드가 원격을 빼지 않을 때 | 실행기 쪽 실패 | 켬 |
 
@@ -117,7 +117,7 @@
 3. 같은 세션에 대기·실행 중 질의가 있으면 거부(409 `busy`) `[설계 판단]` P-11.
 4. 질의 조립: 2.4 의 컨텍스트, 텍스트, `locale=koKR`, 페르소나(옵션 켜짐이면 `svc.persona.get()`), 후속 질문이면 세션 이력 `history`(3.6).
 5. `claude_runner.validate_query` → 실패하면 400 과 필드 이름(본문에 값 되풀이 없음).
-6. `cache_key`, `svc._new_record(qid, sid, p, q, key, slot=0, t_recv)` 로 기록을 만든다. `sid` 는 `pg:<세션 코드>` 라 애드온 세션과 섞이지 않고 `sid_pid` 에 없어 프로필이 붙지 않는다 `[추정]`.
+6. `cache_key`, `svc._new_record(qid, sid, p, q, key, slot=0, t_recv)` 로 기록을 만든다. `sid` 는 `pg:<세션 코드>` 라 애드온 세션과 섞이지 않는다. 사용자 정보를 고른 질의만 그 세션의 `sid_pid` 를 고른 프로필로 두고, 고르지 않은 질의는 지운다(2.11) `[관찰]` 코드.
 7. 캐시: 먼저 `on_q` 와 같은 맥락 의존 판정(`history`·`thread`·`state_index` 가 있으면 `ctx_dep`)을 한다. 맥락 의존이면 옵션과 무관하게 `_nocache` 에 넣고 읽기를 건너뛴다. 그 밖에 읽기 옵션이 켜져 있으면 `on_q` 의 적중 블록과 같은 함수(`apply_locale`, `_apply_local`, `autolink.apply`, `_drop_ko_missing`)를 부르고 `_finish(cached=True)` 로 끝낸다. 쓰기 옵션이 꺼져 있으면 큐에 넣기 전에 `svc._nocache.add(qid)` 를 한다(`_work` 의 `cache.put` 이 이 집합을 본다) `[관찰]` P-03.
 8. 일일 예산: `daily_usd` 를 넘었으면 `_finish` 에 `daily_budget` 오류로 끝낸다(playground 도 실제 비용이다) `[설계 판단]` P-16.
 9. 큐: `with svc._jobs_cv: svc.jobs.put(Job(qid, sid, q, key, 0, t_recv)); notify()`.
@@ -135,7 +135,7 @@
 ```json
 {"session": "PL0K7Q", "intent": "ask", "text": "오그리마 경매장 어디야?",
  "options": {"cache_read": false, "cache_write": false, "persona": true, "followup": true, "route": null, "model": null,
-             "local_data": true}}
+             "local_data": true, "profile": null}}
 ```
 
 `ctx` 는 선택이다. 보내면 `{"race", "faction", "class", "level", "zone", "subzone", "xp", "spec"}` 가운데 일부를 담는다(2.4).
@@ -143,11 +143,12 @@
 - `session` 이 없거나 `null` 이면 새 세션을 만든다. `intent` 는 `ask`·`hunt`·`growth`. `text` 는 `ask` 에서만 필수이고 200자까지(하네스 상한과 같다).
 - `ctx` 가 없거나 `null` 이거나 빈 객체면 ctx 없는 질의다(2.4). 보낸 `ctx` 의 값은 하네스 검증 규칙을 그대로 따른다(토큰 `^[A-Za-z_]{2,20}$`, 레벨 1~100). 메타는 `zone`, `subzone`, `xp`, `spec` 만 받는다(좌표·퀘스트·장비는 받지 않는다) `[설계 판단]` P-02.
 - `options.local_data`(boolean, 기본 `true`)는 이 서비스에 이미 있는 로컬 데이터(데이터 팩의 로컬 DB와 수집 기억, `wowlocal` 도구)를 이 질의에서 쓸지다. `false` 면 입구가 실행 함수 호출에서 `wowlocal` 설정(`local_mcp`)을 빼서 그 도구도, 그 서버가 필요한 사전 조회도 붙지 않고, 응답의 `tools` 에서 `wowlocal` 은 `active=false`(이유 "이 질문에서 로컬 데이터 사용을 껐습니다")다. 위키·웹 DB·웹 검색과 답 뒤처리(이름 링크, 근거 검증)는 그대로다. 답 캐시 서명에 도구 구성이 없으므로 `false` 인 질의는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다. 로컬 데이터가 없는 서비스에서는 `true`·`false` 모두 결과가 같다. boolean 이 아니면 400 `bad_query`(`field=options.local_data`) `[설계 판단]` P-32.
+- `options.profile`(문자열 또는 `null`, 기본 `null`)은 적재된 플레이어 프로필 id(`^[0-9a-f]{8}$`, 소문자 16진 8자리)다. 처리는 2.11. 형식이 다르면(대문자, 길이, 경로 문자, 숫자 값) 400 `bad_query`(`field=options.profile`), 그 id 의 프로필 파일이 없으면 400 `profile_not_found`(`field=options.profile`), 프로필 저장소가 없는 서비스(`--no-profiles`)면 409 `profile_unavailable` 이다 `[설계 판단]` P-33.
 - `options.route`(문자열, `routes` 매니페스트의 id)와 `options.model`(문자열, 모델 **단계** id `default`·`light`·`medium`·`high`. `claude.cli` 는 예전 별칭 `haiku`·`sonnet`·`opus` 도 받아 단계로 옮긴다)은 `null` 이거나 없으면 설정의 활성 선택으로 간다. `model` 만 있고 `route` 가 없으면 400 `bad_query`(`field=options.model`)다. `options.effort`(문자열, 추론 깊이 id `default`·`low`·`medium`·`high`·`xhigh` 중 그 경로가 지원하는 값)도 경로와 함께만 받고(없으면 `bad_query`, `field=options.effort`), 없거나 `null` 이면 그 경로의 기억된 깊이를 쓴다. 경로를 지정한 질의의 처리는 3.4.
 
-응답 202: `{"qid": "PL0K7Q-001", "session": "PL0K7Q", "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": null, "tools": [...2.8 의 표...]}`. `ctx_label` 은 ctx 없는 질의에서 `null`, `ctx` 를 보낸 질의에서 "가정 캐릭터(게임 정보 아님): 종족 Human, 진영 Alliance, 직업 WARRIOR, 레벨 60" 꼴의 문장이다. 결과는 SSE 와 `GET /api/query/<qid>` 로 받는다. `status` 는 접수 직후 질의 기록의 상태다(`queued`, 답 캐시 적중이면 `done`) P-29.
+응답 202: `{"qid": "PL0K7Q-001", "session": "PL0K7Q", "status": "queued", "queue": {"pending": 0, "running": 1}, "ctx_label": null, "tools": [...2.8 의 표...], "profile": null}`. `profile` 은 사용자 정보를 고른 질의에서 `{"used": true, "id6": "<프로필 id 앞 6자리>"}` 다. `ctx_label` 은 ctx 없는 질의에서 `null`, `ctx` 를 보낸 질의에서 "가정 캐릭터(게임 정보 아님): 종족 Human, 진영 Alliance, 직업 WARRIOR, 레벨 60" 꼴의 문장이다. 결과는 SSE 와 `GET /api/query/<qid>` 로 받는다. `status` 는 접수 직후 질의 기록의 상태다(`queued`, 답 캐시 적중이면 `done`) P-29.
 
-오류: 400 `bad_query`(`field`), 400 `invalid`(`field=options.route`, 매니페스트에 없는 경로 id), 409 `paused`, 409 `busy`, 409 `queue_full`(전체 대기 상한), 409 `setup_required`(`reason`: 36e 준비 상태의 사유. 경로를 지정하지 않은 질의와 지정한 질의에 같다. 선택이 하나도 없는 새 설치는 `reason=no_selection` 이라 화면이 모델 선택 안내를 낼 수 있다), 409 `route_unsupported`(연결 계층이 없는 서비스에서 경로 지정), 409 경로 Gate 거부(아래), 429 `rate_limited`(`Retry-After`), 413·415·403·421 은 W1~W7 의 공통 거부다. 본문은 `{"error": "<코드>", "message": "<한국어 한 줄>"}` 이고 질문 원문을 되풀이하지 않는다.
+오류: 400 `bad_query`(`field`), 400 `profile_not_found`, 409 `profile_unavailable`, 400 `invalid`(`field=options.route`, 매니페스트에 없는 경로 id), 409 `paused`, 409 `busy`, 409 `queue_full`(전체 대기 상한), 409 `setup_required`(`reason`: 36e 준비 상태의 사유. 경로를 지정하지 않은 질의와 지정한 질의에 같다. 선택이 하나도 없는 새 설치는 `reason=no_selection` 이라 화면이 모델 선택 안내를 낼 수 있다), 409 `route_unsupported`(연결 계층이 없는 서비스에서 경로 지정), 409 경로 Gate 거부(아래), 429 `rate_limited`(`Retry-After`), 413·415·403·421 은 W1~W7 의 공통 거부다. 본문은 `{"error": "<코드>", "message": "<한국어 한 줄>"}` 이고 질문 원문을 되풀이하지 않는다.
 
 `POST /api/playground/cancel` `{"qid": "PL0K7Q-001"}` → 200 `{"qid", "result": "skipped" | "suppressed" | "finished" | "unknown"}`(3.5).
 
@@ -161,7 +162,7 @@
 
 ### 2.4 질의 컨텍스트
 
-- playground 는 질의-답변만 한다. 애드온 상태(캐릭터·위치·프로필·게임 API)를 흉내 내지 않는다.
+- playground 는 캐릭터·위치·게임 API 를 흉내 내지 않는다. 애드온이 쌓은 플레이어 프로필은 "사용자 정보"로 골라 실을 수 있다(2.11).
 - `ctx` 를 보내지 않은 질의(ctx 없음)는 가정 캐릭터와 게임 메타를 만들지 않는다. 질의 입력의 캐릭터 자리는 자리표시자 `종족 Unknown, 진영 Unknown, 직업 Unknown, 레벨 60`(`playground.BARE`)이고 메타는 비어 있다. 응답의 `ctx_label` 은 `null` 이다 `[설계 판단]` P-01.
 - 자리표시자가 필요한 이유 `[관찰]`: `validate_query`(`claude_runner.py`)가 종족·진영·직업 토큰과 레벨 1~100 을 필수로 받고, `build_prompt` 가 `[캐릭터] 종족 …, 진영 …, 직업 …, 레벨 …` 줄을 항상 만든다. 둘 다 epoch 재료라 고치지 않는다. 시스템 프롬프트가 `[캐릭터]` 의 진영·종족을 모든 답의 전제로 쓰라고 하므로(`prompts.py`) 모델이 자리표시자를 "알 수 없음"으로 다루는지는 실제 모델로 확인해야 한다 `[미검증]`.
 - 자리표시자는 `wowlocal` 서버의 고정 인자로 넘기지 않는다. 서비스는 질의의 캐릭터를 `--faction`·`--race`·`--class`·`--level` 로 서버에 고정하고, 고정되면 모델이 도구 인자로 준 값이 무시된다 `[관찰]`(`AskService.local_mcp_for`, `local_mcp.py` 의 인자 설명). 입구가 ctx 없는 질의의 실행 함수 호출에서 이 네 인자(와 값)만 뺀다. 나머지 인자(`--db`, 경험치, 프로필)는 그대로다.
@@ -173,12 +174,13 @@
 - 기본은 읽기 끔·쓰기 끔이다. 이유: playground 의 목적은 하네스를 실제로 돌려 보는 것이고, 가정 캐릭터나 자리표시자로 만든 답이 같은 키·서명의 게임 질의에 돌아가면 안 된다 `[설계 판단]` P-03.
 - 토글은 요청마다 `options.cache_read`, `options.cache_write` 이고 화면은 `localStorage`(`wowf-pg-cache-read`, `wowf-pg-cache-write`)에 기억한다. 설정 파일(`settings.json`)에 키를 두지 않는다(P5a 의 설정 저장소는 모르는 최상위 키의 변경을 거부한다 `[관찰]` P5a 작업 트리).
 - 캐시 서명의 앞부분(`경로|모델`, `cache_route`)은 서비스 전체에 하나다 `[관찰]`. 그래서 다른 제공자로 다시 묻기(3.4)는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다.
+- 사용자 정보(프로필)를 실은 질의는 옵션과 무관하게 캐시를 읽지도 쓰지도 않는다. 캐시 키·서명에 프로필이 없고, 애드온 규칙(`state_index` 가 있는 `ask` 만 맥락 의존)으로는 프리셋 질의(`hunt`·`growth`)가 상태 목차를 실어도 캐시되기 때문이다(2.11).
 - 후속 질문(`history` 가 있는 질의)은 캐시를 쓰지 않는다. 이 규칙은 `on_q` 에 있으므로 입구가 같은 판정으로 `_nocache` 에 넣는다(2.1 의 7). 옵션의 쓰기 켬보다 앞선다.
 
 ### 2.6 질의 이력과의 관계
 
 - playground 질의도 `QueryStore`·`queries.jsonl`·`costs.jsonl` 에 남는다(질문 원문 포함, 이 PC 로컬. `docs/privacy.md` 의 기존 범위와 같다) `[설계 판단]` P-21. 경로 지정의 추론 깊이(`options.effort`)는 정해진 낱말 하나(`low` 등)라 감사 로그·트레이스 요약에 남아도 새 개인정보가 없다(요약에는 깊이와 해석 출처만 들어간다).
-- 구분은 질의 ID 접두 `PL0` 로 한다. `SUMMARY_KEYS`·`DETAIL_KEYS`·`PERSIST_KEYS` 를 고치지 않는다. 질문 이력 보기는 접두를 보고 `playground` 배지를 단다(`app.js` 세 줄 안팎) P-20.
+- 구분은 질의 ID 접두 `PL0` 로 한다. `DETAIL_KEYS`·`PERSIST_KEYS` 에는 사용자 정보 표시 `profile`(`{used, id6}`, 상태 값 없음) 하나만 더했다(2.11). 질문 이력 보기는 접두를 보고 `playground` 배지를 단다(`app.js` 세 줄 안팎) P-20.
 - 리포트(`GET /api/query/<qid>/report`)는 그대로 된다(같은 ID 모양).
 
 ### 2.7 슬롯 쓰기 차단
@@ -196,12 +198,13 @@
 ```json
 {"executor": {"route_id": "fake", "model": "haiku", "fake": true},
  "game": {"connected": false},
- "local_data": {"present": false, "reason": "데이터 팩이 풀리지 않았습니다(wask install)", "toggle": true},
+ "local_data": {"present": false, "reason": "로컬 DB 가 꺼져 있습니다: 데이터 팩이 없거나 맞지 않습니다(wask doctor 로 확인)", "toggle": true},
+ "profile": {"available": true, "reason": null},
  "tools": [
    {"name": "wowdb", "label": "웹 DB", "active": true, "reason": ""},
-   {"name": "wowlocal", "label": "로컬 DB", "active": false, "reason": "데이터 팩이 풀리지 않았습니다(wask install)"},
+   {"name": "wowlocal", "label": "로컬 DB", "active": false, "reason": "로컬 DB 가 꺼져 있습니다: 데이터 팩이 없거나 맞지 않습니다(wask doctor 로 확인)"},
    {"name": "wowwiki", "label": "위키", "active": true, "reason": ""},
-   {"name": "wowfstate", "label": "내 정보", "active": false, "reason": "playground 에는 플레이어 프로필이 없습니다"},
+   {"name": "wowfstate", "label": "내 정보", "active": false, "reason": "사용자 정보를 고르면 켜집니다"},
    {"name": "wowgame", "label": "게임 조회", "active": false, "reason": "playground 에서는 게임 API 를 부르지 않습니다"},
    {"name": "web", "label": "웹 검색", "active": true, "reason": ""}],
  "grounding": {"active": false, "reason": "로컬 DB 가 없어 근거 검증이 꺼져 있습니다"},
@@ -209,6 +212,8 @@
 ```
 
 - `local_data` 는 `wowlocal` 도구의 판정 값에서 만든다(같은 계산을 한 번만 한다): `present` 는 그 도구가 붙는지, `reason` 은 붙지 않을 때 `tools` 의 같은 문장(붙으면 `null`), `toggle` 은 `options.local_data` 를 받는지(항상 `true`)다.
+- `profile` 은 사용자 정보를 고를 수 있는지다: 프로필 저장소(`svc.profiles`)가 있으면 `available=true`, 없으면 `false` 와 이유 "이 서비스에는 플레이어 프로필 저장소가 없습니다". wowfstate 의 이유는 저장소가 없으면 같은 문장, 실행기가 `state_mcp` 를 받지 않으면 "실행기가 이 도구를 받지 않습니다", 그 밖에는 "사용자 정보를 고르면 켜집니다"다. 사용자 정보를 고른 질의의 응답 `tools` 에서는 wowfstate 가 `active=true` 다(실행기가 받는 경우).
+- 로컬 DB 는 서비스 기본값이 켬이다: `wask serve` 는 데이터 팩을 풀고 로컬 DB 를 연다. 데이터 팩을 풀지 못했거나 스키마가 맞지 않으면 안내를 찍고 `--no-local` 로 띄우며, 이때 `local_data.present=false` 와 위 이유가 화면 입력창 옆에 보인다 `[관찰]` `cli.cmd_serve`.
 - 판정 재료: `svc.local_mcp`, `svc.wiki_mcp`, `svc.wowdb_cb.snapshot()`, `svc.lexicon`, `svc.cache_route`. wowdb 의 서킷이 열려 있으면 "응답이 없어 이번 질의에서 뺍니다".
 - 화면의 도구 라벨은 대시보드 용어(`TOOL` 사전: 로컬 DB, 웹 DB, 위키, 내 정보, 게임 조회, 웹 검색)를 쓴다 `[관찰]` `app.js`.
 
@@ -230,6 +235,19 @@
 - 세션당 대기·실행 1건, 전체 playground 대기 4건 `[설계 판단]` P-11. 게임 질의를 밀어내지 않도록 playground 를 앞세우지 않는다.
 - 속도: P5a 의 전역 한도(60회/60초, 쓰기 전체 합산)에 더해 `playground_ask` 키에 6회/60초를 건다(`WriteGuard.check_rate(key, rule)` 가 키별 한도를 받는다 `[관찰]`) P-11.
 - 일일 예산(`--daily-usd`)을 함께 센다 P-16. 화면은 질의마다 비용을 보이고, 가짜 실행기는 0원이다.
+
+### 2.11 사용자 정보(적재된 프로필) 선택
+
+하네스·모델 시험을 애드온 질의에 가깝게 하려고, 애드온 질의로 이미 쌓인 플레이어 프로필(`data/ask/profiles/<pid>.json`, 애드온 STATE 프레임이 만든다)을 골라 질의에 싣는다 `[설계 판단]` P-33.
+
+- 목록은 기존 `GET /api/profiles`(`[{pid, pid4, updated, cats}]`)를 쓴다. 프로필 파일에는 종족·진영·직업·레벨·지역·캐릭터 이름이 없다(카테고리 레코드, 메모, 요청뿐) `[관찰]` `profiles.py`. 그래서 화면의 목록 항목은 `프로필 <id 앞 6자리> · 정보 <저장된 카테고리 수>종 · 갱신 <얼마 전>` 이고, 질의의 캐릭터 자리는 2.4 의 규칙(ctx 없음이면 자리표시자)을 그대로 따른다.
+- 서버 처리(`Entrance._bind_profile`): 애드온 질의(`on_q`)에서 뽑은 `AskService.bind_profile(qid, pid, qi, sv=None, mcp_link=None)` 을 같이 부른다. 저장 상태 목차를 `qi["state_index"]` 에 넣어 프롬프트에 `[저장된 플레이어 정보]` 줄이 붙고, 프로필 파일이 있으면 wowfstate 설정을 이 질의에 둔다. 입구는 세션의 `sid_pid` 를 그 프로필로 두어 작업 스레드의 wowlocal `--profile`(진행 대조, 읽기 전용)과 답 후처리(퀘스트 로그·장비 링크)가 애드온 질의와 같은 프로필을 본다. 같은 세션에서 사용자 정보 없이 보낸 질의는 `sid_pid` 를 지운다.
+- 애드온 질의와 다른 점 둘 `[설계 판단]`: (1) 갱신 요청(want, `sv`)은 계산하지 않는다. 받을 애드온이 없고, 계산이 프로필에 요청 표시(`mark_wanted`)와 에이전트 요청 파일 소비(`take_wants_file`)를 남긴다. (2) wowfstate 는 질의별 프로필 사본(`<프로필 폴더의 부모>/playground-profiles/<qid>/<pid>.json`, 같은 `ProfileLink.state_mcp`)에 띄운다. 모델이 `remember`·`forget_note`·`request_state` 를 부르면 사본에만 쓰여, 실제 프로필의 메모와 다음 애드온 질의의 갱신 요청이 바뀌지 않는다. 사본은 질의의 쓰기 차단이 풀릴 때(2.7 의 유예 뒤) 지우고, 서비스 시작 때 남은 사본 폴더를 비운다.
+- 기록·응답·로그·트레이스에는 사용 여부와 id 앞 6자리만 남긴다(기록 `profile: {"used": true, "id6": "…"}`, 응답 `profile`, 로그 `프로필 <6자리>`, 트레이스 요약 `profile`). 상태 값(목차 문장, 레코드)은 넣지 않는다. 감사 로그에는 받는 자리가 없다.
+- 답 캐시: 프로필을 실은 질의는 읽지도 쓰지도 않는다(2.5).
+- 화면: 상단 바의 `사용자 정보` 선택(기본 `없음`)은 `capabilities.profile.available` 이 참일 때만 보인다. 고르면 바 아래에 "사용자 정보: 프로필 <6자리>의 저장 상태(목차와 모델이 도구로 읽는 항목)를 질문에 싣습니다. 이 정보가 고른 경로의 제공자(<Anthropic|OpenAI|Google>)로 전달됩니다."가 보인다. 제공자는 지정한 경로(없으면 설정에서 고른 기본 경로)의 앞 이름(`claude`·`codex`·`gemini`)으로 정하고, 모르면 셋을 모두 적는다(`docs/privacy.md` 의 경로별 목적지). 서버가 `profile_not_found`·`profile_unavailable` 로 거절하면 목록과 capabilities 를 다시 읽는다.
+- 대응 시험: `test_playground.ProfileOptionTest`(실림·같은 메서드·해제·거절·기록·사본 격리·캐시·capabilities·트레이스·`state_mcp` 를 받지 않는 실행기), `test_playground_api.ProfileApiTest`, `test_dashboard.PlaygroundNodeTests.test_profile_choice_body_and_note`, `test_dashboard.PlaygroundViewTest.test_mock_profile_option_follows_the_real_entrance`. 로컬 DB 토글 두 상태의 실행기 요청 차이(허용 도구의 `OPTIONAL_LOCAL_TOOLS`, MCP 설정)는 `test_playground.LocalToggleRequestTest`.
+- dev_mock: 목업 프로필 둘을 고를 수 있고, `GET /api/__mock/playground?prof=0` 이면 저장소가 없는 서비스다.
 
 ## 3. debug 기능
 
@@ -307,7 +325,7 @@
 
 ### 4.1 화면 구성 (`?view=playground`, 1280px 데스크톱)
 
-**현재 화면은 일반 챗 한 열이다**(상단 경로·모델 선택과 새 대화, 가운데 대화 열, 하단 입력창, 입력창 옆 `로컬 데이터` 한 줄). 캐릭터 값은 보내지 않고, 아래 도식의 컨텍스트·트레이스 패널과 세션 이력 목록은 화면에 없다 `[설계 판단]`.
+**현재 화면은 일반 챗 한 열이다**(상단 경로·모델 선택, 사용자 정보 선택(2.11)과 새 대화, 가운데 대화 열, 하단 입력창, 입력창 옆 `로컬 데이터` 한 줄). 캐릭터 값은 보내지 않고, 아래 도식의 컨텍스트·트레이스 패널과 세션 이력 목록은 화면에 없다 `[설계 판단]`.
 
 ```
 ┌ 상단 바(기존: 연결·게임 상태·테마) ────────────────────────────────────────────┐
@@ -375,7 +393,7 @@
 
 | 메서드·경로 | 종류 | 요청 | 응답 | 보안 |
 |---|---|---|---|---|
-| `POST /api/playground/ask` | 쓰기 | 2.2 | 202 `{qid, session, status, queue, ctx_label, tools}` | W1~W7, 키 한도 6/60초(7번째 429), 본문 4KB(4097바이트부터 413) |
+| `POST /api/playground/ask` | 쓰기 | 2.2 | 202 `{qid, session, status, queue, ctx_label, tools, profile}` | W1~W7, 키 한도 6/60초(7번째 429), 본문 4KB(4097바이트부터 413) |
 | `POST /api/playground/cancel` | 쓰기 | `{qid}` | 200 `{qid, result}` | W1~W7, 본문 256B(257바이트부터 413) |
 | `GET /api/playground/capabilities` | 읽기 | - | 2.8 | Host |
 | `GET /api/playground/sessions` | 읽기 | - | `[{session, turns, last_qid, t}]`(질문 원문 없음) | Host |
@@ -504,7 +522,7 @@
 | P-12 | 멈춤 상태 | "질문 처리 멈춤"이면 playground 도 받지 않음(409) | 받게 하면 트레이 멈춤의 의미가 "게임 질의만"으로 바뀜 | G1 병합 전 |
 | P-13 | FE 등록과 답 렌더 | `window.WaskDash` 등록부, 답 본문은 줄·요약만 그리고 질문 상세로 링크 | 렌더 공유를 원하면 `app.js` 에서 렌더 함수를 더 내보내야 함 | G3 착수 전 |
 | P-14 | CSS 위치 | 새 파일 `css/dashboard-playground.css` | `dashboard.css` 에 넣으면 CSS 원천 충돌 위험, 새 파일이면 원천 목록·라이선스 표기 확인 | G3 착수 전 |
-| P-15 | playground 의 도구 | wowgame 항상 끔, wowfstate 끔, 나머지는 서비스 상태대로 | wowgame 을 켜면 게임 없이 호출당 15초 대기 | G1 착수 전 |
+| P-15 | playground 의 도구 | wowgame 항상 끔, wowfstate 는 사용자 정보를 고른 질의에만(P-33), 나머지는 서비스 상태대로 | wowgame 을 켜면 게임 없이 호출당 15초 대기 | G1 착수 전 |
 | P-16 | 일일 예산 | playground 도 같은 일일 예산에 센다 | 따로 세면 비용 상한 우회 | G1 병합 전 |
 | P-17 | 경로 지정 다시 묻기 | 경로 지정 질의는 옵션과 무관하게 답 캐시를 읽지도 쓰지도 않는다(적중률 분모에도 넣지 않는다). 연결 계층이 없으면 버튼을 숨긴다(`capabilities.connect` 가 null) | G6 범위 | B1 병합 뒤 |
 | P-18 | 헤드리스 입구 | `python -m wask.playground ask` 포함, `--json` 필드를 `eval_run` 결과 행과 맞춤 | 빼면 화면 없는 시험 수단이 줄어듦 | G1 착수 전 |
@@ -522,6 +540,7 @@
 | P-30 | trace 응답 규칙 | 요약(기본)은 SSE `pg_trace` 와 같은 모양에 앞 240자, `raw=1` 은 마스킹 뒤 전체. 입구가 내는 ID 모양이 아니거나 기록이 없으면 404, `raw` 값·키가 어긋나면 400. 쓰기 경로의 GET 은 404, `Allow` 는 실제 허용 메서드(쓰기 경로 `POST`, 읽기 경로 `GET`) | `Allow` 에 GET 을 넣으면 404 인 메서드를 허용한다고 알린다 | G3 착수 전 |
 | P-31 | 취소 요청 규칙 | 본문은 `{qid}` 키 하나, 입구가 내는 질의 ID 모양만(그 밖은 400), 모양이 맞으면 200 과 결과 코드 넷 중 하나, ask 키 한도를 받지 않음 | 모양 검사를 풀면 입구가 낸 적 없는 ID 로 상태를 떠본다 | G3 착수 전 |
 | P-32 | `options.local_data` | boolean, 기본 `true`. 끄면 입구가 실행 함수 호출에서 `local_mcp` 를 빼고(앵커 파일 변경 없음), 그 질의는 답 캐시를 읽지도 쓰지도 않는다. `capabilities.local_data{present, reason, toggle}` 로 화면이 토글 표시 여부를 안다 | 입구의 실행 함수 래퍼, 응답 `tools` | 사용자 확인 전 |
+| P-33 | `options.profile`(사용자 정보) | 적재된 프로필 id 하나. 애드온 질의와 같은 `AskService.bind_profile` 로 상태 목차·wowfstate 를 싣고 `sid_pid` 를 둔다. 갱신 요청은 계산하지 않고, wowfstate 는 질의별 사본에 띄운다. 기록·응답에는 사용 여부와 id 앞 6자리만, 답 캐시는 읽지도 쓰지도 않는다 | 사본 없이 실제 프로필로 띄우면 시험 질의의 메모·갱신 요청이 실제 프로필과 애드온 요청에 섞인다 | 사용자 요구(2026-12-08) |
 
 ## 10. 확인하지 못한 것
 
@@ -531,4 +550,5 @@
 - `pywebview` 창 안의 playground 화면(입력창, 키보드, 팝업): 화면 확인 항목이다 `[미검증]`.
 - `css/` 에 새 파일을 둘 때의 원천 목록·랜딩 공유 규칙(docs/35): 확인하지 않았다 `[미검증]`.
 - wowgame 의 게임 없는 호출이 정확히 15초 뒤 끝나는지: 코드에서 추정했고 실행하지 않았다 `[미검증]`.
+- 사용자 정보를 실은 질의를 실제 모델로 돌린 답 품질(상태 목차·wowfstate 사용): 유료 호출이라 하지 않았다 `[미검증]`.
 - 가짜 실행기 결과에 `timing.usage` 가 없어 토큰 표시는 실제 실행기에서만 확인된다 `[미검증]`.
