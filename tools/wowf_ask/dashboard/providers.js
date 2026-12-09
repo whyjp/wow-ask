@@ -22,12 +22,12 @@
   const DESC = {
     'claude.oauth': '이 앱이 브라우저 로그인으로 받은 토큰으로 Claude 를 직접 부릅니다.',
     'claude.cli': '이 PC 에 설치된 Claude Code CLI 를 실행합니다.',
-    'gemini.agy': '이 PC 에 설치된 agy CLI 를 실행합니다. 질문과 맥락이 Google 로 전송됩니다.',
+    'gemini.agy': '이 PC 에 설치된 Antigravity CLI 를 실행합니다. 질문과 맥락이 Google 로 전송됩니다.',
     'codex.cli': '이 PC 에 설치된 Codex CLI 를 실행합니다. 질문과 맥락이 OpenAI 로 전송됩니다.',
   };
   const INSTALL = {
     'claude.cli': 'Claude Code CLI 를 설치하고 PATH 에 추가한 뒤 `연결 확인`을 누르세요.',
-    'gemini.agy': 'agy CLI 를 설치하고 PATH 에 추가한 뒤 `연결 확인`을 누르세요.',
+    'gemini.agy': 'Antigravity CLI(`agy`)를 설치하고 PATH 에 추가한 뒤 `연결 확인`을 누르세요.',
     'codex.cli': 'Codex CLI 를 설치하고 PATH 에 추가한 뒤 `연결 확인`을 누르세요.',
   };
   const REASON = {
@@ -69,7 +69,7 @@
     token_exchange_failed: '승인 코드로 로그인을 마치지 못했습니다. 잠시 뒤 다시 시도하세요.',
     cancelled: '승인 코드를 받지 못해 로그인이 끝났습니다.',
     auth_failed: 'Google 로그인을 마치지 못했습니다. 다시 시도하거나 `코드로 로그인`을 누르세요.',
-    acp_unsupported: '이 agy 는 자동 로그인을 지원하지 않습니다. `코드로 로그인`을 누르세요.',
+    acp_unsupported: '이 Antigravity 는 자동 로그인을 지원하지 않습니다. `코드로 로그인`을 누르세요.',
   };
   // 자동 로그인(receive=acp)에서 같은 사유 코드의 문구가 다른 것
   const LOGIN_ERR_ACP = {
@@ -571,7 +571,7 @@
   // 근거: wask/connect/agy_auth.py 의 logout() 은 늘 501 을 준다. agy 에는 로그아웃 하위 명령이 없고 대화형 안의 /logout 슬래시 명령뿐이다(docs/36e 4.3).
   // 와스크가 그 명령을 대신 실행할 수 있게 되면 이 목록에서 뺀다.
   const NO_LOGOUT = {
-    'gemini.agy': 'agy 는 와스크에서 로그아웃할 수 없습니다. agy 를 실행해 /logout 을 입력하세요.',
+    'gemini.agy': 'Antigravity 는 와스크에서 로그아웃할 수 없습니다. agy 를 실행해 /logout 을 입력하세요.',
   };
   const noLogoutHint = (r) => (r && Object.prototype.hasOwnProperty.call(NO_LOGOUT, r.id) ? NO_LOGOUT[r.id] : '');
   // `⋯` 메뉴 항목: 재인증(로그인 호출)과 연결 해제(로그아웃 호출). 지금 쓰는 경로를 해제할 때만 확인(confirm)을 받는다.

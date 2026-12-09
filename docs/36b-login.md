@@ -494,7 +494,7 @@ docs/22 의 제공자 화면, 등급별 모델 지정, 설정 스키마, API 표
 
 | docs/22 | 이 설계 |
 |---|---|
-| 카드: Claude, Codex, Grok | 카드 넷: Claude · 구독 로그인(OAuth), Claude · 로컬 CLI, Gemini · agy, OpenAI · Codex(36e 5.3). 접힌 `실험 경로` 구역은 `openai.siwc` 만 둔다(P6) |
+| 카드: Claude, Codex, Grok | 카드 넷: Claude · 구독 로그인(OAuth), Claude · 로컬 CLI, Gemini · Antigravity, OpenAI · Codex(36e 5.3). 접힌 `실험 경로` 구역은 `openai.siwc` 만 둔다(P6) |
 | `POST …/login/start` 가 기기 코드를 중계하고 `GET …/login/{id}` 가 코드와 주소를 돌려준다 | CLI 경로의 `POST /api/providers/{id}/login` 은 `claude.cli`·`codex.cli` 가 202 `{kind:"browser", login_id, receive:"loopback", expires_at, url}`(주소는 형식 검증을 통과한 https 뿐, 코드는 돌려주지 않는다)이고 `gemini.agy` 는 터미널 창을 열고 202 `{kind:"terminal", command}` 만 돌려준다. `claude.oauth` 의 같은 경로는 시스템 브라우저를 열고 `{kind:"browser", login_id, receive}` 를 돌려준다. API 의 정본은 36e 6.1 |
 | 상태 필드 `auth.mode`, `auth.state` | 같음. 값에 `unknown`(확인 안 됨, `agy`)과 `policy_blocked` 추가. Route 단위로 돌려준다 |
 | `data/ask/settings.json` | `%LOCALAPPDATA%\wask\ask\settings.json`(36c 5.2절). `ack` 에 `experimental.<route>`(켜기 동의)와 `research.read_creds`(자격 증명 읽기 동의, 12절) 추가, `routes.disabled` 추가 |

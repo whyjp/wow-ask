@@ -159,6 +159,11 @@ class ManifestTest(unittest.TestCase):
             self.assertTrue(models.models_for(r.id))
             self.assertEqual(sum(m.default for m in models.models_for(r.id)), 1)
 
+    def test_route_labels_use_the_product_name_antigravity(self):
+        self.assertEqual(routes.get("gemini.agy").label, "Gemini · Antigravity")          # 화면 표기는 전체 이름, 경로 id·실행 파일 이름은 그대로
+        for r in routes.ROUTES:
+            self.assertNotRegex(r.label, r"(?i)agy")
+
     def test_claude_cli_cache_id_is_the_executor_route_id(self):
         from wask.executors.claude_cli import ClaudeCliExecutor
         self.assertEqual(routes.get("claude.cli").cache_id, ClaudeCliExecutor.route_id)

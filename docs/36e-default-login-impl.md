@@ -74,10 +74,11 @@
 |---|---|---|---|---|---|---|---|---|
 | `claude.oauth` | `anthropic` | Claude · 구독 로그인(OAuth) | `oauth_pkce` | `LoopExecutor` + Messages 전송 | `claude_oauth.<어댑터 해시 8자>` | `experimental` | `listed=False`: 목록에 없고 어댑터가 없어 고를 수 없다 | hard_isolation=True(준 도구만 보인다) |
 | `claude.cli` | `anthropic` | Claude · 로컬 CLI | `cli_web` | `ClaudeCliExecutor`(현행) | `claude_cli`(현행 그대로) | `default` | 가능 | `권장` 배지(A-07) |
-| `gemini.agy` | `google` | Gemini · agy | `cli_web` | `AgyCliExecutor` | `gemini_agy.<해시 8자>` | `default` | 연동 뒤 | 전송 고지. hard_isolation=False |
+| `gemini.agy` | `google` | Gemini · Antigravity | `cli_web` | `AgyCliExecutor` | `gemini_agy.<해시 8자>` | `default` | 연동 뒤 | 전송 고지. hard_isolation=False |
 | `codex.cli` | `openai` | OpenAI · Codex | `cli_web` | `CodexCliExecutor` | `codex_cli.<해시 8자>` | `default` | 연동 뒤 | 전송 고지. hard_isolation=False |
 | `openai.siwc` | `openai` | OpenAI · ChatGPT 로그인(SIWC) | `oauth_pkce` | `SiwcLoopExecutor`(`LoopExecutor` + Responses 전송) | `openai_siwc.<해시 8자>` | `experimental` | W7 확인 뒤(그 전에는 `ADAPTERS` False 라 `unavailable`) | 전송 고지. hard_isolation=True. [36g](36g-direct-oauth-agent.md) |
 
+- 화면 표기는 제품 이름 Antigravity 전체를 쓴다(`Gemini · Antigravity`). 경로 id `gemini.agy`, 실행 파일 이름 `agy`, 터미널에 치는 명령(`agy`, `agy acp --login`, `/logout`)은 그대로다. 라벨은 경로 서명 재료 파일이 아니라서 답 캐시 서명을 바꾸지 않는다.
 - 표시 순서는 사용자가 지시에 쓴 순서다(A-06). 36 C12 의 "Claude(기본) → Codex → Gemini" 와 다르다.
 - 이 빌드에서 Route 별로 구현된 범위는 12절이다. `claude.oauth` 는 `listed=False` 이고 `ADAPTERS` 도 False 라 어떤 경로로도 쓸 수 없다. 화면·API 의 경로 목록은 `routes.listed_routes()` 를 돈다(`ROUTES` 전체가 아니다).
 - **실행기의 `route_id` 는 `claude_cli` 그대로 둔다** `[관찰 executors/claude_cli.py:539]`. 이 값이 답 캐시 서명 `경로|모델|…` 의 앞부분이라 이름을 바꾸면 모든 답 캐시가 무효가 된다. Route id(점 표기)는 매니페스트·설정·API 에서만 쓰고, Route 마다 `cache_id` 필드로 실행기 쪽 id 를 잇는다(A-02).
@@ -530,7 +531,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | |         로그인됨 · 만료 41일 전 · v2.1.3xx                                             | |
 | |         이 PC 에 설치된 Claude Code CLI 를 실행합니다.                                 | |
 | +--------------------------------------------------------------------------------------+ |
-| | ( ) [G] Gemini · agy            기본 제공자 기본 [전송 안내 보기] [로그인] [연결 확인(호출 1회)] [⋯] | |
+| | ( ) [G] Gemini · Antigravity            기본 제공자 기본 [전송 안내 보기] [로그인] [연결 확인(호출 1회)] [⋯] | |
 | |         확인 안 됨(첫 질문 뒤 표시)                                                    | |
 | |         `연결 확인` 으로 로그인을 확인하면 질문에 쓸 수 있습니다.                        | |
 | +--------------------------------------------------------------------------------------+ |
@@ -818,7 +819,7 @@ settings_store  ◀── (검증기 주입) ── service
 | C1b 연결 해제 | `⋯` > `연결 해제`(활성 경로면 확인 대화상자) → 서비스가 `claude auth logout` 실행 | `로그아웃` 상태, 행이 목록에서 빠진다 | 감사 줄 `provider_logout` |
 | C2 | 행의 질문에 쓸 경로 라디오(기본 단계). 질문은 B 로 시작했을 때만: 게임에서 질문 1개 | 선택 표시가 바뀐다. B 에서는 답이 오고 질문 상세의 경로 표시가 `claude_cli` | 질문 상세의 오류 코드 |
 | X1 Codex | (설치돼 있으면) `OpenAI · Codex` 행의 `로그인`(브라우저가 열린다. 열리지 않으면 행에 보이는 주소를 연다) → 브라우저에서 승인. 이어서 `⋯` > `연결 해제`(터미널 `codex logout`) | 행이 `로그인됨` 으로 바뀐다(성공 뒤 상태 명령 한 번), 질문에 쓸 경로 라디오가 켜진다(고르면 전송 안내 확인). 해제 뒤 `로그아웃` | 로그인 명령이 창 없이 브라우저를 여는지, 출력 주소 형식(`[미검증]`), `unknown` 이면 `codex login status` 출력 형식 |
-| G1 Gemini | `Gemini · agy` 행의 `로그인` → 기본 브라우저에 Google 로그인 탭이 열린다(와스크 화면은 "브라우저 창에서 Google 로그인을 마쳐 주세요", 링크·코드 칸 없음) → 브라우저에서 계정을 고르고 동의 → 브라우저의 완료 화면을 닫고 와스크로 돌아온다 | 잠시 뒤 `로그인했습니다`, 행이 `로그인됨`(모델 호출 없이 `agy usage --json` 으로 확인). 이어서 터미널에서 `agy usage` 를 실행해 로그인돼 있는지, 인자 없는 `agy` 를 열어 다시 로그인하라고 하지 않는지 본다(토큰 공유 확인). `⋯` 메뉴의 `연결 해제` 는 꺼져 있고 "agy 는 와스크에서 로그아웃할 수 없습니다. agy 를 실행해 /logout 을 입력하세요." 가 보인다. 브라우저에서 취소하면 실패 문구와 `다시 시도`·`코드로 로그인` 버튼이 보인다(취소 때의 문구는 `[미검증]`) | 브라우저 탭이 열리지 않으면 `코드로 로그인` → 행의 `이 주소` 링크를 열어 동의 → 마지막 화면의 승인 코드를 `승인 코드` 칸에 붙여 넣고 `코드 보내기`. 그래도 안 되면 화면의 수동 로그인 안내대로 터미널에서 `agy` 로 로그인하고 `연결 확인`. 서비스 로그에는 승인 코드·토큰이 없어야 한다 |
+| G1 Gemini | `Gemini · Antigravity` 행의 `로그인` → 기본 브라우저에 Google 로그인 탭이 열린다(와스크 화면은 "브라우저 창에서 Google 로그인을 마쳐 주세요", 링크·코드 칸 없음) → 브라우저에서 계정을 고르고 동의 → 브라우저의 완료 화면을 닫고 와스크로 돌아온다 | 잠시 뒤 `로그인했습니다`, 행이 `로그인됨`(모델 호출 없이 `agy usage --json` 으로 확인). 이어서 터미널에서 `agy usage` 를 실행해 로그인돼 있는지, 인자 없는 `agy` 를 열어 다시 로그인하라고 하지 않는지 본다(토큰 공유 확인). `⋯` 메뉴의 `연결 해제` 는 꺼져 있고 "agy 는 와스크에서 로그아웃할 수 없습니다. agy 를 실행해 /logout 을 입력하세요." 가 보인다. 브라우저에서 취소하면 실패 문구와 `다시 시도`·`코드로 로그인` 버튼이 보인다(취소 때의 문구는 `[미검증]`) | 브라우저 탭이 열리지 않으면 `코드로 로그인` → 행의 `이 주소` 링크를 열어 동의 → 마지막 화면의 승인 코드를 `승인 코드` 칸에 붙여 넣고 `코드 보내기`. 그래도 안 되면 화면의 수동 로그인 안내대로 터미널에서 `agy` 로 로그인하고 `연결 확인`. 서비스 로그에는 승인 코드·토큰이 없어야 한다 |
 | G2 | `연결 확인(호출 1회)` | `로그인됨` 으로 바뀜 | `authentication required` → 로그인 다시 |
 | 불가 | X2, O1~O3, codex·agy 질문 실행, playground 질문, agy 로그아웃 | 이 빌드에서 하지 않는다(위 "할 수 없는 단계") | |
 | 끝 | 결과를 조정 목록 A-17·A-18·K 항목에 적는다 | | |

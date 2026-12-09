@@ -184,8 +184,8 @@ class LiftAndNoticeTest(unittest.TestCase):
     def test_notice_lines(self):
         ra = int(NOW) + 6 * 86400 + 16 * 3600 + 5 * 60
         d = datetime.fromtimestamp(ra)
-        lines = limit_hold.notice_lines("Gemini · agy", L.Limit("quota_exhausted", ra), NOW)
-        self.assertEqual(lines, [f"Gemini · agy 사용 한도에 도달했습니다. {d.month}월 {d.day}일 {d.hour:02d}:{d.minute:02d}(6일 16시간 뒤)에 다시 사용할 수 있습니다.",
+        lines = limit_hold.notice_lines("Gemini · Antigravity", L.Limit("quota_exhausted", ra), NOW)
+        self.assertEqual(lines, [f"Gemini · Antigravity 사용 한도에 도달했습니다. {d.month}월 {d.day}일 {d.hour:02d}:{d.minute:02d}(6일 16시간 뒤)에 다시 사용할 수 있습니다.",
                                  limit_hold.GUIDE])
         same = int(NOW) + 2 * 3600 + 13 * 60
         d = datetime.fromtimestamp(same)

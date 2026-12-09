@@ -43,7 +43,7 @@ ROUTES: tuple = (
           auth_impl="wask.connect.claude_cli_auth:ClaudeCliAuth", executor_impl="wask.executors.claude_cli:ClaudeCliExecutor",
           cache_id="claude_cli", policy="default", selectable=True, settings_provider="claude", notice=None,
           hard_isolation=True),
-    Route(id="gemini.agy", provider="google", label="Gemini · agy", auth="cli_web",
+    Route(id="gemini.agy", provider="google", label="Gemini · Antigravity", auth="cli_web",
           auth_impl="wask.connect.agy_auth:AgyAuth", executor_impl="wask.executors.agy_cli:AgyCliExecutor",
           cache_id="gemini_agy", policy="default", selectable=True, settings_provider="gemini", notice="transfer",
           hard_isolation=False),

@@ -305,7 +305,7 @@ PROG_DEM = dict(_PROG_BASE, question="오그리마 경매장 시세 어때?", co
 # 한도 도달 답(docs/36e 2.3): 사용 한도에 걸려 답 대신 안내 두 줄을 보낸 질의. 기록의 limit 으로 목록·상세에 "한도 도달" 표지가 붙는다
 PROG_LIMIT = dict(_PROG_BASE, question="늑대 어디서 잡아?", conf="low", entities={}, prog=[(0.4, "plan", "질문 분석", [])], final_s=0.8,
                   limit={"reason": "quota_exhausted", "scope": "personal", "source": "agy.result", "route": "gemini.agy", "in_s": 6 * 86400 + 16 * 3600},
-                  lines=["Gemini · agy 사용 한도에 도달했습니다. 12월 15일 14:17(6일 16시간 뒤)에 다시 사용할 수 있습니다.",
+                  lines=["Gemini · Antigravity 사용 한도에 도달했습니다. 12월 15일 14:17(6일 16시간 뒤)에 다시 사용할 수 있습니다.",
                          "다른 경로로 질문하려면 와스크 창의 모델 선택에서 다른 경로를 질문에 사용으로 고르세요."], report=None)
 # 근거 검증(관찰 모드) 샘플: 질의 상세 grounding / evidence_index, 요약 gr. 관찰용이라 답변에는 반영하지 않는다.
 def _gr(verdicts, ms, evidence):

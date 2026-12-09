@@ -977,7 +977,7 @@ class ViewRegistryNodeTests(unittest.TestCase):
           return { agyUnk: d('gemini.agy', 'unknown', null), agyIn: d('gemini.agy', 'logged_in', 'gemini.agy'), agyOut: d('gemini.agy', 'logged_out', null),
                    agyReauth: menuModel(R('gemini.agy', 'logged_in'), null, false)[0].disabled,
                    codex: d('codex.cli', 'logged_in', null), cli: d('claude.cli', 'unknown', null), proto: d('constructor', 'logged_in', null) };""")
-        hint = "agy 는 와스크에서 로그아웃할 수 없습니다. agy 를 실행해 /logout 을 입력하세요."
+        hint = "Antigravity 는 와스크에서 로그아웃할 수 없습니다. agy 를 실행해 /logout 을 입력하세요."
         self.assertEqual(r["agyUnk"], [True, False, hint])
         self.assertEqual(r["agyIn"], [True, True, hint])           # 연결돼 있어도(로그인됨) 끈다
         self.assertEqual(r["agyOut"], [True, False, hint])
@@ -993,6 +993,10 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertIn("errLine(res, LOGOUT_ERR)", logout)           # 로그아웃 문맥의 501 은 로그인용 문구를 쓰지 않는다
         self.assertIn("res.ok && b.kind === 'cli'", logout)          # 창 없이 로그아웃한 CLI 경로(claude)는 oauth 의 "보관한 로그인 정보를 지웠습니다" 문구를 쓰지 않는다
         self.assertNotIn("TERMINAL_LOGIN_NOTE", js)                    # agy 로그인은 터미널이 아니다(창 없는 로그인 + 승인 코드)
+        for shown in ("Antigravity CLI 를 실행합니다", "Antigravity CLI(`agy`)를 설치하고", "이 Antigravity 는 자동 로그인을", "'gemini.agy': 'Antigravity 는 와스크에서 로그아웃할 수 없습니다."):
+            self.assertIn(shown, js)                                   # 화면에 보이는 이름은 제품 이름 전체
+        for gone in ("agy CLI 를 실행", "이 agy 는", "'gemini.agy': 'agy 는"):
+            self.assertNotIn(gone, js)
         self.assertIn("'gemini.agy': '창 없는 로그인이 되지 않으면 터미널에서 `agy` 를 실행해 Google 계정으로 로그인한 뒤 `연결 확인` 버튼을 누르세요.", js)   # 수동 로그인 안내
         hint = js.split("function manualHint(r, f)", 1)[1].split("function flowBox", 1)[0]
         self.assertIn("['failed', 'timeout'].includes(f.state)", hint)
@@ -2358,7 +2362,7 @@ class PlaygroundNodeTests(unittest.TestCase):
               models: [{ id: 'default', label: '기본', default: true }, { id: 'high', label: '하이', default: false }] },
             { id: 'claude.cli', label: 'Claude · 로컬 CLI', selectable: true, status: { state: 'logged_in', version: '2.1.3' }, gate: { passed: true, reason: null },
               models: [{ id: 'default', label: '기본', default: true }, { id: 'medium', label: '미디엄', default: false }] },
-            { id: 'gemini.agy', label: 'Gemini · agy', selectable: false, status: { state: 'unknown' }, gate: { passed: true, reason: null },
+            { id: 'gemini.agy', label: 'Gemini · Antigravity', selectable: false, status: { state: 'unknown' }, gate: { passed: true, reason: null },
               models: [{ id: 'default', label: '기본', default: true, resolved: { model: null, label: null, source: 'default', stale: false } },
                        { id: 'light', label: '라이트', default: false, resolved: { model: 'm-1', label: 'M One', source: 'live', stale: false } },
                        { id: 'high', label: '하이', default: false, resolved: { model: null, label: null, source: 'fallback', stale: true } }] },
@@ -2383,7 +2387,7 @@ class PlaygroundNodeTests(unittest.TestCase):
             { id: 'claude.cli', label: 'Claude · 로컬 CLI', ready: false, reason: 'logged_out' }, { id: 'claude.oauth', label: 'x', ready: true, reason: null }] };
           const withConn = routeChoices(prov, conn);
           const cby = (id) => withConn.find((c) => c.id === id);
-          const onlyConn = routeChoices(null, { ready: true, routes: [{ id: 'claude.cli', label: 'Claude · 로컬 CLI', ready: true, reason: null }, { id: 'gemini.agy', label: 'Gemini · agy', ready: false, reason: 'not_eligible' }] });
+          const onlyConn = routeChoices(null, { ready: true, routes: [{ id: 'claude.cli', label: 'Claude · 로컬 CLI', ready: true, reason: null }, { id: 'gemini.agy', label: 'Gemini · Antigravity', ready: false, reason: 'not_eligible' }] });
           return {
             en: ch.map((c) => [c.id, c.enabled]),
             agy: by('gemini.agy').reason, codex: by('codex.cli').reason, none: by('x.none').reason, ok: by('claude.cli').reason, out: by('x.out').reason, pol: by('x.pol').reason,
