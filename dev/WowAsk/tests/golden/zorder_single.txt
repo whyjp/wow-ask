@@ -176,7 +176,6 @@ confirm	Frame	DIALOG	33
 confirm	Frame	DIALOG	33
 confirm	Frame	DIALOG	33
 confirm	Frame	DIALOG	41
-confirm	Frame	DIALOG	43
 confirm	Frame	DIALOG	47
 confirm	Frame	DIALOG	50
 confirm	Frame	DIALOG	52
@@ -441,7 +440,6 @@ picker	Frame	DIALOG	33
 picker	Frame	DIALOG	33
 picker	Frame	DIALOG	33
 picker	Frame	DIALOG	41
-picker	Frame	DIALOG	43
 picker	Frame	DIALOG	47
 picker	Frame	DIALOG	50
 picker	Frame	DIALOG	52
@@ -711,7 +709,6 @@ settings	Frame	DIALOG	33
 settings	Frame	DIALOG	33
 settings	Frame	DIALOG	33
 settings	Frame	DIALOG	41
-settings	Frame	DIALOG	43
 settings	Frame	DIALOG	50
 settings	Frame	DIALOG	52
 settings	Frame	DIALOG	52
