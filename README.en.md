@@ -111,7 +111,7 @@ In the tray menu, `열기` (Open) opens the dashboard window. Closing the window
 4. Check the `confidence · sources · elapsed time` line under the answer.  
    If confidence is low or you see "근거가 약합니다" (weak evidence), verify in the game.
 5. Hover over or click a link to open a tooltip, the quest log or the map.
-6. When fewer than 10% of the slots remain, recover them with the refresh icon that appears in the window (hover for `Chat slots low — reloads the game`; clicking it opens a warning popup and reloads only after you confirm), or with `/reload`.
+6. When fewer than 10% of the slots remain, recover them with the refresh icon that appears in the window (hover for `Chat slots low — click to reload the game (n/256 left)`; clicking it opens a warning popup and reloads only after you confirm), or with `/reload`.
 
 | Command | What it does |
 |---|---|

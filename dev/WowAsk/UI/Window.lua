@@ -434,8 +434,9 @@ local function slotReloadTip(self)
   local tt = A.G("GameTooltip")
   if not tt then return end
   call(tt, "SetOwner", self, "ANCHOR_TOP")
-  call(tt, "SetText", L("채팅 슬롯 소진 — 게임을 리로드합니다"))
-  call(tt, "AddLine", L("남은 슬롯 %s/%s. 누르면 확인 팝업이 뜨고, 확인할 때만 리로드합니다.", A.SlotsLeft(), A.SLOT_COUNT), 1, 1, 1, true)
+  local left = A.SlotsLeft()
+  call(tt, "SetText", left == 0 and L("채팅 슬롯 소진 — 클릭하면 게임을 리로드합니다 (/reload 필요)") or L("채팅 슬롯 소진 — 클릭하면 게임을 리로드합니다 (남음 %s/%s)", left, A.SLOT_COUNT))
+  call(tt, "AddLine", L("확인 팝업에서 리로드를 확인해야 실제로 리로드합니다."), 1, 1, 1, true)
   if A.InCombat() then call(tt, "AddLine", L("전투 중에는 리로드할 수 없습니다"), C.hot[1], C.hot[2], C.hot[3], true) end
   call(tt, "Show")
 end

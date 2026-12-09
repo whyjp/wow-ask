@@ -475,8 +475,8 @@ def sc_reload_confirm():
           and u.slotReload._w == 24 and u.slotReload._h == 24 and U(u.slotReload._type) == "Button" and u.slotReload.waLetter._text in (None, "") and u.slotReload.waNoTex is None,
           str((u.slotReload.waTex._texture, u.slotReload._w, u.slotReload._h)))
     tip = tip_of(m, u.slotReload)
-    check("reload_confirm: 마우스를 올리면 툴팁 `채팅 슬롯 소진 — 게임을 리로드합니다`와 남은 슬롯·확인 안내", tip[:1] == ["text:채팅 슬롯 소진 — 게임을 리로드합니다"]
-          and any("남은 슬롯 25/256" in x and "확인할 때만 리로드합니다" in x for x in tip) and not any("전투" in x for x in tip), str(tip))
+    check("reload_confirm: 마우스를 올리면 툴팁 `채팅 슬롯 소진 — 클릭하면 게임을 리로드합니다 (남음 25/256)`와 확인 안내", tip[:1] == ["text:채팅 슬롯 소진 — 클릭하면 게임을 리로드합니다 (남음 25/256)"]
+          and any("확인 팝업에서 리로드를 확인해야" in x for x in tip) and not any("전투" in x for x in tip), str(tip))
     m.mock.combat = True
     tip_c = tip_of(m, u.slotReload)
     check("reload_confirm: 전투 중에는 툴팁에 `전투 중에는 리로드할 수 없습니다`", any("전투 중에는 리로드할 수 없습니다" in x for x in tip_c), str(tip_c))
@@ -589,6 +589,8 @@ def sc_reload_confirm():
     check("reload_confirm: 남음 0 -> 같은 버튼 하나만 표시(구 복구 버튼 없음), 글은 `(/reload 필요)`", a.SlotsLeft() == 0 and u.slotReload._shown is True and u.recover is None
           and "(/reload 필요)" in ui(m, "slots"), ui(m, "slots"))
     layout_check("reload_confirm(0)", m)
+    tip0 = tip_of(m, u.slotReload)
+    check("reload_confirm: 남음 0 이면 툴팁 제목 끝이 `(/reload 필요)`", tip0[:1] == ["text:채팅 슬롯 소진 — 클릭하면 게임을 리로드합니다 (/reload 필요)"], str(tip0))
     ask_click(m, "slotReload")
     check("reload_confirm: 남음 0 에서도 클릭 -> 같은 팝업(사유 채팅 슬롯 소진)", u.confirm._shown is True and "사유: 채팅 슬롯 소진" in text(u.confirmText))
     u.confirmCancel.Click(u.confirmCancel)
@@ -616,7 +618,7 @@ def sc_reload_confirm():
     me = reload_mock("reload_confirm_en", 20, lang="en")
     ue = A(me).ui
     tip_en = tip_of(me, ue.slotReload)
-    check("reload_confirm(en): 아이콘 툴팁 영어, 상태 `(low)`", tip_en[:1] == ["text:Chat slots low — reloads the game"] and any("Slots left 20/256" in x for x in tip_en)
+    check("reload_confirm(en): 아이콘 툴팁 영어, 상태 `(low)`", tip_en[:1] == ["text:Chat slots low — click to reload the game (20/256 left)"] and any("only after you confirm" in x for x in tip_en)
           and "(low)" in ui(me, "slots"), str(tip_en))
     layout_check("reload_confirm(en)", me)
     ask_click(me, "slotReload")
