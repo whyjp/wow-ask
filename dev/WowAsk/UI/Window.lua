@@ -425,14 +425,53 @@ local function buildInputRow(f)
 end
 
 -- 상태 줄과 크기 조절 손잡이
-local SLOT_X, SLOT_RELOAD_W, SLOT_GAP = 268, 200, 8   -- 슬롯 글 폭(260) + 간격 / 슬롯 리로드 버튼 폭(영문 `Chat slots low : refresh` 이 들어가는 폭) / 버튼과 알림 사이
+-- 상태 줄 배치 상수: 슬롯 글 최대 폭 / 알림 기본 x(슬롯 글 폭 + 간격) / 슬롯 리로드 아이콘 크기, 글과의 간격, 안쪽 새로고침 그림 크기
+local SLOT_TEXT_W, SLOT_NOTICE_X, SLOT_ICON, SLOT_ICON_GAP, SLOT_ICON_TEX_SIZE = 260, 268, 24, 6, 18
+local SLOT_ICON_TEX = "Interface\\Buttons\\UI-RefreshButton"   -- 게임 내장 새로고침 그림(새 파일 없음). 없으면 글자 R 로 자리를 지킨다 [미검증: 이 클라이언트에 있는지]
+
+-- 슬롯 리로드 아이콘의 툴팁: 무슨 버튼인지, 누르면 어떻게 되는지, 전투 중이면 왜 안 되는지
+local function slotReloadTip(self)
+  local tt = A.G("GameTooltip")
+  if not tt then return end
+  call(tt, "SetOwner", self, "ANCHOR_TOP")
+  call(tt, "SetText", L("채팅 슬롯 소진 — 게임을 리로드합니다"))
+  call(tt, "AddLine", L("남은 슬롯 %s/%s. 누르면 확인 팝업이 뜨고, 확인할 때만 리로드합니다.", A.SlotsLeft(), A.SLOT_COUNT), 1, 1, 1, true)
+  if A.InCombat() then call(tt, "AddLine", L("전투 중에는 리로드할 수 없습니다"), C.hot[1], C.hot[2], C.hot[3], true) end
+  call(tt, "Show")
+end
+
+local function buildSlotReload(f)
+  -- 슬롯이 부족할 때(A.SlotLow) 슬롯 글 오른쪽에 나타나는 새로고침 아이콘 하나. 글자는 없고 설명은 툴팁이다.
+  -- 눌러도 바로 리로드하지 않고 확인 팝업(A.ConfirmReload)을 거친다.
+  local b = makeFrame("Button", A.GName("SlotReloadButton"), f, { "BackdropTemplate" }, "alert")
+  U.slotReload = b
+  if not b then return end
+  call(b, "SetSize", SLOT_ICON, SLOT_ICON)
+  backdrop(b, "chipBg", "hot")
+  local ok, tex = call(b, "CreateTexture", nil, "ARTWORK")
+  if ok and tex then
+    call(tex, "SetPoint", "CENTER", b, "CENTER", 0, 0)
+    call(tex, "SetSize", SLOT_ICON_TEX_SIZE, SLOT_ICON_TEX_SIZE)
+    local okt, res = call(tex, "SetTexture", SLOT_ICON_TEX)
+    if not okt or res == false then call(tex, "Hide"); b.waNoTex = true end
+    b.waTex = tex
+  end
+  b.waLetter = makeText(b, FONT_SMALL, "hot")   -- 그림이 없을 때만 쓰는 자리 지킴 글자
+  call(b.waLetter, "SetPoint", "CENTER", b, "CENTER", 0, 0)
+  call(b.waLetter, "SetText", b.waNoTex and "R" or "")
+  call(b, "RegisterForClicks", "LeftButtonUp")
+  call(b, "SetMotionScriptsWhileDisabled", true)   -- 전투 중 꺼진 상태에서도 이유를 툴팁으로 보인다
+  call(b, "SetScript", "OnClick", function() A.OnSlotReloadClick() end)
+  call(b, "SetScript", "OnEnter", slotReloadTip)
+  call(b, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
+  call(b, "Hide")
+end
+
 local function buildStatusRow(f)
   U.slots = makeText(f, FONT_SMALL)
+  call(U.slots, "SetWordWrap", false)
   U.notice = makeText(f, FONT_SMALL, "link")
-  -- 슬롯이 부족할 때(A.SlotLow) 나타나는 리로드 버튼. 눌러도 바로 리로드하지 않고 확인 팝업(A.ConfirmReload)을 거친다.
-  U.slotReload = makeButton(f, A.GName("SlotReloadButton"), L("채팅 슬롯 소진 : refresh"), SLOT_RELOAD_W, ROW_STATUS, "alert")
-  call(U.slotReload, "SetScript", "OnClick", function() A.OnSlotReloadClick() end)
-  call(U.slotReload, "Hide")
+  buildSlotReload(f)
   -- 크기 조절 손잡이 (하단 오른쪽)
   U.grip = makeFrame("Button", A.GName("ResizeGrip"), f, { "BackdropTemplate" }, "grip")
   if U.grip then
@@ -444,6 +483,28 @@ local function buildStatusRow(f)
     call(U.grip, "SetScript", "OnMouseDown", function(_, button) A.ZRaise(); if button == nil or button == "LeftButton" then A.SizeStart() end end)
     call(U.grip, "SetScript", "OnMouseUp", function() A.SizeStop() end)
   end
+end
+
+-- 상태 줄 배치: 슬롯 글(잰 폭에 맞춘다) -> 부족하면 그 바로 오른쪽에 새로고침 아이콘 -> 알림(기본 x, 아이콘이 더 오른쪽까지 오면 그 오른쪽).
+-- 슬롯 글이 바뀔 때마다(A.Refresh) 다시 부른다.
+function A.LayoutStatusRow()
+  local f = U.frame
+  if not f or not U.slots then return end
+  local ok, sw = call(U.slots, "GetStringWidth")
+  local tw = (ok and type(sw) == "number" and sw > 0) and math.min(SLOT_TEXT_W, math.ceil(sw) + 4) or SLOT_TEXT_W
+  call(U.slots, "ClearAllPoints")
+  call(U.slots, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, Y_STATUS + 5)
+  call(U.slots, "SetWidth", tw)
+  local nx = PAD + SLOT_NOTICE_X
+  if U.slotReload then
+    local ix = PAD + tw + SLOT_ICON_GAP
+    call(U.slotReload, "ClearAllPoints")
+    call(U.slotReload, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", ix, Y_STATUS)
+    if A.SlotLow(A.SlotsLeft()) then nx = math.max(nx, ix + SLOT_ICON + SLOT_ICON_GAP) end
+  end
+  call(U.notice, "ClearAllPoints")
+  call(U.notice, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", nx, Y_STATUS + 5)
+  call(U.notice, "SetSize", math.max(60, (U.w or 0) - nx - PAD - 20), 16)
 end
 
 function A.BuildWindow()
@@ -589,18 +650,7 @@ function A.Layout()
   call(U.count, "ClearAllPoints")
   call(U.count, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", sendX + sendW + 8 + infoW + 8, Y_INPUT + 6)
   call(U.count, "SetWidth", countW)
-  -- 상태 줄
-  call(U.slots, "ClearAllPoints")
-  call(U.slots, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, Y_STATUS + 5)
-  call(U.slots, "SetWidth", 260)
-  call(U.slotReload, "ClearAllPoints")
-  call(U.slotReload, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD + SLOT_X, Y_STATUS)
-  -- 알림: 슬롯 리로드 버튼이 보이면 그 오른쪽, 아니면 같은 자리
-  U.noticeShift = A.SlotLow(A.SlotsLeft())
-  local nx = PAD + SLOT_X + (U.noticeShift and (SLOT_RELOAD_W + SLOT_GAP) or 0)
-  call(U.notice, "ClearAllPoints")
-  call(U.notice, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", nx, Y_STATUS + 5)
-  call(U.notice, "SetSize", math.max(60, w - nx - PAD - 20), 16)
+  A.LayoutStatusRow()
   -- 설정 창 가림막: 제목 줄(설정/X) 아래 창 전체
   if U.memShield then
     call(U.memShield, "ClearAllPoints")
@@ -684,6 +734,7 @@ function A.Refresh()
   elseif low then st = L("슬롯 남음 %s/%s (부족)", left, A.SLOT_COUNT)
   else st = L("슬롯 남음 %s/%s", left, A.SLOT_COUNT) end
   call(U.slots, "SetText", st)
+  A.LayoutStatusRow()
   if low then call(U.slots, "SetTextColor", C.hot[1], C.hot[2], C.hot[3])
   else call(U.slots, "SetTextColor", C.dim[1], C.dim[2], C.dim[3]) end
   local can = (not S.busy) and left > 0
@@ -694,8 +745,9 @@ function A.Refresh()
   show(U.slotReload, low and not U.ghost)
   A.RefreshMemory()
   A.RefreshThreads()
-  if low ~= (U.noticeShift and true or false) then A.Layout() end   -- 슬롯 리로드 버튼이 생기거나 사라질 때만
-  setEnabled(U.slotReload, not A.InCombat())
+  local canReload = not A.InCombat()
+  setEnabled(U.slotReload, canReload)
+  if U.slotReload and U.slotReload.waTex and not U.slotReload.waNoTex then local g = canReload and 1 or 0.45; call(U.slotReload.waTex, "SetVertexColor", g, g, g, 1) end   -- 전투 중에는 어둡게
   if type(A.RefreshReloadConfirm) == "function" then A.RefreshReloadConfirm() end   -- 열린 리로드 확인 팝업의 전투·질문 중 표시(UI/Threads.lua)
   usageCall("RefreshUsage")
   -- 전송 미리보기 (조회 중이면 실제로 보낸 내용)

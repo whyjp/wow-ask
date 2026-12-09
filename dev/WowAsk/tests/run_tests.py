@@ -446,6 +446,16 @@ def same(m, a, b):
     return bool(m.lua.eval("function(a, b) return rawequal(a, b) end")(a, b))
 
 
+def tip_of(m, f):
+    """f 에 마우스를 올렸을 때 GameTooltip 에 쌓인 줄들."""
+    m.lua.execute("MOCK.tt = {}")
+    f._scripts.OnEnter(f)
+    return [U(x) for x in m.mock.tt.values()]
+
+
+REFRESH_TEX = "Interface" + chr(92) + "Buttons" + chr(92) + "UI-RefreshButton"
+
+
 def sp_names(m):
     return [U(x) for x in lua_list(m.g.UISpecialFrames)]
 
@@ -459,8 +469,24 @@ def sc_reload_confirm():
     check("reload_confirm: 남음 26 -> 버튼 숨김, `(부족)` 없음", a.SlotsLeft() == 26 and u.slotReload._shown is False and "(부족)" not in ui(m, "slots"), ui(m, "slots"))
     S(m).nextSlot = 232   # 남음 25
     a.RefreshSafe()
-    check("reload_confirm: 남음 25(10% 미만) -> 버튼 표시 + `(부족)` + 라벨", a.SlotsLeft() == 25 and u.slotReload._shown is True and "(부족)" in ui(m, "slots")
-          and btn_label(u.slotReload) == "채팅 슬롯 소진 : refresh", btn_label(u.slotReload))
+    check("reload_confirm: 남음 25(10% 미만) -> 버튼 표시 + `(부족)` + 라벨", a.SlotsLeft() == 25 and u.slotReload._shown is True and "(부족)" in ui(m, "slots"), ui(m, "slots"))
+    check("reload_confirm: 버튼은 글자 없는 새로고침 아이콘 하나(24x24, 내장 텍스처, 새 Media 파일 없음)", u.slotReload.waTex is not None and U(u.slotReload.waTex._texture) == REFRESH_TEX
+          and u.slotReload._w == 24 and u.slotReload._h == 24 and U(u.slotReload._type) == "Button" and u.slotReload.waLetter._text in (None, "") and u.slotReload.waNoTex is None,
+          str((u.slotReload.waTex._texture, u.slotReload._w, u.slotReload._h)))
+    tip = tip_of(m, u.slotReload)
+    check("reload_confirm: 마우스를 올리면 툴팁 `채팅 슬롯 소진 — 게임을 리로드합니다`와 남은 슬롯·확인 안내", tip[:1] == ["text:채팅 슬롯 소진 — 게임을 리로드합니다"]
+          and any("남은 슬롯 25/256" in x and "확인할 때만 리로드합니다" in x for x in tip) and not any("전투" in x for x in tip), str(tip))
+    m.mock.combat = True
+    tip_c = tip_of(m, u.slotReload)
+    check("reload_confirm: 전투 중에는 툴팁에 `전투 중에는 리로드할 수 없습니다`", any("전투 중에는 리로드할 수 없습니다" in x for x in tip_c), str(tip_c))
+    m.mock.Fire("PLAYER_REGEN_DISABLED")
+    check("reload_confirm: 전투 중 아이콘이 어두워지고 꺼짐(툴팁은 꺼진 채로도 뜸)", u.slotReload._enabled is False and u.slotReload._motionWhileDisabled is True
+          and lua_list(u.slotReload.waTex._vc)[:3] == [0.45, 0.45, 0.45], str(lua_list(u.slotReload.waTex._vc)))
+    m.mock.combat = False
+    m.mock.Fire("PLAYER_REGEN_ENABLED")
+    check("reload_confirm: 전투가 끝나면 아이콘이 원래 밝기", u.slotReload._enabled is True and lua_list(u.slotReload.waTex._vc)[:3] == [1, 1, 1])
+    m.mock.Script(u.slotReload, "OnLeave")
+    check("reload_confirm: 마우스를 떼면 툴팁이 숨는다", m.g.GameTooltip._shown is not True, "")
     rs, rb, rn = (rect_of(m, x, u.h) for x in (u.slots, u.slotReload, u.notice))
     check("reload_confirm: 버튼은 슬롯 글 오른쪽(같은 줄, 겹침 없음), 알림은 버튼 오른쪽", rb[0] >= rs[2] and rb[1] <= rs[3] and rb[3] >= rs[1] and rn[0] >= rb[2], str((rs, rb, rn)))
     layout_check("reload_confirm(25)", m)
@@ -588,7 +614,9 @@ def sc_reload_confirm():
     # (k) 영문 로케일: 한글 없음
     me = reload_mock("reload_confirm_en", 20, lang="en")
     ue = A(me).ui
-    check("reload_confirm(en): 버튼 `Chat slots low : refresh`, 상태 `(low)`", btn_label(ue.slotReload) == "Chat slots low : refresh" and "(low)" in ui(me, "slots"), btn_label(ue.slotReload))
+    tip_en = tip_of(me, ue.slotReload)
+    check("reload_confirm(en): 아이콘 툴팁 영어, 상태 `(low)`", tip_en[:1] == ["text:Chat slots low — reloads the game"] and any("Slots left 20/256" in x for x in tip_en)
+          and "(low)" in ui(me, "slots"), str(tip_en))
     layout_check("reload_confirm(en)", me)
     ask_click(me, "slotReload")
     check("reload_confirm(en): 팝업 영어 문구", "Reload game" in text(ue.confirmText) and "Reason: Chat slots low" in text(ue.confirmText)
@@ -606,6 +634,15 @@ def sc_reload_confirm():
     check("reload_confirm(en, 최소 창): 가장 긴 문구(질문 중 경고 포함)도 팝업이 창 안(폭 360, 높이 <= 창 높이 - 제목 줄)", cr[0] <= ue.w and cr[1] <= ue.h - 64, str((cr, ue.w, ue.h)))
     S(me).busy = False
     common("reload_confirm_en", me)
+    # 내장 텍스처가 없는 클라이언트: 그림을 숨기고 글자 R 로 자리를 지킨다(버튼은 그대로 동작)
+    mt = new_mock("reload_confirm_notex", Backend(default={"delay": 0.5}), preloaded=[slot_name(n) for n in range(1, 237)])
+    mt.lua.execute(L('MOCK.missingTextures["' + REFRESH_TEX.replace(chr(92), chr(92) * 2) + '"] = true'))
+    boot(mt)
+    mt.slash("")
+    ut = A(mt).ui
+    check("reload_confirm(그림 없음): 그림은 숨고 글자 R 이 자리를 지키며 버튼은 보인다", ut.slotReload._shown is True and ut.slotReload.waTex._shown is False and U(ut.slotReload.waLetter._text) == "R", str((ut.slotReload.waTex._shown, ut.slotReload.waLetter._text)))
+    ask_click(mt, "slotReload")
+    check("reload_confirm(그림 없음): 클릭하면 같은 팝업", ut.confirm._shown is True and mt.mock.reloads == 0)
     # (m) 크기 단계 대와 UI 스케일 작은 화면
     for step in ("s", "l"):
         mz = reload_mock("reload_confirm_" + step, 10)
