@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from wask import __version__  # noqa: E402  (제품 버전의 단일 원천. VERSION 이 이 값이다)
 import wask.wask_paths as wask_paths  # noqa: E402  (경로 계층: 읽기 자원과 쓰기 데이터의 위치는 여기서만 계산한다, docs/36c 5절)
 import wask.claude_runner as claude_runner  # noqa: E402  (완성본, 수정 금지)
 from wask.slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
@@ -130,7 +131,7 @@ FALLBACK_HEAD = "시간이 걸려 답을 완성하지 못했습니다. 확인된
 BASE_POLL_SCHEDULE = (2, 12, 16, 20, 24, 28, 32, 36, 42, 50, 60)   # 4절 폴링 스케줄
 POLL_SEC = 0.02
 HEAD_LEN = 64
-VERSION = "0.0.1"
+VERSION = __version__    # 제품 버전의 단일 원천은 wask.__version__ 한 곳이다(별도 값을 두지 않는다. tools/bump_version.py)
 GAME_CONNECTED_SEC = 120
 TTL_SEC = 7 * 86400      # 프리셋(hunt/growth)
 TTL_ASK_SEC = 86400      # 자유 질문(ask)

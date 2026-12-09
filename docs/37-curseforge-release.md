@@ -62,7 +62,7 @@ zip 은 파일 45개, 1,191,336 바이트, sha256 `381cfd67814fba9247eca390545c0
 
 ## 4. 릴리스 절차
 
-1. TOC `## Version` 을 올린다(예 `0.0.2`). `python -X utf8 tools/gen_build_info.py` 로 `Core/BuildInfo.lua` 를 다시 만든다(빌드 해시가 TOC 를 포함한다).
+1. 제품 버전을 올린다: `python -X utf8 tools/bump_version.py <새 버전>`(예 `0.0.5`). 애드온 TOC `## Version` 과 `A.VERSION` 을 서비스·휠과 같은 값으로 올리고 `Core/BuildInfo.lua`(빌드 해시가 TOC 를 포함한다)와 `site/` 를 다시 만든다(36c 13절).
 2. 로컬 확인: `python -X utf8 tools/build_addon_zip.py` 와 `python -X utf8 -m unittest tools.test_addon_zip`.
 3. main 에 병합한 뒤 수동 실행(`dry_run` 그대로 `true`)으로 아티팩트의 zip 을 받아 내용을 본다.
 4. 주석 태그를 만든다. 태그 이름은 `v<TOC Version>` 이고(예 `v0.0.2` 는 release 로 올라간다), 시험 업로드는 단계 꼬리 `-alpha`, `-alpha.N`, `-beta`, `-beta.N` 을 붙인다(예 `v0.0.2-beta`). 태그 메시지가 변경 이력(changelog)이 된다. 태그의 버전 부분과 TOC `## Version` 이 다르면 워크플로가 업로드 전에 실패한다.

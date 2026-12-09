@@ -5,7 +5,7 @@
 ## Notes-koKR: 와우 애스크(와스크, Wask) - 현재 캐릭터 기준 질문/추천, 여러 대화. 이 애드온은 갓존슨 애드온과 연동에 최적화되어 있습니다. (docs/11-mvp-contract.md)
 ## IconTexture: Interface\AddOns\WowAsk\Media\wask-icon
 ## Author: wow-f
-## Version: 0.0.2
+## Version: 0.0.4
 ## OptionalDeps: GodJohnsonGoldBorder, Questie, Leatrix_Maps
 ## SavedVariables: WowAskDB
 ## X-Curse-Project-ID: 1855158
