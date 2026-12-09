@@ -11010,6 +11010,306 @@ def sc_onboard():
 ZGOLD = os.path.join(HERE, "golden", "zorder_single.txt")
 
 
+def badge_state(m):
+    """(라벨 글, 보임) — 실행 아이콘 배지의 글자 칸과 원 텍스처."""
+    u = A(m).ui
+    return (text(u.badgeText), u.badgeTex._shown is True and u.badgeText._shown is True)
+
+
+def badge_tip(m):
+    """실행 아이콘 툴팁 줄(대문자 접두 제거)."""
+    b = A(m).ui.launcher
+    b._scripts.OnEnter(b)
+    tt = [U(x) for x in lua_list(m.g.MOCK.tt)]
+    b._scripts.OnLeave(b)
+    return tt
+
+
+def sc_badge():
+    print("[badge] 실행 아이콘 미확인 답변 배지: 창 닫힘에서 +n, 열면 해소, 창 열림·맨 아래면 안 셈, 위로 스크롤하면 세고 내리면 해소, 오류·취소·복원·CP 는 안 셈, 팝업 닫기, 99+, 설정, 마우스 통과, 층")
+    be = Backend(default={"delay": 0.5, "lines": ["긴 답 " * 30, "둘째 줄 " * 20, "셋째"]})
+    m = new_mock("badge", be)
+    boot(m)
+    a, u = A(m), A(m).ui
+    P = u.popup
+    check("badge: 기본 설정은 켬(저장값도 불리언 true)", a.NotifyBadgeOn() is True and db_of(m).get("notifyBadge") is True, str(db_of(m)))
+    check("badge: 배지는 실행 아이콘의 텍스처+글자(프레임 아님), 처음엔 숨김·빈 글", u.badgeTex is not None and U(u.badgeTex._type) == "Texture" and U(u.badgeText._type) == "FontString"
+          and badge_state(m) == ("", False) and a.BadgeCount() == 0 and U(u.badgeTex._texture) == a.BADGE_TEX, str((badge_state(m), u.badgeTex._texture)))
+    check("badge: 붉은색, 원 20x20, 아이콘 오른쪽 위 모서리에 걸침", tuple(round(u.badgeTex._vc[i], 2) for i in (1, 2, 3)) == (0.85, 0.16, 0.16) and (u.badgeTex._w, u.badgeTex._h) == (20, 20)
+          and U(u.badgeTex._points[1]) == "CENTER" and U(u.badgeTex._points[3]) == "TOPRIGHT" and m.lua.eval("function(a, b) return rawequal(a, b) end")(u.badgeTex._points[2], u.launcher), str([u.badgeTex._points[i] for i in (1, 3)]))
+    check("badge: 라벨 규칙(0 빈 글, 1 +1, 99 +99, 100 이상 99+)", [U(a.BadgeLabel(n)) for n in (0, -2, 1, 99, 100, 250)] == ["", "", "+1", "+99", "99+", "99+"])
+    # (1) 창을 한 번도 안 연 채 답 3건 -> +3
+    for i in range(3):
+        ask_wait(m, f"닫힘 질문 {i}")
+    check("badge: 창이 닫힌 채 답 3건 -> +3, 보임, 글 '+3'", badge_state(m) == ("+3", True) and a.BadgeCount() == 3, str(badge_state(m)))
+    check("badge: 알림음(3회)·팝업은 그대로 동작(배지와 독립)", len(sounds(m)) == 3 and popup_shown(P), str(sounds(m)))
+    tt = badge_tip(m)
+    check("badge: 툴팁에 '새 답변 3개' 한 줄(기존 두 줄은 그대로)", "line:새 답변 3개" in tt and tt[0] == "text:와스크 Wow Ask (/wask)" and any("오른쪽 클릭" in x for x in tt), str(tt))
+    # (2) 팝업이 떠 있는 동안은 미확인으로 두고, X 로 닫으면 팝업이 보인 그 답 하나만 해소
+    check("badge: 팝업이 떠 있는 동안은 해소하지 않는다(+3 유지)", popup_shown(P) and a.BadgeCount() == 3)
+    shown_id = P.msg.id
+    P.closeX._scripts.OnClick(P.closeX)
+    check("badge: 팝업 X 로 닫으면 팝업이 보인 답 하나만 해소 -> +2, 글 '+2'", not popup_shown(P) and a.BadgeCount() == 2 and badge_state(m) == ("+2", True) and not a.badgeUnseen[shown_id], str(badge_state(m)))
+    P.closeX._scripts.OnClick(P.closeX)
+    check("badge: 닫힌 팝업의 X 를 다시 눌러도 더 줄지 않는다", a.BadgeCount() == 2)
+    # (3) 창을 열면(최신 답이 보임) -> 0
+    m.slash("")
+    check("badge: 창을 열어 최신 답이 보이면 해소 -> 0, 숨김", badge_state(m) == ("", False) and a.BadgeCount() == 0 and u.frame._shown is True, str(badge_state(m)))
+    check("badge: 해소 뒤 툴팁에 '새 답변' 줄 없음", not [x for x in badge_tip(m) if "새 답변" in x])
+    # (4) 창이 열려 있고 맨 아래: 답이 와도 안 센다
+    n_snd = len(sounds(m))
+    for i in range(4):
+        ask_wait(m, f"열림 질문 {i}")
+    check("badge: 창 열림·맨 아래에서 도착한 답은 세지 않는다(배지 숨김)", badge_state(m) == ("", False) and a.BadgeCount() == 0 and u.maxScroll > 0 and a.AtBottom() and len(sounds(m)) == n_snd + 4, str((badge_state(m), u.maxScroll)))
+    # (5) 창 열림·위로 스크롤: 세고, 맨 아래로 내리면 해소
+    a.Ask("ask", L("스크롤 질문"))
+    m.run_until(lambda mm: False, 0.1)
+    u.scroll._scripts.OnMouseWheel(u.scroll, 10)
+    wait_idle(m)
+    check("badge: 창 열림·위로 스크롤한 채 도착한 답 -> +1(↓ 새 답변 버튼도 보임)", badge_state(m) == ("+1", True) and u.newBtn._shown is True and not a.AtBottom(), str((badge_state(m), u.newBtn._shown)))
+    u.scroll._scripts.OnMouseWheel(u.scroll, 1)
+    check("badge: 조금만 내려서는 해소되지 않는다(맨 아래가 아님)", a.BadgeCount() == 1 and not a.AtBottom())
+    u.scroll._scripts.OnMouseWheel(u.scroll, -200)
+    check("badge: 맨 아래까지 내리면 해소 -> 0", a.AtBottom() and badge_state(m) == ("", False) and u.newBtn._shown is False, str((u.scrollPos, u.maxScroll)))
+    a.Ask("ask", L("스크롤 질문 2"))
+    m.run_until(lambda mm: False, 0.1)
+    u.scroll._scripts.OnMouseWheel(u.scroll, 10)
+    wait_idle(m)
+    check("badge: 다시 위로 스크롤한 채 답 -> +1", badge_state(m) == ("+1", True))
+    u.newBtn.Click(u.newBtn)
+    check("badge: '↓ 새 답변' 을 누르면 해소 -> 0", badge_state(m) == ("", False) and u.newBtn._shown is False)
+    # (6) 고스트(투명 모드)로 열려 있어도 보이는 것으로 본다
+    a.SetGhost(True)
+    ask_wait(m, "고스트 질문")
+    check("badge: 투명 모드로 열려 있어도 보이는 것으로 본다(안 셈)", u.ghost and badge_state(m) == ("", False), str(badge_state(m)))
+    a.SetGhost(False)
+    # (7) 설정 창이 대화를 가리면 못 본 것: 닫으면 해소
+    a.ToggleSettings("basic")
+    ask_wait(m, "설정 열림 질문")
+    check("badge: 설정 창이 대화를 가린 채 도착한 답 -> +1", u.settings._shown is True and badge_state(m) == ("+1", True), str(badge_state(m)))
+    u.settings.Hide(u.settings)
+    check("badge: 설정 창을 닫아 대화가 보이면 해소 -> 0", badge_state(m) == ("", False))
+    # (8) 다른 스레드의 답: 그 스레드를 열어 맨 아래가 보이면 해소
+    tid1 = a.activeTid
+    be.default = {"delay": 5.0, "lines": ["다른 대화 답"]}
+    a.Ask("ask", L("스레드 질문"))
+    m.advance(0.5)
+    tid2 = a.ThreadCreate(L("둘째 대화"), False)
+    a.SwitchThread(tid2)
+    wait_idle(m)
+    check("badge: 창이 열려 있어도 답이 다른 스레드에 도착하면 +1", a.activeTid == tid2 and badge_state(m) == ("+1", True), str(badge_state(m)))
+    a.SwitchThread(tid1)
+    a.ScrollToBottom()
+    check("badge: 그 스레드를 열어 맨 아래가 보이면 해소 -> 0", badge_state(m) == ("", False), str(badge_state(m)))
+    be.default = {"delay": 0.5, "lines": ["답 한 줄"]}
+    # (9) 지운 메시지는 세지 않는다
+    u.frame.Hide(u.frame)
+    ask_wait(m, "지울 질문")
+    ask_wait(m, "남길 질문")
+    check("badge: 창을 닫고 2건 -> +2", badge_state(m) == ("+2", True))
+    a.ChatRemove(last_msg(m, ("bot",)).id)
+    a.RefreshBadge()
+    check("badge: 답 메시지를 지우면 그 몫은 빠진다 -> +1", a.BadgeCount() == 1 and badge_state(m) == ("+1", True), str(badge_state(m)))
+    P.closeX._scripts.OnClick(P.closeX) if popup_shown(P) else None
+    m.slash("")
+    check("badge: 창을 열면 해소", badge_state(m) == ("", False))
+    u.frame.Hide(u.frame)
+    # (10) 오류·취소·무활동 종료·중간 답은 세지 않는다
+    be.default = {"delay": 0.5, "status": "error", "err": "timeout"}
+    ask_wait(m, "오류 질문")
+    check("badge: 오류로 끝난 질문은 세지 않는다", last_msg(m).role == "error" and badge_state(m) == ("", False), U(last_msg(m).role))
+    be.default = {"delay": 30.0, "lines": ["늦은 답"]}
+    a.Ask("ask", L("취소할 질문"))
+    m.advance(3)
+    a.Cancel()
+    wait_idle(m)
+    m.advance(40)
+    check("badge: 취소한 질문(나중에 도착한 레코드 포함)은 세지 않는다", badge_state(m) == ("", False) and a.BadgeCount() == 0)
+    be.default = {"none": True}
+    ask_wait(m, "무응답 질문", sec=200)
+    check("badge: 백엔드 무응답(무활동 종료)은 세지 않는다", U(S(m).status) == "idle" and a.BadgeCount() == 0, U(S(m).status))
+    be.default = {"parts": [{"at": 1.0, "status": "part", "tier": "fast", "lines": ["빠른 답"]},
+                            {"at": 3.0, "status": "ok", "tier": "deep", "lines": ["자세한 답"]}]}
+    a.Ask("ask", L("두 단계 질문"))
+    m.advance(3)
+    mid = a.BadgeCount()
+    wait_idle(m)
+    check("badge: 중간 답(빠른 답)은 세지 않고 최종 답에서 한 건만 센다", mid == 0 and a.BadgeCount() == 1, str((mid, a.BadgeCount())))
+    m.slash("")
+    check("badge: 열어서 해소", a.BadgeCount() == 0)
+    # (11) 같은 질의 ID 는 한 번만(디바운스)
+    u.frame.Hide(u.frame)
+    bid = a.ChatAdd(mk(m, role="bot", lines=["수동 답"], conf="high"))
+    m.lua.execute(L('WowAsk.dbgq = { qid = "DBG-BADGE" }'))
+    a.NotifyQueryEnd(a["dbgq"], "done", chat_msg(a, bid))
+    a.NotifyQueryEnd(a["dbgq"], "done", chat_msg(a, bid))
+    check("badge: 같은 질의 ID 의 끝을 다시 알려도 한 번만 센다", a.BadgeCount() == 1, str(a.BadgeCount()))
+    a.NotifyQueryEnd(m.lua.eval(L('{ qid = "DBG-ERR" }')), "error", mk(m, role="error", text="오류"))
+    a.NotifyQueryEnd(m.lua.eval(L('{ qid = "DBG-CAN" }')), "cancel", mk(m, role="error", text="취소"))
+    a.NotifyQueryEnd(m.lua.eval(L('{ qid = "DBG-EMPTY" }')), "done", mk(m, role="bot", lines=[]))
+    check("badge: 오류·취소·빈 답 판정은 세지 않는다", a.BadgeCount() == 1, str(a.BadgeCount()))
+    m.slash("")
+    check("badge: 창 열기로 해소", a.BadgeCount() == 0)
+    u.frame.Hide(u.frame)
+    # (12) 99+
+    t2, t3 = a.ThreadCreate(L("셋째"), False), a.ThreadCreate(L("넷째"), False)
+    tids = [a.activeTid, t2, t3]
+
+    def add_unseen(n):
+        for i in range(n):
+            mid_ = a.ChatAdd(mk(m, role="bot", lines=["수동"], conf="high"), tids[i % 3])
+            a.BadgeAnswer(chat_msg(a, mid_))
+    add_unseen(98)
+    check("badge: 98건 -> '+98', 원 20 폭", badge_state(m) == ("+98", True) and u.badgeTex._w == 20, str(badge_state(m)))
+    add_unseen(1)
+    check("badge: 99건 -> '+99'(99+ 아님)", badge_state(m) == ("+99", True) and u.badgeTex._w == 20)
+    add_unseen(1)
+    check("badge: 100건 -> '99+', 원이 넓어진다(28)", badge_state(m) == ("99+", True) and u.badgeTex._w == 28, str((badge_state(m), u.badgeTex._w)))
+    add_unseen(20)
+    check("badge: 120건도 '99+', 툴팁에는 실제 개수(120)", badge_state(m) == ("99+", True) and "line:새 답변 120개" in badge_tip(m), str(badge_tip(m)))
+    m.slash("")
+    check("badge: 열어서 활성 스레드 몫만 해소(나머지 스레드는 그 스레드를 열어야 해소)", 0 < a.BadgeCount() < 120 and badge_state(m)[1] is True, str(a.BadgeCount()))
+    for t in tids[1:]:
+        a.SwitchThread(t)
+        a.ScrollToBottom()
+    check("badge: 스레드를 모두 열어 보면 0", a.BadgeCount() == 0 and badge_state(m) == ("", False), str(a.BadgeCount()))
+    # (13) 설정 끔: 숨김, 세지 않음, 다시 켜면 0 에서 시작
+    a.SwitchThread(tids[0])
+    u.frame.Hide(u.frame)
+    ask_wait(m, "켬 질문")
+    check("badge: (설정 켬) +1", badge_state(m) == ("+1", True))
+    a.SetNotifyBadge(False)
+    check("badge: 끄면 즉시 숨김·미확인 버림, 저장 false", badge_state(m) == ("", False) and a.BadgeCount() == 0 and db_of(m)["notifyBadge"] is False and a.NotifyBadgeOn() is False)
+    n_snd = len(sounds(m))
+    ask_wait(m, "끔 질문")
+    check("badge: 끈 동안 도착한 답은 세지 않는다(알림음은 그대로)", badge_state(m) == ("", False) and a.BadgeCount() == 0 and len(sounds(m)) == n_snd + 1, str(badge_state(m)))
+    check("badge: 끈 동안 툴팁에 새 답변 줄 없음", not [x for x in badge_tip(m) if "새 답변" in x])
+    a.SetNotifyBadge(True)
+    check("badge: 다시 켜도 꺼 둔 동안의 답은 세지 않는다(0)", badge_state(m) == ("", False) and a.BadgeCount() == 0)
+    ask_wait(m, "다시 켠 질문")
+    check("badge: 다시 켜고 도착한 답은 센다 -> +1", badge_state(m) == ("+1", True))
+    # (14) 설정 탭 체크박스
+    m.slash("설정 알림")
+    check("badge: 알림 탭에 체크박스가 있고 켠 상태, 문구", u.notifyBadgeCheck._checked is True and "실행 아이콘에 새 답변 개수 표시" in [text(x) for x in lua_list(m.mock.fstrings)], str(u.notifyBadgeCheck._checked))
+    u.notifyBadgeCheck.Click(u.notifyBadgeCheck)
+    check("badge: 체크 해제 -> 저장 false, 같은 저장소(A.NotifyBadgeOn), 배지 숨김", db_of(m)["notifyBadge"] is False and a.NotifyBadgeOn() is False and u.notifyBadgeCheck._checked is False and badge_state(m) == ("", False))
+    u.notifyBadgeCheck.Click(u.notifyBadgeCheck)
+    check("badge: 다시 체크 -> 저장 true", db_of(m)["notifyBadge"] is True and a.NotifyBadgeOn() is True)
+    nt = lua_list(u.setTabs)[3]
+    check("badge: 알림 탭 본문이 최소 창 안(64 + 36 + 본문 <= 520), 안내 줄이 닫기 줄 위", 64 + 36 + nt.h <= a.MIN_H and -u.notifyBg._points[5] + 34 <= nt.h - 36, str((nt.h, u.notifyBg._points)))
+    u.settings.Hide(u.settings)
+    # (15) 마우스 통과·층
+    L0 = u.launcher
+    kids = [f for f in lua_list(m.mock.frames) if f._parent is L0]
+    check("badge: 실행 아이콘 아래 프레임이 없다(배지는 마우스를 받지 않는 그림 칸) + 아이콘은 마우스를 그대로 받는다", kids == [] and L0.IsMouseEnabled(L0) is True and u.badgeTex._mouse is None, str(kids))
+    u.frame.Hide(u.frame)
+    ask_wait(m, "클릭 질문")
+    check("badge: 배지가 보이는 채로 아이콘을 눌러도 창이 열린다(클릭 통과)", badge_state(m)[1] is True and (L0._scripts.OnClick(L0, "LeftButton") or True) and u.frame._shown is True and badge_state(m) == ("", False), str(badge_state(m)))
+    check("badge: 층 표 일치(실행 아이콘 MEDIUM 10 그대로, 배지는 같은 프레임의 그림)", not z_table_errors(m) and L0.GetFrameLevel(L0) == a.Z.launcher.level and U(L0.GetFrameStrata(L0)) == "MEDIUM", str(z_table_errors(m)[:3]))
+    # (16) 저장하지 않는다: 재접속 뒤 복원된 대화는 이미 본 것
+    u.frame.Hide(u.frame)
+    ask_wait(m, "저장 질문")
+    check("badge: (재접속 전) +1", a.BadgeCount() == 1)
+    check("badge: 미확인 목록을 저장소에 쓰지 않는다(WowAskDB 에 unseen 류 키 없음)", not [k for k in db_of(m) if "seen" in k.lower() or k.lower().startswith("badge")], str(list(db_of(m))))
+    sv = sv_source(m)
+    m2 = new_mock("badge", Backend(), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    check("badge: 재접속 뒤 복원된 대화는 세지 않는다(배지 숨김, 알림음·팝업도 없음)", A(m2).BadgeCount() == 0 and badge_state(m2) == ("", False) and len(A(m2).chat) >= 2 and sounds(m2) == [], str(badge_state(m2)))
+    m2.slash("")
+    check("badge: 복원된 대화를 열어도 0", A(m2).BadgeCount() == 0 and badge_state(m2) == ("", False))
+    common("badge_restore", m2)
+    # (17) 제목 수집(CP)·SEL 은 질의 끝 경로를 지나지 않는다
+    mc, bc = collect_mock("badge_collect", {"status": "collect", "cid": "ab12cd34", "kind": "quest_titles", "maps": [2548], "more": 0})
+    mc.advance(15.0)
+    mc.run_until(lambda mm: any(f["ev"] == "done" for f in qs_frames(mm)), 120)
+    check("badge: 제목 수집(CP) 완료는 세지 않는다", bool(qs_frames(mc, "done")) and A(mc).BadgeCount() == 0 and badge_state(mc) == ("", False))
+    srcs = {}
+    for fn in addon_lua_files():
+        srcs[fn] = open(os.path.join(ADDON, *fn.split("\\")), encoding="utf-8").read()
+    callers = sorted(fn for fn, src in srcs.items() if "BadgeAnswer(" in src)
+    check("badge: 새 답을 세는 A.BadgeAnswer 는 Core/Notify.lua 의 한 곳(NotifyQueryEnd, 알림음과 같은 판정 지점)에서만 불린다", callers == ["Core\\Notify.lua"] and srcs["Core\\Notify.lua"].count("BadgeAnswer(") == 2, str(callers))
+    # (18) 실행 아이콘이 없어도(만들지 못함) 오류 없이 동작
+    mn = new_mock("badge_nolauncher", Backend(default={"delay": 0.5, "lines": ["답"]}))
+    boot(mn)
+    A(mn).ui.badgeTex, A(mn).ui.badgeText, A(mn).ui.launcher = None, None, None
+    ask_wait(mn, "아이콘 없음")
+    check("badge: 실행 아이콘이 없어도 세기·해소가 오류 없이 동작(RefreshBadge 0)", A(mn).BadgeCount() == 1 and A(mn).RefreshBadge() == 0 and not mn.lua_errors and not list(A(mn).errors.values()), str(mn.lua_errors))
+    mn.slash("")
+    check("badge: 아이콘 없이도 창을 열면 해소", A(mn).BadgeCount() == 0)
+    common("badge_nolauncher", mn)
+    # (19) 원 텍스처를 못 읽으면 흰 네모로 폴백
+    mf = new_mock("badge_tex", Backend(default={"delay": 0.5, "lines": ["답"]}))
+    mf.lua.execute(L('MOCK.missingTextures["Interface\\\\AddOns\\\\WowAsk\\\\Media\\\\wask-badge"] = true'))
+    boot(mf)
+    check("badge: 원 텍스처(wask-badge)를 못 읽으면 흰 네모(WHITE8X8)로 폴백, 색·크기 그대로", U(A(mf).ui.badgeTex._texture) == "Interface\\Buttons\\WHITE8X8" and (A(mf).ui.badgeTex._w, A(mf).ui.badgeTex._h) == (20, 20), str(A(mf).ui.badgeTex._texture))
+    ask_wait(mf, "폴백 질문")
+    check("badge: 폴백 상태에서도 배지가 보인다", badge_state(mf) == ("+1", True))
+    # (20) 설정 기본값 이전
+    for tag, svs, want in (("empty", "WowAskDB = {}\n", True), ("bad", 'WowAskDB = { notifyBadge = "yes" }\n', True), ("off", "WowAskDB = { notifyBadge = false }\n", False)):
+        mm = new_mock("badge_mig_" + tag, Backend())
+        boot(mm, svs)
+        check(f"badge: 기본값 이전({tag}) -> {want}", db_of(mm).get("notifyBadge") is want and A(mm).NotifyBadgeOn() is want, str(db_of(mm)))
+        if not want:
+            mm.slash("")
+            A(mm).Ask("ask", L("끔 저장 질문"))
+            wait_idle(mm)
+            mm.slash("")
+            check("badge: 저장된 끔 상태에서는 세지 않는다", A(mm).BadgeCount() == 0 and badge_state(mm) == ("", False))
+    # (21) 영어
+    me = new_mock("badge_en", Backend(default={"delay": 0.5, "lines": ["answer"]}))
+    me.mock.locale = "enUS"
+    boot(me)
+    ask_wait(me, "q")
+    ask_wait(me, "q2")
+    tte = badge_tip(me)
+    check("badge: 영어 클라이언트 -> 툴팁 'New answers: 2', 글 '+2'", "line:New answers: 2" in tte and badge_state(me) == ("+2", True), str(tte))
+    me.slash("settings alerts")
+    ue = A(me).ui
+    nb = lua_list(ue.setTabs)[3].body
+
+    def under_tab(o):
+        while o is not None:
+            if me.lua.eval("function(a, b) return rawequal(a, b) end")(o, nb):
+                return True
+            o = o._parent if o._parent is not None else o._owner
+        return False
+    tte2 = [text(x) for x in lua_list(me.mock.fstrings) if under_tab(x)]
+    check("badge: 영어 설정 탭 문구(Show new-answer count on the launcher icon)", "Show new-answer count on the launcher icon" in tte2, str(tte2))
+    common("badge", m)
+    common("badge_en", me)
+
+
+def sc_badge_dual():
+    print("[badge_dual] 정식+dev 동시 로드: 각 실행 아이콘이 자기 몫만 세고, 층(묶음 순서·SPAN)이 그대로")
+    m = dual_mock("badge_dual")
+    a, d = A(m), zd(m)
+    la, ld = m.g.WowAskLauncher, m.g.WowAskDevLauncher
+    check("badge_dual: 두 실행 아이콘에 각각 배지 그림이 있다(서로 다른 객체)", a.ui.badgeTex is not None and d.ui.badgeTex is not None and a.ui.badgeTex is not d.ui.badgeTex)
+    d.ChatAdd(mk(m, role="user", text="dev 질문"))
+    id1 = a.ChatAdd(mk(m, role="bot", lines=["정식 답"], conf="high"))
+    a.BadgeAnswer(chat_msg(a, id1))
+    check("badge_dual: 정식에서 센 답은 정식 아이콘만 +1, dev 는 그대로 0", badge_state(m) == ("+1", True) and (text(d.ui.badgeText), d.ui.badgeTex._shown is True) == ("", False), str(badge_state(m)))
+    id2 = d.ChatAdd(mk(m, role="bot", lines=["dev 답"], conf="high"))
+    d.BadgeAnswer(chat_msg(d, id2))
+    d.BadgeAnswer(chat_msg(d, d.ChatAdd(mk(m, role="bot", lines=["dev 답 둘"], conf="high"))))
+    check("badge_dual: dev 아이콘은 +2, 정식은 +1 그대로", text(d.ui.badgeText) == "+2" and text(a.ui.badgeText) == "+1" and d.BadgeCount() == 2 and a.BadgeCount() == 1)
+    m.slash("")
+    check("badge_dual: 정식 창을 열면 정식만 해소, dev 는 유지", a.BadgeCount() == 0 and d.BadgeCount() == 2 and text(d.ui.badgeText) == "+2")
+    dev_slash(m)
+    check("badge_dual: dev 창을 열면 dev 도 해소", d.BadgeCount() == 0 and d.ui.badgeTex._shown is False)
+    for x in (a, d):
+        x.ui.frame.Hide(x.ui.frame)
+    a.BadgeAnswer(chat_msg(a, a.ChatAdd(mk(m, role="bot", lines=["정식 답 셋"], conf="high"))))
+    d.BadgeAnswer(chat_msg(d, d.ChatAdd(mk(m, role="bot", lines=["dev 답 셋"], conf="high"))))
+    ok, why = z_bundles_ok(m)
+    check("badge_dual: 배지가 보이는 동안에도 묶음 순서·안쪽 순서·SPAN 유지", ok and not z_group_errors(m, a) and not z_group_errors(m, d)
+          and all(z_span_of(m, x)[1][1] - z_span_of(m, x)[0][1] < x.Z_SPAN for x in (a, d)), why)
+    check("badge_dual: 각 실행 아이콘은 자기 묶음 순위의 MEDIUM level, 배지는 그 프레임의 그림이라 아이콘 위에 그려진다(자식 프레임 없음)",
+          zkey(m, la) < zkey(m, ld) and not [f for f in lua_list(m.mock.frames) if f._parent is la or f._parent is ld], str((zkey(m, la), zkey(m, ld))))
+    common("badge_dual", m)
+
+
 def zorder_single_flows():
     """하나만 로드했을 때의 (종류, strata, level) 목록: 메인 창+설정+퀘스트 고르기+확인 팝업, 닫은 뒤 답변 팝업. 골든 = 이 도구 도입 전 코드의 값."""
     out = {}
@@ -11322,7 +11622,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("notify_settings", sc_notify_settings), ("onboard", sc_onboard)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("notify_settings", sc_notify_settings), ("badge", sc_badge), ("badge_dual", sc_badge_dual), ("onboard", sc_onboard)]
 
 
 def main():

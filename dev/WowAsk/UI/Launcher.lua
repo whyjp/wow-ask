@@ -9,6 +9,9 @@ local call, makeText, makeFrame, backdrop, FONT, C = K.call, K.makeText, K.makeF
 -- 실행 아이콘 (계약 11.2: 좌측 기본, 36x36 이상, 툴팁, 위치 저장 pos2, 옛 위치는 한 번만 이전)
 ---------------------------------------------------------------------------
 A.LAUNCHER_DEFAULT = { point = "LEFT", relPoint = "LEFT", x = 12, y = 120 }
+A.BADGE_TEX = A.ADDON_PATH .. "Media\\wask-badge"   -- 배지 원 텍스처(흰 원, 32x32 TGA; 색은 SetVertexColor). 못 읽으면 흰 네모(WHITE)로 폴백
+local BADGE_RGB = { 0.85, 0.16, 0.16 }       -- 배지 색(게임 알림 관례의 붉은색, 종족·진영과 무관한 의미 색)
+local BADGE_H, BADGE_W1, BADGE_W3 = 20, 20, 28   -- 높이, 1~2자 폭, "99+" 폭
 A.LAUNCHER_MAX_JUMP = 150   -- 누른 지점에서 OnDragStart 시점의 커서까지 허용 거리(원시 px). 넘으면 합성 입력으로 보고 드래그를 시작하지 않는다
 
 function A.BuildLauncher()
@@ -31,6 +34,25 @@ function A.BuildLauncher()
     b.waIcon = icon
   else
     backdrop(b, "launcherBg", "border")
+  end
+  -- 미확인 답 배지: 아이콘 오른쪽 위의 텍스처와 글자(프레임이 아니라 아이콘의 그림 칸이라 마우스를 받지 않고, 층은 아이콘 프레임을 그대로 따른다).
+  -- 글자는 OVERLAY, 원은 ARTWORK 위 칸(sublevel 7)이라 아이콘 그림 위에 원, 원 위에 글자 순서다. 숨김이 기본.
+  local okb, bt = call(b, "CreateTexture", nil, "ARTWORK", nil, 7)
+  if okb and bt then
+    call(bt, "SetSize", BADGE_W1, BADGE_H)
+    call(bt, "SetPoint", "CENTER", b, "TOPRIGHT", -3, -3)
+    local okt, res = call(bt, "SetTexture", A.BADGE_TEX)
+    if not okt or res == false then call(bt, "SetTexture", K.WHITE) end
+    call(bt, "SetVertexColor", BADGE_RGB[1], BADGE_RGB[2], BADGE_RGB[3], 1)
+    call(bt, "Hide")
+    U.badgeTex = bt
+    local fs = makeText(b, K.FONT_SMALL)
+    call(fs, "SetPoint", "CENTER", bt, "CENTER", 0, 0)
+    call(fs, "SetJustifyH", "CENTER")
+    call(fs, "SetTextColor", 1, 1, 1)
+    call(fs, "SetText", "")
+    call(fs, "Hide")
+    U.badgeText = fs
   end
   if type(A.DragBegin) ~= "function" then call(b, "SetClampedToScreen", true) end   -- Drag.lua 가 있으면 화면 보정은 직접(A.EnsureOnScreen)
   call(b, "SetMovable", true)
@@ -98,14 +120,33 @@ function A.BuildLauncher()
       call(tt, "SetOwner", self, "ANCHOR_RIGHT")
       call(tt, "SetText", L("와스크 Wow Ask (/wask)") .. A.NAME_TAG)
       call(tt, "AddLine", U.ghost and L("클릭: 투명 모드 해제") or L("오른쪽 클릭: 투명 모드 (반투명, 클릭 통과)"), 0.5, 0.8, 1)
+      local n = A.NotifyBadgeOn() and A.BadgeCount() or 0
+      if n > 0 then call(tt, "AddLine", L("새 답변 %s개", n), 1, 0.82, 0.2) end
       call(tt, "Show")
     end
   end)
   call(b, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
   A.PlaceLauncher()
+  A.RefreshBadge()
   if type(A.EnsureOnScreen) == "function" then A.EnsureOnScreen(b) end
   call(b, "Show")
   return b
+end
+
+-- 배지를 현재 미확인 개수(Core/Notify.lua A.BadgeCount)에 맞춘다. 0 이거나 설정이 꺼져 있으면 숨김. 실행 아이콘이 없어도 오류 없음.
+function A.RefreshBadge()
+  local bt, fs = U.badgeTex, U.badgeText
+  if not (bt and fs) then return 0 end
+  local n = A.NotifyBadgeOn() and A.BadgeCount() or 0
+  if n <= 0 then
+    call(bt, "Hide"); call(fs, "Hide"); call(fs, "SetText", "")
+    return 0
+  end
+  local label = A.BadgeLabel(n)
+  call(fs, "SetText", label)
+  call(bt, "SetSize", (n > A.BADGE_MAX) and BADGE_W3 or BADGE_W1, BADGE_H)
+  call(bt, "Show"); call(fs, "Show")
+  return n
 end
 
 function A.LauncherPos()
