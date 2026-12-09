@@ -19,11 +19,16 @@ A.SCALE_STEPS = {
   { id = "l", label = A.N("대"), factor = 1.25 },
 }
 A.SCALE_DEFAULT = "m"
-A.SCALE_BTN_W, A.SCALE_BTN_GAP = 76, 6   -- 제목 줄 크기 단계 버튼 폭(문구 `크기: 중` + 여백), 설정 버튼과의 간격
+A.SCALE_BTN_W, A.SCALE_BTN_GAP = 48, 4   -- 제목 줄 크기 단계 버튼 폭(문구는 `90%` `100%` `125%`, 답변 팝업 배율 버튼과 같은 폭), 설정 버튼과의 간격(팝업 제목 줄과 같음)
 local FONT, FONT_TITLE, FONT_SMALL = 16, 18, 13
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- 브랜드 아이콘 텍스처(경로 상수는 이 한 곳, 확장자 없음). 64x64 wask-icon.tga, 큰 것은 wask-icon-128.tga
 A.BRAND_ICON = A.ADDON_PATH .. "Media\\wask-icon"
+-- 제목 줄 원형 로고(메달리온): 창 왼쪽 위 모서리에 걸친다. 바깥 지름, 창 가장자리 밖으로 나오는 길이(왼쪽·위 같음), 금색 테두리 두께, 안쪽 아이콘 지름.
+-- 제목·캐릭터 줄은 로고 오른쪽 끝(LOGO_D - LOGO_OUT)에서 8px 띄워 시작한다(A.TITLE_X). 원은 게임 내장 원형 마스크로 만든다(새 그림 파일 없음).
+A.LOGO_D, A.LOGO_OUT, A.LOGO_RING, A.LOGO_ICON = 60, 14, 3, 44
+A.TITLE_X = A.LOGO_D - A.LOGO_OUT + 8
+A.LOGO_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local HEADER_H = 64
 local SHIELD_TOP = 33   -- 설정 창 가림막의 위쪽 끝: 제목 줄(1 + 30)과 닫기 X(UIPanelCloseButton 기본 32px) 아래
 local PAD = 12

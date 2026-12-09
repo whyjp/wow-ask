@@ -125,7 +125,10 @@ function A.ApplyScale()
   end
 end
 
-local function scaleLabel() return L("크기: %s", L(A.ScaleStepInfo().label)) end
+local function pct(st) return math.floor(st.factor * 100 + 0.5) .. "%" end
+
+-- 제목 줄 크기 버튼 문구: 단계 이름 없이 배율만(`90%` `100%` `125%`). 답변 팝업의 배율 버튼과 같은 모양
+local function scaleLabel() return pct(A.ScaleStepInfo()) end
 
 -- 단계 지정(저장 + 즉시 반영). 잘못된 값이면 false. 창이 아직 없어도 저장해 두면 창을 만들 때 적용된다.
 function A.SetScaleStep(id)
@@ -137,8 +140,6 @@ function A.SetScaleStep(id)
 end
 
 function A.CycleScaleStep() return A.SetScaleStep(A.NextScaleStep()) end
-
-local function pct(st) return math.floor(st.factor * 100 + 0.5) .. "%" end
 
 function A.ScaleStatusText()
   local st = A.ScaleStepInfo()
@@ -267,6 +268,43 @@ local function restorePos(f, parent)
   return false
 end
 
+-- 원판 하나: 흰 원판에 게임 내장 원형 마스크(CreateMaskTexture + AddMaskTexture)를 걸고 테마 색을 칠한다.
+-- 마스크 API 가 없거나 마스크 그림을 못 읽으면 네모 판이 되므로 숨기고 nil 을 돌려준다(아이콘만 남는다). sub = ARTWORK 안의 그리는 순서
+local function logoDisc(parent, anchor, sub, d, token)
+  local ok, tex = call(parent, "CreateTexture", nil, "ARTWORK", nil, sub)
+  if not (ok and tex) then return nil end
+  call(tex, "SetSize", d, d)
+  call(tex, "SetPoint", "CENTER", anchor, "TOPLEFT", A.LOGO_D / 2 - A.LOGO_OUT, -(A.LOGO_D / 2 - A.LOGO_OUT))
+  call(tex, "SetTexture", WHITE)
+  K.skin(tex, function(o) local c = C[token]; if c then call(o, "SetVertexColor", c[1], c[2], c[3], c[4] or 1) end end)
+  local okm, mask = call(parent, "CreateMaskTexture", nil, "ARTWORK")
+  local masked = false
+  if okm and mask then
+    call(mask, "SetAllPoints", tex)
+    local okt, res = call(mask, "SetTexture", A.LOGO_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    if okt and res ~= false then masked = call(tex, "AddMaskTexture", mask) and true or false end
+  end
+  if not masked then call(tex, "Hide"); return nil end
+  return tex
+end
+
+-- 제목 줄 왼쪽 위 원형 로고(메달리온): 금색 테두리 원 > 어두운 바탕 원 > 브랜드 아이콘(방패 말풍선은 모서리와 꼬리가 원 밖으로 나가므로 마스크를 걸지 않는다).
+-- 창 왼쪽 위 모서리에 걸쳐 일부가 창 밖으로 나온다. 텍스처가 없으면 전체(테두리 포함)를 숨긴다. 마우스를 받는 프레임이 없어 제목 줄 이동에 영향이 없다.
+-- 전부 제목 줄 텍스처(header 층)라 새 층이나 프레임이 없다. U.logo = 아이콘, U.logoRing / U.logoField = 두 원판(마스크를 쓸 수 없으면 nil)
+local function buildLogo(parent, f)
+  U.logoRing = logoDisc(parent, f, 1, A.LOGO_D, "frameHi")
+  U.logoField = logoDisc(parent, f, 2, A.LOGO_D - 2 * A.LOGO_RING, "bar")
+  local okl, logo = call(parent, "CreateTexture", nil, "ARTWORK", nil, 3)
+  if not (okl and logo) then return end
+  call(logo, "SetSize", A.LOGO_ICON, A.LOGO_ICON)
+  call(logo, "SetPoint", "CENTER", f, "TOPLEFT", A.LOGO_D / 2 - A.LOGO_OUT, -(A.LOGO_D / 2 - A.LOGO_OUT))
+  local okt, res = call(logo, "SetTexture", A.BRAND_ICON)
+  if okt and res == false then
+    call(logo, "Hide"); call(U.logoRing, "Hide"); call(U.logoField, "Hide")
+  end
+  U.logo = logo
+end
+
 -- 제목 줄: 로고, 제목, 닫기 X, 투명 모드, 설정, 크기 단계, 캐릭터 줄
 local function buildTitleBar(f)
   local bar = makeFrame("Frame", nil, f, { "BackdropTemplate" }, "header")
@@ -297,17 +335,9 @@ local function buildTitleBar(f)
     end)
     U.titleLine = line
   end
-  -- 제목 줄 왼쪽 24px 로고 (텍스처가 없으면 숨김)
-  local okl, logo = call(bar or f, "CreateTexture", nil, "ARTWORK")
-  if okl and logo then
-    call(logo, "SetSize", 24, 24)
-    call(logo, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD, -4)
-    local okt, res = call(logo, "SetTexture", A.BRAND_ICON)
-    if okt and res == false then call(logo, "Hide") end
-    U.logo = logo
-  end
+  buildLogo(bar or f, f)
   U.title = makeText(bar or f, FONT_TITLE, "title")
-  call(U.title, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD + 2 + 24 + 4, -7)
+  call(U.title, "SetPoint", "TOPLEFT", f, "TOPLEFT", A.TITLE_X, -7)
   call(U.title, "SetText", L("와스크") .. A.NAME_TAG)   -- dev 변형만 "와스크 (dev)"
   -- 부제 (24.4): 작은 글씨 Wow Ask
   U.subtitle = makeText(bar or f, FONT_SMALL, "dim")
@@ -357,7 +387,7 @@ local function buildTitleBar(f)
   end)
   call(U.ghostBtn, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
   U.char = makeText(f, FONT_SMALL, "dim")
-  call(U.char, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD + 2, -40)
+  call(U.char, "SetPoint", "TOPLEFT", f, "TOPLEFT", A.TITLE_X, -40)   -- 로고(원형, 아래로 y -46 까지) 오른쪽
 end
 
 -- 대화 영역(스크롤), 스레드 패널, 스크롤바, '새 답변' 버튼
@@ -618,7 +648,7 @@ function A.Layout()
   call(U.sbTrack, "ClearAllPoints")
   call(U.sbTrack, "SetPoint", "TOPLEFT", f, "TOPLEFT", x + cw - A.SB_W - 3, -(top + 3))
   call(U.sbTrack, "SetSize", A.SB_W, math.max(10, ch - 6))
-  call(U.char, "SetWidth", w - 2 * PAD - 140)
+  call(U.char, "SetWidth", w - A.TITLE_X - 150)   -- 오른쪽 끝은 로고가 없던 때와 같다(창 오른쪽에서 150)
   -- 미리보기
   call(U.preview, "ClearAllPoints")
   local extra, rows = chipExtra(w)
