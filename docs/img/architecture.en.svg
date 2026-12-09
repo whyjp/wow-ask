@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 860" width="1280" height="860" role="img" aria-labelledby="t d" lang="en">
-<title id="t">Architecture</title><desc id="d">Wask architecture: a local service on your PC handles questions; traffic leaves in three groups. Game addon - slot-file channel - local service - claude -p and tools (MCP) - local DB, wiki, dashboard. No developer server · no telemetry, analytics or accounts · character state and memory stay on this PC</desc>
+<title id="t">Architecture</title><desc id="d">Wask architecture: a local service on your PC handles questions; traffic leaves in three groups. Game addon - slot-file channel - local service - chosen AI route (Claude, Codex, Antigravity) and tools (MCP) - local DB, wiki, dashboard. No developer server · no telemetry, analytics or accounts · character state and memory stay on this PC</desc>
 <defs><style>
 :root{--navy1:#1d3470;--navy2:#0b1534;--panel:#101b3d;--gold:#e0b043;--goldhi:#f6d77f;--ink:#eee6d2;--muted:#b3a78c;--link:#71d5ff;--ext:#ff9a3c;--extbg:#2a1a0c}
 text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;fill:#eee6d2}
@@ -28,7 +28,7 @@ text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans 
 </style><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d3470"/><stop offset="1" stop-color="#0b1534"/></linearGradient><marker id="al" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#71d5ff"/></marker><marker id="ax" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#ff9a3c"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#e0b043"/></marker></defs>
 <rect width="1280" height="860" fill="url(#bg)"/>
 <text x="24" y="38" class="ttl">Wask architecture: a local service on your PC handles questions; traffic leaves in three groups</text>
-<text x="24" y="62" class="sub">Game addon - slot-file channel - local service - claude -p and tools (MCP) - local DB, wiki, dashboard</text>
+<text x="24" y="62" class="sub">Game addon - slot-file channel - local service - chosen AI route (Claude, Codex, Antigravity) and tools (MCP) - local DB, wiki, dashboard</text>
 <rect x="20" y="90" width="860" height="700" rx="6" class="frame"/>
 <text x="34" y="112" class="bt">On your PC</text>
 <rect x="40" y="128" width="236" height="392" rx="4" class="gframe"/>
@@ -61,15 +61,15 @@ text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans 
 <text x="444" y="254" class="bl">Answer check, link tokens</text>
 <text x="444" y="278" class="bl">Dashboard server (127.0.0.1)</text>
 <rect x="676" y="128" width="192" height="392" rx="4" class="box"/>
-<text x="690" y="154" class="bt">claude -p</text>
-<text x="690" y="174" class="bs mono">isolated run</text>
+<text x="690" y="154" class="bt">Chosen AI route</text>
+<text x="690" y="174" class="bs">Claude · Codex · Antigravity</text>
 <text x="690" y="208" class="bl">Subscription login</text>
 <text x="690" y="234" class="bl">Tools (MCP)</text>
 <text x="690" y="260" class="bl">wowlocal  local DB</text>
 <text x="690" y="286" class="bl">wowwiki  wiki</text>
 <text x="690" y="312" class="bl">wowfstate  character state</text>
 <text x="690" y="338" class="bl">wowgame  game API lookups</text>
-<text x="690" y="364" class="bl">WebSearch, WebFetch</text>
+<text x="690" y="364" class="bl">Web search, page reads</text>
 <path d="M646 300 H674" class="line" marker-end="url(#al)" marker-start="url(#al)"/>
 <text x="34" y="552" class="bt">Stored on this PC (not in the repository)</text>
 <rect x="40" y="640" width="186" height="110" rx="4" class="sbox"/>
@@ -102,11 +102,11 @@ text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans 
 <circle cx="944" cy="154" r="11" class="badge"/>
 <text x="944" y="159" text-anchor="middle" class="badget">1</text>
 <text x="964" y="159" class="bt" style="fill:#ffb878;font-size:15px">Per question</text>
-<text x="936" y="186" class="bt" style="font-size:15px">Anthropic (Claude)</text>
-<text x="936" y="208" class="bl">The question and what the</text>
-<text x="936" y="230" class="bl">answer needs: part of the character</text>
+<text x="936" y="186" class="bt" style="font-size:15px">Provider of the chosen route</text>
+<text x="936" y="208" class="bl">Anthropic, OpenAI or Google (one):</text>
+<text x="936" y="230" class="bl">the question, part of the character</text>
 <text x="936" y="252" class="bl">state, tool results, last 4 turns</text>
-<text x="936" y="274" class="bl">Web search queries (WebSearch)</text>
+<text x="936" y="274" class="bl">Web search queries</text>
 <rect x="922" y="346" width="322" height="168" rx="4" class="ebox"/>
 <circle cx="944" cy="372" r="11" class="badge"/>
 <text x="944" y="377" text-anchor="middle" class="badget">2</text>
@@ -114,7 +114,7 @@ text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans 
 <text x="936" y="404" class="bt" style="font-size:15px">Game data lookups, web pages</text>
 <text x="936" y="426" class="bl">azeroth.wiki (wowdb lookups)</text>
 <text x="936" y="448" class="bl">wowf.io (small per-question lookups)</text>
-<text x="936" y="470" class="bl">Web page reads (WebFetch)</text>
+<text x="936" y="470" class="bl">Web page reads</text>
 <text x="936" y="492" class="bl">Sent: names, IDs, addresses</text>
 <rect x="922" y="540" width="322" height="170" rx="4" class="ebox"/>
 <circle cx="944" cy="566" r="11" class="badge"/>

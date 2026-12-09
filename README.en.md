@@ -1,6 +1,7 @@
 [한국어](README.md) | **English**
 
-> **Language notice**: The addon and the service do not support English yet (English client, English UI, English answers are in preparation).  
+> **Language notice**: The addon's screens support Korean and English (they follow the WoW client language; change it with `/wask lang auto|ko|en`).  
+> The answers the service writes and the dashboard are in Korean. Behavior on an English client has not been checked `[unverified]`.  
 > This English document is an overview only.
 
 <p align="center"><img src="docs/brand/wask-logo.svg" alt="Wask" width="320"></p>
@@ -9,12 +10,13 @@
 
 **Ask an AI that knows your character, right inside WoW Forever, and get checked answers as clickable links.**
 
-`License GPL-3.0` · `Status experimental (v0.0.4)` · `Platform Windows` · `Client WoW Forever, Korean (koKR)`
+`License GPL-3.0` · `Status public beta (v0.0.4)` · `Platform Windows` · `Client WoW Forever, Korean (koKR)`
 
 Wask (Wow Ask) is an in-game AI chat for players of the WoW Forever Korean client.  
 It reads your class, level, location and active quests, and answers questions such as "what should I do next?" or "where is this NPC?" for your character as it is right now.  
 It is a personal local app that runs on your PC.  
-It opens no server to the outside and needs no API key, only a Claude subscription login.
+It opens no server to the outside and needs no API key, only the login of the AI subscription you use.  
+**Choose the AI you use from Claude, OpenAI Codex (ChatGPT subscription) and Gemini Antigravity (Google account), and log in with your browser, no terminal needed.**
 
 When you ask how to reach a quest objective, quest and place names come back as links.  
 A line under the bubble shows confidence, sources, elapsed time and the query ID.
@@ -26,6 +28,8 @@ A line under the bubble shows confidence, sources, elapsed time and the query ID
 | Answers that know your character | Answers use your class, level, location, active quests and talent points.<br>Location and state information is sent with every question. |
 | Only what was checked | It writes only what it confirmed from data, and says so when it could not confirm something.<br>Confidence and sources appear under each answer. |
 | Links you can use | Quest, NPC, item, spell and place names are links.<br>Hover for a tooltip, click to mark the map or start navigation. |
+| Pick an AI route and log in | Choose one of Claude, OpenAI Codex and Gemini Antigravity.<br>You log in with your browser, switch between connected subscriptions in the chat window and see usage per subscription.<br>[Choosing a model and logging in](#choosing-a-model-and-logging-in) |
+| Answers you do not miss | While the main window is closed, a finished answer shows in a small popup, with a sound and an unread `+n` badge on the launcher icon. |
 | A local service on your PC | The service runs on your PC, and character state and memory are stored only on your PC.<br>There is no developer server. |
 
 ![An answer with quest progress states and links](docs/img/answer-quests.png)
@@ -34,16 +38,16 @@ A line under the bubble shows confidence, sources, elapsed time and the query ID
 It puts the state first: `[진행 중, 가까운 곳]` (in progress, nearby), `[지금 받을 수 있음]` (available now), `[지금은 보류]` (on hold for now).  
 Quests are yellow links, and the NPCs who give them are orange links.*
 
-**Quick links**: [Install](#install) · [Usage](#usage) · [Limits and what is in preparation](#limits-and-what-is-in-preparation) · [Docs](#docs) · [Landing page](https://whyjp.github.io/wow-ask/)
+**Quick links**: [Install](#install) · [Choosing a model and logging in](#choosing-a-model-and-logging-in) · [Usage](#usage) · [Limits and what is in preparation](#limits-and-what-is-in-preparation) · [Docs](#docs) · [Landing page](https://whyjp.github.io/wow-ask/)
 
 ## How it works
 
-![Wask architecture: the in-game addon writes a question to the client log with C_Log, the local service on your PC reads it, builds the answer with claude -p and tools (local DB, wiki, your state, game API), and returns it through slot files. External traffic: Anthropic for each question; azeroth.wiki, wowf.io and the web when needed; GitHub and wago.tools at install time and for dashboard icons.](docs/img/architecture.en.png)
+![Wask architecture: the in-game addon writes a question to the client log with C_Log, the local service on your PC reads it, builds the answer with the AI route you chose (Claude, Codex, Antigravity) and tools (local DB, wiki, your state, game API), and returns it through slot files. External traffic: the provider of your chosen route for each question (Anthropic, OpenAI or Google); azeroth.wiki, wowf.io and the web when needed; GitHub and wago.tools at install time and for dashboard icons.](docs/img/architecture.en.png)
 
 [SVG source](docs/img/architecture.en.svg)
 
 1. The addon writes the question and character state to the client log (`Logs\General.log`) with `C_Log`.
-2. The local service on the same PC reads the log and runs an isolated `claude -p`.
+2. The local service on the same PC reads the log and runs the program of the route you chose in the model picker (`claude`, `codex` or `agy`) in isolation. The question goes to that company under your own subscription login.
 3. The agent uses the local DB (`wowlocal`), the LLM wiki (`wowwiki`), your character state (`wowfstate`), game API lookups (`wowgame`) and web search tools.
 4. The service checks the references in the answer, turns them into links and writes them to `Data.lua` of 256 pre-made slot addons.
 5. The addon reads it with `LoadAddOn` and shows it as a bubble with links.
@@ -69,6 +73,12 @@ The basis and measurements of the channel are in [`docs/08`](docs/08-beyond-wow-
   If GodJohnson is loaded, its navigation starts too, with no extra setup.
 - **What you can ask about.** Quest progress and quest chains, NPC locations (including paths of wandering NPCs), travel routes and distances, item and gear suggestions, class growth and spells, dungeon entrances, professions (crafting), reputation rewards.
 - **Window.** Resize, ghost (transparent) mode, race color themes, and a form of address and tone (persona) setting.
+- **Choosing the AI route.**  
+  Pick one of Claude, OpenAI Codex and Gemini Antigravity, and log in with your browser.  
+  The usage line in the chat window switches between connected subscriptions and shows usage ([Choosing a model and logging in](#choosing-a-model-and-logging-in)).
+- **Answers you do not miss.**  
+  While the main window is closed, a finished answer shows in a small answer popup (resizable, scalable and transparent).  
+  There is also a completion sound and an unread `+n` badge on the launcher icon; turn them on or off in Settings > Alerts (`알림`) tab.
 - **It remembers your character's state.**  
   It remembers your character's current state and its previous state.  
   It collects 22 items such as active and completed quests, known abilities and equipment, and compares them with a time stamp on each item.  
@@ -82,9 +92,9 @@ Search for `WowAsk` on CurseForge to install the addon, and install the service 
 Options and troubleshooting are in [`docs/install-troubleshooting.md`](docs/install-troubleshooting.md) (Korean); the same guide is on the [landing page](https://whyjp.github.io/wow-ask/), and the `설치 방법` (install guide) button on the in-game Settings > `기본` (Basic) tab shows that address.  
 If you work from a repository checkout, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-1. **Requirements.** Windows, the WoW Forever client, a Claude Code subscription login, and [uv](https://docs.astral.sh/uv/getting-started/installation/).  
-   Install `claude` in PowerShell with `irm https://claude.ai/install.ps1 | iex`, then run `claude` in a new PowerShell and log in.  
-   Install uv with `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`.
+1. **Requirements.** Windows, the WoW Forever client, [uv](https://docs.astral.sh/uv/getting-started/installation/), and one AI subscription you will use (Claude, ChatGPT (Codex) or Google (Antigravity)).  
+   Install uv with `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`.  
+   The app guides you through the AI login in step 4.
 2. **Addon.** Install it from the [`WowAsk` page on CurseForge](https://www.curseforge.com/wow/addons/wowask) (in the CurseForge app, search for `WowAsk`).
 3. **Service.** Run these with the game closed.
    ```
@@ -92,13 +102,37 @@ If you work from a repository checkout, see [`CONTRIBUTING.md`](CONTRIBUTING.md)
    wask install
    ```
    Answer `y` to the confirmation questions (AddOns links, shortcuts). The service is started once when the install finishes.
-4. **Run.** Run the `와스크` (Wask) icon on your desktop. A tray icon appears, the dashboard window opens once, and the service is running.  
+4. **Run and log in.** Run the `와스크` (Wask) icon on your desktop. A tray icon appears and the dashboard window opens.  
+   On the `모델 선택` (Model selection) screen, choose the route you want and log in with your browser ([details](#choosing-a-model-and-logging-in)).  
+   If you choose Codex or Antigravity, install its CLI (`codex`, `agy`) first.  
    Start the game and open the window with `/wask` in the world.
 
 **Everyday use.** Run the `와스크` icon before you play. Do the same after you restart your computer.  
 In the tray menu, `열기` (Open) opens the dashboard window. Closing the window leaves the service running, and `종료` (Exit) closes the window, the service and the tray.
 
 **Uninstall.** With the game closed, stop the service with `종료` (Exit) in the tray menu (if there is no tray icon, run the `와스크` icon first, then `종료`). Then run `wask uninstall` and `uv tool uninstall wow-ask`, and remove the addon in CurseForge.
+
+## Choosing a model and logging in
+
+Wask needs no API key: it logs in with the AI subscription you use. Choose one of three routes.
+
+| Route | What you need | Where the question goes |
+|---|---|---|
+| Claude | A Claude subscription.<br>If the PC has no Claude Code CLI, the model screen downloads it from Anthropic's official release server after you agree. | Anthropic |
+| OpenAI Codex | A ChatGPT subscription and the Codex CLI (`codex`).<br>Install the CLI first and put it on your PATH. | OpenAI |
+| Gemini Antigravity | A Google account and the Antigravity CLI (`agy`).<br>Install the CLI first and put it on your PATH. | Google |
+
+![The dashboard model selection screen: the Claude, Gemini Antigravity and OpenAI Codex routes with subscription usage](docs/img/dash-providers.png)
+
+*The dashboard's `모델 선택` (Model selection) screen. Each route shows its login state and subscription usage (the screen is in Korean).*
+
+- **Choosing.** On first run the dashboard shows the `모델 선택` screen first. Later you can open the same screen from the dashboard's `모델 선택` tab or the tray menu's `모델 선택…`.  
+  One route is used at a time, and the question and its context go to the company of the route you chose ([Privacy and security](#privacy-and-security)).
+- **Logging in.** Press `로그인` (Log in) on the route's row, your browser opens, and approving your account there finishes the login. No terminal window is used.  
+  For Antigravity, `코드로 로그인` (Log in with a code) is available when the browser does not open.  
+  A route whose CLI is missing shows `설치 안내` (Install guide). Install the CLI, then press `연결 확인` (Check connection).
+- **Choosing a subscription in the chat window.** Click the name in the usage line under the input (`provider / model … [bar] NN%`) and a popup lists your connected subscriptions. The choice applies from the next question.
+- **Usage.** Usage per subscription (%) and its reset time appear in the usage line and on the model selection screen, and a notice appears when you reach a limit.
 
 ## Usage
 
@@ -111,7 +145,7 @@ In the tray menu, `열기` (Open) opens the dashboard window. Closing the window
 4. Check the `confidence · sources · elapsed time` line under the answer.  
    If confidence is low or you see "근거가 약합니다" (weak evidence), verify in the game.
 5. Hover over or click a link to open a tooltip, the quest log or the map.
-6. When fewer than 10% of the slots remain, recover them with the refresh icon that appears in the window (hover for `Chat slots low: click to reload the game (n/256 left)`; clicking it opens a warning popup and reloads only after you confirm), or with `/reload`.
+6. When 25 or fewer slots remain (about 10% of 256), recover them with the refresh icon that appears in the window (hover for `Chat slots low: click to reload the game (n/256 left)`; clicking it opens a warning popup and reloads only after you confirm), or with `/reload`.
 
 | Command | What it does |
 |---|---|
@@ -122,6 +156,7 @@ In the tray menu, `열기` (Open) opens the dashboard window. Closing the window
 | `/wask clearall` | Delete all conversations (settings are kept) |
 | `/wask cancel` | Cancel the question in progress |
 | `/wask status` | Show connection status and remaining slots |
+| `/wask lang auto\|ko\|en` | Choose the interface language (reload the UI after changing it) |
 | `/wask gj (on\|off)` | Show or toggle the GodJohnson navigation integration |
 
 ## Memory structure
@@ -151,14 +186,16 @@ The references are collected [below](#references).
 
 **Limits**
 
-- This is an experimental project.  
+- This is an experimental project in its public beta.  
   Answers can be wrong, and the confidence label and evidence check do not guarantee correctness.
 - Only checked on Windows and the WoW Forever Korean client (build 1.60.1.x).  
   A client update can change log buffering or slot loading and break communication.
 - A slot can be used once per UI session, so heavy use needs `/reload`.  
   Adding slot folders requires a client restart.
 - Each query writes about 55KB to the client log.
-- Generating answers uses your Claude subscription usage.  
+- Generating answers uses the subscription usage of the route you chose.  
+  Usage is shown in the chat window and on the model selection screen, and a notice appears when you reach a limit.  
+  The Claude route is the recommended one; answer quality and speed can differ on the Codex and Antigravity routes.  
   Set a daily cap with `--daily-usd`.
 - The local DB is Era baseline data, so new Forever content can be missing.  
   Wiki pages fill some of the gaps.
@@ -172,10 +209,9 @@ The references are collected [below](#references).
 
 **In preparation**
 
-- **English support.**  
-  English client, English UI, English answers.  
-  For now only the Korean client is supported.
-- **Other agents.** Codex, Gemini ([`docs/21`](docs/21-providers.md)).
+- **More English support.**  
+  English client, English answers, English dashboard.  
+  For now the addon screens are Korean and English, the answers and dashboard are Korean, and only the Korean client has been checked.
 - **Long-term memory notes.** The "Designed" items in [Memory structure](#memory-structure) above.
 - **Action history (time-ordered event log).**  
   In preparation.  
@@ -187,7 +223,8 @@ The references are collected [below](#references).
 **Summary.**  
 Wask runs no developer server and sends no data to a developer server.  
 There is no telemetry, analytics or account.  
-While processing a question, Claude on your PC (subscription login) sends the question and the material it needs to Anthropic.  
+While processing a question, the program of the route you chose in the model picker (`claude`, `codex` or `agy` on your PC, using your subscription login) sends the question and the material it needs to that provider (Anthropic, OpenAI or Google).  
+One question goes through one route and one provider only.  
 When the model searches the web, the search terms leave your PC.  
 Character state and memory are stored only on your PC.
 
@@ -197,8 +234,9 @@ The [diagram](#how-it-works) groups them by time into three (per question, when 
 
 | When | Where | What is sent |
 |---|---|---|
-| Every question | Anthropic (`claude -p` on your PC, subscription login) | The question, material needed for the answer (part of the character state: race, faction, class, level, location and coordinates, active quests, equipped item IDs), results the agent looked up with tools (including stored state such as bags, money, currencies and reputation), and for a follow-up the previous 4 turns (truncated original text) |
+| Every question | The provider of your chosen route: Anthropic (`claude -p`), OpenAI (`codex`) or Google (`agy`), sent by the program on your PC under your subscription login | The question, material needed for the answer (part of the character state: race, faction, class, level, location and coordinates, active quests, equipped item IDs), results the agent looked up with tools (including stored state such as bags, money, currencies and reputation), and for a follow-up the previous 4 turns (truncated original text) |
 | Every question | Web search and page reads (when the model decides it needs them) | Search terms the model wrote and addresses of pages to read |
+| When you agree in the model picker | `downloads.claude.ai` (Anthropic's release server) | One request for the official executable after you agree to `공식 Claude Code 받기` (Get official Claude Code).<br>None of your information is sent, and it is never downloaded automatically |
 | Only when needed | `azeroth.wiki` (wowdb lookups), `wowf.io` (small per-question lookups) | The service looks up entity names that are not in the local DB.<br>When the model looks something up with a tool, the arguments the model chose are sent as they are.<br>`wowf.io` lookups are not made in quick answers or local-first mode |
 | When you view the dashboard | `wago.tools`, `azeroth.wiki` | Icon path (file ID) requests.<br>Downloaded images are cached on your PC |
 | At install time | PyPI (uv), CurseForge | Downloading the package and the addon files. No character information is sent |
@@ -209,7 +247,7 @@ Character name, server name, guild name, party member names, friends list, chat,
 Game API lookups also filter out these identity-related calls with a deny list.  
 Because it is a list, a newly discovered identity API could get through `[unverified]`.  
 However, bags (item IDs and counts), money and currencies (amounts) are among the 22 stored state items and are on by default.  
-You can turn them off in Settings > Memory tab, and while they are on, the agent may read them when needed and they may be passed to Anthropic.  
+You can turn them off in Settings > Memory tab, and while they are on, the agent may read them when needed and they may be passed to the provider you chose.  
 Characters are told apart only by a meaningless number (a hash), not by name.  
 The question information the game sends to the service is shown in the send preview in the window.  
 Stored state that the agent reads when it needs it (bags, money, currencies, reputation and so on; it can be turned off in Settings > Memory) is not shown in the preview.
@@ -217,7 +255,7 @@ Stored state that the agent reads when it needs it (bags, money, currencies, rep
 **What is stored only on your PC.**  
 Character state, conversation threads, memory (notes), question records and cost records are stored under `data/ask/`.  
 None of it is uploaded to the repository or to the developer.  
-The parts needed to build an answer (the previous 4 turns of a follow-up, state and notes the agent looked up) can still be passed to Claude as in the table above.  
+The parts needed to build an answer (the previous 4 turns of a follow-up, state and notes the agent looked up) can still be passed to the provider you chose, as in the table above.  
 Retention is 30 days for conversation threads (from last use) and 180 days for player profiles.  
 The question record (`data/ask/queries.jsonl`) keeps the question text (up to 200 characters) for the latest 200 queries.
 
@@ -242,6 +280,7 @@ Most documents are in Korean.
 | [`docs/privacy.md`](docs/privacy.md) | Privacy and external-traffic data flow |
 | [`docs/11-mvp-contract.md`](docs/11-mvp-contract.md) | Addon and backend contract, feature history |
 | [`docs/12-dashboard-contract.md`](docs/12-dashboard-contract.md) | Local dashboard contract |
+| [`docs/36e-default-login-impl.md`](docs/36e-default-login-impl.md), [`docs/36h-subscription-usage.md`](docs/36h-subscription-usage.md), [`docs/36i-addon-model-select.md`](docs/36i-addon-model-select.md) | Model login and routes, subscription usage, model selection in the chat window |
 | [`docs/14-local-db.md`](docs/14-local-db.md) | Local DB sources, schema, how to build |
 | [`docs/16-grounding.md`](docs/16-grounding.md) | Sentence-level evidence check of answers |
 | [`docs/19-memory.md`](docs/19-memory.md) | Memory design and its basis |
