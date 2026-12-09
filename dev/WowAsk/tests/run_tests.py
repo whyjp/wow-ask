@@ -8322,6 +8322,8 @@ def sc_info_guide():
     check("info_guide: 이름 = A.INFO.name, 버전 줄 = 'A.VERSION(= TOC ## Version) · 빌드 A.BUILD', 개발자 = A.INFO.developer('@' 포함)",
           iv["name"][3] == U(I.name) and iv["name"][2] and iv["version"][3] == U(a.VERSION) + " · 빌드 " + U(a.BUILD)
           and U(a.VERSION) == toc_version() and "@" in U(I.developer) and iv["developer"][:2] == (True, U(I.developer)), str(iv))
+    check("info_guide: 정식 설치(폴더 WowAsk)는 이름 옆에 (dev) 가 붙지 않는다: A.NAME_TAG 빈 글, 이름 줄·창 제목에 '(dev)' 없음",
+          U(a.NAME_TAG) == "" and "(dev)" not in iv["name"][3] and text(u.title) == "와스크", str((U(a.NAME_TAG), iv["name"], text(u.title))))
     check("info_guide: 기본값 = 저장소 주소(https://github.com/whyjp/wow-ask)와 CurseForge 주소(https://www.curseforge.com/wow/addons/wowask)는 복사용 입력칸(글자 숨김)",
           U(I.repoUrl) == "https://github.com/whyjp/wow-ask" and U(I.curseUrl) == "https://www.curseforge.com/wow/addons/wowask"
           and iv["repo"][:3] == (True, "https://github.com/whyjp/wow-ask", False) and iv["curse"][:3] == (True, "https://www.curseforge.com/wow/addons/wowask", False), str(iv))

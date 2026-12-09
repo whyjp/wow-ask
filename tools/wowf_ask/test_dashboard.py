@@ -1236,7 +1236,7 @@ class ThemeLogicNodeTests(unittest.TestCase):
         import subprocess
         if not self.node:
             self.skipTest("node 없음")
-        self.assertEqual(set(self.blocks), {"color", "devmode", "mode", "question", "detail", "write", "registry", "guard"})
+        self.assertEqual(set(self.blocks), {"color", "devmode", "brand", "mode", "question", "detail", "write", "registry", "guard"})
         script = (
             "const store = %s;\n"
             "const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };\n"
@@ -1437,6 +1437,64 @@ class ThemeLogicNodeTests(unittest.TestCase):
         self.assertEqual((off["mail"], off["mailHref"]), ("whyj.park@gmail.com", "mailto:whyj.park@gmail.com"))
         for st in (None, {}, {"version": ""}, {"version": 3}):
             self.assertEqual(self._run_dev({}, "footerModel(%s, false)" % json.dumps(st))["version"], "버전 확인 중", st)
+
+    def _brand_page(self, state, view=None):
+        """brand 구간과 renderBrand 를 가짜 DOM(헤더의 (dev) 요소, 탭 제목)으로 두 번 돌려 결과를 읽는다."""
+        import re
+        import subprocess
+        if not self.node:
+            self.skipTest("node 없음")
+        fn = re.search(r"  function renderBrand\(\) \{.*?\n  \}\n", self.js, re.S).group(0)
+        titles = re.search(r"  const PANEL_TITLE = \{[^\n]*\};\n", self.js).group(0)
+        script = ("const S = { state: %s };\nconst VIEW = %s;\n%s\nconst el = { hidden: true };\nconst document = { title: '' };\n"
+                  "const $ = (id) => (id === 'brand-dev' ? el : null);\n%s\n%s\nrenderBrand(); renderBrand();\n"
+                  "process.stdout.write(JSON.stringify({ title: document.title, devHidden: el.hidden, name: brandName(S.state) }));\n"
+                  ) % (json.dumps(state), json.dumps(view), titles, self.blocks["brand"], fn)
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "case.js"
+            f.write_text(script, encoding="utf-8")
+            r = subprocess.run([self.node, str(f)], cwd=d, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_dev_variant_shows_dev_tag_next_to_name_and_in_title(self):
+        """서비스 변형이 dev 일 때만 헤더 이름 옆과 탭 제목에 (dev) 가 붙는다. 정식과 상태를 못 받았을 때는 아무것도 붙지 않는다."""
+        prod_title = "와스크 대시보드 (와우 애스크 · Wow Ask)"
+        for st in ({"variant": "prod", "service": "WowAskService"}, None, {}, {"version": "0.0.4"}, {"variant": "DEV"}, {"variant": " dev"}, {"variant": ["dev"]}):
+            got = self._brand_page(st)
+            self.assertEqual(got, {"title": prod_title, "devHidden": True, "name": "와스크"}, st)
+        dev = self._brand_page({"variant": "dev", "service": "WowAskService-dev"})
+        self.assertEqual(dev, {"title": "와스크 (dev) 대시보드 (와우 애스크 · Wow Ask)", "devHidden": False, "name": "와스크 (dev)"})
+        # 패널 하나만 여는 창의 탭 제목
+        self.assertEqual(self._brand_page({"variant": "prod"}, "stats")["title"], "통계 - 와스크")
+        self.assertEqual(self._brand_page({"variant": "dev"}, "stats")["title"], "통계 - 와스크 (dev)")
+        self.assertEqual(self._brand_page({"variant": "dev"}, "providers")["title"], "모델 선택 - 와스크 (dev)")
+
+    def test_dev_tag_wiring_and_markup(self):
+        html = (ds.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<span class="brand-name">와스크<span id="brand-dev" hidden> (dev)</span></span>', html)   # 처음에는 숨김. 정식에서는 계속 숨김
+        self.assertNotIn("(dev)", html.split("</title>", 1)[0], "정적 제목에는 변형을 쓰지 않는다")
+        self.assertEqual(html.count("(dev)"), 1)
+        self.assertEqual(self.js.count("document.title ="), 1, "탭 제목은 renderBrand 한 곳에서만 정한다")
+        self.assertIn("renderBrand();", self.js.split("function renderTopbar()", 1)[1].split("function renderBrand()", 1)[0])
+        self.assertIn("renderBrand();", self.js.split("function buildLayout()", 1)[1].split("const followBtn", 1)[0])
+        self.assertEqual(self.js.count("variant === 'dev'"), 1, "변형 판정은 한 곳")
+
+    def test_mock_state_carries_variant_and_product_version(self):
+        sys.path.insert(0, str(ds.STATIC_DIR))
+        try:
+            import dev_mock
+        finally:
+            sys.path.remove(str(ds.STATIC_DIR))
+        import wask
+        keep = dev_mock.VARIANT
+        self.addCleanup(setattr, dev_mock, "VARIANT", keep)
+        self.assertEqual(dev_mock.VARIANT, "prod")
+        st = dev_mock.MOCK.state()
+        self.assertEqual((st["variant"], st["service"], st["version"]), ("prod", "WowAskService", wask.__version__))
+        dev_mock.VARIANT = "dev"
+        st = dev_mock.MOCK.state()
+        self.assertEqual((st["variant"], st["service"]), ("dev", "WowAskService-dev"))
 
     def test_footer_markup_and_single_contact_constant(self):
         html = (ds.STATIC_DIR / "index.html").read_text(encoding="utf-8")

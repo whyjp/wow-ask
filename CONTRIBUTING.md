@@ -86,6 +86,7 @@ PR 전에 세 가지를 모두 돌린다. 게임, 네트워크, `claude`를 부�
 - 문서의 사실은 `[관찰]`(직접 확인)과 `[미검증]`(추정, 외부 확인 필요)으로 구분한다.
 - 애드온 ↔ 백엔드 형식을 바꾸면 `docs/11-mvp-contract.md`에 계약 개정으로 적는다.
 - 애드온 코드(`dev/WowAsk` 의 TOC·Lua)를 바꾸면 `python -X utf8 tools/gen_build_info.py` 를 실행해 `Core/BuildInfo.lua`(빌드 리비전)를 다시 만든다. 애드온 모의 시험이 `--check` 로 확인한다.
+- 제품 버전(서비스·대시보드·애드온·휠)은 하나의 숫자다. `python -X utf8 tools/bump_version.py <새 버전>` 으로 한꺼번에 올리고 `--check` 로 일치를 본다(단일 원천 `wask.__version__`, docs/36c 13절).
 
 ## 커밋 메시지
 

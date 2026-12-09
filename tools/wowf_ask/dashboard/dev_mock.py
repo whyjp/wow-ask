@@ -25,6 +25,8 @@ from urllib.parse import parse_qs, urlparse
 
 import sys  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from wask import __version__ as _wask_version  # noqa: E402  (실제 서비스와 같은 제품 버전)
+import wask.wask_paths as _wask_paths  # noqa: E402
 import wask.usage as _usage  # noqa: E402  (사용량 목업이 서비스와 같은 binding·경고 판정을 쓴다)
 import wask.persona as persona_mod  # noqa: E402  (페르소나 설정 화면 개발용 메모리 저장소)
 
@@ -37,6 +39,7 @@ STATIC = {"app.js": "text/javascript; charset=utf-8", "usage.js": "text/javascri
           "logo-claude.svg": "image/svg+xml", "logo-openai.svg": "image/svg+xml", "logo-gemini.svg": "image/svg+xml"}
 CSS_FILES = ("fonts.css", "wow.css", "dashboard.css", "dashboard-providers.css", "dashboard-playground.css", "dashboard-usage.css", "faction-horde.css")
 RACE_OVERRIDE = ""      # --race Orc 처럼 raceFile 토큰으로 질문 상세의 race 를 덮어쓴다(종족 자동 판별 확인용)
+VARIANT = "prod"         # --variant dev 로 서비스 변형을 흉내 낸다(/api/state 의 variant·service. dev 일 때만 화면에 (dev) 가 붙는다)
 FACTION_OVERRIDE = ""   # --faction Horde|Alliance 로 모든 가짜 질문 상세의 faction 을 덮어쓴다(진영 색 자동 확인용)
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -431,7 +434,7 @@ class Mock:
             running = sum(1 for q in self.order if self.records[q]["status"] in ("running", "part"))
             pending = sum(1 for q in self.order if self.records[q]["status"] == "queued")
             count = len(self.order)
-        return {"version": "mock-0.1", "started_at": self.started, "uptime_s": round(now - self.started, 1),
+        return {"version": _wask_version, "service": _wask_paths.service_name(VARIANT), "variant": VARIANT, "started_at": self.started, "uptime_s": round(now - self.started, 1),
                 "session": {"sid6": "a1b2c3", "build": "1.14.2", "slots_total": 64, "slots_used": self.slots_used,
                             "last_hello_t": self.started + 1},
                 "queue": {"running": running, "pending": pending},
@@ -2069,11 +2072,13 @@ def main():
     ap.add_argument("--faction", choices=("Alliance", "Horde"), default="", help="가짜 질문 상세의 faction 값(진영 색 자동 확인용)")
     ap.add_argument("--race", default="", help="가짜 질문 상세의 race 토큰(예: Orc, NightElf)")
     ap.add_argument("--providers", default="ready", help="모델 선택 시나리오(ready, first, oauth, allok, 404). 실행 중에는 /api/__mock/providers?s= 로 바꾼다")
+    ap.add_argument("--variant", choices=("prod", "dev"), default="prod", help="서비스 변형(dev 면 화면 이름 옆에 (dev) 가 붙는다)")
     ap.add_argument("--no-retention", action="store_true", help="보관 정리 꺼짐 상태를 흉내 낸다")
     a = ap.parse_args()
     if a.no_retention:
         RETENTION["enabled"] = False
-    global ICON_FAIL, FACTION_OVERRIDE, RACE_OVERRIDE
+    global ICON_FAIL, FACTION_OVERRIDE, RACE_OVERRIDE, VARIANT
+    VARIANT = a.variant
     ICON_FAIL = a.icon_fail
     FACTION_OVERRIDE = a.faction
     RACE_OVERRIDE = a.race

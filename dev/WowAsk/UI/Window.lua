@@ -308,7 +308,7 @@ local function buildTitleBar(f)
   end
   U.title = makeText(bar or f, FONT_TITLE, "title")
   call(U.title, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD + 2 + 24 + 4, -7)
-  call(U.title, "SetText", L("와스크"))
+  call(U.title, "SetText", L("와스크") .. A.NAME_TAG)   -- dev 변형만 "와스크 (dev)"
   -- 부제 (24.4): 작은 글씨 Wow Ask
   U.subtitle = makeText(bar or f, FONT_SMALL, "dim")
   call(U.subtitle, "SetPoint", "BOTTOMLEFT", U.title, "BOTTOMRIGHT", 6, 1)

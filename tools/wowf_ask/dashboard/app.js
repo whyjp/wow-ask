@@ -70,6 +70,19 @@
     };
   }
   // @pure-end devmode
+  // 서비스 변형 표시: dev 변형(`/api/state` 의 variant 가 'dev', 서비스 WowAskService-dev)에서만 이름 옆에 (dev) 가 붙는다. 정식은 아무것도 붙지 않는다.
+  // 변형은 서비스가 주는 값 그대로 쓴다(이 화면이 정하지 않는다). 상태를 받기 전에는 정식 모양이다.
+  // @pure-start brand  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM 을 쓰지 않는다)
+  const BRAND = '와스크';
+  const DEV_TAG = '(dev)';
+  function isDevVariant(state) { return !!state && state.variant === 'dev'; }
+  function brandName(state) { return isDevVariant(state) ? `${BRAND} ${DEV_TAG}` : BRAND; }
+  // 브라우저 탭 제목: 전체 화면 '와스크 대시보드 (와우 애스크 · Wow Ask)', 패널 하나만 보는 창 '<패널 이름> - 와스크'
+  function pageTitle(view, panelTitle, state) {
+    const name = brandName(state);
+    return view ? `${panelTitle} - ${name}` : `${name} 대시보드 (와우 애스크 · Wow Ask)`;
+  }
+  // @pure-end brand
   const devListeners = new Set();
   function devNotify() { for (const fn of [...devListeners]) { try { fn(devOn()); } catch (_) { /* 한 구독자의 오류가 나머지를 막지 않는다 */ } } }
   const DEV = Object.freeze({
@@ -1067,7 +1080,7 @@
   function buildLayout() {
     const main = $('main');
     main.classList.add(VIEW ? 'single' : 'grid');
-    document.title = VIEW ? `${PANEL_TITLE[VIEW]} - 와스크` : '와스크 대시보드 (와우 애스크 · Wow Ask)';
+    renderBrand();
 
     const followBtn = h('button', {
       type: 'button', class: 'btn toggle', 'aria-pressed': String(S.follow),
@@ -1160,7 +1173,15 @@
       $('running').textContent = `진행 중 ${st.queue.running || 0}건 / 대기 ${st.queue.pending || 0}건`;
     }
     renderSetupBadge();
+    renderBrand();
     renderFooter();
+  }
+  // 헤더 이름 옆 (dev) 와 탭 제목. 상태가 바뀔 때마다 불러도 같은 값이면 DOM 을 건드리지 않는다.
+  function renderBrand() {
+    const dev = $('brand-dev'); const on = isDevVariant(S.state);
+    if (dev && dev.hidden === on) dev.hidden = !on;
+    const t = pageTitle(VIEW, VIEW ? PANEL_TITLE[VIEW] : '', S.state);
+    if (document.title !== t) document.title = t;
   }
   // 하단 줄: 서비스 버전(/api/state 의 version), 문의 메일, 개발 모드 전환. 틀은 index.html 에 있고 값만 채운다(레이아웃이 움직이지 않는다).
   function renderFooter() {

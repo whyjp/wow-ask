@@ -941,6 +941,7 @@ AddOns 폴더가 없을 때(게임을 지웠거나 옮김): 기록에 바로가�
 | 계정 | PyPI 와 TestPyPI 는 계정이 따로다. 둘 다 2단계 인증이 의무다 `[인용 PK 9]`. 로그인, 코드 발급, 게시 설정은 Aside 와 협업한다(13.1절) |
 | 게시 방식 | 첫 업로드는 로컬에서 API 토큰으로 한다(`uv publish` 또는 `twine upload --config-file .pypi/.pypirc`). 토큰 `wask-publish`(업로드 권한, 계정 전체 범위)는 Aside 가 발급해 저장소 루트의 `.pypi/`(git 제외)에 두었다 `[관찰 2026-12-06, Aside 보고]`. 업로드는 매번 사용자의 승인 뒤에 한다 `[설계 판단]`. 첫 업로드 뒤에는 토큰을 `wow-ask` 전용으로 바꾸거나 Trusted Publishing(저장소에 토큰을 두지 않는다. 워크플로에 `id-token: write`, `pypa/gh-action-pypi-publish` 또는 `uv publish`)으로 옮긴다. 옮길 때 게시 작업에 사람의 승인을 거는 환경 보호를 건다 `[설계 판단]` |
 | 순서 | 로컬 폴더 인덱스 설치 시험 → TestPyPI 게시와 설치 시험 → PyPI 게시. TestPyPI 와 PyPI 를 섞어 설치할 때의 인덱스 옵션은 P3 에서 확인한다 `[미검증]` |
+| 제품 버전 통합 | 서비스(대시보드 하단 줄의 버전), 애드온 두 개(`WowAsk`, `WowAskDevTools`), 휠은 같은 숫자 하나다. 하나라도 오르면 모두 같이 오른다. 단일 원천은 `wask.__version__`(`tools/wowf_ask/wask/__init__.py`)이고, 서비스 `VERSION` 과 휠 메타데이터는 거기서 가져온다. 올릴 때는 `python -X utf8 tools/bump_version.py <새 버전>` 한 줄이다(바꿀 내용을 diff 로 보이고 쓴 뒤 애드온 TOC 두 개, `Core.lua` 의 `A.VERSION`, README 상태 배지를 올리고 `Core/BuildInfo.lua` 와 `site/` 를 다시 만든다. `--dry-run` 은 diff 만 보인다). `--check` 와 `tools.test_version_sync` 가 일치를 본다. 개발 도구 애드온도 `-dev` 꼬리 없이 같은 숫자를 쓴다. MCP 서버 버전(`SERVER_INFO`), 프로토콜 번호, 데이터 팩 버전은 제품 버전이 아니라 이 도구의 대상이 아니다 |
 | 버전 | `0.1.0` 부터의 일반 버전(사전 릴리스 표기를 쓰면 설치 명령에 옵션이 더 필요해질 수 있다 `[미검증]`). 데이터 버전은 매니페스트에 날짜 기반으로 적는다 |
 | Claude Code 버전을 올릴 때 | `connect/claude_fetch.py` 의 `RELEASES` 표(버전·크기·sha256)를 Anthropic 공식 `manifest.json` 의 값으로 갱신하고 같은 와스크 릴리스에 싣는다(36g 5.3). 표의 값과 같은 파일만 설치하고 실행 중에 최신 버전을 조회하지 않는다. Authenticode 서명 검증(`verify_signature`)은 기본 꺼짐이다 |
 | 게시 전 검사 | wheel 파일 목록 골든, wheel 안에서 개인정보 패턴 검색(사용자 홈 경로, 계정 폴더 이름 형태), 고지·라이선스 파일 존재, 크기, 새 환경 설치·갱신·롤백 |
@@ -998,6 +999,7 @@ AddOns 폴더가 없을 때(게임을 지웠거나 옮김): 기록에 바로가�
 |---|---|---|---|
 | 폴더·TOC 파일 | `WowAsk/WowAsk.toc` | `WowAsk-dev/WowAsk-dev.toc` | 정식은 저장소 파일, dev 는 배포 스크립트가 만든다 |
 | `## Title` / `## Title-koKR` | `Wow Ask` / `와스크` | `Wow Ask (dev)` / `와스크 (dev)` | TOC |
+| 화면에 보이는 이름 옆 표시 | 없다(`A.NAME_TAG` 는 빈 글) | `(dev)`: 메인 창 제목 `와스크 (dev)`, 런처 툴팁, 설정 > 정보 탭 이름 줄, 채팅 머리말 | `Core.lua` 의 `A.NAME_TAG`(폴더 이름이 `-dev` 로 끝날 때만 ` (dev)`). 다른 파일은 글자를 쓰지 않고 이 값을 붙인다. 애드온 목록의 제목 꼬리(TOC `Title`, 슬롯 TOC)와 같은 글이다. 정식 폴더(`WowAsk`, wheel 에 담기는 사본 포함)는 폴더 이름으로 정식이 되어 붙지 않는다 |
 | `## SavedVariables` | `WowAskDB` | `WowAskDevDB` | TOC, 코드는 `A.SV` 로 읽는다 |
 | 전역 Lua 표 | `WowAsk` | `WowAskDev` | `Core.lua` 가 `_G[A.GLOBAL] = A` 로 내보낸다(하이픈은 Lua 식별자에 쓸 수 없어 `-dev` 를 `Dev` 로 쓴다). 매크로·`/dump`·개발 도구가 이 이름으로 찾는다 |
 | 이름 붙은 프레임 | `WowAskEventFrame`, `WowAskLauncher` 등 | `WowAskDevEventFrame` 등 | `A.GLOBAL .. "<접미>"` |

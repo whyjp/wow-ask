@@ -15,9 +15,9 @@ ADDON = REPO / "dev" / "WowAsk"
 
 EXPECT = {
     "WowAsk": {"VARIANT": "prod", "GLOBAL": "WowAsk", "SV": "WowAskDB", "SLOT_PREFIX": "WowAskSlot", "SLOT_DATA": "WowAskSlotData",
-               "MARKER": "WFA|1|", "SLASH_KEY": "WOWASK", "ADDON_PATH": "Interface\\AddOns\\WowAsk\\"},
+               "MARKER": "WFA|1|", "SLASH_KEY": "WOWASK", "NAME_TAG": "", "ADDON_PATH": "Interface\\AddOns\\WowAsk\\"},
     "WowAsk-dev": {"VARIANT": "dev", "GLOBAL": "WowAskDev", "SV": "WowAskDevDB", "SLOT_PREFIX": "WowAskDevSlot",
-                   "SLOT_DATA": "WowAskDevSlotData", "MARKER": "WFD|1|", "SLASH_KEY": "WOWASKDEV",
+                   "SLOT_DATA": "WowAskDevSlotData", "MARKER": "WFD|1|", "SLASH_KEY": "WOWASKDEV", "NAME_TAG": " (dev)",
                    "ADDON_PATH": "Interface\\AddOns\\WowAsk-dev\\"},
 }
 
@@ -59,6 +59,19 @@ class CoreVariantTest(unittest.TestCase):
             for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
                 code = line.split("--", 1)[0]
                 self.assertIsNone(bad.search(code), f"{p.relative_to(REPO)}:{i}: {line.strip()[:120]}")
+
+    def test_name_tag_only_dev_and_never_hardcoded_elsewhere(self):
+        """화면 이름 옆 (dev) 는 폴더 이름이 -dev 로 끝날 때만 Core.lua 한 곳에서 정한다. 정식 폴더(WowAsk)는 빈 글이고, 다른 파일은 글자를 쓰지 않고 A.NAME_TAG 를 쓴다."""
+        for name, tag in (("WowAsk", ""), ("WowAsk-dev", " (dev)"), ("WowAsk-devx", ""), ("wowask-dev", " (dev)"), ("Dev", "")):
+            _, ns = load_core(name)
+            self.assertEqual(ns.NAME_TAG, tag, name)
+        for p in sorted(ADDON.rglob("*.lua")):
+            rel = p.relative_to(ADDON).as_posix()
+            if rel.startswith("tests/") or rel == "Core/Core.lua":
+                continue
+            for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+                self.assertNotIn("(dev)", line.split("--", 1)[0], f"{rel}:{i}: 글자로 쓰지 않는다(A.NAME_TAG)")
+        self.assertEqual(sum(1 for p in ADDON.rglob("*.lua") if "tests" not in p.parts and "NAME_TAG" in p.read_text(encoding="utf-8")), 4)   # Core, Window, Launcher, InfoTab
 
     def test_every_file_uses_namespace(self):
         toc = (ADDON / "WowAsk.toc").read_text(encoding="utf-8")

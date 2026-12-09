@@ -95,7 +95,7 @@ function A.BuildLauncher()
     local tt = A.G("GameTooltip")
     if tt then
       call(tt, "SetOwner", self, "ANCHOR_RIGHT")
-      call(tt, "SetText", L("와스크 Wow Ask (/wask)"))
+      call(tt, "SetText", L("와스크 Wow Ask (/wask)") .. A.NAME_TAG)
       call(tt, "AddLine", U.ghost and L("클릭: 투명 모드 해제") or L("오른쪽 클릭: 투명 모드 (반투명, 클릭 통과)"), 0.5, 0.8, 1)
       call(tt, "Show")
     end

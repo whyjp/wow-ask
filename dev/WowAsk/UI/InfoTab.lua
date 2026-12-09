@@ -28,7 +28,7 @@ local ROWS = {
 
 local function valueOf(key)
   local I = A.INFO or {}
-  if key == "name" then return I.name and L(I.name) or "" end
+  if key == "name" then return I.name and (L(I.name) .. A.NAME_TAG) or "" end   -- dev 변형만 이름 뒤에 (dev)
   if key == "version" then   -- 예: 0.0.1 · 빌드 a1b2c3d (지금 로드된 애드온 코드의 빌드 리비전)
     local v = tostring(A.VERSION or "")
     if type(A.BUILD) == "string" and A.BUILD ~= "" then v = L("%s · 빌드 %s", v, A.BUILD) end
