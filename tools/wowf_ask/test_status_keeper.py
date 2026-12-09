@@ -224,12 +224,30 @@ class AgyTest(unittest.TestCase):
         self.assertIn(AGY, rt.refresh_statuses())
         self.assertEqual(rt.route_status(AGY).state, "logged_in")
 
-    def test_agy_is_not_probed_when_it_was_never_linked(self):
-        for st in (None, "logged_out", "unknown", "not_installed", "policy_blocked"):
-            rt, clock = make({AGY: st} if st else {})
+    def test_agy_is_not_probed_when_logged_out_or_blocked(self):
+        for st in ("logged_out", "not_installed", "policy_blocked"):
+            rt, clock = make({AGY: st})
             clock[0] += rtm.KEEPER_INTERVAL_S
             self.assertNotIn(AGY, rt.refresh_statuses(), st)
             self.assertEqual(auth(rt, AGY).renews, 0, st)
+
+    def test_unknown_agy_is_probed_by_the_free_read_after_a_restart(self):
+        """서비스를 다시 켠 직후(캐시 없음·알 수 없음)에도 무료 읽기로 연결을 되살린다. 모델 호출은 하지 않는다."""
+        for st in (None, "unknown"):
+            rt, clock = make({AGY: st} if st else {})
+            clock[0] += rtm.KEEPER_INTERVAL_S
+            self.assertIn(AGY, rt.refresh_statuses(), st)
+            self.assertEqual(auth(rt, AGY).renews, 1, st)
+            self.assertEqual(rt.route_status(AGY).state, "logged_in", st)
+
+    def test_unknown_agy_that_is_not_linked_stops_counting_as_checking(self):
+        """읽어 봤는데 연결이 아니면 확인한 것으로 적는다(확인 중으로 영영 남아 로그인 안내를 막지 않는다)."""
+        rt, clock = make({}, agy_renew=None)
+        clock[0] += rtm.KEEPER_INTERVAL_S
+        self.assertTrue(rt.status_pending(AGY))
+        self.assertNotIn(AGY, rt.refresh_statuses())
+        self.assertEqual(rt.route_status(AGY).state, "unknown")
+        self.assertFalse(rt.status_pending(AGY))
 
     def test_failed_renewal_leaves_the_state_alone(self):
         rt, clock = make({AGY: "logged_in"}, agy_renew=None)
@@ -331,7 +349,9 @@ class PendingTest(unittest.TestCase):
         for r in routes.ROUTES:
             if routes.adapter_missing(r.id):
                 self.assertFalse(rt.status_pending(r.id), r.id)
-        self.assertFalse(rt.status_pending(AGY))                                  # agy: 연결 확인된 적이 없으면 서비스가 확인하지 않는다
+        self.assertTrue(rt.status_pending(AGY))                                   # agy: 확인한 적이 없으면 무료 읽기로 확인한다(서비스를 다시 켠 직후)
+        rt.status.set(AGY, RouteStatus("logged_out", checked_at=T0))
+        self.assertFalse(rt.status_pending(AGY))                                  # 로그아웃으로 확인된 agy 는 서비스가 다시 읽지 않는다
         rt.status.set(AGY, RouteStatus("logged_in", checked_at=T0))
         clock[0] += stm.TTL_S + 1
         self.assertTrue(rt.status_pending(AGY))                                   # 이어 둘 수 있었던 연결이 낡았다
@@ -400,9 +420,9 @@ class SelTest(unittest.TestCase):
         self.assertNotIn("chk", rec)
         self.assertEqual(tas.row(rec, CLAUDE)["why"], "unlinked")
 
-    def test_never_checked_agy_is_not_pending(self):
+    def test_never_checked_agy_is_pending_until_the_free_read_answers(self):
         rt, h, clock = sel_make(self.base_states(**{AGY: RouteStatus("unknown")}))
-        self.assertNotIn("chk", tas.get(h))
+        self.assertEqual(tas.get(h)["chk"], 1)
 
     def test_get_kicks_a_background_check_set_does_not(self):
         rt, h, clock = sel_make(self.base_states(**{CLAUDE: RouteStatus("unknown", checked_at=T0 - 999)}))
