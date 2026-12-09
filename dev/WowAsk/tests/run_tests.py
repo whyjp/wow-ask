@@ -475,7 +475,7 @@ def sc_reload_confirm():
           and u.slotReload._w == 24 and u.slotReload._h == 24 and U(u.slotReload._type) == "Button" and u.slotReload.waLetter._text in (None, "") and u.slotReload.waNoTex is None,
           str((u.slotReload.waTex._texture, u.slotReload._w, u.slotReload._h)))
     tip = tip_of(m, u.slotReload)
-    check("reload_confirm: 마우스를 올리면 툴팁 `채팅 슬롯 소진 — 클릭하면 게임을 리로드합니다 (남음 25/256)`와 확인 안내", tip[:1] == ["text:채팅 슬롯 소진 — 클릭하면 게임을 리로드합니다 (남음 25/256)"]
+    check("reload_confirm: 마우스를 올리면 툴팁 `채팅 슬롯 소진: 클릭하면 게임을 리로드합니다 (남음 25/256)`와 확인 안내", tip[:1] == ["text:채팅 슬롯 소진: 클릭하면 게임을 리로드합니다 (남음 25/256)"]
           and any("확인 팝업에서 리로드를 확인해야" in x for x in tip) and not any("전투" in x for x in tip), str(tip))
     m.mock.combat = True
     tip_c = tip_of(m, u.slotReload)
@@ -517,6 +517,13 @@ def sc_reload_confirm():
     db1 = m.to_py(m.g.WowAskDB).get("reloadProbe")
     check("reload_confirm: 확인 -> ReloadUI 정확히 1회, 팝업 닫힘, 슬롯 측정값(reloadProbe) 저장", m.mock.reloads == r0 + 1 and u.confirm._shown is False
           and isinstance(db1, dict) and db1.get("before") == S(m).loadedCount and db1.get("t") is not None, str((m.mock.reloads, db0, db1)))
+    # 열려 있는 동안 쓰임 정보(U.confirmReload)가 지워져도 확인 버튼은 리로드 확인으로 남는다(삭제 확인으로 바뀌지 않는다)
+    ask_click(m, "slotReload")
+    r1 = m.mock.reloads
+    u.confirmReload = None
+    u.confirmOk.Click(u.confirmOk)
+    check("reload_confirm: 쓰임 정보가 지워져도 확인 버튼은 ReloadUI 를 부른다", m.mock.reloads == r1 + 1 and u.confirm._shown is False, str((r1, m.mock.reloads)))
+    r0 = m.mock.reloads - 1   # 아래 단계들은 확인 1회가 이미 있었다는 기준(r0 + 1)으로 센다
     # (c) 전투 중
     m.mock.combat = True
     m.mock.Fire("PLAYER_REGEN_DISABLED")
@@ -590,7 +597,7 @@ def sc_reload_confirm():
           and "(/reload 필요)" in ui(m, "slots"), ui(m, "slots"))
     layout_check("reload_confirm(0)", m)
     tip0 = tip_of(m, u.slotReload)
-    check("reload_confirm: 남음 0 이면 툴팁 제목 끝이 `(/reload 필요)`", tip0[:1] == ["text:채팅 슬롯 소진 — 클릭하면 게임을 리로드합니다 (/reload 필요)"], str(tip0))
+    check("reload_confirm: 남음 0 이면 툴팁 제목 끝이 `(/reload 필요)`", tip0[:1] == ["text:채팅 슬롯 소진: 클릭하면 게임을 리로드합니다 (/reload 필요)"], str(tip0))
     ask_click(m, "slotReload")
     check("reload_confirm: 남음 0 에서도 클릭 -> 같은 팝업(사유 채팅 슬롯 소진)", u.confirm._shown is True and "사유: 채팅 슬롯 소진" in text(u.confirmText))
     u.confirmCancel.Click(u.confirmCancel)
@@ -618,7 +625,7 @@ def sc_reload_confirm():
     me = reload_mock("reload_confirm_en", 20, lang="en")
     ue = A(me).ui
     tip_en = tip_of(me, ue.slotReload)
-    check("reload_confirm(en): 아이콘 툴팁 영어, 상태 `(low)`", tip_en[:1] == ["text:Chat slots low — click to reload the game (20/256 left)"] and any("only after you confirm" in x for x in tip_en)
+    check("reload_confirm(en): 아이콘 툴팁 영어, 상태 `(low)`", tip_en[:1] == ["text:Chat slots low: click to reload the game (20/256 left)"] and any("only after you confirm" in x for x in tip_en)
           and "(low)" in ui(me, "slots"), str(tip_en))
     layout_check("reload_confirm(en)", me)
     ask_click(me, "slotReload")

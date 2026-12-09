@@ -313,6 +313,8 @@ end
 local function confirmMode(tid, all, reload)
   U.confirmTid, U.confirmAll, U.confirmReload = tid, all, reload
   setEnabled(U.confirmOk, true)
+  -- 확인 버튼의 동작은 연 쓰임에 묶는다(열려 있는 동안 다른 상태 변화가 쓰임 정보를 지워도 리로드 확인이 삭제 확인으로 바뀌지 않는다)
+  call(U.confirmOk, "SetScript", "OnClick", reload and function() A.ConfirmReloadAccept() end or function() A.ConfirmDeleteAccept() end)
 end
 
 function A.BuildConfirm()
@@ -335,7 +337,7 @@ function A.BuildConfirm()
     end
   end)
   call(p, "SetScript", "OnHide", function()
-    confirmMode(nil, nil, nil)
+    -- 쓰임 정보는 닫을 때 지우지 않는다(부모 창이 숨었다 다시 보일 때 같은 팝업이 같은 쓰임으로 다시 열린다). 다음에 여는 쪽이 confirmMode 로 새로 정한다.
     if not (U.settings and select(2, call(U.settings, "IsShown")) == true) then show(U.memShield, false) end
     -- 열고 닫기를 타이머 전에 되풀이해도 마지막 닫힘이 복구를 예약하도록 항상 예약한다(specialAdd 는 중복을 막는다)
     A.After(0, function()
@@ -562,7 +564,6 @@ function A.ConfirmReload(reason)
 end
 
 function A.ConfirmReloadAccept()
-  if not U.confirmReload then return false end
   if A.ReloadBlockReason() then A.RefreshReloadConfirm(); return false end   -- 열려 있는 동안 전투·질문이 시작됐다
   call(U.confirm, "Hide")
   return A.DoReload()
