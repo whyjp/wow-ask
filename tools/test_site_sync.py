@@ -134,7 +134,8 @@ class PagesCase(unittest.TestCase):
 
     @staticmethod
     def norm_path(p):
-        return p[3:] if p.startswith("../") else p
+        p = p[3:] if p.startswith("../") else p
+        return re.sub(r"-en\.png$", ".png", p)       # 영문 화면 캡처(`-en.png`)는 같은 그림 자리의 영문판
 
     def test_same_structure(self):
         self.assertEqual(self.attrs(self.ko, "id"), self.attrs(self.en, "id"), "id 목록과 순서")
