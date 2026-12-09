@@ -845,7 +845,7 @@ class RealSiteCase(unittest.TestCase):
             txt = (pp.REPO_ROOT / rel).read_text(encoding="utf-8")
             self.assertNotIn("로그인…", txt, rel)
         trouble = (pp.REPO_ROOT / "docs" / "install-troubleshooting.md").read_text(encoding="utf-8")
-        self.assertIn("| `로그인…` | 대시보드 창을 연다 |", trouble)
+        self.assertIn("| `모델 선택…` | 대시보드의 `모델 선택` 화면을 연다 |", trouble)
         self.assertNotIn("로그인 화면", trouble)
         for rel in ("index.html", "en/index.html"):
             page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
