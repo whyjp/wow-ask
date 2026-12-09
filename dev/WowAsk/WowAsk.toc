@@ -11,7 +11,6 @@
 ## X-Curse-Project-ID: 1855158
 
 Core\Core.lua
-Core\ZOrder.lua
 Core\BuildInfo.lua
 Core\Locale.lua
 Locale\En_Core.lua

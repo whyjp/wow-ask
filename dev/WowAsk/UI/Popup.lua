@@ -132,7 +132,7 @@ local function buildTitleBar(f)
   K.skinBg(bar, "bar")
   call(bar, "EnableMouse", true)
   call(bar, "RegisterForDrag", "LeftButton")
-  call(bar, "SetScript", "OnMouseDown", function(_, button) if button == "LeftButton" then dragStart(false) end end)
+  call(bar, "SetScript", "OnMouseDown", function(_, button) A.ZRaise(); if button == "LeftButton" then dragStart(false) end end)
   call(bar, "SetScript", "OnMouseUp", function() dragStop() end)
   call(bar, "SetScript", "OnDragStart", function() dragStart(true) end)
   call(bar, "SetScript", "OnDragStop", function() dragStop() end)
@@ -246,7 +246,7 @@ function A.PopupShow(msg)
   if type(msg) ~= "table" or not A.BubbleKit then return false end
   local f = build()
   if not f then return false end
-  A.ZRaise()   -- 다른 애드온(정식/dev)의 창보다 위로 (Core/ZOrder.lua)
+  A.ZRaise()   -- 다른 애드온(정식/dev)의 창보다 위로 (Core/Core.lua)
   if P.msg ~= msg or not P.bubble then
     if P.bubble then A.BubbleKit.destroy(P.bubble); P.bubble = nil end
     P.bubble = A.BubbleKit.create(msg, P)

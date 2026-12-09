@@ -32,6 +32,7 @@ function A.BuildScrollBar(f)
   call(tr, "SetScript", "OnMouseWheel", function(_, delta) A.ScrollBy(-(delta or 0) * 48) end)
   -- 트랙 클릭: 커서가 썸 위면 한 화면 위로, 아래면 한 화면 아래로
   call(tr, "SetScript", "OnMouseDown", function(self)
+    A.ZRaise()
     local cy = cursorY(self)
     local okt, topY = call(self, "GetTop")
     local dir = 1
@@ -50,6 +51,7 @@ function A.BuildScrollBar(f)
   call(th, "EnableMouseWheel", true)
   call(th, "SetScript", "OnMouseWheel", function(_, delta) A.ScrollBy(-(delta or 0) * 48) end)
   call(th, "SetScript", "OnMouseDown", function(self)
+    A.ZRaise()
     local cy = cursorY(self)
     if not cy then return end
     U.sbDrag = { y0 = cy, pos0 = U.scrollPos or 0 }

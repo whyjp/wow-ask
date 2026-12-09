@@ -48,6 +48,7 @@ function A.BuildLauncher()
     return false
   end
   call(b, "SetScript", "OnMouseDown", function(self)
+    A.ZRaise()
     endOwnDrag(self, true)   -- 앞 드래그가 남아 있다면(뗌을 놓침) 먼저 취소하고 복원
     local ok, x, y = A.CallG("GetCursorPosition")
     U.launcherPress = (ok and type(x) == "number" and type(y) == "number") and { x = x, y = y } or nil

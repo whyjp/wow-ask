@@ -10803,7 +10803,7 @@ def sc_notify_settings():
 
 
 
-# ---------------------------------------------------------------------------- UI 층 순서: 정식 + dev 동시 로드 (Core/ZOrder.lua)
+# ---------------------------------------------------------------------------- UI 층 순서: 정식 + dev 동시 로드 (Core/Core.lua)
 ZGOLD = os.path.join(HERE, "golden", "zorder_single.txt")
 
 
@@ -11063,6 +11063,21 @@ def sc_zorder_dual():
     a.PopupShow(chat_msg(a, ma))
     check("zorder_dual(d): 다른 애드온(dev) 설정 창이 열려 있던 뒤 정식 팝업을 띄우면 정식 팝업이 dev 의 모든 프레임 위",
           z_ranked(m)[-1] == "WowAsk" and min(zkey(m, f) for f in z_subtree(pa.frame)) > max(zkey(m, f) for f in z_group(d)), str(z_ranked(m)))
+    # SetScript("OnMouseDown") 를 쓰는 프레임은 후크가 아니라 그 핸들러가 직접 올린다(mock 은 SetScript 가 후크를 지우는 비관 모델)
+    u.frame.Show(u.frame)
+    pos = {"창 본체": u.frame, "제목 줄": u.closeX._parent, "크기 손잡이": u.grip, "스크롤바 트랙": u.sbTrack, "스크롤바 썸": u.sbThumb,
+           "실행 아이콘": m.g.WowAskLauncher, "답변 팝업 제목 줄": pa.titleBar}
+    missed = []
+    for nm, fr in pos.items():
+        m.mock.Script(du.input, "OnMouseDown", "LeftButton")   # dev 를 맨 위로
+        if z_ranked(m)[-1] != "WowAsk-dev":
+            missed.append(nm + "(dev 올리기)")
+        m.mock.Script(fr, "OnMouseDown", "LeftButton")
+        if z_ranked(m)[-1] != "WowAsk":
+            missed.append(nm)
+        m.mock.Script(fr, "OnMouseUp", "LeftButton")
+        a.DragEnd()
+    check("zorder_dual(c): SetScript 로 OnMouseDown 을 쓰는 프레임 7곳(창 본체, 제목 줄, 크기 손잡이, 스크롤바 트랙·썸, 실행 아이콘, 팝업 제목 줄)도 누르면 정식이 맨 위", not missed, str(missed))
     common("zorder_dual", m)
     check("zorder_dual: dev 쪽 Lua 오류도 없다", not list(d.errors.values()), str(list(d.errors.values())[:3]))
     # (e) 등록부 판이 다르면 덮어쓰지 않고 각자 혼자처럼 동작
