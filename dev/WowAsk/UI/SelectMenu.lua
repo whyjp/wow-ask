@@ -222,6 +222,15 @@ local function newRow(list, i, x, w, left)
     call(t, "SetPoint", "LEFT", b, "LEFT", 4, 0)
     call(t, "Hide")
   end
+  if left then      -- 구독 행 앞의 공급사 아이콘(행 프레임의 그림 칸이라 마우스를 받지 않는다). 단계 행에는 없다
+    local oki, ic = call(b, "CreateTexture", nil, "ARTWORK")
+    if oki and ic then
+      r.icon = ic
+      call(ic, "SetSize", A.ICON_PX or 14, A.ICON_PX or 14)
+      call(ic, "SetPoint", "LEFT", b, "LEFT", 4 + DOT + 4, 0)
+      call(ic, "Hide")
+    end
+  end
   r.text = makeText(b, FONT_SMALL, "text")
   call(r.text, "SetWordWrap", false)
   call(r.text, "SetPoint", "LEFT", b, "LEFT", 4 + DOT + 4, 0)
@@ -242,14 +251,19 @@ local function newRow(list, i, x, w, left)
 end
 
 local function paintRow(r, item, kind)
-  if not item then show(r.frame, false); r.item = nil; return end
+  if not item then show(r.frame, false); show(r.icon, false); r.item = nil; return end
   r.item = item
   show(r.frame, true)
   local alpha = item.enabled and 1 or 0.5
   if kind == "route" then
     paintText(r.text, item.name, "text", alpha)
     paintText(r.right, item.right, item.rightKind, alpha)
-    call(r.text, "SetWidth", item.w or (LEFT_W - 8 - DOT - PCT_W))
+    -- 공급사 아이콘이 보이면 이름 글이 아이콘 폭만큼 밀리고 좁아진다(행 높이·클릭 영역은 그대로)
+    local shown = type(A.PaintRouteIcon) == "function" and A.PaintRouteIcon(r.icon, item.id, alpha)
+    local off = shown and ((A.ICON_PX or 14) + (A.ICON_GAP or 4)) or 0
+    call(r.text, "ClearAllPoints")
+    call(r.text, "SetPoint", "LEFT", r.frame, "LEFT", 4 + DOT + 4 + off, 0)
+    call(r.text, "SetWidth", (item.w or (LEFT_W - 8 - DOT - PCT_W)) - off)
   else
     paintText(r.text, item.label, "text", alpha)
     paintText(r.right, item.model or "", item.applying and "dim" or "dim", alpha)

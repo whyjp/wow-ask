@@ -11372,6 +11372,180 @@ def sc_badge_dual():
     common("badge_dual", m)
 
 
+def req(m, x, y):
+    """Lua 값 동일성(rawequal): 위젯은 파이썬 쪽 래퍼가 달라 == 나 is 로는 같은 객체를 못 알아본다."""
+    return bool(m.lua.globals().rawequal(x, y))
+
+
+def vicon_tex(m, tex):
+    """사용량 줄·팝업 행의 아이콘 텍스처가 보이는가 (보임, 파일 이름 끝, RGBA 앞 4개)."""
+    vc = tex._vc
+    return (tex._shown is True, U(tex._texture).rsplit("\\", 1)[-1] if tex._texture else None, tuple(round(vc[i], 3) for i in range(1, 5)) if vc else None)
+
+
+def sc_vendor_icon():
+    print("[vendor_icon] 공급사 아이콘: 사용량 줄(경로별 텍스처·색, 모르는 경로 숨김, 글 시작 이동, 마우스 통과, 최소 폭, 읽기 실패, 흐림, 투명 모드, 영어, 배율)·선택 팝업 행·두 애드온 동시 로드")
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("vicon", be)
+    boot(m)
+    m.slash("")
+    a, u = A(m), A(m).ui
+    now = int(a.Epoch())
+    K = u.kit
+    C = K.C
+    PX, GAP = int(a.ICON_PX), int(a.ICON_GAP)
+    OFF = PX + GAP
+    svc = SelSvc(now)
+    be.sel = svc
+
+    def note(**over):
+        a.NoteUsage(to_lua(m, usage_rec(now, **over)))
+        a.RefreshUsage()
+
+    def tx():
+        return u.usageText._points[4]
+
+    # --- 경로별 텍스처와 색
+    rgb = {"claude": (0.851, 0.467, 0.341), "gemini": (0.192, 0.525, 1)}
+    text_rgb = tuple(C.text[i] for i in (1, 2, 3))
+    cases = [("claude.cli", "claude", rgb["claude"]), ("claude.oauth", "claude", rgb["claude"]), ("codex.cli", "openai", text_rgb),
+             ("openai.siwc", "openai", text_rgb), ("gemini.agy", "gemini", rgb["gemini"])]
+    for route, vendor, col in cases:
+        note(route=route, provider={"claude": "Claude", "openai": "OpenAI", "gemini": "Gemini"}[vendor])
+        shown, name, vc = vicon_tex(m, u.usageIcon)
+        check(f"vicon: {route} -> 아이콘 wask-vendor-{vendor}, 보임", shown and name == f"wask-vendor-{vendor}", str((shown, name)))
+        check(f"vicon: {route} 색 = {vendor} 색(알파 1)", vc is not None and all(abs(vc[i] - round(col[i], 3)) < 0.002 for i in range(3)) and vc[3] == 1, str(vc))
+    note(route="claude.cli")
+    ic = u.usageIcon
+    check("vicon: 경로는 애드온 폴더 아래 Media(Interface\\AddOns\\WowAsk\\Media\\wask-vendor-claude)", U(ic._texture) == "Interface\\AddOns\\WowAsk\\Media\\wask-vendor-claude", U(ic._texture))
+    check("vicon: 아이콘은 글자 높이에 맞춘 정사각(14), 줄 왼쪽 끝 정렬", (ic._w, ic._h) == (PX, PX) and PX == 14 and req(m, ic._points[2], u.usageRow) and ic._points[4] == 0, str((ic._w, ic._h, ic._points and ic._points[4])))
+    g = u.usageGeom
+    check("vicon: 글 시작이 아이콘 폭 + 간격(18)만큼 이동(geom.textX, 글 칸 앵커), 아이콘 칸은 geom 에 기록", g.textX == OFF and tx() == OFF and g.iconX == 0 and g.iconW == PX, str((g.textX, tx(), g.iconX, g.iconW)))
+
+    # --- 마우스 통과: 아이콘은 줄의 그림 칸(Texture)이고 새 자식 프레임이 없다. 트리거가 아이콘까지 덮는다(아이콘 클릭도 팝업)
+    kids = [f for f in lua_list(m.mock.frames) if req(m, f._parent, u.usageRow)]
+    check("vicon(마우스): 아이콘은 Texture 이고 사용량 줄의 자식 프레임은 선택 트리거 하나뿐(마우스를 가로막는 프레임 없음)", ic._type == "Texture" and len(kids) == 1 and req(m, kids[0], u.selTrigger), str(len(kids)))
+    tr = u.selTrigger
+    tw = u.usageText.GetStringWidth(u.usageText)
+    check("vicon(마우스): 트리거는 줄 왼쪽 끝(0)에서 시작해 아이콘 + 글 + 화살표를 덮는다(클릭 영역에 아이콘 포함)", tr._point[4] == 0 and tr._w >= OFF + tw and tr._w <= g.barX and tr._h == K.ROW_USAGE, str((tr._point and tr._point[4], tr._w, OFF + tw, g.barX)))
+    check("vicon(마우스): 화살표는 이름 글 오른쪽(아이콘 폭만큼 밀림), 트리거 안", u.selArrow._points[4] >= OFF + tw and u.selArrow._points[4] < tr._w, str((u.selArrow._points[4], OFF + tw, tr._w)))
+    tr._scripts.OnEnter(tr)
+    check("vicon(툴팁): 트리거 툴팁·줄 툴팁 동작 유지", sel_tip(m)[0] == "text:다음 질문에 쓰일 구독·모델입니다. 눌러서 바꿉니다", str(sel_tip(m)[:1]))
+    tr._scripts.OnLeave(tr)
+    u.usageRow._scripts.OnEnter(u.usageRow)
+    check("vicon(툴팁): 줄 툴팁 `구독 사용량` 유지", sel_tip(m)[0] == "text:구독 사용량")
+    u.usageRow._scripts.OnLeave(u.usageRow)
+
+    # --- 모르는 경로·경로 없음·이름 없음은 숨기고 글 위치 원래대로
+    for label, over in (("모르는 경로", dict(route="zzz.cli")), ("경로 없음", dict(route=None)), ("비슷한 경로(claude.xyz)", dict(route="claude.xyz")), ("대소문자 다른 경로", dict(route="Claude.cli")),
+                        ("이름 없음", dict(provider=None, model=None, tier_label=None))):
+        note(route="claude.cli")          # 먼저 아이콘이 보이는 상태에서 시작해 숨겨지는지 본다
+        note(**over)
+        check(f"vicon: {label} -> 아이콘 숨김, 글 시작 0 (geom.iconX 없음)", u.usageIcon._shown is False and u.usageGeom.textX == 0 and tx() == 0 and u.usageGeom.iconX is None, str((u.usageIcon._shown, u.usageGeom.textX)))
+    note(route="claude.cli")
+    check("vicon: 다시 아는 경로가 오면 아이콘이 돌아오고 글이 밀린다", u.usageIcon._shown is True and tx() == OFF)
+    # 값이 없는 상태(사용량 정보 없음)와 한도 도달에서도 같은 규칙
+    note(state="unsupported", pct=None, windows=None, as_of=None, source="none")
+    g = u.usageGeom
+    check("vicon(없음): 사용량 정보 없음 줄 — 아이콘 + 글 + 안내가 겹치지 않고(안내 시작 = 글 시작 + 글 폭 + 6) 줄 안", u.usageIcon._shown is True and g.textX == OFF and g.noteX == OFF + g.textW + 6 and g.noteX + g.noteW <= g.w + 1, str((g.textX, g.textW, g.noteX, g.noteW, g.w)))
+    check("vicon(없음): 트리거가 아이콘부터 안내 문구 끝까지 덮는다", u.selTrigger._point[4] == 0 and u.selTrigger._w >= g.noteX + g.noteW, str((u.selTrigger._w, g.noteX + g.noteW)))
+    note(pct=100, level=None, windows=[{"id": "5h", "label": "5시간", "pct": 100, "status": "full", "resets": now + 5400}])
+    g = u.usageGeom
+    check("vicon(한도): 한도 도달 줄 — 글이 아이콘 뒤에서 시작하고 안내 문구와 겹치지 않는다", u.usageIcon._shown is True and g.textX == OFF and g.textX + g.textW <= g.noteX and g.noteX + g.noteW <= g.w, str({k: g[k] for k in ("textX", "textW", "noteX", "noteW", "w")}))
+    check("vicon(한도): 글자 폭이 칸 안", u.usageText.GetStringWidth(u.usageText) <= g.textW, str((u.usageText.GetStringWidth(u.usageText), g.textW)))
+
+    # --- 최소 폭(640)과 긴 이름: 잘리거나 겹치지 않는다. 배율이 큰 창도 같다
+    note(model="Claude Opus 5.5 Extended Thinking Preview", effort_label="아주아주긴추론단계이름")
+    for w, h, label in ((a.MIN_W, a.MIN_H, "최소 폭 640"), (2400, 1380, "큰 창")):
+        u.frame.SetSize(u.frame, w, h)
+        a.RefreshUsage()
+        g = u.usageGeom
+        check(f"vicon({label}): 아이콘 + 글 + 막대 + 퍼센트가 겹치지 않고 줄 안(아이콘 폭 + 글 칸 <= 막대 시작)", g.iconW == PX and g.textX + g.textW <= g.barX and g.barX + g.barW <= g.pctX and g.pctX + g.pctW <= g.w, str({k: g[k] for k in ("iconW", "textX", "textW", "barX", "pctX", "w")}))
+        check(f"vicon({label}): 글자 폭이 칸 안, 트리거가 막대를 가리지 않는다", u.usageText.GetStringWidth(u.usageText) <= g.textW and u.selTrigger._w <= g.barX, str((u.usageText.GetStringWidth(u.usageText), g.textW, u.selTrigger._w, g.barX)))
+    u.frame.SetSize(u.frame, a.WIN_W, a.WIN_H)
+    note()
+
+    # --- 읽기 실패: 흰 네모로 두지 않고 숨긴다
+    m.lua.execute(L('MOCK.missingTextures["Interface\\\\AddOns\\\\WowAsk\\\\Media\\\\wask-vendor-claude"] = true'))
+    a.RefreshUsage()
+    check("vicon: 텍스처를 못 읽으면 아이콘을 숨기고 글 위치를 원래대로(흰 네모 없음)", u.usageIcon._shown is False and tx() == 0 and u.usageGeom.iconX is None and U(u.usageIcon._texture) != "Interface\\Buttons\\WHITE8X8", str((u.usageIcon._shown, tx())))
+    m.lua.execute(L('MOCK.missingTextures = {}'))
+    a.RefreshUsage()
+    check("vicon: 파일을 다시 읽을 수 있게 되면 아이콘이 돌아온다", u.usageIcon._shown is True and tx() == OFF)
+
+    # --- 흐림(오래된 값)은 아이콘에도(색 알파 .55), 신선하면 1
+    note(source="command", as_of=now - 1200)
+    check("vicon: 오래된 값이면 아이콘도 흐리게(알파 .55)", vicon_tex(m, u.usageIcon)[2][3] == 0.55, str(vicon_tex(m, u.usageIcon)))
+    note()
+    check("vicon: 신선하면 알파 1", vicon_tex(m, u.usageIcon)[2][3] == 1)
+
+    # --- 영어, 투명 모드
+    m.slash("lang en")
+    a.RefreshUsage()
+    check("vicon(en): 영어에서도 아이콘이 같고 글 시작이 밀려 있다(문구는 아이콘과 무관)", u.usageIcon._shown is True and tx() == OFF and text(u.usageText).startswith("Claude / Claude Haiku 5.5"), text(u.usageText))
+    m.slash("lang ko")
+    m.slash("ghost")
+    m.advance(0.3)
+    check("vicon(ghost): 투명 모드에서는 줄과 함께 사라진다(아이콘은 줄의 그림 칸)", u.usageRow._shown is False)
+    m.slash("ghost")
+    m.advance(0.3)
+    a.RefreshUsage()
+    check("vicon(ghost): 해제하면 아이콘과 글 위치가 돌아온다", u.usageRow._shown is True and u.usageIcon._shown is True and tx() == OFF)
+
+    # --- 선택 팝업: 구독 행 앞에 같은 아이콘, 단계 행에는 없음, 행 크기·클릭 영역·팝업 크기 불변
+    note()
+    sel_open(m)
+    md = sel_model(m)
+    rows = [u.selRows[i + 1] for i in range(len(md["rows"]))]
+    want = {"claude.cli": "wask-vendor-claude", "gemini.agy": "wask-vendor-gemini", "codex.cli": "wask-vendor-openai"}
+    check("vicon(팝업): 구독 행마다 아이콘(Claude/Gemini/Codex=OpenAI)이 보이고 경로 순서대로", [vicon_tex(m, r.icon)[1] for r in rows] == [want[r_["id"]] for r_ in md["rows"]] and all(r.icon._shown is True for r in rows), str([vicon_tex(m, r.icon) for r in rows]))
+    rw = 170 - 6
+    check("vicon(팝업): 행 프레임 크기(클릭 영역)는 그대로(폭 164, 높이 22), 아이콘은 Texture", all((r.frame._w, r.frame._h) == (rw, 22) and r.icon._type == "Texture" and (r.icon._w, r.icon._h) == (PX, PX) for r in rows), str([(r.frame._w, r.frame._h) for r in rows]))
+    check("vicon(팝업): 이름 글이 아이콘 폭(18)만큼 밀리고 그만큼 좁아진다(점 4+6+4 + 18)", all(r.text._points[4] == 4 + 6 + 4 + OFF and r.text._w == 170 - 6 - 8 - 6 - 64 - OFF for r in rows), str([(r.text._points[4], r.text._w) for r in rows]))
+    check("vicon(팝업): 이름 글이 칸에 들어간다(글자 폭 <= 칸)", all(r.text.GetStringWidth(r.text) <= r.text._w for r in rows), str([(r.text.GetStringWidth(r.text), r.text._w) for r in rows]))
+    check("vicon(팝업): 아이콘은 행의 점(활성 표시)과 이름 글 사이", all(r.icon._points[4] == 4 + 6 + 4 for r in rows))
+    tiers = [u.selTiers[i + 1] for i in range(len(md["tiers"]))]
+    check("vicon(팝업): 모델 단계 행에는 아이콘이 없다", all(getattr(r, "icon", None) is None for r in tiers) and len(tiers) > 0)
+    check("vicon(팝업): 팝업 크기는 그대로(380 폭)", u.selPop._w == 380, str(u.selPop._w))
+    dis = [r for r, r_ in zip(rows, md["rows"]) if not r_["enabled"]]
+    check("vicon(팝업): 꺼진 행(안내 필요)의 아이콘은 반투명(알파 .5)", dis and all(vicon_tex(m, r.icon)[2][3] == 0.5 for r in dis), str([vicon_tex(m, r.icon) for r in dis]))
+    # 모르는 경로 행: 아이콘 숨김, 글 위치 원래대로
+    rec = dict(status="sel", v=1, t=now, op="get", rev=40, route="claude.cli", tier="light",
+               routes=[{"id": "claude.cli", "name": "Claude", "ok": True, "pct": 5, "tier": "light", "tiers": [{"id": "default", "m": "A"}]},
+                       {"id": "future.cli", "name": "Future", "ok": True, "pct": 5, "tier": "default", "tiers": [{"id": "default", "m": "B"}]}])
+    a.NoteSel(to_lua(m, rec))
+    a.RefreshSelectMenu()
+    r1, r2 = u.selRows[1], u.selRows[2]
+    check("vicon(팝업): 모르는 경로 행은 아이콘을 숨기고 글이 원래 자리(14)에서 시작, 아는 행은 그대로", r1.icon._shown is True and r2.icon._shown is False and r2.text._points[4] == 14 and r2.text._w == 170 - 6 - 8 - 6 - 64, str((r2.icon._shown, r2.text._points[4], r2.text._w)))
+    check("vicon(팝업): 목록이 줄어 남는 행 틀의 아이콘도 숨긴다(재사용 행 잔상 없음)", u.selRows[3] is None or u.selRows[3].icon._shown is False)
+    a.CloseSelectMenu()
+    common("vicon", m)
+
+    # --- 라이선스 항목(vendor-logos): 게임 안 표시를 현재 상태로 적었고 영어 항목이 모두 있다
+    ent = next(e for e in json.load(open(LIC_JSON, encoding="utf-8"))["entries"] if e["id"] == "vendor-logos")
+    en = m.to_py(a.EN)
+    check("vicon(라이선스): vendor-logos 의 use·tip 이 게임 사용량 줄과 모델 선택 팝업을 말한다(한국어)", "사용량 줄" in ent["use"] and "모델 선택 팝업" in ent["use"] and "사용량 줄과 모델 선택 팝업" in ent["tip"] and "제휴하지 않았습니다" in ent["tip"], ent["use"])
+    miss = [k for k in ("name", "use", "license", "cond", "tip") if not en.get(ent[k]) or en[ent[k]] == ent[k]]
+    check("vicon(라이선스): vendor-logos 의 이름·use·license·cond·tip 영어 항목이 모두 있다", not miss, str(miss))
+    check("vicon(라이선스): 영어 tip 도 상표·제휴 아님 고지를 담는다", "trademark" in en[ent["tip"]] and "not affiliated" in en[ent["tip"]], en.get(ent["tip"], "")[:80])
+
+    # --- 두 애드온 동시 로드: 각자 자기 폴더의 텍스처, 층(묶음·SPAN) 유지
+    md2 = dual_mock("vicon_dual")
+    a2, d2 = A(md2), zd(md2)
+    md2.slash("")
+    dev_slash(md2)
+    now2 = int(a2.Epoch())
+    a2.NoteUsage(to_lua(md2, usage_rec(now2, route="claude.cli")))
+    d2.NoteUsage(to_lua(md2, usage_rec(now2, route="gemini.agy", provider="Gemini")))
+    a2.RefreshUsage(); d2.RefreshUsage()
+    check("vicon_dual: 정식은 자기 폴더의 claude 아이콘, dev 는 자기 폴더의 gemini 아이콘(서로 다른 텍스처 객체)",
+          U(a2.ui.usageIcon._texture) == "Interface\\AddOns\\WowAsk\\Media\\wask-vendor-claude" and U(d2.ui.usageIcon._texture) == "Interface\\AddOns\\WowAsk-dev\\Media\\wask-vendor-gemini"
+          and not req(md2, a2.ui.usageIcon, d2.ui.usageIcon), str((U(a2.ui.usageIcon._texture), U(d2.ui.usageIcon._texture))))
+    ok, why = z_bundles_ok(md2)
+    check("vicon_dual: 묶음 순서·안쪽 순서·SPAN 유지(아이콘은 새 프레임이 아니다)", ok and not z_group_errors(md2, a2) and not z_group_errors(md2, d2) and all(z_span_of(md2, x)[1][1] - z_span_of(md2, x)[0][1] < x.Z_SPAN for x in (a2, d2)), why)
+    common("vicon_dual", md2)
+
+
 def zorder_single_flows():
     """하나만 로드했을 때의 (종류, strata, level) 목록: 메인 창+설정+퀘스트 고르기+확인 팝업, 닫은 뒤 답변 팝업. 골든 = 이 도구 도입 전 코드의 값."""
     out = {}
@@ -11684,7 +11858,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("notify_settings", sc_notify_settings), ("badge", sc_badge), ("badge_dual", sc_badge_dual), ("onboard", sc_onboard)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("notify_settings", sc_notify_settings), ("badge", sc_badge), ("badge_dual", sc_badge_dual), ("vendor_icon", sc_vendor_icon), ("onboard", sc_onboard)]
 
 
 def main():

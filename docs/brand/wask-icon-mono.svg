@@ -3,10 +3,10 @@
   <defs>
     <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
       <rect width="256" height="256" fill="#fff"/>
-      <path d="M48 98L86 178L128 126L170 178L208 98" fill="none" stroke="#000" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M111 52A17 17 0 1 1 141.02 62.93L128 80" fill="none" stroke="#000" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="128" cy="96" r="7.5" fill="#000"/>
+      <path d="M38 102H77L71 111L96 158L121 120H135L160 158L185 111L179 102H218L207 112L171 180H154L128 142L102 180H85L49 112Z" fill="#000"/>
+      <path d="M106 67C106 50 116 42 129 42C143 42 152 50 152 61C152 72 145 77 137 83C134 85 133 88 133 92H122C122 84 125 80 131 75C137 70 140 67 140 61C140 54 136 51 129 51C122 51 118 55 118 65L116 68H106Z" fill="#000"/>
+      <circle cx="127.5" cy="105" r="8.2" fill="#000"/>
     </mask>
   </defs>
-  <path d="M64 16H192A48 48 0 0 1 240 64V160A48 48 0 0 1 192 208H112L50 243L64 208A48 48 0 0 1 16 160V64A48 48 0 0 1 64 16Z" fill="#000" stroke="#000" stroke-width="8" stroke-linejoin="round" mask="url(#cut)"/>
+  <path d="M68 20H188C202 20 212 24 218 30L226 38C232 44 236 54 236 68V154C236 168 232 178 226 184L218 192C212 198 202 202 188 202H113L58 238L71 202H68C54 202 44 198 38 192L30 184C24 178 20 168 20 154V68C20 54 24 44 30 38L38 30C44 24 54 20 68 20Z" fill="#000" stroke="#000" stroke-width="4" stroke-linejoin="round" mask="url(#cut)"/>
 </svg>

@@ -1,6 +1,6 @@
 # 브랜딩 (와스크 / 와우 애스크 / Wask / Wow Ask)
 
-제품명은 **와스크(WASK)**. 아이콘은 말풍선(질문) 모양 배경에 금색 **W** 와 윗봉우리 위 **?** 를 얹은 것이다. 직접 그린 도형이며 Blizzard 의 로고, 에셋, 글꼴, 상징을 쓰지 않는다.
+제품명은 **와스크(WASK)**. 아이콘은 범용 중세 금속 리벳·스크롤 테두리의 방패형 말풍선(질문) 배경에 입체 패싯 **W** 와 윗봉우리 위 **?** 를 얹은 헤럴딕 방패 말풍선(C안)이다. 직접 제작한 도형이며 Blizzard 의 로고, 에셋, 문장, 글꼴, 상징을 쓰지 않는다.
 
 ## 이름 표
 | 표기 | 쓰는 곳 |
@@ -21,9 +21,11 @@ GitHub 저장소 설명 문구 초안(제안만, 실제 변경은 하지 않았�
 | `wask-icon.svg` | 마스터(정사각 viewBox 256, 컬러) |
 | `wask-icon-mono.svg` | 단색(검정, W 와 ? 는 투명으로 뚫림). 인쇄, 한 색 배경 |
 | `wask-logo.svg`, `wask-logo.png` | 가로 워드마크: 아이콘 + `Wask`(글자는 직접 그린 path, 글꼴 의존 없음) |
-| `wask-icon-512.png` | 래스터 마스터 |
+| `wask-icon-512.png` | 래스터 마스터(얼라이언스 512x512 투명 PNG. `.ico`, 게임 `.tga`, `wask-logo.png` 생성 원천) |
+| `wask-icon-horde-512.png` | 호드 변형 래스터 마스터(512x512 투명 PNG, 오그리마 불꽃 팔레트) |
 | `../../dev/WowAsk/Media/wask-icon.tga` (64x64), `wask-icon-128.tga` | 게임 텍스처(32비트 비압축 TGA, 알파, 하단 원점) |
 | `../../dev/WowAsk/Media/wask-badge.tga` (32x32) | 실행 아이콘 미확인 답변 배지의 흰 원(32비트 비압축 TGA, 알파 가장자리). 게임에서 `SetVertexColor` 로 붉게 칠한다. 색 없는 도형이라 진영·종족 변형이 없다. `make_icons.py` 의 `badge_tga_bytes()`(표준 라이브러리만) 가 만든다 |
+| `../../dev/WowAsk/Media/wask-vendor-claude.tga`, `wask-vendor-openai.tga`, `wask-vendor-gemini.tga` (32x32) | 게임 안 사용량 줄과 모델 선택 팝업의 공급사 아이콘(32비트 비압축 TGA). 대시보드의 `logo-*.svg`(lobe-icons, MIT, NOTICE.md "공급사 로고")의 첫 도형을 `make_icons.py` 가 SVG path 에서 직접 채워(표준 라이브러리만, Pillow·브라우저 불필요) 흰 실루엣 + 알파로 만든다. 색은 게임에서 `SetVertexColor` 로 입힌다(Claude `#D97757`, Gemini `#3186FF`, OpenAI 는 원본이 검정이라 글자색). 각 로고는 해당 공급사의 상표이고 와스크는 제휴하지 않았다 |
 | `wask-icon-horde.svg` | 호드 변형 마스터(같은 도형, 색만 다름. 아래 "호드 변형") |
 | `../../tools/wowf_ask/dashboard/wask-icon.svg`, `wask-icon-horde.svg` | 대시보드 파비콘/헤더(마스터 사본, 진영 색에 따라 바뀜) |
 

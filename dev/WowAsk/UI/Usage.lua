@@ -1,6 +1,7 @@
 -- WowAsk UI/Usage: 구독 사용량 한 줄 (입력 줄 아래, 상태 줄 위). 계약: docs/11 46절, 설계: docs/36h 6절.
 -- 서비스가 끝난 레코드(ok/error)에 얹는 `usage` 필드를 A.NoteUsage 가 검증해 받고(S.usage, WowAskDB.usageLast), 줄이 읽어 그린다.
 -- 줄 모양: `제공자 / 모델 / 추론단계 / [막대] NN%`. 값이 없으면 막대 없이 회색 `사용량 정보 없음`.
+-- 줄 맨 앞에는 경로의 공급사 아이콘(Media/wask-vendor-*.tga, 흰 실루엣을 공급사 색으로 칠함)이 붙는다. 모르는 경로·경로 없음·읽기 실패면 아이콘 없이 글이 맨 앞에서 시작한다.
 -- 이 파일은 TOC 에 새로 추가된 파일이라 /reload 만으로는 로드되지 않는다(클라이언트 재시작). 없으면 창은 그대로 만들어지고 이 줄만 빠진다(UI/Window.lua usageCall).
 local _, A = ...
 local S = A.state
@@ -148,6 +149,7 @@ end
 function A.UsageView(u, now)
   local v = { hasBar = false, dim = false }
   if not u then v.note = "none"; return v end
+  v.route = u.route
   v.provider = u.provider
   v.model = u.model or word(u.tier_label, "tier")
   v.effort = word(u.effort_label, "effort") or "—"
@@ -251,6 +253,33 @@ local function levelColor(level) return (LEVEL_COLOR[level] or LEVEL_COLOR.ok)()
 
 local function setColor(fs, c) if fs and c then call(fs, "SetTextColor", c[1], c[2], c[3]) end end
 
+-- 공급사 아이콘: 경로 id -> 공급사(정확히 맞는 id 만). 색은 TGA 가 흰 실루엣이라 게임에서 입힌다: Claude/Gemini 는 로고 공식 색, OpenAI 는 원본이 검정이라 어두운 면에서 보이게 글자색.
+A.ICON_PX, A.ICON_GAP = 14, 4                 -- 아이콘 한 변(글자 높이 13 에 맞춤), 아이콘과 글 사이
+local ROUTE_VENDOR = { ["claude.cli"] = "claude", ["claude.oauth"] = "claude", ["codex.cli"] = "openai", ["openai.siwc"] = "openai", ["gemini.agy"] = "gemini" }
+local VENDOR_RGB = { claude = { 0.851, 0.467, 0.341 }, gemini = { 0.192, 0.525, 1 } }   -- #D97757, #3186FF
+-- { tex, rgb } 또는 nil(모르는 경로)
+function A.RouteIcon(route)
+  local v = type(route) == "string" and ROUTE_VENDOR[route] or nil
+  if not v then return nil end
+  return { tex = A.ADDON_PATH .. "Media\\wask-vendor-" .. v, rgb = VENDOR_RGB[v] or col("text", { 1, 1, 1 }) }
+end
+
+-- 텍스처 t 에 경로의 공급사 아이콘을 칠하고 보인다(alpha 는 흐림). 모르는 경로이거나 텍스처를 못 읽으면 숨기고 false(흰 네모 폴백 없음)
+function A.PaintRouteIcon(t, route, alpha)
+  if not t then return false end
+  local ic = A.RouteIcon(route)
+  if ic then
+    local ok, res = call(t, "SetTexture", ic.tex)
+    if ok and res ~= false then
+      call(t, "SetVertexColor", ic.rgb[1], ic.rgb[2], ic.rgb[3], alpha or 1)
+      show(t, true)
+      return true
+    end
+  end
+  show(t, false)
+  return false
+end
+
 local function tex(row)
   local ok, t = call(row, "CreateTexture", nil, "ARTWORK")
   if not ok or not t then return nil end
@@ -270,6 +299,13 @@ function A.BuildUsage(f)
   U.usageWarn = makeText(row, FONT_SMALL)
   for _, fs in ipairs({ U.usageText, U.usageNote, U.usagePct, U.usageWarn }) do call(fs, "SetWordWrap", false) end
   U.usageBg, U.usageFill = tex(row), tex(row)
+  local oki, icon = call(row, "CreateTexture", nil, "ARTWORK")    -- 줄의 그림 칸이라 마우스를 받지 않는다(클릭은 줄·트리거가 그대로 받는다)
+  if oki and icon then
+    U.usageIcon = icon
+    call(icon, "SetSize", A.ICON_PX, A.ICON_PX)
+    call(icon, "SetPoint", "LEFT", row, "LEFT", 0, 0)
+    call(icon, "Hide")
+  end
   call(row, "SetScript", "OnEnter", function(self) A.UsageTip(self) end)
   call(row, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
   call(row, "Hide")
@@ -358,6 +394,11 @@ function A.RefreshUsage()
   call(U.usagePct, "SetAlpha", alpha)
   call(U.usageWarn, "SetAlpha", alpha)
   setColor(U.usageText, col("text", { 1, 1, 1 }))
+  -- 공급사 아이콘: 이름이 있고 아는 경로일 때만. 보이면 글 시작이 아이콘 폭만큼 밀린다
+  local iconOff = 0
+  if (v.provider or v.model) ~= nil and A.PaintRouteIcon(U.usageIcon, v.route, alpha) then iconOff = A.ICON_PX + A.ICON_GAP
+  else show(U.usageIcon, false) end
+  geom.iconX, geom.iconW = iconOff > 0 and 0 or nil, iconOff > 0 and A.ICON_PX or nil
   if v.hasBar and v.limit then
     -- 한도 도달: 막대와 퍼센트 대신 위험 색 문구를 막대 자리(오른쪽)에 둔다. 폭이 모자라면 글자를 줄이고, 이름 글은 남는 칸에 맞춘다.
     show(U.usageBg, false); show(U.usageFill, false); show(U.usagePct, false); show(U.usageWarn, false)
@@ -371,10 +412,10 @@ function A.RefreshUsage()
     end
     local noteW = math.ceil(textWidth(U.usageNote)) + 1
     local noteX = avail - noteW
-    local text = fitIdentity(U.usageText, v, math.max(0, noteX - 10 - reserve), "")
+    local text = fitIdentity(U.usageText, v, math.max(0, noteX - 10 - reserve - iconOff), "")
     call(U.usageText, "SetText", text)
-    geom.textX, geom.textW, geom.text = 0, math.max(1, noteX - 10), text
-    place(U.usageText, 0, 0, geom.textW)
+    geom.textX, geom.textW, geom.text = iconOff, math.max(1, noteX - 10 - iconOff), text
+    place(U.usageText, iconOff, 0, geom.textW)
     geom.noteX, geom.noteW = noteX, noteW
     place(U.usageNote, noteX, 0, noteW)
     setColor(U.usageNote, levelColor("danger"))
@@ -385,9 +426,9 @@ function A.RefreshUsage()
     local warnW = v.warn and WARN_W or 0
     local rightW = BAR_W + GAP + PCT_W + warnW
     local rightX = avail - rightW
-    local text = fitIdentity(U.usageText, v, math.max(0, rightX - 10 - reserve), "")
-    geom.textX, geom.textW = 0, math.max(1, rightX - 10)
-    place(U.usageText, 0, 0, geom.textW)
+    local text = fitIdentity(U.usageText, v, math.max(0, rightX - 10 - reserve - iconOff), "")
+    geom.textX, geom.textW = iconOff, math.max(1, rightX - 10 - iconOff)
+    place(U.usageText, iconOff, 0, geom.textW)
     call(U.usageText, "SetText", text)
     geom.barX, geom.barW, geom.pctX, geom.pctW = rightX, BAR_W, rightX + BAR_W + GAP, PCT_W
     local c = levelColor(v.level)
@@ -425,13 +466,13 @@ function A.RefreshUsage()
     local text, textW = "", 0
     call(U.usageText, "SetText", "")
     if hasId then
-      text = fitIdentity(U.usageText, v, math.max(0, avail - noteW - 10 - reserve), " /")
+      text = fitIdentity(U.usageText, v, math.max(0, avail - noteW - 10 - reserve - iconOff), " /")
       call(U.usageText, "SetText", text .. " /")
       textW = textWidth(U.usageText)
     end
-    geom.textX, geom.textW = 0, math.ceil(textW) + 1
-    place(U.usageText, 0, 0, geom.textW)
-    local noteX = hasId and (geom.textW + 6) or 0
+    geom.textX, geom.textW = iconOff, math.ceil(textW) + 1
+    place(U.usageText, iconOff, 0, geom.textW)
+    local noteX = hasId and (iconOff + geom.textW + 6) or 0
     geom.noteX, geom.noteW = noteX, math.min(avail - noteX, math.ceil(noteW) + 1)
     place(U.usageNote, noteX, 0, geom.noteW)
     setColor(U.usageNote, col("dim", { 0.7, 0.7, 0.75 }))
@@ -443,7 +484,7 @@ function A.RefreshUsage()
   show(row, true)
   -- 구독·모델 선택 트리거: 이름 글(막대 없는 줄은 안내 문구까지) 위에 투명 버튼과 오른쪽 화살표. 막대·퍼센트 쪽 툴팁은 줄이 그대로 맡는다
   if reserve > 0 and type(A.PlaceSelectTrigger) == "function" then
-    local cluster = geom.noteW and not geom.limit and not v.hasBar and (geom.noteX + geom.noteW) or math.ceil(textWidth(U.usageText))
+    local cluster = geom.noteW and not geom.limit and not v.hasBar and (geom.noteX + geom.noteW) or (iconOff + math.ceil(textWidth(U.usageText)))
     local okp, err = pcall(A.PlaceSelectTrigger, row, 0, math.min(cluster, math.max(1, avail - reserve - (v.hasBar and (BAR_W + GAP + PCT_W) or 0))))
     if not okp then A.ReportError(err) end
   end
