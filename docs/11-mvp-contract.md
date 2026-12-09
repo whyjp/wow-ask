@@ -1946,7 +1946,7 @@ WowAskSlotData["005"] = {
 - 응답은 `get` 때 활성 구독의 사용량 수집을 백그라운드로 시작한다(`UsageHub.refresh_async`, 최소 간격이 그대로 적용된다). `set` 성공 뒤에는 새 활성 구독의 수집을 시작하고 모델 목록은 백그라운드로 받는다(프레임 읽기 스레드가 기다리지 않는다).
 
 ### 47.3 `set` 처리와 거부 코드(`why`)
-순서: ① `rt` 가 목록에 있는 구독이고 `tr` 가 있으면 단계 id 인가(`invalid`) → ①' **`tr` 가 있고 그 구독의 기억된 단계와 다른가**(`tier_locked`, 설정을 쓰지 않는다) → ② **연동 상태가 연결됨인가**(`routes.LINKED_STATES`, 아니면 `not_linked`. Gate 는 연동 상태를 보지 않으므로 게임 채널은 서비스가 직접 강제한다) → ③ 모델 인자가 필수인 경로가 단계를 풀 수 있는가(`model_unresolved`) → ④ `ConnectRuntime.select(rt, None, rev, None, refresh=False)`(단계 None = 그 구독의 기억된 단계 그대로, 새 경로로 바꿔도 두 구독의 기억된 단계는 그대로). `rev` 충돌은 한 번 다시 읽어 재시도하고 또 충돌이면 `busy`.
+순서: ① `rt` 가 목록에 있는 구독이고 `tr` 가 있으면 단계 id 인가(`invalid`) → ② **연동 상태가 연결됨인가**(`routes.LINKED_STATES`, 아니면 `not_linked`. Gate 는 연동 상태를 보지 않으므로 게임 채널은 서비스가 직접 강제한다) → ②' **`tr` 가 있고 그 구독의 기억된 단계와 다른가**(`tier_locked`, 설정을 쓰지 않는다) → ③ 모델 인자가 필수인 경로가 단계를 풀 수 있는가(`model_unresolved`) → ④ `ConnectRuntime.select(rt, None, rev, None, refresh=False)`(단계 None = 그 구독의 기억된 단계 그대로, 새 경로로 바꿔도 두 구독의 기억된 단계는 그대로). `rev` 충돌은 한 번 다시 읽어 재시도하고 또 충돌이면 `busy`.
 | 코드 | 의미 |
 |---|---|
 | `invalid` | 모르는 경로·카탈로그 밖 단계·형식 오류 |

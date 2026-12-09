@@ -404,10 +404,10 @@ class SetTest(unittest.TestCase):
         h.t[0] += 0.3
         self.assertEqual(put(h, "codex.cli", n=2)["why"], "rate")             # 거부된 시도도 1초 제한 안에 든다
 
-    def test_tier_locked_comes_before_link_check(self):
-        """단계 변경 시도는 연결 상태와 무관하게 `tier_locked`, 같은 단계 값이면 연결 상태 검사로 넘어간다."""
+    def test_link_check_comes_before_tier_locked(self):
+        """연동이 확인되지 않은 구독은 단계 값과 무관하게 `not_linked`, 확인된 구독에서만 다른 단계 값이 `tier_locked`."""
         rt, h = make(states={"claude.cli": "logged_in", "codex.cli": "expired"})
-        self.assertEqual(put(h, "codex.cli", "high", n=1)["why"], "tier_locked")
+        self.assertEqual(put(h, "codex.cli", "high", n=1)["why"], "not_linked")
         h.t[0] += 5
         self.assertEqual(put(h, "codex.cli", "default", n=2)["why"], "not_linked")
         h.t[0] += 5

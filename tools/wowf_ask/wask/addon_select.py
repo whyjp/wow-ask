@@ -213,11 +213,11 @@ class AddonSelect:
         card = next((c for c in view.get("routes") or [] if c.get("id") == rid), None)
         if card is None:
             return self._reject(sq, WHY_INVALID, rid, view)
+        if not routes.linked((card.get("status") or {}).get("state")):
+            return self._reject(sq, WHY_NOT_LINKED, rid, view)       # Gate 가 보지 않는 연동 상태를 게임 채널은 이 처리기가 강제한다
         stored = card.get("model") if card.get("model") is not None else model_tiers.DEFAULT     # 그 구독의 기억된 단계(없으면 기본 단계)
         if tr is not None and tr != (stored if stored in TIER_IDS else model_tiers.DEFAULT):
             return self._reject(sq, WHY_TIER_LOCKED, rid, view)       # 단계 변경은 게임 채널에서 하지 않는다(대시보드 개발 모드의 일)
-        if not routes.linked((card.get("status") or {}).get("state")):
-            return self._reject(sq, WHY_NOT_LINKED, rid, view)       # Gate 가 보지 않는 연동 상태를 게임 채널은 이 처리기가 강제한다
         if self.rt._unresolved(rid, self.rt._resolution(rid, stored)):
             return self._reject(sq, WHY_MODEL_UNRESOLVED, rid, view)
         why, out = self._apply(rid)
