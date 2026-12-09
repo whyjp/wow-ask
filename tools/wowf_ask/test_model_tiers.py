@@ -654,7 +654,7 @@ class RuntimeTest(unittest.TestCase):
         t = rt.start_background_checks()
         t.join(10)
         self.d.run()
-        self.assertEqual([c[0] for c in self.lister.calls], [CODEX])                              # 차단한 Route 의 CLI 는 부르지 않는다
+        self.assertEqual([c[0] for c in self.lister.calls], [CODEX, "openai.siwc"])               # 차단한 Route(agy)의 CLI 는 부르지 않는다
 
     def test_unavailable_route_is_never_listed(self):
         rt = self.rt()

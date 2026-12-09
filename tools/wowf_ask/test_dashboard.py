@@ -607,7 +607,7 @@ class ProvidersViewTest(unittest.TestCase):
         m.prov_reset("allok")
         rows = m.prov_view()["routes"]
         self.assertTrue(all(r["selectable"] for r in rows if r["status"]["state"] != "unavailable"))
-        self.assertEqual([r["id"] for r in rows if r["status"]["state"] == "unavailable"], ["openai.siwc"])   # 어댑터를 꺼 둔 경로(36g W7 전)
+        self.assertEqual([r["id"] for r in rows if r["status"]["state"] == "unavailable"], [])           # 어댑터가 없는 경로는 목록에서 빠져 있다(claude.oauth)
 
     def test_gate_line_speaks_only_for_policy_refusals(self):
         """안내 줄(gateLine)은 Gate 거부(gate.passed=false)일 때만 보인다. 연동 전 이유는 pickState 의 why 가 말한다."""

@@ -455,7 +455,7 @@ class NoVaultTest(unittest.TestCase):
 
 
 class RouteGateTest(unittest.TestCase):
-    """Route 등록과 어댑터 스위치: `ADAPTERS["openai.siwc"]` 가 False(W7 승인 전 기본)면 선택·로그인·추론 모두 adapter_missing, True 면 일반 규칙."""
+    """Route 등록과 어댑터 스위치: `ADAPTERS["openai.siwc"]` 가 True(W7 확인 뒤 기본)면 일반 규칙, False 면 선택·로그인·추론 모두 adapter_missing."""
 
     def unavailable(self):
         return frozenset(r.id for r in routes.ROUTES if routes.adapter_missing(r.id))
@@ -465,7 +465,7 @@ class RouteGateTest(unittest.TestCase):
         self.assertEqual((r.provider, r.auth, r.notice, r.label), ("openai", "oauth_pkce", "transfer", "OpenAI · ChatGPT 로그인(SIWC)"))
         self.assertEqual(routes.ROUTE_SIG_FILES["openai.siwc"][:4], ("wask/executors/loop.py", "wask/executors/openai_responses.py",
                                                                     "wask/tool_host.py", "wask/connect/oauth/adapters.py"))
-        self.assertIs(routes.ADAPTERS["openai.siwc"], False)             # W7 승인 전 기본
+        self.assertIs(routes.ADAPTERS["openai.siwc"], True)              # W7 확인 뒤 기본
         self.assertEqual(routes.login_kind(r), "browser")
         from wask.connect import runtime
         self.assertTrue(runtime.route_web(r))                            # 실행기 클래스의 caps.web
@@ -474,16 +474,16 @@ class RouteGateTest(unittest.TestCase):
     def test_adapter_switch_matrix(self):
         ack = {"ack": {"transfer": {"openai": {"version": "36d-7.2-1"}}}}
         un = self.unavailable()
-        self.assertIn("openai.siwc", un)
-        self.assertEqual(gate.check_select("openai.siwc", "default", ack, unavailable=un).reason, errors.ADAPTER_MISSING)
-        self.assertEqual(gate.check_login("openai.siwc", ack, unavailable=un).reason, errors.ADAPTER_MISSING)
-        self.assertEqual(gate.check_infer("openai.siwc", ack, unavailable=un).reason, errors.ADAPTER_MISSING)
-        with mock.patch.dict(routes.ADAPTERS, {"openai.siwc": True}):
+        self.assertNotIn("openai.siwc", un)
+        self.assertEqual(gate.check_select("openai.siwc", "default", {}, unavailable=un).reason, "notice_required")
+        self.assertTrue(gate.check_login("openai.siwc", ack, unavailable=un).passed)
+        self.assertTrue(gate.check_infer("openai.siwc", ack, unavailable=un).passed)
+        with mock.patch.dict(routes.ADAPTERS, {"openai.siwc": False}):
             un = self.unavailable()
-            self.assertNotIn("openai.siwc", un)
-            self.assertEqual(gate.check_select("openai.siwc", "default", {}, unavailable=un).reason, "notice_required")
-            self.assertTrue(gate.check_login("openai.siwc", ack, unavailable=un).passed)
-            self.assertTrue(gate.check_infer("openai.siwc", ack, unavailable=un).passed)
+            self.assertIn("openai.siwc", un)
+            self.assertEqual(gate.check_select("openai.siwc", "default", ack, unavailable=un).reason, errors.ADAPTER_MISSING)
+            self.assertEqual(gate.check_login("openai.siwc", ack, unavailable=un).reason, errors.ADAPTER_MISSING)
+            self.assertEqual(gate.check_infer("openai.siwc", ack, unavailable=un).reason, errors.ADAPTER_MISSING)
         self.assertTrue(routes.adapter_missing("claude.oauth"))
 
 

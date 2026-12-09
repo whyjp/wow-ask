@@ -1,7 +1,7 @@
 # 36g. CLI 설치 없는 OAuth 에이전트 방식: 조사 결과와 설계 방향
 
 ## 문서 정보
-- 작성: 2026-12-08, 갱신: 2026-12-09. 상태: **OpenAI 방향 확정. SIWC 경로(`openai.siwc`)는 W1~W5 가 구현돼 있고(브랜치 `feat/siwc`) 실호출 확인(W7) 전이라 `routes.ADAPTERS["openai.siwc"]=False` 로 꺼 두었다(W7 승인 뒤 True 로 바꾼다). Claude 는 공식 `claude` 첫 실행 받기(D2·D4·D6)를 구현(브랜치 `feat/claudefetch`, 5.3·W6). 나머지는 사용자 결정 대기.**
+- 작성: 2026-12-08, 갱신: 2026-12-09. 상태: **OpenAI 방향 확정. SIWC 경로(`openai.siwc`)는 W1~W5 를 구현했고 실호출 확인(W7)을 2026-12-09 에 마쳐 `routes.ADAPTERS["openai.siwc"]=True` 로 켜 두었다(9절 W7 결과). Claude 는 공식 `claude` 첫 실행 받기(D2·D4·D6)를 구현(브랜치 `feat/claudefetch`, 5.3·W6). 나머지는 사용자 결정 대기.**
 - 상위 문서: [36-public-beta-plan](36-public-beta-plan.md). 관련 부록: [36a](36a-harness-executor.md)(하네스·실행기 경계), [36b](36b-login.md)(로그인·자격 증명), [36e](36e-default-login-impl.md)(경로·모델 선택·OAuth 계층 3절), [36f](36f-playground.md)(playground), [33](33-distribution-and-fe-shell.md) 7.1(의존성 추가 기준).
 - 사용자 요구(2026-12-08): claude 외 제공자(codex, agy)는 CLI 설치를 전제하지 않고, 서비스 단일 바이너리 안의 에이전트(SDK 방식: 직접 API 호출과 최소 도구 루프)가 OAuth 로그인만으로 동작하길 기대한다. opencode·hermes·Aside·pi 가 하는 패턴과 같은 방식을 기대한다. claude 는 구독 로그인 제한 권고 때문에 CLI 기반이고, claude 도 Claude Code 클라이언트 모방 OAuth 로 기능 자체는 구현되길 기대한다(36e A-06).
 - 확정된 결정(사용자, 2026-12-08): **OpenAI 는 Sign in with ChatGPT(SIWC) OAuth 직접 호출을 기본 경로로 하고, codex CLI 는 옵션 경로로 내린다.** 순서는 CLI 경로의 도구·웹 호출 보완(`wowweb` 웹 도구, codex MCP 자동 승인, agy 내장 도구 처리)을 확인한 뒤 OAuth 구현을 이어 간다.
@@ -14,7 +14,7 @@
 1. **OpenAI 는 CLI 없이 갈 공식 경로가 있다.** SIWC 는 구독 사용량을 제3자 앱이 쓰게 하는 공식 프로그램이고, 로컬 오픈소스·개인 프로젝트는 별도 승인 없이 동적 등록으로 로그인한다. 사용자 토큰으로 `api.openai.com/v1/responses` 를 직접 부른다. opencode 는 SIWC 를 기본으로 하고 Codex 클라이언트 모방에는 legacy 라벨을 붙였다 `[관찰]`.
 2. **Claude 는 구독 OAuth 모방이 동작은 하지만 조건이 계속 바뀐다.** 서버가 Claude Code 버전 하한과 과금 분류기로 제3자 요청을 가려 토큰당 과금(extra usage)으로 돌릴 수 있다 `[관찰: hermes·pi 소스 주석]`. 약관은 공식 인터페이스 전용으로 읽힌다 `[2차]`. 대안으로 `claude-agent-sdk` 휠에 `claude.exe` 가 동봉돼 있고 Aside 가 같은 바이너리를 쓴다 `[관찰]`.
 3. **Google 은 열린 공식 경로가 없다.** Antigravity 약관은 제3자 소프트웨어 안에서 Antigravity 자격 증명을 쓰는 것을 금지하고 Antigravity CLI 의 헤드리스 사용은 허용한다 `[관찰: 약관 원문]`. pi 는 Google 지원을 제거했고 제3자 OAuth 사용 뒤 계정 정지 보고가 많다 `[2차]`. agy CLI 위임을 유지한다.
-4. **SIWC 경로가 코드에 있다.** Responses 전송·실행기(`executors/openai_responses.py`), OAuth 엔진(`connect/oauth/*`), 인증 공급자(`connect/siwc_auth.py`), Route `openai.siwc`, 모델 목록 규칙이 있고 가짜 서버로만 시험했다. 실제 로그인·호출은 W7 실호출 확인(사용자 승인) 전이다(4·6절).
+4. **SIWC 경로가 코드에 있다.** Responses 전송·실행기(`executors/openai_responses.py`), OAuth 엔진(`connect/oauth/*`), 인증 공급자(`connect/siwc_auth.py`), Route `openai.siwc`, 모델 목록 규칙이 있다. 가짜 서버 시험에 더해 W7 에서 실제 로그인·모델 목록·질의 3개를 확인했다(4·6절, 9절).
 5. **약관 사실의 대부분은 2차 출처다.** 결정 전에 공식 원문을 다시 확인한다(4절, 11절).
 
 ## 1. 참고 구현 4종
@@ -62,7 +62,7 @@
 ## 2. 제공자별 직접 호출 계약
 
 ### 2.1 OpenAI — SIWC `[결정: 기본 경로]`
-공식 문서(SIWC 개발자 문서 "ChatGPT plan usage in open-source apps" 묶음, 2026-12-08 열람) 기준이다 `[관찰: 공식 문서]`. 실제 서버로는 확인하지 않았다(W7 전).
+공식 문서(SIWC 개발자 문서 "ChatGPT plan usage in open-source apps" 묶음, 2026-12-08 열람) 기준이다 `[관찰: 공식 문서]`. 실제 서버로의 확인은 W7 결과(9절)에 있다.
 - **등록·로그인**: 첫 로그인은 `client_id=dynamic_agent_client` 와 앱 이름 `agent_name_hint`(첫 등록에만), 설치별 `ext_agent_host_id`(필수, `urn:uuid:…` 를 설치마다 한 번 만들어 고정)를 보낸다. 승인 주소 `https://auth.openai.com/api/accounts/authorize`, `response_type=code`, PKCE S256, `state`·`nonce` 는 시도마다 새로. 리다이렉트는 `http://127.0.0.1:<포트>/auth/callback` 이고 포트만 바뀔 수 있다(`localhost` 금지, 경로 `/auth/callback` 고정). scope `openid profile email offline_access resource.invoke chatgpt.tokens.use.direct`, `resource=https://api.openai.com/v1`. 재로그인은 저장한 발급 client_id 를 쓰고 앱 이름을 뺀다(`id_token_hint`·`login_hint` 는 선택).
 - **콜백**: `error=access_denied` 면 state 를 확인하고 멈춘다. 첫 등록 콜백은 `code`·`state`·발급 `client_id`(`oaiapp_…`)를 준다. 발급 client_id 가 없으면 등록 미완료이고 `dynamic_agent_client` 를 저장하면 안 된다. 재로그인 콜백은 client_id 를 뺄 수 있고, 다른 값이 오면 거부한다. 발급 client_id 는 코드 교환 전에 저장한다(코드가 만료돼도 다시 등록하지 않는다).
 - **토큰**: `POST https://auth.openai.com/api/accounts/oauth/token`(폼, 발급 client_id, `code`, `code_verifier`, 같은 `redirect_uri`, `resource`, 비밀 없음). 응답 `access_token`·`refresh_token`·`id_token`·`token_type`·`expires_in`·`scope`·`earliest_refresh_at`. 액세스 1시간, 갱신 토큰 30일(갱신마다 새 30일 토큰으로 바뀐다). id 토큰은 JWKS 서명·발급자·대상(발급 client_id)·만료·nonce 를 확인하라고 한다. 받은 scope 에 `chatgpt.tokens.use.direct` 가 없으면 플랜 사용을 막는다(로그인은 남긴다).
@@ -119,7 +119,7 @@
 - `executors/openai_responses.py`(`openai.siwc`): `ResponsesTransport`(SSE, 중립 블록 변환, 오류·한도 분류)와 `SiwcLoopExecutor`(`LoopExecutor` 하위 클래스, 클래스 속성 `caps`·`route_id`, wowweb 의 `WebFetch` 별칭, heartbeat, 한도 신호를 `extras["timing"]["limit"]` 에 싣는다) `[관찰]`.
 - `tool_host.py`: MCP 서버를 프로세스 안에서 디스패치하고 확인되지 않은 서버만 stdio 자식으로 띄운다. `FACTORIES` 에 wowweb 가 있다(질의마다 새 객체라 호출 상한도 질의 단위).
 - `connect/oauth/{pkce,receive,vault,refresh,adapters}.py`: 공용 엔진. 루프백 `127.0.0.1` 독점 묶기·한 번 받고 닫기·5분, DPAPI vault(평문 폴백 없음), 만료 5분 전 갱신·프로세스 안 단일 실행·잠금 파일·잠금 뒤 다시 읽기(CAS)·저장 뒤 반환, SIWC 어댑터 상수. `connect/siwc_auth.py`: 로그인·상태·로그아웃·자격 증명 공급·모델 목록 `[관찰]`.
-- `connect/routes.py`: `openai.siwc`(`oauth_pkce`, 실행기 `SiwcLoopExecutor`, 고지 `transfer.openai`, policy `experimental`). `ADAPTERS["openai.siwc"]=False` 라 상태 `unavailable`(`adapter_missing`)이고 선택·로그인·추론 모두 막힌다. W7 에서 사용자가 승인한 실제 로그인·질의를 확인한 뒤 이 값을 True 로 바꾼다(시험은 이 값을 True 로 패치해 가짜 서버로 돈다). `ROUTE_SIG_FILES` 는 `loop.py`, `openai_responses.py`, `tool_host.py`, `oauth/adapters.py`, `wowweb_mcp.py`. `claude.oauth` 는 `ADAPTERS=False`(A-44) 그대로다.
+- `connect/routes.py`: `openai.siwc`(`oauth_pkce`, 실행기 `SiwcLoopExecutor`, 고지 `transfer.openai`, policy `experimental`). `ADAPTERS["openai.siwc"]=True` 라 일반 선택 가능 규칙(36e 4.4)을 따른다. 값을 False 로 바꾸면 상태 `unavailable`(`adapter_missing`)이 되어 선택·로그인·추론이 모두 막힌다(시험은 두 값을 모두 다룬다). `ROUTE_SIG_FILES` 는 `loop.py`, `openai_responses.py`, `tool_host.py`, `oauth/adapters.py`, `wowweb_mcp.py`. `claude.oauth` 는 `ADAPTERS=False`(A-44) 그대로다.
 - `connect/model_tiers.py`: `openai.siwc` 규칙(API 목록, `parse_siwc` = codex 목록 파서 + `supported_in_api` 거짓 제외, 계열 luna·sol·astra, 깊이 `param`, 모델 필수, 기본 단계는 미디엄).
 - `usage.py`: `openai.siwc` 는 수집기가 없어 `source=none`·`unsupported` 이고 보기에 `manage_url`(ChatGPT 사용량 화면)을 싣는다([36h](36h-subscription-usage.md)).
 - CLI 어댑터: `claude_cli.py`(유지), `codex_cli.py`(옵션 경로), `agy_cli.py`.
@@ -220,7 +220,7 @@
 | W4 | `/v1/models` → `model_tiers` | 구현 | 가짜 목록(visibility·supported_in_api·깊이) |
 | W5 | wowweb 프로세스 안 생성 + `WebFetch` 별칭 | 구현 | 차단 대상·호출 상한·원래 이름 거부 |
 | W6 | 공식 claude 첫 실행 받기(5.3): `claude_fetch`·`install_api`, `cli_locate` 의 받은 claude 탐색, 대시보드 버튼 | 구현(`feat/claudefetch`) | 가짜 HTTP 서버(정상·해시·크기·끊김 재개·Range 불일치·416·404·리다이렉트·느린 응답 취소·디스크 부족), 원자 설치, 찾기 순서, 서명, 동의·쓰기 가드 |
-| W7 | 실호출 확인 절차 | 대기(사용자 승인) | 사용자 승인 뒤 SIWC 로그인 1회와 질의 3~5개(도구, 구조화 답, 취소). 결과는 보고서에 남긴다. 코드에는 관문 장치가 없다: 그 전까지 `routes.ADAPTERS["openai.siwc"]=False` 로 두면 선택·로그인·추론이 `adapter_missing` 으로 막히고, 확인 뒤 그 값을 `True` 로 바꾼다(36e 4.4 선택 가능 규칙) |
+| W7 | 실호출 확인 절차 | 완료(2026-12-09) | 사용자가 로그인 화면을 진행해 로그인 1회, 모델 목록, 질의 3개(경로 지정 질의: 도구 사용 구조화 답 2개, 취소 1개)를 확인했다. 결과는 9절 W7 결과. 확인 뒤 `routes.ADAPTERS["openai.siwc"]=True` 로 켰다(36e 4.4 선택 가능 규칙) |
 
 시험은 모두 127.0.0.1 가짜 서버로만 돈다. 시험 모듈은 네트워크 가드(`testdata/net_guard.py`)로 루프백 밖 이름 해석·접속을 막는다. 표시 조건(2.1)의 화면 문구("Continue with ChatGPT", "Using ChatGPT plan", "Manage usage")는 FE 묶음이 맡는다(D7).
 
@@ -259,7 +259,15 @@
 ## 8. 미검증 목록
 - Anthropic 이 와스크 같은 로컬 개인 앱을 정책 문구의 "products or services" 로 보는지, 와스크의 API 키 인증 차단(3.1)이 예외 조건과 충돌하는지.
 - 받은 claude 로 `claude auth login --claudeai`(창 없는 웹 로그인)가 사용자 설치본과 똑같이 되는지(바이너리가 같으므로 될 것으로 추정). 첫 받기 1회 실측(크기·시간·검증)은 사용자 수동 시험으로 남긴다(5.3 아래 절차).
-- SIWC(실제 서버로 확인한 것이 없다, W7): 대상 플랜(공식 출처끼리 다름), namespace·`additional_tools` 중 어느 배치를 받는지와 돌아오는 `function_call` 의 이름에 namespace 접두가 붙는지, 강제 `tool_choice` 모양, 되돌리는 항목의 id 를 빼야 하는지, `json_schema`(`text.format`)·`prompt_cache_key`·호스팅 `web_search` 지원, `revocation_endpoint` 의 실제 주소(코드 값은 opencode 에서 본 주소), 승인 화면에서의 앱 이름 표시, `earliest_refresh_at` 의 의미, 오류 코드 전체.
+- SIWC(W7 에서 확인하지 못한 것): 대상 플랜(공식 출처끼리 다름), `json_schema`(`text.format`)·`prompt_cache_key`·호스팅 `web_search` 지원, `revocation_endpoint` 의 실제 주소(코드 값은 opencode 에서 본 주소)와 로그아웃·폐기 동작, 승인 화면에서의 앱 이름 표시, 접근 토큰 만료 시점의 자동 갱신(`earliest_refresh_at` 의 의미), 오류 코드 전체와 한도 오류 모양, 사용량 표시.
 - agy 질의 창이 창 없음 플래그 적용 뒤에도 뜨는지(뜬다면 창 주인 프로세스), `agy acp` 의 기능 범위.
 - Google 이 제3자 앱에 여는 공식 등록 프로그램이 있는지.
 - Aside 의 Google 처리 방식.
+
+## 9. W7 결과 (2026-12-09)
+사용자 승인 아래 개발 서비스에서 실제 OpenAI 서버로 확인했다. 로그인 화면(ChatGPT 로그인과 동의)은 사용자가 직접 진행했다 `[관찰]`.
+- 로그인: 대시보드 로그인 버튼 → 브라우저 → 루프백 콜백 → `logged_in`, 접근 토큰 만료는 약 1시간 뒤.
+- 모델 목록(`GET /v1/models`)은 live 로 풀렸다: 기본·미디엄 `gpt-6.2-sol`, 라이트 `gpt-6-luna`, 하이 `gpt-6.2-astra`, 깊이 후보 low·medium·high·xhigh.
+- 질의 3개(경로 지정): 짧은 질문 5.7초(첫 줄 0.67초), 도구를 쓰는 구조화 답 36.3초(도구 호출 15회, 5턴)와 56.6초(도구 호출 약 12회, 5턴), 강등 없음. 결정 D8 (a) 도구 배치(최상위 `tools` namespace + 답 도구 강제 `required`)를 서버가 받았고 돌아온 `function_call` 처리와 되돌리는 항목이 오류 없이 5턴 루프를 마쳤다.
+- 취소: 요청 응답은 `suppressed`이고 실행은 끝까지 돌며 결과는 기록에만 남고 캐시를 쓰지 않았다(실행 중 질의는 실행기를 끝내지 않는 36f 의 한계, 묶음 G5. 모든 경로 공통).
+- 확인 뒤 `routes.ADAPTERS["openai.siwc"]=True` 로 켰다. D7 표시 전환과 D15 기본 목록 승격은 별도 결정으로 남는다.

@@ -279,7 +279,7 @@ class Executor(Protocol):
 - 전송 계층은 모델 호출 한 번을 맡는 얇은 계층이다: `executors/anthropic_messages.py`(`MessagesTransport`, 비스트리밍, `claude.oauth`)와 `executors/openai_responses.py`(`ResponsesTransport`, SSE 스트림, `openai.siwc`). 둘 다 `create(messages, system, tools, model, max_tokens, tool_choice, cancel) -> ModelReply` 이고 실패는 `TransportError(kind)` 다(5.1).
 - 이중 실행 방지: `caps.owns_tool_loop=True` 인 경로에서는 하네스가 실행 중에 도구를 부르지 않는다. 사전 조회는 두 경우 모두 실행 **전**에 끝난다(사용자 설계 문서 3절의 "중복 실행하지 않는다").
 - `ToolLoop` 안에 하네스 로직을 넣지 않는다는 규칙을 시험으로 고정한다(`ToolLoop` 모듈의 import 목록에 하네스 모듈이 없음).
-- `ToolLoop`·`LoopExecutor`(`executors/loop.py`)는 구현돼 있다(36e B3b). `openai.siwc` 는 그 하위 클래스 `SiwcLoopExecutor`(`executors/openai_responses.py`)를 쓴다. 두 경로 모두 실험 경로다(`claude.oauth` 는 어댑터 없음, `openai.siwc` 는 W7 승인 전이라 `ADAPTERS` False, 36g).
+- `ToolLoop`·`LoopExecutor`(`executors/loop.py`)는 구현돼 있다(36e B3b). `openai.siwc` 는 그 하위 클래스 `SiwcLoopExecutor`(`executors/openai_responses.py`)를 쓴다. 두 경로 모두 실험 경로다(`claude.oauth` 는 어댑터 없음, `openai.siwc` 는 W7 확인을 마쳐 `ADAPTERS` True, 36g).
 
 하네스 공통성에 주는 영향:
 

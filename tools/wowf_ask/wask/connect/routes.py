@@ -110,7 +110,7 @@ def sig_variant(route_id: str, environ=None) -> str:
 # 선택·로그인·추론 세 시점 모두 Gate 가 거부한다. 어댑터가 붙으면 이 값 하나만 True 로 바꾼다.
 ADAPTERS: dict = {
     "claude.oauth": False,      # (나) 어댑터는 사용자 판단 전까지 만들지 않는다(B3a 보류)
-    "openai.siwc": False,       # 코드는 있다. 36g W7(사용자 승인 뒤 실제 로그인·질의 확인) 뒤 True 로 바꾼다
+    "openai.siwc": True,        # 36g W7 실호출 확인(2026-12-09)을 마쳐 켠다. 되돌리려면 False(선택·로그인·추론이 adapter_missing 으로 막힌다)
 }
 
 # 연동이 끝난 상태(로그인 정보가 있고 지금 쓸 수 있다). 이 상태의 Route 만 카드의 `selectable` 이 참이다.
