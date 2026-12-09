@@ -663,7 +663,7 @@ class ConnectRuntime:
             doc = self._doc()
             active = selection.current(doc)["route"]
             setup = self._setup(doc, active)
-            return {"route": active, "ready": not setup["needed"], "reason": setup["reason"]}
+            return {"route": active, "ready": not setup["needed"], "reason": setup["reason"], "rev": doc.get("rev", 0)}
         except Exception:
             return {"route": None, "ready": False, "reason": "unknown"}
 
@@ -703,11 +703,20 @@ class ConnectRuntime:
         except Exception:
             pass
 
-    def select(self, route_id, model, rev, effort=None) -> dict:
+    def refresh_models_async(self, route_id: str) -> threading.Thread:
+        """아직 받은 목록이 없을 때만 모델 목록을 데몬 스레드로 받는다(기다리지 않는다). 게임 쪽 선택(`select(refresh=False)`)의 뒤처리."""
+        t = threading.Thread(target=self._refresh_models, args=(route_id, True), name="wask-select-models", daemon=True)
+        t.start()
+        return t
+
+    def select(self, route_id, model, rev, effort=None, refresh: bool = True) -> dict:
+        """선택을 쓰는 함수는 이것 하나다(A-30). 호출자는 HTTP 핸들러(`POST /api/providers/select`)와 게임 프레임 핸들러(`SEL set`, docs/36i).
+        refresh=False 면 모델 목록을 동기로 받지 않는다(프레임 읽기 스레드가 기다리지 않게. 호출자가 `refresh_models_async` 로 따로 받는다)."""
         if self.settings is None:
             raise ConnectError(404, "unavailable")
         doc, changed = selection.apply(self.settings, route_id, model, rev, self.disabled(), self.unavailable(), effort)
-        self._refresh_models(route_id, only_if_missing=True)
+        if refresh:
+            self._refresh_models(route_id, only_if_missing=True)
         sel = selection.current(doc)
         return {"schema": 1, "selection": {"route": sel["route"], "model": sel["models"].get(sel["route"]),
                                            "effort": sel.get("efforts", {}).get(sel["route"], model_tiers.EFFORT_DEFAULT)},

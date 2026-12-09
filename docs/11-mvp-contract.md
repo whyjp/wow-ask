@@ -1900,3 +1900,74 @@ usage = {
 - 개인정보·계정 정보를 싣지 않는다. 필드 전체 크기는 약 600 B 이하다.
 - 애드온(A): `A.NoteUsage(rec.usage)` 가 읽고 `WowAskDB.usageLast` 에 남긴다. 표시는 `UI/Usage.lua`(계약 36h 6절).
 - 서비스(B): `wask/usage.py` 의 `slot_field(route 선택 정보)`, 등록은 `slots.set_extra`.
+
+## 47. 개정 v13.22: 프레임 `SEL`, 슬롯 레코드 `status="sel"` 게임 안 구독·모델 선택 (2026-12-09, `HELLO`·일반 레코드 변경 없음)
+
+설계는 [36i](36i-addon-model-select.md). 애드온 사용량 줄의 이름 글을 눌러 연결이 확인된 구독과 그 구독의 모델 단계(기본·라이트·미디엄·하이)를 보고 고른다. 추론 깊이는 보이지 않고 바꾸지 않는다. 선택은 대시보드와 **같은 설정 `selection` 하나**에 쓴다(애드온 전용 선택이 없다). 옛 서비스는 모르는 프레임 종류를 줄 전체째 버리고, 옛 애드온은 `SEL` 을 보내지 않는다. `HELLO.caps` 에 새 능력 표지는 없다(서비스가 `SEL` 에 답하는 것이 곧 지원 표시다).
+
+### 47.1 프레임 (애드온 → 서비스, 3절 이스케이프, dev 변형은 `WFD|1|`)
+| kind | 필드 | 설명 |
+|---|---|---|
+| `SEL` | `sq`(요청 ID `<sid>-s<n>`, `^[A-Za-z0-9_-]{1,40}$`), `slot`(예약 슬롯 1~256), `op`(`get` \| `set`), `set` 일 때만 `rt`(경로 id `^[a-z]+\.[a-z]+$`), `tr`(모델 단계 `default`·`light`·`medium`·`high`) | 직후 pump 1회. 서비스는 `slot`~`slot+2` 3칸에 응답한다(CP 와 같다) |
+```
+WFA|1|<sid>|<seq>|SEL|sq=<sid>-s1;slot=5;op=get
+WFA|1|<sid>|<seq>|SEL|sq=<sid>-s2;slot=6;op=set;rt=codex.cli;tr=light
+```
+- 서비스는 `sq`·`slot`·`op` 가 틀렸거나 `fr.sid` 가 현재 `HELLO` 의 sid 와 다르면 응답하지 않는다. `set` 의 `rt`·`tr` 가 틀리면 `res="rejected", why="invalid"` 로 답한다.
+- `set` 은 sid 당 1초에 1건(`why="rate"`). `get` 은 제한하지 않는다.
+- 추론 깊이 필드는 없다. 로그인·로그아웃·연결 확인·고지 확인(ack)·차단 설정(`routes.disabled`)·다른 설정 키는 이 프레임으로 바꿀 수 없다(처리기는 `ConnectRuntime.select` 한 함수만 부른다, 36e A-30).
+
+### 47.2 응답 레코드 (서비스 → 애드온, 슬롯 `slot`~`slot+2` 에 같은 레코드)
+```lua
+WowAskSlotData["005"] = {
+  status = "sel", qid = "<sq>", v = 1, t = <epoch>,
+  op = "get",                 -- 요청한 동작
+  res = "ok",                 -- set 에만: ok | rejected
+  why = "notice_required",    -- rejected 에만: 47.3 의 코드
+  rev = 17,                   -- 설정 rev(정수). 애드온은 값이 달라졌는지만 본다
+  route = "claude.cli", tier = "light",   -- 지금 활성 선택 = 다음 질문에 쓰일 구독·단계(선택이 비어 있으면 서비스의 실효 기본값 claude.cli)
+  routes = {                  -- 연결 확인된 구독만(최대 5개), 대시보드 순서. 활성 구독은 연결이 풀렸어도 넣는다(why="unlinked")
+    { id = "claude.cli", name = "Claude", tier = "light", ok = true, pct = 42, level = "ok",
+      tiers = { { id = "default", m = "Claude Sonnet 5.5" }, { id = "light", m = "Claude Haiku 5.5" }, { id = "medium" }, { id = "high", m = "Claude Opus 5.5" } } },
+    { id = "codex.cli", name = "Codex", tier = "default", ok = true, lim = true, lr = 1733003600, tiers = { ... } },
+    { id = "gemini.agy", name = "Gemini", tier = "default", why = "notice", tiers = { ... } },   -- 고를 수 없는 행: ok 없음 + 사유 코드
+  },
+  usage = { ... 46절 usage 와 같은 표(활성 구독의 것) ... },
+}
+```
+- 값은 정수·불리언·짧은 문자열(40자)뿐이다. 모르는 값은 키를 뺀다. 진행 레코드가 아니므로 서비스가 일반 답 레코드에 얹는 `usage`(46절)와 별개로 이 레코드가 `usage` 를 직접 싣는다(서비스 사용량 수집이 꺼진 경우 생략).
+- `routes[].name` 은 사용량 줄의 제공자 이름과 같은 표(`usage.PROVIDER_SHORT`: Claude·Codex·Gemini·ChatGPT)다. `tiers[].m` 은 그 단계로 지금 해석된 모델 표시명이고 모르면 생략한다(단계는 이름 없이도 고를 수 있다).
+- `routes[].ok`: 고를 수 있다 = 대시보드 카드의 `selectable` 이고 전송 안내(고지)를 확인했고 모델 인자가 필수인 경로가 단계를 풀 수 있다. 없으면 `why`: `notice`(고지 확인 필요), `unresolved`(모델 목록 없음), `blocked`(차단·정책), `missing`(이 빌드에 어댑터 없음), `unlinked`(연결이 풀림).
+- `routes[].pct`·`level`: 그 구독의 기준 창 사용률(`UsageHub.view`), `lim`·`lr`: 한도 도달(`rate_limited`)과 리셋 epoch. 값이 없으면 키를 뺀다. 한도에 닿은 구독도 고를 수 있다(대시보드와 같다).
+- 계정·이메일·플랜·크레딧·토큰·파일 경로는 싣지 않는다. 크기는 약 1.2 KB + `usage` 약 0.6 KB 로 슬롯 상한(24 KB)에 한참 못 미친다. `v` 는 1 이고 필드 추가는 올리지 않는다(의미가 바뀔 때만 올린다).
+- 거부 응답(`res="rejected"`)에도 지금 상태(`route`·`routes`·`usage`)를 같이 싣는다. 애드온은 이를 받아 목록을 바로잡는다.
+- 응답은 `get` 때 활성 구독의 사용량 수집을 백그라운드로 시작한다(`UsageHub.refresh_async`, 최소 간격이 그대로 적용된다). `set` 성공 뒤에는 새 활성 구독의 수집을 시작하고 모델 목록은 백그라운드로 받는다(프레임 읽기 스레드가 기다리지 않는다).
+
+### 47.3 `set` 처리와 거부 코드(`why`)
+순서: ① `rt` 가 목록에 있는 구독이고 `tr` 가 단계 id 인가(`invalid`) → ② **연동 상태가 연결됨인가**(`routes.LINKED_STATES`, 아니면 `not_linked`. Gate 는 연동 상태를 보지 않으므로 게임 채널은 서비스가 직접 강제한다) → ③ 모델 인자가 필수인 경로가 단계를 풀 수 있는가(`model_unresolved`) → ④ `ConnectRuntime.select(rt, tr, rev, None, refresh=False)`. `rev` 충돌은 한 번 다시 읽어 재시도하고 또 충돌이면 `busy`.
+| 코드 | 의미 |
+|---|---|
+| `invalid` | 모르는 경로·카탈로그 밖 단계·형식 오류 |
+| `not_linked` | 연결이 확인되지 않은 구독 |
+| `notice_required` | 전송 안내 확인 전(확인은 대시보드의 대화상자에서만 한다) |
+| `policy_blocked`, `not_eligible` | 차단·매니페스트 거부 |
+| `adapter_missing` | 이 빌드에 어댑터 없음 |
+| `model_unresolved` | 모델 단계를 풀지 못함 |
+| `rate` | sid 당 1초에 1건 초과 |
+| `busy`, `save_failed` | 충돌 재시도 실패, 저장 실패 |
+- 감사: 대시보드 쓰기와 같은 `audit.jsonl` 에 한 줄(`action="game_select"`, `provider`=경로 id, `result`=`ok` 또는 위 코드, `rev`, `changed_keys`). 값·원문을 받는 자리가 없다.
+- 선택은 **다음 질문부터** 적용된다. 이미 접수된 질의는 접수 때 잡은 경로로 끝난다. 답 캐시는 서명(`경로|모델|…`)이 다르면 적중하지 않으며(36a 8절) 지문(epoch)·`CACHE_SCHEMA` 는 바뀌지 않는다.
+
+### 47.4 애드온 규칙 (A)
+- 보내기 전 확인(하나라도 어기면 보내지 않는다): 질문 중(`S.busy`)이 아님, 제목 수집 CP 가 진행 중이 아님(`A.collect.state == "idle"`), 이미 진행 중인 `SEL` 이 없음, 남은 슬롯이 `A.SLOT_WARN`(24) 이상. 투명 모드에서는 열지 않는다.
+- 보낸 뒤: 현재 `S.nextSlot` 을 예약 칸으로 쓰고 `S.nextSlot` 을 1 올린다. 2초 뒤 그 칸을 읽어 `qid` 가 `sq` 와 같고 `status="sel"` 이면 끝. 아니면 `S.nextSlot` 이 아직 예약 칸+1 일 때만(질문이 슬롯을 쓰지 않았을 때만) 다음 칸을 3초 뒤 한 번 더 읽는다. 그래도 없으면 응답 없음(구버전 서비스 또는 서비스 꺼짐)이고 60초 동안 다시 보내지 않는다.
+- 목록은 60초 캐시한다(메뉴를 열 때 마지막 응답이 60초 안이면 다시 묻지 않는다). `set` 응답은 캐시를 갱신하고 응답의 `usage` 를 `A.NoteUsage` 로 줄에 반영한다.
+- 받은 레코드는 허용 필드만 이름으로 읽고(`A.SelClean`) 문자열은 40자·`|`·제어 문자를 뺀다. 마지막 정리본을 `WowAskDB.selLast` 에 두고, `/reload` 뒤에는 메뉴를 열면 그 목록을 흐리게(확인 전) 보이며 새 응답이 오기 전에는 고르기가 꺼진다.
+- `v` 가 애드온이 아는 상한(1)보다 크면 알려진 필드만 읽고 고르기를 끈다("애드온을 업데이트해 주세요").
+- 새 파일 `Query/Select.lua`·`UI/SelectMenu.lua` 는 TOC 에 새로 추가된 파일이라 `/reload` 만으로는 로드되지 않는다(클라이언트 재시작). 파일이 없으면 창은 그대로 만들어지고 트리거만 빠진다.
+
+### 47.5 슬롯 예산
+메뉴를 열 때 `get` 1~2칸(60초 캐시), 고를 때 `set` 1~2칸. 한 세션에 메뉴를 5번 열어 두 번 바꾸면 보통 7~10칸(256칸의 3~4%)이다.
+
+### 47.6 시험과 골든
+`tools/wowf_ask/test_addon_select.py`(서비스), `dev/WowAsk/tests/run_tests.py` 의 `sel`(애드온). 두 시험이 `dev/WowAsk/tests/golden/` 의 같은 파일을 쓴다: `sel_frames.txt`(`SEL` 줄 모양), `sel_get.Data.lua`·`sel_set_rejected.Data.lua`(응답 레코드를 `slots.render_data` 로 렌더한 결과를 서비스 시험이 대조하고 애드온 시험이 그 파일을 모의 환경에 로드해 `A.NoteSel` 이 받는다). 골든 갱신: `WASK_REGEN_GOLDEN=1 python -X utf8 -m unittest test_addon_select`.

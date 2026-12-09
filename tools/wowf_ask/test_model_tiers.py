@@ -840,7 +840,7 @@ class OauthRuntimeTest(unittest.TestCase):
             self.assertTrue(errors.skip_salvage(res))
             v = rt.providers_view()
             self.assertEqual((v["ready"], v["setup"]["reason"]), (False, "model_unresolved"))
-            self.assertEqual(rt.state_summary(), {"route": OAUTH, "ready": False, "reason": "model_unresolved"})
+            self.assertEqual(rt.state_summary(), {"route": OAUTH, "ready": False, "reason": "model_unresolved", "rev": rt.settings.snapshot()["rev"]})
             card = next(x for x in v["routes"] if x["id"] == OAUTH)
             self.assertEqual(card["gate"], {"passed": True, "reason": None})                       # 선택 시점 관문은 통과
             self.assertEqual({m["resolved"]["source"] for m in card["models"]}, {"unresolved"})

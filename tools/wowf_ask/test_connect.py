@@ -431,7 +431,7 @@ class RuntimeTest(unittest.TestCase):
             with self.subTest(state=state):
                 v = rt.providers_view()
                 self.assertEqual((v["setup"]["reason"], v["ready"]), (reason, reason is None))
-                self.assertEqual(rt.state_summary(), {"route": "claude.oauth", "ready": reason is None, "reason": reason})
+                self.assertEqual(rt.state_summary(), {"route": "claude.oauth", "ready": reason is None, "reason": reason, "rev": rt.settings.snapshot()["rev"]})
 
     def test_view_has_no_secret_shaped_fields(self):
         v = runtime(store(self.tmp)).providers_view()
@@ -514,7 +514,7 @@ class ServiceRouteTest(unittest.TestCase):
         from wask.executors.claude_cli import ClaudeCliExecutor
         self.assertEqual(self.e.cache.data[key]["sig"], sv.answer_sig(sv.cache_route(ClaudeCliExecutor.route_id, "haiku"), q))
         self.assertEqual(self.runner.models, ["haiku"])
-        self.assertEqual(self.e.svc.state()["connect"], {"route": None, "ready": False, "reason": "no_selection"})
+        self.assertEqual(self.e.svc.state()["connect"], {"route": None, "ready": False, "reason": "no_selection", "rev": 0})
 
     def test_selection_change_mid_query_keeps_that_querys_signature(self):
         """수용 기준 (4): 접수 뒤 선택이 바뀌어도 그 질의의 조회·저장 서명과 모델은 접수 때 것이다."""

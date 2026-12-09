@@ -93,7 +93,7 @@ EXIT_FORGET_BUSY = 4          # --forget / --forget-thread 인데 서비스가 �
 EXIT_LOCK_UNAVAILABLE = 5     # 락 파일을 열 수 없다(읽기 전용 위치, 권한)
 EXIT_PORT_UNAVAILABLE = 6     # 대시보드 포트를 얻지 못했다(고정 포트 사용 중, 자동 범위 소진)
 MARKER = MARKERS["prod"]                         # 정식 변형의 표지(호환 이름)
-KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS", "PERSONA")   # CP/QT/QS: 계약 27
+KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS", "PERSONA", "SEL")   # CP/QT/QS: 계약 27, SEL: 계약 47
 PID_RE = re.compile(r"^[0-9a-f]{8}$")      # 계약 17.2: UnitGUID 의 8자리 16진 해시
 CAT_RE = re.compile(r"^[a-z_]{1,20}$")
 WANT_MAX = 4
@@ -375,6 +375,7 @@ EPOCH_EXCLUDED = {
     "wask/__init__.py": "패키지 표시와 버전 문자열(다른 우리 모듈을 import 하지 않는다)",
     "wask/__main__.py": "`python -m wask` 진입점(답 경로가 import 하지 않는다)",
     "wask/cli.py": "`wask` 명령 진입점(doctor, install, uninstall, serve). 답 경로가 import 하지 않는다",
+    "wask/addon_select.py": "게임 안 구독·모델 선택(docs/36i): SEL 프레임 처리와 응답 레코드. 선택 상태를 읽고 쓸 뿐 답을 만들지 않고, 선택이 바뀌어도 서명의 경로·모델 자리(cache_route)로 구분된다",
     "wask/addon_link.py": "게임 AddOns 연결 만들기·제거·점검(`wask install`·`uninstall`·`doctor`)과 연결 기록. 서비스 실행 경로와 답 경로가 import 하지 않는다",
     "wask/shortcuts.py": "바탕화면·시작 메뉴 바로가기와 아이콘 만들기·제거·점검(`wask install`·`uninstall`·`doctor`). PowerShell 자식 프로세스를 쓰므로 서비스 실행 경로와 답 경로가 import 하지 않는다",
     "wask/datapack.py": "데이터 팩 해제와 스키마 검사. 풀린 DB 의 바이트는 DB 재료(크기·수정 시각)로 따로 들어간다",
@@ -1640,6 +1641,8 @@ class AskService:
         self.router = router
         # 계약 27: 퀘스트 제목 수집(없으면 CP/QT/QS 프레임을 무시)
         self.collect = collect
+        # 계약 47: 게임 안 구독·모델 선택 처리기(없으면 SEL 프레임을 무시). addon_select.attach 가 붙인다
+        self.addon_select = None
         # 계약 43: NPC 한국어 이름 수집(없으면 CP 의 nn=1 을 무시하고, NAMES 의 g<id> 는 사이드카에 넣지 않는다)
         self.npcn: "npcn_mod.NpcNameCollector | None" = None
         # 계약 26: L1 스레드 메모리(없으면 sid 대화 이력 4턴 경로)와 보관 정리
@@ -2212,7 +2215,7 @@ class AskService:
         {"HELLO": self.on_hello, "Q": self.on_q, "GIVEUP": self.on_giveup, "RESET": self.on_reset,
          "NAMES": self.on_names, "STATE": self.on_state,
          "RPC": self.on_rpc, "THREAD": self.on_thread,
-         "CP": self.on_cp, "QT": self.on_qt, "QS": self.on_qs, "PERSONA": self.on_persona}[fr.kind](fr)
+         "CP": self.on_cp, "QT": self.on_qt, "QS": self.on_qs, "PERSONA": self.on_persona, "SEL": self.on_sel}[fr.kind](fr)
         return True
 
     def _note_foreign_marker(self, line: str) -> None:
@@ -2371,6 +2374,11 @@ class AskService:
             return
         if self.collect is not None:
             self.collect.on_cp(fr.sid, fr.payload)
+
+    def on_sel(self, fr: Frame):
+        """게임 안 구독·모델 선택(계약 47, docs/36i). 처리기(wask.addon_select)가 없으면 무시한다."""
+        if self.addon_select is not None:
+            self.addon_select.on_sel(fr.sid, fr.payload, self.sid)
 
     def on_qt(self, fr: Frame):
         if self.collect is not None:
@@ -4004,17 +4012,21 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
     svc.retention.busy = svc.busy_tids
     import wask.playground as playground
     playground.install(svc)   # playground 입구(docs/36f 2절): 슬롯 쓰기 차단 래퍼, svc.playground
+    from wask.audit_log import AuditLog
+    import wask.addon_select as addon_select
+    audit = AuditLog(paths.audit)   # 대시보드 쓰기와 게임 안 선택(SEL set)이 같은 감사 로그 한 개를 쓴다
+    if not a.fake:
+        addon_select.attach(svc, connect_rt, audit)   # 게임 안 구독·모델 선택(계약 47, docs/36i)
     print(f"[ask] 스레드 메모리: {a.thread_memory}, 보관 정리: "
           f"{'끔' if a.no_retention else f'{a.retention_days:g}일'}")
     server = None
     if not a.no_dashboard:
         import wask.dashboard_server as dashboard_server
-        from wask.audit_log import AuditLog
         from wask.connect.api import ConnectApi
         try:
             server = dashboard_server.start(svc, sock=dash_sock, icons_dir=paths.icons_dir, icon_fetch=not a.no_icon_fetch,
                                             static_dir=paths.dashboard_dir, css_dir=paths.css_dir,
-                                            settings=settings, audit=AuditLog(paths.audit), connect=ConnectApi(connect_rt))
+                                            settings=settings, audit=audit, connect=ConnectApi(connect_rt))
             svc.dashboard_port = server.server_address[1]
             print(f"[ask] 대시보드: {service_info.url_for(svc.dashboard_port)} (FE 전용 포트, 실행마다 바뀔 수 있다)")
         except OSError as e:

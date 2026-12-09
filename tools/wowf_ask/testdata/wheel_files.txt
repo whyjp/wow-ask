@@ -3,6 +3,7 @@
 wask/__init__.py
 wask/__main__.py
 wask/addon_link.py
+wask/addon_select.py
 wask/answer_clean.py
 wask/api_catalog.py
 wask/api_deny_ident.json
