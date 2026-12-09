@@ -112,8 +112,9 @@ class BaseAuth:
 class StatusCache:
     """Route 별 마지막 상태. get 은 읽기만 하고, check 는 공급자를 부른다(Route 당 CHECK_MIN_INTERVAL_S 에 1회)."""
 
-    def __init__(self, clock=time.time, ttl: float = TTL_S, min_interval: float = CHECK_MIN_INTERVAL_S):
+    def __init__(self, clock=time.time, ttl: float = TTL_S, min_interval: float = CHECK_MIN_INTERVAL_S, sticky=None):
         self.clock, self.ttl, self.min_interval = clock, ttl, min_interval
+        self.sticky = sticky              # route_id -> bool: 연결 확인된 상태가 TTL 로 만료되지 않는 경로(서비스가 스스로 확인하지 않는 agy)
         self.lock = threading.Lock()
         self._st: dict = {}
         self._last_check: dict = {}
@@ -128,8 +129,16 @@ class StatusCache:
         if st.state == "rate_limited" and st.resets_at is not None:      # 리셋 시각까지 한도 상태를 유지하고, 지나면 다시 확인 전(unknown)
             return st if now < st.resets_at else replace(st, state="unknown", reason=None, message=None, resets_at=None)
         if st.checked_at is not None and now - st.checked_at > self.ttl and st.state != "logging_in":
+            if st.state in ("logged_in", "expiring") and self._sticky(route_id):
+                return st
             return replace(st, state="unknown")
         return st
+
+    def _sticky(self, route_id: str) -> bool:
+        try:
+            return bool(self.sticky and self.sticky(route_id))
+        except Exception:
+            return False
 
     def peek(self, route_id: str) -> RouteStatus | None:
         """TTL·리셋 변환 없이 마지막으로 쓴 값(없으면 None). 주기 확인이 "원래 연결돼 있던 경로인가" 를 볼 때 쓴다."""

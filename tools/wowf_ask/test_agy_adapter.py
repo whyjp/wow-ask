@@ -1869,7 +1869,8 @@ class RuntimeWiringTest(unittest.TestCase):
         with mock.patch.object(rt.status, "check", lambda rid, a, force=False: checked.append(rid)):
             rt.start_background_checks().join(10)
         self.assertNotIn(ROUTE, checked)
-        self.assertEqual(rig.rows(), [])
+        self.assertEqual([r["kind"] for r in rig.rows()], ["usage"])    # 시작 때 모델 호출 없는 무료 읽기(agy usage) 한 번만
+        self.assertEqual(rig.rows("p"), [])
         st = rt.check(ROUTE)
         self.assertEqual(st.state, "logged_in")
         self.assertEqual(len(rig.rows("p")), 1)
