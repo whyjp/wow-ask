@@ -11383,6 +11383,7 @@ def sc_vendor_icon():
     # --- 모르는 경로·경로 없음·이름 없음은 숨기고 글 위치 원래대로
     for label, over in (("모르는 경로", dict(route="zzz.cli")), ("경로 없음", dict(route=None)), ("비슷한 경로(claude.xyz)", dict(route="claude.xyz")), ("대소문자 다른 경로", dict(route="Claude.cli")),
                         ("이름 없음", dict(provider=None, model=None, tier_label=None))):
+        note(route="claude.cli")          # 먼저 아이콘이 보이는 상태에서 시작해 숨겨지는지 본다
         note(**over)
         check(f"vicon: {label} -> 아이콘 숨김, 글 시작 0 (geom.iconX 없음)", u.usageIcon._shown is False and u.usageGeom.textX == 0 and tx() == 0 and u.usageGeom.iconX is None, str((u.usageIcon._shown, u.usageGeom.textX)))
     note(route="claude.cli")
@@ -11463,6 +11464,14 @@ def sc_vendor_icon():
     check("vicon(팝업): 목록이 줄어 남는 행 틀의 아이콘도 숨긴다(재사용 행 잔상 없음)", u.selRows[3] is None or u.selRows[3].icon._shown is False)
     a.CloseSelectMenu()
     common("vicon", m)
+
+    # --- 라이선스 항목(vendor-logos): 게임 안 표시를 현재 상태로 적었고 영어 항목이 모두 있다
+    ent = next(e for e in json.load(open(LIC_JSON, encoding="utf-8"))["entries"] if e["id"] == "vendor-logos")
+    en = m.to_py(a.EN)
+    check("vicon(라이선스): vendor-logos 의 use·tip 이 게임 사용량 줄과 모델 선택 팝업을 말한다(한국어)", "사용량 줄" in ent["use"] and "모델 선택 팝업" in ent["use"] and "사용량 줄과 모델 선택 팝업" in ent["tip"] and "제휴하지 않았습니다" in ent["tip"], ent["use"])
+    miss = [k for k in ("name", "use", "license", "cond", "tip") if not en.get(ent[k]) or en[ent[k]] == ent[k]]
+    check("vicon(라이선스): vendor-logos 의 이름·use·license·cond·tip 영어 항목이 모두 있다", not miss, str(miss))
+    check("vicon(라이선스): 영어 tip 도 상표·제휴 아님 고지를 담는다", "trademark" in en[ent["tip"]] and "not affiliated" in en[ent["tip"]], en.get(ent["tip"], "")[:80])
 
     # --- 두 애드온 동시 로드: 각자 자기 폴더의 텍스처, 층(묶음·SPAN) 유지
     md2 = dual_mock("vicon_dual")
