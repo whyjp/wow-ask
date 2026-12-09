@@ -275,7 +275,6 @@ local TX = {}
 MOCK.missingTextures = {}
 function TX:SetTexture(t) self._texture = t; if MOCK.missingTextures[t] then return false end return true end
 function TX:SetPoint(...) self._points = { ... } end
-function TX:SetAllPoints() end
 function TX:SetSize(w, h) self._w = w; self._h = h end
 function TX:SetTexCoord() end
 function TX:SetVertexColor(...) self._vc = { ... } end
@@ -283,8 +282,13 @@ function TX:SetHeight(h) self._h = h end
 function TX:SetDesaturated(v) self._desat = v and true or false end
 function TX:Show() self._shown = true end
 function TX:Hide() self._shown = false end
+-- 마스크 텍스처(원형 로고용): MOCK.noMask 가 켜지면 마스크 API 가 없는 클라이언트처럼 오류를 낸다(call 의 pcall 이 false 로 받는다)
+MOCK.noMask = false
+function TX:AddMaskTexture(mask) if MOCK.noMask then error("AddMaskTexture") end self._masks = self._masks or {}; self._masks[#self._masks + 1] = mask end
+function TX:SetAllPoints(r) self._allPoints = r end
 local TXmeta = strict(TX)
-function F:CreateTexture() return setmetatable({ _type = "Texture" }, TXmeta) end
+function F:CreateTexture(name, layer, tpl, sub) return setmetatable({ _type = "Texture", _layer = layer, _sub = sub, _parent = self }, TXmeta) end
+function F:CreateMaskTexture(name, layer) if MOCK.noMask then error("CreateMaskTexture") end return setmetatable({ _type = "MaskTexture", _layer = layer, _parent = self }, TXmeta) end
 -- Button
 function F:GetFontString()
   if self._template ~= "UIPanelButtonTemplate" then return nil end
@@ -367,7 +371,7 @@ local ALLOWED = {
             "SetHeight","SetPoint","ClearAllPoints","GetPoint","SetFrameStrata","SetClampedToScreen","SetMovable","EnableMouse",
             "RegisterForDrag","StartMoving","StopMovingOrSizing","SetAlpha","CreateFontString",
             "SetFrameLevel","GetFrameLevel","GetFrameStrata","GetParent","GetChildren","GetAlpha","IsMouseEnabled","IsMouseWheelEnabled","IsHyperlinksEnabled",
-            "GetWidth","GetHeight","SetResizable","SetResizeBounds","StartSizing","EnableMouseWheel","CreateTexture",
+            "GetWidth","GetHeight","SetResizable","SetResizeBounds","StartSizing","EnableMouseWheel","CreateTexture","CreateMaskTexture",
             "SetHyperlinksEnabled","GetEffectiveScale","GetTop","SetToplevel","Raise","GetLeft","GetBottom","SetScale","GetScale","IsClampedToScreen","GetClampRectInsets","GetName","GetObjectType" },
   ScrollFrame = { "SetScrollChild","SetVerticalScroll","GetVerticalScroll" },
   GameTooltip = { "SetOwner","ClearLines","SetHyperlink" },

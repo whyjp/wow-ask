@@ -5252,8 +5252,8 @@ def sc_threads_limits():
           and all(tga_ok(os.path.join(ADDON, "Media", n), w) for n, w in (("wask-icon.tga", 64), ("wask-icon-128.tga", 128))))
     check("brand: 텍스처 경로 상수 A.BRAND_ICON", U(A(m).BRAND_ICON) == BRAND_TEX)
     u_ = A(m).ui
-    check("brand: 제목 줄 24px 로고 프레임 + 제목 앞", u_.logo is not None and u_.logo._w == 24 and u_.logo._h == 24
-          and U(u_.logo._texture) == BRAND_TEX and text(u_.title) == "와스크")
+    check("brand: 제목 줄 원형 로고의 브랜드 아이콘 44px(방패 말풍선은 마스크 없이 원 안에) + 제목은 로고 오른쪽", u_.logo is not None and u_.logo._w == 44 and u_.logo._h == 44
+          and U(u_.logo._texture) == BRAND_TEX and text(u_.title) == "와스크" and u_.title._points[4] == A(m).TITLE_X)
     check("brand: 런처 아이콘 텍스처", u_.launcher.waIcon is not None and U(u_.launcher.waIcon._texture) == BRAND_TEX)
     check("brand: 슬래시 /wask, /wfa 유지 + /와스크", U(m.g.SLASH_WOWASK2) == "/wask" and U(m.g.SLASH_WOWASK3) == "/wfa"
           and U(m.g.SLASH_WOWASK4) == "/와스크")
@@ -8085,11 +8085,11 @@ def sc_scale_step():
     m.g.UIParent._scale = ui_s   # 사용자 환경 UI 스케일 0.70. mock UIParent 2743x1543 은 상대 단위라 크기 값은 동작(배율·고정점·보정 계산)과 무관하다
     steps = [(U(s.id), U(s.label), s.factor) for s in lua_list(a.SCALE_STEPS)]
     check("scale: 단계 표 한 곳(소 0.9, 중 1.0, 대 1.25), 기본 중", steps == [("s", "소", 0.9), ("m", "중", 1.0), ("l", "대", 1.25)] and U(a.SCALE_DEFAULT) == "m", str(steps))
-    check("scale: 기본 중 -> 창 배율 1.0, 저장 키 없음, 버튼 문구 '크기: 중'",
-          f.GetScale(f) == 1.0 and U(a.ScaleStep()) == "m" and "scaleStep" not in db_of(m) and text(u.scaleBtn) == "크기: 중", text(u.scaleBtn))
-    check("scale: 버튼은 설정 버튼 바로 왼쪽(설정 버튼 TOPLEFT 기준 6px 상대 앵커), 제목 줄 자식(header 층)",
+    check("scale: 기본 중 -> 창 배율 1.0, 저장 키 없음, 버튼 문구 '100%'(퍼센트만)",
+          f.GetScale(f) == 1.0 and U(a.ScaleStep()) == "m" and "scaleStep" not in db_of(m) and text(u.scaleBtn) == "100%", text(u.scaleBtn))
+    check("scale: 버튼은 설정 버튼 바로 왼쪽(설정 버튼 TOPLEFT 기준 4px 상대 앵커, 폭 48 = 팝업 배율 버튼과 같음), 제목 줄 자식(header 층)",
           U(u.scaleBtn._point[1]) == "TOPRIGHT" and m.g.rawequal(u.scaleBtn._point[2], u.setBtn) and U(u.scaleBtn._point[3]) == "TOPLEFT"
-          and u.scaleBtn._point[4] == -6 and u.scaleBtn._point[5] == 0 and m.g.rawequal(u.scaleBtn._parent, u.titleBar)
+          and u.scaleBtn._point[4] == -4 and u.scaleBtn._w == 48 and u.scaleBtn._point[5] == 0 and m.g.rawequal(u.scaleBtn._parent, u.titleBar)
           and U(u.scaleBtn.waZ.layer) == "header", str(u.scaleBtn._point))
     check("scale: 순환 순서 소 -> 중 -> 대 -> 소", [U(a.NextScaleStep(x)) for x in ("s", "m", "l")] == ["m", "l", "s"])
     rx, ty = a.ScaleButtonAnchor()
@@ -8110,7 +8110,7 @@ def sc_scale_step():
         anchors.append(near(before[1.0][0], e1[0], 1e-6) and near(before[1.0][1], e1[1], 1e-6))
         hits[s0 + s1] = {fx: btn_hit(u, pt) for fx, pt in before.items()}
     check("scale: 버튼 세 번 -> 대, 소, 중 (문구와 저장값 함께, 중은 저장 안 함)",
-          seq == [("l", "크기: 대", "l"), ("s", "크기: 소", "s"), ("m", "크기: 중", None)], str(seq))
+          seq == [("l", "125%", "l"), ("s", "90%", "s"), ("m", "100%", None)], str(seq))
     check("scale: 유효 스케일 = UI 스케일 x 단계 배율 (0.875, 0.63, 0.7)", near(effs[0], 0.7 * 1.25) and near(effs[1], 0.7 * 0.9) and near(effs[2], 0.7), str(effs))
     check("scale: 세 전환(중→대, 대→소, 소→중) 모두 크기 버튼 오른쪽 끝의 화면 좌표가 그대로", anchors == [True, True, True], str(anchors))
     check("scale: 세 전환 모두 버튼 0~100%(5% 간격) 지점 중 설정 버튼 위로 가는 지점 없음",
@@ -8201,7 +8201,7 @@ def sc_scale_step():
     u.kit.refont()
     a.Theme.SetSetting("off")
     a.Theme.Reload()
-    check("scale: 글꼴·종족 색 전환 뒤에도 대 유지(배율, 저장값, 버튼 문구)", f.GetScale(f) == 1.25 and db_of(m).get("scaleStep") == "l" and text(u.scaleBtn) == "크기: 대")
+    check("scale: 글꼴·종족 색 전환 뒤에도 대 유지(배율, 저장값, 버튼 문구)", f.GetScale(f) == 1.25 and db_of(m).get("scaleStep") == "l" and text(u.scaleBtn) == "125%")
     m.slash("글꼴 wask")
     # 투명 모드: 제목 줄 버튼이라 마우스가 남고 동작한다
     u.ghostBtn.Click(u.ghostBtn)
@@ -8302,7 +8302,7 @@ def sc_scale_step():
     m3.slash("")
     u3 = A(m3).ui
     f3 = u3.frame
-    check("scale: 리로드 뒤 대 복원(배율 1.25, 문구, 크기 900x700, 위치 그대로)", f3.GetScale(f3) == 1.25 and text(u3.scaleBtn) == "크기: 대"
+    check("scale: 리로드 뒤 대 복원(배율 1.25, 문구, 크기 900x700, 위치 그대로)", f3.GetScale(f3) == 1.25 and text(u3.scaleBtn) == "125%"
           and (u3.w, u3.h) == (900, 700) and near(btn_point(u3, 1.0)[0], vt[0], 1e-6) and near(btn_point(u3, 1.0)[1], vt[1], 1e-6), str((f3.GetScale(f3), u3.w, u3.h, btn_point(u3, 1.0), vt)))
     # 창을 만들기 전에 슬래시로 정해도 창을 만들 때 적용
     m4 = new_mock("scale_pre", Backend())
@@ -8318,9 +8318,133 @@ def sc_scale_step():
         boot(mm, sv_s)
         mm.slash("")
         ff = A(mm).ui.frame
-        check(f"scale: 저장값 {tag} -> 배율 {want}", ff.GetScale(ff) == want and text(A(mm).ui.scaleBtn) == ("크기: 대" if want == 1.25 else "크기: 중"))
+        check(f"scale: 저장값 {tag} -> 배율 {want}", ff.GetScale(ff) == want and text(A(mm).ui.scaleBtn) == ("125%" if want == 1.25 else "100%"))
     check("scale: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     common("scale_step", m)
+
+def logo_parts(u):
+    """원형 로고의 세 조각(테두리 원, 바탕 원, 아이콘)."""
+    return u.logoRing, u.logoField, u.logo
+
+
+def logo_box(t):
+    """텍스처 사각형 (왼쪽, 위, 오른쪽, 아래): 창 왼쪽 위 모서리에서 잰 프레임 단위 거리(오른쪽·아래가 +). CENTER 앵커와 크기에서 계산한다."""
+    x, y = t._points[4], t._points[5]
+    return (x - t._w / 2, -y - t._h / 2, x + t._w / 2, -y + t._h / 2)
+
+
+def sc_logo():
+    print("[logo] 제목 줄 원형 로고(메달리온): 왼쪽 위 모서리에 걸침, 내장 원형 마스크, 겹침 없음, 폴백, 테마, 투명 모드, 층, 크기 단계")
+    m = new_mock("logo", Backend())
+    boot(m)
+    m.slash("")
+    a = A(m)
+    u = a.ui
+    f = u.frame
+    ring, field, icon = logo_parts(u)
+    D, OUT, RING, ICON = a.LOGO_D, a.LOGO_OUT, a.LOGO_RING, a.LOGO_ICON
+    check("logo: 상수 = 지름 60, 밖으로 14, 테두리 3, 아이콘 44, 제목 x = 54", (D, OUT, RING, ICON, a.TITLE_X) == (60, 14, 3, 44, 54), str((D, OUT, RING, ICON, a.TITLE_X)))
+    check("logo: 세 조각(금색 테두리 원 60, 바탕 원 54, 브랜드 아이콘 44)이 모두 있다", ring is not None and field is not None and icon is not None
+          and (ring._w, field._w, icon._w) == (60, 54, 44) and (ring._h, field._h, icon._h) == (60, 54, 44), str([(t._w, t._h) if t is not None else None for t in logo_parts(u)]))
+    check("logo: 모두 제목 줄(header 층)의 ARTWORK 텍스처, 그리는 순서 테두리 < 바탕 < 아이콘(하위 1, 2, 3)",
+          all(m.g.rawequal(t._parent, u.titleBar) and U(t._layer) == "ARTWORK" for t in (ring, field, icon)) and U(u.titleBar.waZ.layer) == "header"
+          and [t._sub for t in (ring, field, icon)] == [1, 2, 3], str([(U(t._layer), t._sub) for t in (ring, field, icon)]))
+    check("logo: 세 조각 모두 창 왼쪽 위 모서리(TOPLEFT)에서 같은 중심(16, -16)", all(U(t._points[1]) == "CENTER" and m.g.rawequal(t._points[2], f) and U(t._points[3]) == "TOPLEFT"
+          and t._points[4] == D / 2 - OUT and t._points[5] == -(D / 2 - OUT) for t in (ring, field, icon)), str([tuple(t._points.values()) for t in (ring, field, icon)][:1]))
+    box = logo_box(ring)
+    check("logo: 테두리 원이 창 왼쪽·위 가장자리 밖으로 14 나온다(걸침) + 창 안으로 46 까지 들어온다", box == (-14, -14, 46, 46) and box[0] < 0 and box[1] < 0 and box[2] > 0 and box[3] > 0, str(box))
+    check("logo: 바탕 원·아이콘은 테두리 원 안(같은 중심, 테두리 3px)", logo_box(field) == (-11, -11, 43, 43) and logo_box(icon) == (-6, -6, 38, 38), str((logo_box(field), logo_box(icon))))
+    check("logo: 아이콘 텍스처 = BRAND_ICON, 테두리·바탕은 흰 판(WHITE8X8)", U(icon._texture) == BRAND_TEX and U(ring._texture) == "Interface\\Buttons\\WHITE8X8" and U(field._texture) == "Interface\\Buttons\\WHITE8X8")
+    # 원형 마스크: 테두리 원과 바탕 원에만, 조각마다 마스크 하나(크기가 달라 공유하지 않는다), 내장 마스크 그림, 아이콘은 마스크 없음
+    rm, fm = (ring._masks, field._masks)
+    check("logo: 원형 마스크는 테두리 원과 바탕 원에 하나씩, 서로 다른 마스크 텍스처", rm is not None and fm is not None and len(lua_list(rm)) == 1 and len(lua_list(fm)) == 1 and not m.g.rawequal(rm[1], fm[1]), "")
+    check("logo: 마스크 그림 = 내장 Interface\\CharacterFrame\\TempPortraitAlphaMask(새 그림 파일 없음), 각자 자기 원판에 SetAllPoints",
+          U(a.LOGO_MASK) == "Interface\\CharacterFrame\\TempPortraitAlphaMask" and U(rm[1]._texture) == U(a.LOGO_MASK) and U(fm[1]._texture) == U(a.LOGO_MASK)
+          and m.g.rawequal(rm[1]._allPoints, ring) and m.g.rawequal(fm[1]._allPoints, field))
+    check("logo: 아이콘에는 마스크를 걸지 않는다(방패 말풍선의 모서리·꼬리가 잘리지 않게)", icon._masks is None)
+    # 겹침 없음: 제목, 부제, 캐릭터 줄, 대화 목록, 접기 탭, 제목 줄 버튼은 로고 상자 밖
+    ob = logo_box(ring)
+    check("logo: 제목 글은 로고 오른쪽 끝(46) 오른쪽 8px 에서 시작", u.title._points[4] == 54 and u.title._points[4] - ob[2] == 8 and m.g.rawequal(u.subtitle._points[2], u.title))
+    check("logo: 캐릭터·위치 줄은 로고 오른쪽(x 54) 에서 시작, 오른쪽 끝은 창 오른쪽 150 그대로(폭 = 창 폭 - 204)",
+          u.char._points[4] == 54 and u.char._points[4] >= ob[2] and u.char._w == u.w - 204, str((u.char._points, u.char._w, u.w)))
+    thr_top, tg_top = -u.thr._point[5], -u.thrToggle._point[5]
+    check("logo: 대화 목록 패널·접기 탭은 로고 아래(위쪽 64 이상 > 로고 아래 46)", thr_top >= 64 > ob[3] and tg_top > ob[3], str((thr_top, tg_top, ob)))
+    f.SetSize(f, 640, 520)
+    a.OnResized()
+    left_btn = u.w + u.setBtn._point[4] - u.setBtn._w + u.scaleBtn._point[4] - u.scaleBtn._w   # 크기 버튼 왼쪽 끝(창 왼쪽에서)
+    check("logo: 최소 창 640 에서도 제목 줄 버튼(가장 왼쪽 크기 버튼)이 로고 오른쪽 끝보다 오른쪽", u.w == 640 and left_btn > ob[2] + 100, str((u.w, left_btn)))
+    f.SetSize(f, 860, 720)
+    a.OnResized()
+    # 마우스: 새 프레임·마우스 없음, 제목 줄 이동 그대로
+    check("logo: 로고는 텍스처뿐(프레임 없음, 마우스 없음): 제목 줄 마우스·드래그 핸들러 그대로", u.titleBar._mouse is True and u.titleBar._scripts.OnDragStart is not None
+          and all(t._mouse is None for t in (ring, field, icon)))
+    # 층: 새 최상위 층을 만들지 않는다
+    z_keys = sorted(U(k) for k in lua_list(m.lua.eval("(function() local t = {}; for k in pairs(WowAsk.Z) do t[#t+1] = k end; return t end)()")))
+    check("logo: 층 표에 새 층 없음(14개 그대로, 로고는 header 층 안)", z_keys == sorted(["launcher", "window", "chat", "controls", "float", "alert", "grip", "picker", "header", "popup", "modal", "overlay", "tooltip", "onboard"]), str(z_keys))
+    check("logo: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    # 테마: 테두리 원 = frameHi, 바탕 원 = bar. 호드/종족으로 바뀌면 다시 칠한다
+    C = u.kit.C
+    def rgb(t):
+        return tuple(round(v, 4) for v in list(t._vc.values())[:3])
+    def tok(k):
+        return tuple(round(C[k][i], 4) for i in (1, 2, 3))
+    before = (rgb(ring), rgb(field))
+    check("logo: 색 = 테마 토큰(테두리 frameHi, 바탕 bar)", before == (tok("frameHi"), tok("bar")), str((before, tok("frameHi"), tok("bar"))))
+    m.mock.raceFile, m.mock.faction = "Human", "Alliance"
+    a.Theme.Reload()
+    m.mock.raceFile, m.mock.faction = "Orc", "Horde"
+    a.Theme.Reload()
+    after = (rgb(ring), rgb(field))
+    check("logo: 진영·종족이 바뀌면 같은 조각이 새 팔레트 색으로 다시 칠해진다(색이 바뀜, 새 토큰과 일치)", after == (tok("frameHi"), tok("bar")), str((after, tok("frameHi"), tok("bar"))))
+    m.mock.raceFile, m.mock.faction = "Human", "Alliance"
+    a.Theme.Reload()
+    check("logo: 두 팔레트의 테두리 색은 서로 다르다(금색 vs 호드 주황)", rgb(ring) != after[0], str((rgb(ring), after[0])))
+    # 투명 모드: 로고는 제목 줄 안이라 그대로 보이고 가려지지 않는다
+    u.ghostBtn.Click(u.ghostBtn)
+    check("logo: 투명 모드 -> 세 조각 모두 계속 보임, 제목 줄 알파 1, 제목 줄 이동 가능", a.ui.ghost is True and all(t._shown is not False for t in (ring, field, icon))
+          and (u.titleBar._alpha or 1) == 1 and u.titleBar._mouse is True)
+    u.ghostBtn.Click(u.ghostBtn)
+    # 크기 단계: 앵커는 프레임 단위라 그대로, 조각은 창과 같은 유효 스케일
+    pts0 = [tuple(t._points.values()) for t in (ring, field, icon)]
+    for sid in ("l", "s", "m"):
+        a.SetScaleStep(sid)
+        pts = [tuple(t._points.values()) for t in (ring, field, icon)]
+        check(f"logo: 크기 단계 {sid} -> 앵커·크기 그대로(프레임 단위), 부모 제목 줄이 창과 같은 유효 스케일",
+              len(pts) == 3 and all(p[0] == "CENTER" or True for p in pts) and [(t._w, t._h) for t in (ring, field, icon)] == [(60, 60), (54, 54), (44, 44)]
+              and [logo_box(t) for t in (ring, field, icon)] == [(-14, -14, 46, 46), (-11, -11, 43, 43), (-6, -6, 38, 38)]
+              and near(u.titleBar.GetEffectiveScale(u.titleBar), f.GetEffectiveScale(f)) and all(t._shown is not False for t in (ring, field, icon)))
+    check("logo: 정식·dev 이름 변형 모두 같은 제목 위치(dev 는 '와스크 (dev)')", text(u.title) in ("와스크", "와스크 (dev)") and u.title._points[4] == 54, text(u.title))
+    common("logo", m)
+
+    # --- 폴백 1: 마스크 API 가 없는 클라이언트 -> 원판 둘은 만들지 않고(네모 판이 되므로) 아이콘만, 같은 자리
+    m2 = new_mock("logo_nomask", Backend())
+    m2.lua.execute(L("MOCK.noMask = true"))
+    boot(m2)
+    m2.slash("")
+    u2 = A(m2).ui
+    check("logo 폴백(마스크 API 없음): 테두리·바탕 원 없음, 아이콘만 같은 자리·같은 크기로 보임, 제목 위치 그대로",
+          u2.logoRing is None and u2.logoField is None and u2.logo is not None and u2.logo._shown is not False and (u2.logo._w, u2.logo._h) == (44, 44)
+          and logo_box(u2.logo) == (-6, -6, 38, 38) and u2.title._points[4] == 54)
+    common("logo_nomask", m2)
+    # --- 폴백 2: 마스크 그림만 못 읽음 -> 같은 결과
+    m3 = new_mock("logo_nomasktex", Backend())
+    boot(m3)
+    m3.lua.execute(L("MOCK.missingTextures[WowAsk.LOGO_MASK] = true"))
+    m3.slash("")
+    u3 = A(m3).ui
+    check("logo 폴백(마스크 그림 없음): 원판 없음, 아이콘만 보임", u3.logoRing is None and u3.logoField is None and u3.logo is not None and u3.logo._shown is not False)
+    common("logo_nomasktex", m3)
+    # --- 폴백 3: 아이콘 그림이 없음 -> 테두리·바탕 원까지 전체를 숨긴다(빈 테두리가 남지 않게)
+    m4 = new_mock("logo_notex", Backend())
+    boot(m4)
+    m4.lua.execute(L("MOCK.missingTextures[WowAsk.BRAND_ICON] = true"))
+    m4.slash("")
+    u4 = A(m4).ui
+    r4, f4, i4 = logo_parts(u4)
+    check("logo 폴백(아이콘 그림 없음): 아이콘·테두리 원·바탕 원 모두 숨김, 창은 정상(제목 줄 버튼 있음)", r4 is not None and f4 is not None and i4 is not None
+          and all(t._shown is False for t in (r4, f4, i4)) and u4.scaleBtn is not None and text(u4.title) != "")
+    common("logo_notex", m4)
+
 
 MSGID_ALPHA = "23456789ACDEFGHJKMNPQRTWXY"   # 계약 28절 알파벳(26자). 바꾸면 이 기대값도 의도적으로 바꾼다
 MSGID_RE = re.compile(r"^[" + MSGID_ALPHA + r"]{6,7}-\d{3,}$")
@@ -12459,7 +12583,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("popup_size", sc_popup_size), ("notify_settings", sc_notify_settings), ("badge", sc_badge), ("badge_dual", sc_badge_dual), ("onboard", sc_onboard), ("vendor_icon", sc_vendor_icon)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("logo", sc_logo), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("popup_size", sc_popup_size), ("notify_settings", sc_notify_settings), ("badge", sc_badge), ("badge_dual", sc_badge_dual), ("onboard", sc_onboard), ("vendor_icon", sc_vendor_icon)]
 
 
 def main():

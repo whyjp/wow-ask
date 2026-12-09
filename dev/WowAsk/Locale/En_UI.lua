@@ -15,7 +15,6 @@ E["와스크 글꼴을 읽지 못해 게임 글꼴을 쓰는 중"] = "Couldn't l
 E["와스크 글꼴 (Wanted Sans, 대시보드와 같음)"] = "Wask font (Wanted Sans, same as the dashboard)"
 
 -- UI/Window.lua: 제목 줄, 크기 단계, 추천 질문 버튼, 입력 줄, 상태 줄
-E["크기: %s"] = "Size: %s"
 E["창 크기 - %s | 사용법: /wask 크기 소 | 중 | 대 | 다음 (제목 줄 `크기` 버튼과 같음, 소 90%% · 중 100%% · 대 125%%)"] = "Window size - %s | Usage: /wask scale s | m | l | next (same as the `Size` button in the title bar; S 90%% · M 100%% · L 125%%)"
 E["알 수 없는 값입니다: %s (소, 중, 대, 다음)"] = "Unknown value: %s (s, m, l, next)"
 E["창 크기 - %s"] = "Window size - %s"

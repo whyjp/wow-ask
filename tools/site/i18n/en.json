@@ -243,7 +243,7 @@
  "window.04": "Move the window",
  "window.05": "Drag the title bar with the mouse to move the window. The position is saved. An issue where the window sometimes does not move is being fixed <span class=\"badge b-unk\">being improved</span>",
  "window.06": "Resize the window",
- "window.07": "Change the step among small, medium and large with the title bar button such as <b>크기: 대</b> (size: large, or <code>/wask 크기</code>), or drag the resize handle at the corner of the window.",
+ "window.07": "Change the step among small, medium and large with the size button in the title bar that shows the percentage, such as <b>100%</b> (small 90%, medium 100%, large 125%; or <code>/wask 크기</code>), or drag the resize handle at the corner of the window.",
  "window.08": "Transparent mode",
  "window.09": "Use the <b>투명 모드</b> button (Transparent mode) in the title bar, which changes to <b>투명 해제</b> (Turn off transparency) when it is on, or type <code>/wask 투명</code>. Only the title bar and the current conversation stay semi-transparent, and you can click on the screen behind the window. The title bar stays as it is, so you can still drag it to move the window in transparent mode. In this mode the input row and the buttons are hidden and you can only read, but slash commands such as <code>/wask hunt</code> and <code>/wask growth</code> still send questions. Set the transparency level between 0.2 and 0.8, as in <code>/wask 투명 0.3</code>.",
  "window.10": "Separate conversations",
