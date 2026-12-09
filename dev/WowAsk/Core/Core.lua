@@ -15,6 +15,7 @@ A.SLOT_DATA = A.GLOBAL .. "SlotData"               -- 슬롯 Data.lua 가 채우
 A.MARKER = DEV and "WFD|1|" or "WFA|1|"            -- General.log 프레임 표지: 두 변형이 같은 로그에 쓰므로 갈라 읽는다
 A.NAME_TAG = DEV and " (dev)" or ""                -- 화면에 보이는 이름 "와스크" 옆의 변형 표시. dev(WowAsk-dev)에서만 붙고 정식은 빈 글이다(애드온 목록 제목의 꼬리는 배포 도구가 TOC 에 쓴다)
 A.SLASH_KEY = string.upper(A.GLOBAL)
+A.Z_GLOBAL = "WowAskZ"                             -- 두 변형이 함께 쓰는 창 순서 등록부 전역(변형과 무관한 한 이름, Core/ZOrder.lua)
 A.SLASH_CMDS = DEV and { "/waskdev", "/wfd" } or { "/wowfask", "/wask", "/wfa", "/와스크" }   -- 한글 별칭은 지원되는 클라이언트에서만
 A.ADDON_PATH = "Interface\\AddOns\\" .. ADDON .. "\\"
 function A.GName(suffix) return A.GLOBAL .. suffix end   -- 이름 붙은 프레임 등 전역 이름
@@ -258,70 +259,6 @@ function A.After(sec, fn)
     if pcall(CT.After, sec, wrapped) then return true end
   end
   return fallbackAfter(sec, wrapped)
-end
-
----------------------------------------------------------------------------
--- UI 층 순서 (strata / level). 모든 UI 프레임의 기준은 이 표 한 곳. README "UI 층 순서" 참고.
--- 규칙: 프레임 level = 층 level + offset. 층에 등록되지 않은 하위 프레임(템플릿이 만든 것 포함)은 부모 level+1
--- 로 재귀 설정한다. 층 사이 간격(10)은 한 층 안의 최대 깊이보다 커야 한다(대화 층: 스크롤 0, 내용 +1, 말풍선 +2,
--- 말풍선의 하위 +3). 오버레이(설정 창)와 가림막은 strata 를 한 단계 위로 올려 level 이 흔들려도 대화 위에 있다.
----------------------------------------------------------------------------
-A.Z = {
-  launcher = { strata = "MEDIUM", level = 10 },            -- 실행 아이콘 (UIParent 직속)
-  window   = { strata = "DIALOG", level = 10 },            -- 메인 창 배경
-  chat     = { strata = "DIALOG", level = 20 },            -- 대화 스크롤(+0), 내용(+1), 말풍선/아바타/참조 칩/링크(+2~)
-  controls = { strata = "DIALOG", level = 30 },            -- 입력, 전송, 추천 칩, 옵션 체크, i 버튼
-  float    = { strata = "DIALOG", level = 40 },            -- '↓ 새 답변' (대화 영역 위에 뜸)
-  alert    = { strata = "DIALOG", level = 42 },            -- 슬롯 소진 복구 버튼
-  grip     = { strata = "DIALOG", level = 44 },            -- 크기 조절 손잡이
-  picker   = { strata = "DIALOG", level = 46 },            -- 퀘스트 고르기: 바깥 클릭 받이(+0), 목록 팝업(+1), 목록 항목(+2)
-  header   = { strata = "DIALOG", level = 50 },            -- 제목 줄(+0), 설정/투명 모드/X(+1)
-  popup    = { strata = "DIALOG", level = 60 },            -- 답변 팝업(창을 닫았을 때): 바탕(+0), 스크롤(+1), 내용(+2), 말풍선(+3~), 제목 줄(+20), 제목 줄 버튼(+21)
-  modal    = { strata = "FULLSCREEN_DIALOG", level = 10 }, -- 설정 창 가림막 (헤더 아래 창 전체, 마우스·휠 흡수)
-  overlay  = { strata = "FULLSCREEN_DIALOG", level = 20 }, -- 설정 창(기억 탭 포함, +0)과 그 자식(+1~)
-  tooltip  = { strata = "TOOLTIP" },                       -- GameTooltip (클라이언트 기본값, 건드리지 않음)
-}
-A.zFrames = {}   -- ApplyZ 를 거친 프레임 (적용 순서 = 생성 순서; ReapplyZ 가 같은 순서로 다시 적용)
-
-local function zSet(frame, strata, level)
-  pcall(function() frame:SetFrameStrata(strata) end)
-  if level then pcall(function() frame:SetFrameLevel(level) end) end
-end
-
--- 층이 없는 하위 프레임만 부모 level+1 로 (부모 SetFrameLevel 은 자식에게 전파되지 않는다)
-local function zChildren(frame, strata, level)
-  local ok, kids = pcall(function() return { frame:GetChildren() } end)
-  if not ok or type(kids) ~= "table" then return end
-  for _, c in ipairs(kids) do
-    local okz, tag = pcall(function() return c.waZ end)
-    if okz and tag == nil then
-      zSet(c, strata, level + 1)
-      zChildren(c, strata, level + 1)
-    end
-  end
-end
-
--- frame 을 layer 층(offset 만큼 위)에 둔다. 반환: 적용한 level (실패 nil)
-function A.ApplyZ(frame, layer, offset)
-  local z = A.Z[layer]
-  if frame == nil or not z or not z.level then return nil end
-  offset = offset or 0
-  local okt, tag = pcall(function() return frame.waZ end)
-  if not okt then return nil end
-  if tag == nil then A.zFrames[#A.zFrames+1] = frame end
-  pcall(function() frame.waZ = { layer = layer, offset = offset } end)
-  local level = z.level + offset
-  zSet(frame, z.strata, level)
-  zChildren(frame, z.strata, level)
-  return level
-end
-
--- 등록된 모든 프레임에 층을 다시 적용 (창/패널이 열릴 때: 클라이언트가 level 을 바꿔 놓았어도 복구)
-function A.ReapplyZ()
-  for _, f in ipairs(A.zFrames) do
-    local ok, tag = pcall(function() return f.waZ end)
-    if ok and type(tag) == "table" then A.ApplyZ(f, tag.layer, tag.offset) end
-  end
 end
 
 A.errors = {}

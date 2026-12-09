@@ -10803,6 +10803,277 @@ def sc_notify_settings():
 
 
 
+# ---------------------------------------------------------------------------- UI 층 순서: 정식 + dev 동시 로드 (Core/ZOrder.lua)
+ZGOLD = os.path.join(HERE, "golden", "zorder_single.txt")
+
+
+def zorder_single_flows():
+    """하나만 로드했을 때의 (종류, strata, level) 목록: 메인 창+설정+퀘스트 고르기+확인 팝업, 닫은 뒤 답변 팝업. 골든 = 이 도구 도입 전 코드의 값."""
+    out = {}
+    m = zorder_mock("zorder_gold_main")
+    a, u = A(m), A(m).ui
+    ask_click(m, "hunt")
+    wait_idle(m)
+    a.ToggleSettings("memory")
+    out["settings"] = z_snapshot(m)
+    u.settings.Hide(u.settings)
+    a.OpenQuestPicker()
+    out["picker"] = z_snapshot(m)
+    a.CloseQuestPicker()
+    a.ConfirmDeleteAll()
+    out["confirm"] = z_snapshot(m)
+    be = Backend(default={"delay": 0.5, "lines": POPUP_LINES, "refs": POPUP_REFS})
+    m2 = new_mock("zorder_gold_popup", be)
+    boot(m2)
+    ask_wait(m2)
+    out["popup"] = z_snapshot(m2)
+    return out
+
+
+def zorder_gold_text(flows):
+    return "\n".join(f"{k}\t{t}\t{s}\t{lv}" for k in sorted(flows) for (t, s, lv) in flows[k]) + "\n"
+
+
+def dual_mock(name, preload=None):
+    """정식(WowAsk) + dev(WowAsk-dev, 같은 소스의 복사본)를 한 세계에 로드한다. 정식이 먼저 로드되고 dev 가 나중에 로드된다."""
+    src = os.path.join(ROOT, name + "_devsrc", "WowAsk-dev")
+    if os.path.isdir(os.path.dirname(src)):
+        shutil.rmtree(os.path.dirname(src))
+    shutil.copytree(ADDON, src, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+    shutil.copyfile(os.path.join(ADDON, "WowAsk.toc"), os.path.join(src, "WowAsk-dev.toc"))
+    m = new_mock(name, Backend(default={"delay": 0.5, "lines": REF_LINES, "refs": REFS}), extra_addons=[src])
+    m.mock.templateSub = True
+    if preload:
+        m.lua.execute(L(preload))
+    boot(m)
+    return m
+
+
+def zd(m):
+    return m.g.WowAskDev
+
+
+def mk(m, **kw):
+    """Lua 표(키워드 인자): 문자열은 latin-1 로, 목록은 Lua 목록으로."""
+    def conv(v):
+        if isinstance(v, str):
+            return L(v)
+        if isinstance(v, list):
+            return m.lua.table_from([conv(x) for x in v])
+        return v
+    return m.lua.table_from({k: conv(v) for k, v in kw.items()})
+
+
+def chat_msg(a, mid):
+    return a.ChatFind(mid)[0]
+
+
+def dev_slash(m, msg=""):
+    m.mock.Slash(L(msg), "WOWASKDEV")
+
+
+def z_group(a):
+    """애드온 한 개가 등록한 모든 프레임(층 태그 프레임과 그 하위)."""
+    out = []
+    for f in lua_list(a.zFrames):
+        out.extend(z_subtree(f))
+    return out
+
+
+def z_expect(m, a, f, multi, rank):
+    """프레임 f 가 있어야 할 (strata 순번, level). 층 태그 프레임 = 층 표(+ 둘 이상 로드일 때 통일·BIAS·묶음 기준), 하위 = 부모+1."""
+    if f.waZ is not None:
+        z = a.Z[f.waZ.layer]
+        st, lv = U(z.strata), z.level + (f.waZ.offset or 0)
+        if multi:
+            if st in ("DIALOG", "FULLSCREEN_DIALOG"):
+                if st == "FULLSCREEN_DIALOG":
+                    lv += a.Z_BIAS
+                st = "FULLSCREEN_DIALOG"
+            lv += rank * a.Z_SPAN
+        return (m.mock.STRATA[L(st)], lv)
+    k = z_expect(m, a, f._parent, multi, rank)
+    return (k[0], k[1] + 1)
+
+
+def z_group_errors(m, a):
+    """한 애드온의 모든 프레임: 실제 (strata, level) = 기대값, 안쪽 순서 = 혼자 로드됐을 때의 순서(엄격 증가 대응)."""
+    multi, rank, _ = a.ZInfo()
+    bad, pairs = [], {}
+    for f in z_group(a):
+        got, want = zkey(m, f), z_expect(m, a, f, multi, rank)
+        if got != want:
+            bad.append(f"{U(f.waZ.layer) if f.waZ is not None else 'child'}:{U(f._type)} {got} != {want}")
+        pairs.setdefault(z_expect(m, a, f, False, 0), set()).add(got)
+    ks = sorted(pairs)
+    for k1, k2 in zip(ks, ks[1:]):
+        if len(pairs[k1]) != 1 or len(pairs[k2]) != 1 or not max(pairs[k1]) < min(pairs[k2]):
+            bad.append(f"안쪽 순서 깨짐 {k1}:{sorted(pairs[k1])[:2]} {k2}:{sorted(pairs[k2])[:2]}")
+            break
+    return bad
+
+
+def z_span_of(m, a):
+    """묶음이 차지하는 (최소, 최대) (strata, level). 실행 아이콘(MEDIUM)은 뺀다."""
+    keys = [zkey(m, f) for f in z_group(a) if zkey(m, f)[0] > m.mock.STRATA[L("MEDIUM")]]
+    return (min(keys), max(keys)) if keys else None
+
+
+def z_ranked(m):
+    """뒤 -> 앞 순서의 애드온 이름."""
+    return [U(x) for x in lua_list(m.g.WowAskZ.order)]
+
+
+def z_bundles_ok(m):
+    """두 애드온 묶음이 서로 끼어들지 않는다: 뒤 묶음의 최대 < 앞 묶음의 최소. 반환 (ok, 설명)."""
+    byname = {"WowAsk": A(m), "WowAsk-dev": zd(m)}
+    order = z_ranked(m)
+    spans = [z_span_of(m, byname[n]) for n in order]
+    ok = all(sp is not None for sp in spans) and all(spans[i][1] < spans[i + 1][0] for i in range(len(spans) - 1))
+    return ok, f"{order} {spans}"
+
+
+def sc_zorder_dual():
+    print("[zorder_dual] 정식+dev 동시 로드: 묶음 순서(애드온 단위), 안쪽 순서 유지, 누르면/열면 맨 위, 팝업·고르기·확인 모달, 하나만 로드 골든, 등록부 판 불일치")
+    # (a) 하나만 로드: 층 값이 이 도구 도입 전과 같다(골든) + 등록부에 하나만
+    flows = zorder_single_flows()
+    want = open(ZGOLD, encoding="utf-8").read()
+    got = zorder_gold_text(flows)
+    check("zorder_dual(a): 하나만 로드 -> 모든 창·팝업의 (종류, strata, level) 이 골든(도입 전 값)과 같다", got == want,
+          str([x for x in zip(got.split("\n"), want.split("\n")) if x[0] != x[1]][:3]))
+    m1 = zorder_mock("zorder_single")
+    check("zorder_dual(a): 하나만 로드 -> 등록부 순서 [WowAsk], 둘 이상 아님, 순위 0, 창 층은 DIALOG/FULLSCREEN_DIALOG 그대로",
+          z_ranked(m1) == ["WowAsk"] and A(m1).ZInfo()[0] is False and A(m1).ZInfo()[1] == 0
+          and U(A(m1).ui.frame.GetFrameStrata(A(m1).ui.frame)) == "DIALOG" and A(m1).ui.frame.GetFrameLevel(A(m1).ui.frame) == A(m1).Z.window.level)
+    A(m1).ZRaise()
+    A(m1).ReapplyZ()
+    check("zorder_dual(a): 하나만 로드 -> 올리기·다시 적용은 아무것도 바꾸지 않는다", not z_group_errors(m1, A(m1)) and z_ranked(m1) == ["WowAsk"])
+    # (b) 두 애드온 로드
+    m = dual_mock("zorder_dual")
+    a, d = A(m), zd(m)
+    u, du = a.ui, d.ui
+    check("zorder_dual(b): 등록부 전역이 하나이고 두 애드온이 등록(정식 먼저, dev 나중 = dev 가 위), 둘 다 '둘 이상' 상태",
+          z_ranked(m) == ["WowAsk", "WowAsk-dev"] and a.ZInfo()[0] is True and d.ZInfo()[0] is True
+          and (a.ZInfo()[1], d.ZInfo()[1]) == (0, 1) and a.ZInfo()[2] == 2, str(z_ranked(m)))
+    check("zorder_dual(b): 변형 이름이 갈린다(전역 표, 프레임 접두)", d.ADDON == L("WowAsk-dev") and d.GLOBAL == L("WowAskDev") and a.GLOBAL == L("WowAsk"))
+    m.slash("")
+    dev_slash(m)
+    a.ToggleSettings("memory")
+    d.ToggleSettings("memory")
+    check("zorder_dual(b): 두 창과 두 설정 창이 열렸다", u.frame._shown is True and du.frame._shown is True and u.settings._shown is True and du.settings._shown is True)
+    check("zorder_dual(b): 두 애드온의 모든 프레임이 기대 (strata, level) 과 같고 안쪽 순서가 혼자일 때와 같다(정식)", not z_group_errors(m, a), str(z_group_errors(m, a)[:4]))
+    check("zorder_dual(b): 두 애드온의 모든 프레임이 기대 (strata, level) 과 같고 안쪽 순서가 혼자일 때와 같다(dev)", not z_group_errors(m, d), str(z_group_errors(m, d)[:4]))
+    ok, why = z_bundles_ok(m)
+    check("zorder_dual(b): 두 묶음이 연속 구간에 모이고 서로 끼어들지 않는다(뒤 묶음 최대 < 앞 묶음 최소)", ok, why)
+    check("zorder_dual(b): 한 묶음이 SPAN 안에 들어간다(최대 level - 최소 level < SPAN)",
+          all(z_span_of(m, x)[1][1] - z_span_of(m, x)[0][1] < x.Z_SPAN for x in (a, d)), str([z_span_of(m, x) for x in (a, d)]))
+    check("zorder_dual(b): 창 층은 모두 FULLSCREEN_DIALOG 로 통일(실행 아이콘 MEDIUM 은 그대로), 설정 가림막·패널이 같은 묶음의 말풍선·팝업 위",
+          {zkey(m, f)[0] for x in (a, d) for f in z_group(x)} == {m.mock.STRATA[L("MEDIUM")], m.mock.STRATA[L("FULLSCREEN_DIALOG")]}
+          and zkey(m, u.settings) > max(zkey(m, f) for k in ("scroll", "input", "send") for f in z_subtree(u[k])), "")
+    check("zorder_dual(b): 실행 아이콘도 묶음 순서를 따른다(뒤 < 앞, MEDIUM)",
+          zkey(m, m.g.WowAskLauncher) < zkey(m, m.g.WowAskDevLauncher) and zkey(m, m.g.WowAskLauncher)[0] == m.mock.STRATA[L("MEDIUM")], str((zkey(m, m.g.WowAskLauncher), zkey(m, m.g.WowAskDevLauncher))))
+    # (c) 누르면 그 묶음이 맨 위: 정식의 입력칸을 누른다
+    m.mock.Script(u.input, "OnMouseDown", "LeftButton")
+    check("zorder_dual(c): 정식 입력칸을 누르면 정식이 맨 위 묶음이 된다(순서 [dev, 정식])", z_ranked(m) == ["WowAsk-dev", "WowAsk"], str(z_ranked(m)))
+    ok, why = z_bundles_ok(m)
+    check("zorder_dual(c): 뒤바뀐 뒤에도 두 묶음이 끼어들지 않고 기대값·안쪽 순서가 유지된다", ok and not z_group_errors(m, a) and not z_group_errors(m, d), why + str(z_group_errors(m, a)[:2] + z_group_errors(m, d)[:2]))
+    check("zorder_dual(c): 정식 설정 창이 dev 의 설정 창·본문 모든 프레임 위(애드온 단위)",
+          zkey(m, u.settings) > max(zkey(m, f) for f in z_group(d)) and zkey(m, u.frame) > max(zkey(m, f) for f in z_group(d) if zkey(m, f)[0] > 3), "")
+    # 이미 맨 위일 때 누르기는 아무것도 다시 쓰지 않는다: level 을 일부러 흩뜨리고 눌러도 그대로
+    u.scroll.SetFrameLevel(u.scroll, 900)
+    m.mock.Script(u.input, "OnMouseDown", "LeftButton")
+    check("zorder_dual(c): 이미 맨 위인 묶음을 눌러도 다시 쓰지 않는다(흩뜨린 level 그대로 = 불필요한 재적용 없음)", u.scroll.GetFrameLevel(u.scroll) == 900 and z_ranked(m) == ["WowAsk-dev", "WowAsk"])
+    a.ReapplyZ()
+    check("zorder_dual(c): 이미 맨 위에서 ReapplyZ 는 순서를 바꾸지 않고 흩어진 level 을 복구한다", z_ranked(m) == ["WowAsk-dev", "WowAsk"] and not z_group_errors(m, a))
+    # 말풍선(조회 중 -> 답) 같은 동적 프레임을 누르기: dev 쪽 말풍선을 눌러 dev 가 맨 위
+    ask_click(m, "hunt")
+    wait_idle(m)
+    d.ChatAdd(mk(m, role="user", text="dev 질문"))
+    dbid = d.ChatAdd(mk(m, role="bot", lines=["dev 답"], conf="high"))
+    m.advance(0.5)
+    dbub = du.bubbles[dbid]
+    check("zorder_dual(c): dev 에 말풍선이 생겼다", dbub is not None and dbub.frame is not None)
+    m.mock.Script(dbub.frame, "OnMouseDown", "LeftButton")
+    check("zorder_dual(c): dev 말풍선(동적 프레임)을 누르면 dev 가 맨 위", z_ranked(m) == ["WowAsk", "WowAsk-dev"], str(z_ranked(m)))
+    ok, why = z_bundles_ok(m)
+    check("zorder_dual(c): 동적으로 생긴 말풍선까지 두 묶음 순서·안쪽 순서 유지", ok and not z_group_errors(m, a) and not z_group_errors(m, d), why + str(z_group_errors(m, a)[:2] + z_group_errors(m, d)[:2]))
+    # 창을 열면 맨 위: 정식 창을 닫고 다시 열기(OnShow -> ReapplyZ)
+    u.frame.Hide(u.frame)
+    m.slash("")
+    check("zorder_dual(c): 창을 (다시) 열면 그 애드온이 맨 위", z_ranked(m) == ["WowAsk-dev", "WowAsk"], str(z_ranked(m)))
+    # 끌기 시작도 맨 위로 올린다(DragBegin)
+    d.DragBegin(du.frame, "move", None, False, None, "test")
+    check("zorder_dual(c): dev 창 끌기를 시작하면 dev 가 맨 위(DragBegin)", z_ranked(m) == ["WowAsk", "WowAsk-dev"], str(z_ranked(m)))
+    d.DragEnd()
+    # (d) 팝업·고르기·모달이 각각 올바른 층
+    m.mock.Script(u.input, "OnMouseDown", "LeftButton")   # 정식이 맨 위
+    a.OpenQuestPicker()
+    check("zorder_dual(d): 정식 퀘스트 고르기가 열림", a.QuestPickerOpen() is True and u.qpPop._shown is True)
+    kc, kp, kh = zkey(m, u.qpCatch), zkey(m, u.qpPop), zkey(m, u.questBtn)
+    kg = zkey(m, u.grip)
+    check("zorder_dual(d): 고르기 층 = 받이 < 목록 팝업, 입력줄 컨트롤·크기 손잡이 위, 제목 줄 버튼(header) 아래",
+          kc < kp and kp > kh and kp > kg and kp < zkey(m, u.closeX), str((kc, kp, kh, kg, zkey(m, u.closeX))))
+    check("zorder_dual(d): 정식 고르기 > dev 의 모든 프레임", kp > max(zkey(m, f) for f in z_group(d) if zkey(m, f)[0] > 3), str(kp))
+    ok, why = z_bundles_ok(m)
+    check("zorder_dual(d): 고르기가 열린 채로도 묶음이 끼어들지 않고 기대값 유지", ok and not z_group_errors(m, a) and not z_group_errors(m, d), why + str(z_group_errors(m, a)[:2]))
+    a.CloseQuestPicker()
+    # 구독·모델 고르기(SEL 팝업): dev 에서 열기 -> dev 가 맨 위
+    d.OpenSelectMenu()
+    check("zorder_dual(d): dev SEL 선택 팝업이 열리고 dev 가 맨 위(열 때 ReapplyZ)", d.SelectMenuOpen() is True and z_ranked(m) == ["WowAsk", "WowAsk-dev"], str(z_ranked(m)))
+    ks = zkey(m, du.selPop)
+    check("zorder_dual(d): dev SEL 팝업 > 정식의 모든 프레임, dev 입력줄 위", ks > max(zkey(m, f) for f in z_group(a) if zkey(m, f)[0] > 3) and ks > zkey(m, du.input), str(ks))
+    ok, why = z_bundles_ok(m)
+    check("zorder_dual(d): SEL 팝업이 열린 채로도 두 묶음이 끼어들지 않고 기대값 유지", ok and not z_group_errors(m, d) and not z_group_errors(m, a), why + str(z_group_errors(m, d)[:2]))
+    d.CloseSelectMenu()
+    # 확인 모달(대화 모두 지우기): 정식에서
+    a.ChatAdd(mk(m, role="user", text="질문"))
+    a.ConfirmDeleteAll()
+    check("zorder_dual(d): 정식 확인 모달이 열리고 설정 창·정식 본문보다 위, dev 의 모든 프레임 위(정식은 아직 안 눌러서 순위 확인 후)",
+          u.confirm is not None and u.confirm._shown is True, "")
+    m.mock.Script(u.confirm, "OnMouseDown", "LeftButton")
+    check("zorder_dual(d): 확인 모달을 누르면 정식이 맨 위 묶음", z_ranked(m) == ["WowAsk-dev", "WowAsk"], str(z_ranked(m)))
+    check("zorder_dual(d): 확인 모달 > 정식 설정 창 > 가림막 > 본문, 모두 dev 위", zkey(m, u.confirm) > zkey(m, u.settings) > zkey(m, u.memShield) > zkey(m, u.input)
+          and zkey(m, u.memShield) > max(zkey(m, f) for f in z_group(d) if zkey(m, f)[0] > 3), str((zkey(m, u.confirm), zkey(m, u.settings), zkey(m, u.memShield))))
+    ok, why = z_bundles_ok(m)
+    check("zorder_dual(d): 확인 모달이 열린 채로도 묶음·기대값 유지", ok and not z_group_errors(m, a) and not z_group_errors(m, d), why)
+    u.confirm.Hide(u.confirm)
+    # 답변 팝업: 창을 모두 닫고 한쪽씩 팝업
+    for x in (a, d):
+        x.ui.settings.Hide(x.ui.settings)
+        x.ui.frame.Hide(x.ui.frame)
+    ma = a.ChatAdd(mk(m, role="bot", lines=["정식 답"], conf="high"))
+    md = d.ChatAdd(mk(m, role="bot", lines=["dev 답 둘"], conf="high"))
+    a.PopupShow(chat_msg(a, ma))
+    d.PopupShow(chat_msg(d, md))
+    check("zorder_dual(d): 두 답변 팝업이 모두 떠 있다", a.ui.popup.frame._shown is True and d.ui.popup.frame._shown is True)
+    check("zorder_dual(d): dev 팝업을 나중에 띄웠으니 dev 가 맨 위", z_ranked(m) == ["WowAsk", "WowAsk-dev"], str(z_ranked(m)))
+    ok, why = z_bundles_ok(m)
+    pa, pd = a.ui.popup, d.ui.popup
+    check("zorder_dual(d): dev 팝업(바탕·스크롤·내용·말풍선·제목 줄·버튼) 전체 > 정식 팝업 전체, 묶음·기대값 유지",
+          ok and min(zkey(m, f) for f in z_subtree(pd.frame)) > max(zkey(m, f) for f in z_subtree(pa.frame)) and not z_group_errors(m, a) and not z_group_errors(m, d), why)
+    check("zorder_dual(d): 팝업 안쪽 순서(바탕 < 스크롤 < 내용 < 말풍선 < 제목 줄 < 제목 줄 버튼)", zkey(m, pd.frame) < zkey(m, pd.scroll) < zkey(m, pd.content) < zkey(m, pd.bubble.frame) < zkey(m, pd.titleBar) < zkey(m, pd.closeX),
+          str([zkey(m, x) for x in (pd.frame, pd.scroll, pd.content, pd.bubble.frame, pd.titleBar, pd.closeX)]))
+    a.PopupShow(chat_msg(a, ma))
+    check("zorder_dual(d): 정식 팝업을 갱신(PopupShow)하면 정식 팝업이 맨 위", z_ranked(m) == ["WowAsk-dev", "WowAsk"] and min(zkey(m, f) for f in z_subtree(pa.frame)) > max(zkey(m, f) for f in z_subtree(pd.frame)), str(z_ranked(m)))
+    # 설정 창이 열린 dev 위에 정식 답변 팝업이 올라온다(다른 애드온의 설정 창이 팝업을 덮지 않는다)
+    dev_slash(m)
+    d.ToggleSettings("memory")
+    check("zorder_dual(d): dev 창+설정이 열리면 dev 가 맨 위", z_ranked(m) == ["WowAsk", "WowAsk-dev"] and du.settings._shown is True, str(z_ranked(m)))
+    du.frame.Hide(du.frame)   # 창을 닫아도 설정 창 가림막 등은 창 아래라 같이 숨는다
+    a.PopupShow(chat_msg(a, ma))
+    check("zorder_dual(d): 다른 애드온(dev) 설정 창이 열려 있던 뒤 정식 팝업을 띄우면 정식 팝업이 dev 의 모든 프레임 위",
+          z_ranked(m)[-1] == "WowAsk" and min(zkey(m, f) for f in z_subtree(pa.frame)) > max(zkey(m, f) for f in z_group(d)), str(z_ranked(m)))
+    common("zorder_dual", m)
+    check("zorder_dual: dev 쪽 Lua 오류도 없다", not list(d.errors.values()), str(list(d.errors.values())[:3]))
+    # (e) 등록부 판이 다르면 덮어쓰지 않고 각자 혼자처럼 동작
+    m2 = dual_mock("zorder_dual_ver", preload="WowAskZ = { v = 99, keep = true }")
+    check("zorder_dual(e): 판이 다른 등록부는 덮어쓰지 않는다", m2.g.WowAskZ.v == 99 and m2.g.WowAskZ.keep is True and m2.g.WowAskZ.order is None)
+    check("zorder_dual(e): 이때 두 애드온은 각자 혼자인 것으로 동작(오류 없음, 층 = 하나만 로드와 같다)",
+          A(m2).ZInfo()[0] is False and zd(m2).ZInfo()[0] is False and not m2.lua_errors)
+    m2.slash("")
+    check("zorder_dual(e): 판이 다를 때 정식 창 층이 원래 층(DIALOG, window 층)", U(A(m2).ui.frame.GetFrameStrata(A(m2).ui.frame)) == "DIALOG" and A(m2).ui.frame.GetFrameLevel(A(m2).ui.frame) == A(m2).Z.window.level)
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_always", sc_meta_always),
@@ -10819,7 +11090,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel), ("memory_defaults", sc_memory_defaults),
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget), ("reputation", sc_reputation),
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("refs_trimmed", sc_refs_trimmed), ("window", sc_window),
-             ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("launcher_drag", sc_launcher_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("thread_clear_all", sc_thread_clear_all),("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
+             ("localdb", sc_localdb), ("zorder", sc_zorder), ("zorder_dual", sc_zorder_dual), ("drag", sc_drag), ("launcher_drag", sc_launcher_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("thread_clear_all", sc_thread_clear_all),("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),

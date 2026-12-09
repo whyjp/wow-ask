@@ -226,6 +226,7 @@ end
 -- start = { x, y } 를 주면 그 원시 커서 좌표를 기준으로 한다 (눌렀을 때의 좌표). who = 시작한 핸들러 이름(dragdebug 용: bar/f/grip/launcher).
 function A.DragBegin(f, mode, onEnd, soft, start, who)
   if not f then return false end
+  A.ZRaise()   -- 끌기·크기 조절을 시작한 창의 애드온 묶음을 위로 (순서가 안 바뀌면 아무 일도 없다)
   local old = U.drag
   if old then
     if soft and old.f == f and old.mode == mode and leftDown() ~= false then return true end
