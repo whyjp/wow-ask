@@ -3,6 +3,8 @@
 사용: python -X utf8 tools/brand/make_icons.py
 - SVG 는 표준 라이브러리만으로 쓴다(항상 생성).
 - 실행 아이콘 배지 원(dev/WowAsk/Media/wask-badge.tga, 32x32 흰 원 + 알파)도 표준 라이브러리만으로 쓴다(항상 생성). 게임에서 SetVertexColor 로 붉게 칠한다.
+- 공급사 로고 텍스처(dev/WowAsk/Media/wask-vendor-*.tga, 32x32 흰 실루엣 + 알파)도 표준 라이브러리만으로 쓴다(항상 생성). 원본은 대시보드의 logo-*.svg 이고,
+  SVG path 를 직접 읽어 스캔라인으로 채운다(Pillow·브라우저 필요 없음, 결과는 항상 같다). 게임에서 SetVertexColor 로 공급사 색을 입힌다.
 - PNG/TGA/ICO 는 Pillow 가 있을 때만 만든다(4배 슈퍼샘플링 후 축소).
 출력: docs/brand/*.svg, docs/brand/*.png, dev/WowAsk/Media/*.tga, docs/brand/wask.ico(16~256 의 7크기, PNG 내장),
       tools/wowf_ask/dashboard/wask-icon.svg, wask-icon-horde.svg, wask.ico (대시보드 정적 서빙용 사본. wheel 에 실려 `wask install` 의 바로가기 아이콘 원본이 된다),
@@ -15,6 +17,7 @@ from __future__ import annotations
 
 import io
 import math
+import re
 import shutil
 import struct
 import sys
@@ -263,6 +266,218 @@ def badge_tga_bytes():
     return bytes(out)
 
 
+# ---------------------------------------------------------------- 공급사 로고 텍스처 (표준 라이브러리만)
+# 원천은 대시보드가 쓰는 lobe-icons 정적 SVG(MIT, NOTICE.md "공급사 로고"). 한 path 의 채움 모양(실루엣)만 쓴다: 색은 게임에서 입힌다.
+VENDOR_LOGOS = ("claude", "openai", "gemini")
+VENDOR_PX, VENDOR_CONTENT, VENDOR_SS = 32, 30, 8       # 한 변, 그림 한 변(가장자리 1px 여백), 세로 표본 수(가로는 정확한 겹침 길이)
+_NUM = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+_ARGS = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "T": 2, "A": 7, "Z": 0}
+
+
+def _arc_points(p0, rx, ry, rot, large, sweep, p1):
+    """SVG 호(끝점 표기)를 꺾은선으로 편다(SVG 1.1 부록 F.6.5). 시작점은 빼고 끝점을 포함한다."""
+    (x1, y1), (x2, y2) = p0, p1
+    if rx == 0 or ry == 0 or (x1 == x2 and y1 == y2):
+        return [p1]
+    rx, ry = abs(rx), abs(ry)
+    phi = math.radians(rot)
+    cp, sp = math.cos(phi), math.sin(phi)
+    dx, dy = (x1 - x2) / 2, (y1 - y2) / 2
+    x1p, y1p = cp * dx + sp * dy, -sp * dx + cp * dy
+    lam = x1p * x1p / (rx * rx) + y1p * y1p / (ry * ry)
+    if lam > 1:
+        k = math.sqrt(lam)
+        rx, ry = rx * k, ry * k
+    num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p
+    den = rx * rx * y1p * y1p + ry * ry * x1p * x1p
+    co = math.sqrt(max(0.0, num / den)) * (-1 if large == sweep else 1)
+    cxp, cyp = co * rx * y1p / ry, -co * ry * x1p / rx
+    cx, cy = cp * cxp - sp * cyp + (x1 + x2) / 2, sp * cxp + cp * cyp + (y1 + y2) / 2
+
+    def ang(ux, uy, vx, vy):
+        return math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)
+
+    th1 = ang(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry)
+    dth = ang((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry)
+    if not sweep and dth > 0:
+        dth -= 2 * math.pi
+    elif sweep and dth < 0:
+        dth += 2 * math.pi
+    n = max(2, int(math.ceil(abs(dth) / (math.pi / 16))))
+    out = []
+    for i in range(1, n + 1):
+        t = th1 + dth * i / n
+        ex, ey = rx * math.cos(t), ry * math.sin(t)
+        out.append((cp * ex - sp * ey + cx, sp * ex + cp * ey + cy))
+    out[-1] = p1
+    return out
+
+
+def svg_path_polys(d):
+    """path d 문자열 -> 닫힌 꺾은선 목록(부분 경로마다 하나). 곡선은 고정 분할 수로 편다. M L H V C S Q T A Z 와 소문자(상대)를 읽는다."""
+    polys, cur, start, last_c, last_q = [], [], (0.0, 0.0), None, None
+    pos, i, cmd = (0.0, 0.0), 0, None
+
+    def num():
+        nonlocal i
+        while i < len(d) and d[i] in " ,\t\n\r":
+            i += 1
+        m = _NUM.match(d, i)
+        if not m:
+            raise ValueError("path 숫자 오류: %r" % d[i:i + 12])
+        i = m.end()
+        return float(m.group())
+
+    def flag():       # 호의 플래그는 한 글자(0/1)이고 뒤 숫자와 붙어 있을 수 있다
+        nonlocal i
+        while d[i] in " ,\t\n":
+            i += 1
+        v = d[i]
+        if v not in "01":
+            raise ValueError("호 플래그 오류")
+        i += 1
+        return v == "1"
+
+    def skip():
+        nonlocal i
+        while i < len(d) and d[i] in " ,\t\n\r":
+            i += 1
+
+    def close():
+        nonlocal cur
+        if len(cur) > 2:
+            polys.append(cur)
+        cur = []
+
+    while True:
+        skip()
+        if i >= len(d):
+            break
+        if d[i].isalpha():
+            cmd = d[i]
+            i += 1
+            if cmd in "zZ":
+                close()
+                pos = start
+                continue
+            first = True
+        else:
+            if cmd is None or cmd in "zZ":
+                raise ValueError("path 명령 없음")
+            first = False
+        up, rel = cmd.upper(), cmd.islower()
+        if up not in _ARGS:
+            raise ValueError("지원하지 않는 path 명령: " + cmd)
+        ox, oy = pos if rel else (0.0, 0.0)
+        if up == "M":
+            x, y = num() + ox, num() + oy
+            close()
+            start, pos = (x, y), (x, y)
+            cur = [pos]
+            cmd = "l" if rel else "L"     # 뒤따르는 짝은 선 긋기
+            last_c = last_q = None
+            continue
+        if up == "L":
+            pos = (num() + ox, num() + oy)
+            cur.append(pos); last_c = last_q = None
+        elif up == "H":
+            pos = (num() + (pos[0] if rel else 0.0), pos[1])
+            cur.append(pos); last_c = last_q = None
+        elif up == "V":
+            pos = (pos[0], num() + (pos[1] if rel else 0.0))
+            cur.append(pos); last_c = last_q = None
+        elif up in "CS":
+            if up == "C":
+                c1 = (num() + ox, num() + oy)
+            else:
+                c1 = (2 * pos[0] - last_c[0], 2 * pos[1] - last_c[1]) if last_c else pos
+            c2 = (num() + ox, num() + oy)
+            p3 = (num() + ox, num() + oy)
+            for k in range(1, 17):
+                t = k / 16
+                u = 1 - t
+                cur.append((u**3 * pos[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t**3 * p3[0],
+                            u**3 * pos[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t**3 * p3[1]))
+            pos, last_c, last_q = p3, c2, None
+        elif up in "QT":
+            if up == "Q":
+                c1 = (num() + ox, num() + oy)
+            else:
+                c1 = (2 * pos[0] - last_q[0], 2 * pos[1] - last_q[1]) if last_q else pos
+            p2 = (num() + ox, num() + oy)
+            for k in range(1, 17):
+                t = k / 16
+                u = 1 - t
+                cur.append((u * u * pos[0] + 2 * u * t * c1[0] + t * t * p2[0], u * u * pos[1] + 2 * u * t * c1[1] + t * t * p2[1]))
+            pos, last_q, last_c = p2, c1, None
+        else:   # A
+            rx, ry, rot = num(), num(), num()
+            large, sweep = flag(), flag()
+            p2 = (num() + ox, num() + oy)
+            cur.extend(_arc_points(pos, rx, ry, rot, large, sweep, p2))
+            pos, last_c, last_q = p2, None, None
+    close()
+    return polys
+
+
+def _first_path(svg_text):
+    """SVG 문자열 -> (첫 <path> 의 d, evenodd 여부). fill-rule 은 path 또는 루트 <svg> 에 있다."""
+    tag = re.search(r"<path\b[^>]*>", svg_text)
+    d = re.search(r'\sd="([^"]+)"', tag.group()) if tag else None
+    if not d:
+        raise ValueError("path 없음")
+    return d.group(1), "evenodd" in svg_text[:tag.start()] or "evenodd" in tag.group()
+
+
+def raster_coverage(polys, view, n, content, ss, evenodd):
+    """채움 영역의 픽셀별 덮임(0~1) 행렬 [n][n] (위가 0행). view = SVG viewBox 한 변, 그림은 content 픽셀로 줄여 가운데에 둔다.
+    세로 ss 개 표본 줄마다 변과 만나는 x 를 구해 구간을 채우고, 가로는 픽셀과 겹치는 길이를 그대로 더한다."""
+    scale, off = content / view, (n - content) / 2
+    edges = []
+    for poly in polys:
+        pts = [(x * scale + off, y * scale + off) for x, y in poly]
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            if a[1] != b[1]:
+                edges.append((a, b))
+    cov = [[0.0] * n for _ in range(n)]
+    for row in range(n):
+        for s in range(ss):
+            y = row + (s + 0.5) / ss
+            xs = []
+            for (x0, y0), (x1, y1) in edges:
+                lo, hi = (y0, y1) if y0 < y1 else (y1, y0)
+                if lo <= y < hi:
+                    xs.append((x0 + (y - y0) * (x1 - x0) / (y1 - y0), 1 if y1 > y0 else -1))
+            xs.sort()
+            wind, k = 0, 0
+            for k in range(len(xs) - 1):
+                wind = (wind + xs[k][1]) if not evenodd else (1 - wind)
+                if wind != 0:
+                    a, b = max(0.0, xs[k][0]), min(float(n), xs[k + 1][0])
+                    if b > a:
+                        for col in range(int(a), min(n, int(math.ceil(b)))):
+                            cov[row][col] += (min(b, col + 1) - max(a, col)) / ss
+    return cov
+
+
+def vendor_tga_bytes(svg_text):
+    """공급사 로고 SVG(첫 path 의 채움)를 흰 실루엣 + 알파의 32x32 32비트 비압축 TGA 바이트로 만든다. 표준 라이브러리만 쓰고 결과는 항상 같다."""
+    d, evenodd = _first_path(svg_text)
+    vb = re.search(r'viewBox="0 0 (\d+(?:\.\d+)?) \1"', svg_text)
+    cov = raster_coverage(svg_path_polys(d), float(vb.group(1)) if vb else 24.0, VENDOR_PX, VENDOR_CONTENT, VENDOR_SS, evenodd)
+    n = VENDOR_PX
+    out = bytearray(struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, n, n, 32, 0x08))
+    for y in range(n - 1, -1, -1):   # 하단 원점
+        for x in range(n):
+            out += bytes((255, 255, 255, min(255, round(255 * cov[y][x]))))
+    return bytes(out)
+
+
+def vendor_tga_files():
+    """{파일 이름: 바이트}. 원본은 대시보드의 logo-*.svg."""
+    return {"wask-vendor-%s.tga" % name: vendor_tga_bytes((DASH / ("logo-%s.svg" % name)).read_text(encoding="utf-8")) for name in VENDOR_LOGOS}
+
+
 ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 
@@ -305,6 +520,9 @@ def main():
     MEDIA.mkdir(parents=True, exist_ok=True)
     (MEDIA / "wask-badge.tga").write_bytes(badge_tga_bytes())
     print("badge tga: ok")
+    for fname, data in vendor_tga_files().items():
+        (MEDIA / fname).write_bytes(data)
+    print("vendor tga: ok")
     try:
         from PIL import Image, ImageDraw
     except ImportError:
