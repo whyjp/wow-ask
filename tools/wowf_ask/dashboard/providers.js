@@ -726,7 +726,7 @@
   function appliedRow(r) {
     const txt = appliedText(r);
     if (!txt) return null;
-    return h('span', { class: 'pv-models pv-model-one pv-applied', title: '현재 적용되는 모델과 추론 깊이입니다. 고르려면 하단의 개발 모드를 켜세요.', 'data-applied': r.id },
+    return h('span', { class: 'pv-models pv-model-one pv-applied', title: '현재 적용되는 모델과 추론 깊이입니다. 모델 단계는 게임 안 와스크 창에서도 고를 수 있고, 추론 깊이는 하단의 개발 모드를 켜서 바꿉니다.', 'data-applied': r.id },
       h('span', { class: 'pv-model-cap', text: '적용' }), h('span', { text: txt }));
   }
   function effortRow(r) {

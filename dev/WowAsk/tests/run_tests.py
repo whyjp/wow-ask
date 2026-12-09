@@ -9872,7 +9872,7 @@ class SelSvc:
         T = {
             "claude.cli": ("Claude", [("default", "Claude Sonnet 5.5"), ("light", "Claude Haiku 5.5"), ("medium", "Claude Sonnet 5.5"), ("high", "Claude Opus 5.5")], 42),
             "codex.cli": ("Codex", [("default", "GPT-5.5"), ("light", None), ("medium", None), ("high", "GPT-5.5 Pro")], 100),
-            "gemini.agy": ("Antigravity", [("default", None), ("light", "Gemini Flash"), ("medium", None), ("high", None)], 10),
+            "gemini.agy": ("Gemini", [("default", None), ("light", "Gemini Flash"), ("medium", None), ("high", None)], 10),
         }[rid]
         name, tiers, pct = T
         r = {"id": rid, "name": name, "tier": self.tiers[rid], "tiers": [({"id": i, "m": mm} if mm else {"id": i}) for i, mm in tiers]}
@@ -9995,9 +9995,9 @@ def sc_sel():
     check("sel(get): 2초 뒤 슬롯을 읽어 목록을 받는다(확인 전 아님), 구독 3개", sel is not None and not stale and len(mod["rows"]) == 3 and mod["canPick"] is True, str(mod))
     check("sel(get): 응답 레코드를 한 칸으로 받았다(두 번째 읽기 없음, 슬롯 1칸)", S(m).nextSlot == slot0 + 1)
     names = [(r["name"], r["active"], r["enabled"]) for r in mod["rows"]]
-    check("sel(rows): 구독 순서·활성 표시·켜짐 — Claude 활성/켜짐, Antigravity(안내 미확인) 꺼짐, Codex 켜짐(한도 도달도 고를 수 있다)", names == [("Claude", True, True), ("Antigravity", False, False), ("Codex", False, True)], str(names))
+    check("sel(rows): 구독 순서·활성 표시·켜짐 — Claude 활성/켜짐, Antigravity(안내 미확인) 꺼짐, Codex 켜짐(한도 도달도 고를 수 있다)", names == [("Claude", True, True), ("Gemini", False, False), ("Codex", False, True)], str(names))
     rr = [(text(u.selRows[i].text), text(u.selRows[i].right)) for i in range(1, 4)]
-    check("sel(rows): 줄 글자 — 이름과 퍼센트/—(값 없음)/한도 도달", rr == [("Claude", "42%"), ("Antigravity", "—"), ("Codex", "한도 도달")], str(rr))
+    check("sel(rows): 줄 글자 — 이름과 퍼센트/—(값 없음)/한도 도달", rr == [("Claude", "42%"), ("Gemini", "—"), ("Codex", "한도 도달")], str(rr))
     cxr = [r for r in mod["rows"] if r["name"] == "Codex"][0]
     check("sel(rows): 한도 도달 행에 리셋 안내가 행 툴팁 문구로(`한도 도달, 1시간 0분 뒤 리셋` 꼴)", cxr["tip"].startswith("한도 도달, ") and cxr["tip"].endswith(" 뒤 리셋"), str(cxr.get("tip")))
     dots = [u.selRows[i].dot._shown is not False for i in range(1, 4)]
@@ -10057,7 +10057,7 @@ def sc_sel():
     u.selRows[2].frame.Click(u.selRows[2].frame)
     m.advance(2.6)
     check("sel(set): 서비스가 거절하면(notice_required) 그 문구를 안내 한 줄에 보이고 활성은 그대로(Codex), 목록은 서비스 값으로 다시 그려진다",
-          text(u.selFootText) == "서비스 창에서 안내를 확인한 뒤 고를 수 있습니다" and [r["name"] for r in sel_model(m)["rows"] if r["active"]] == ["Codex"] and not [r for r in sel_model(m)["rows"] if r["name"] == "Antigravity"][0]["enabled"], text(u.selFootText))
+          text(u.selFootText) == "서비스 창에서 안내를 확인한 뒤 고를 수 있습니다" and [r["name"] for r in sel_model(m)["rows"] if r["active"]] == ["Codex"] and not [r for r in sel_model(m)["rows"] if r["name"] == "Gemini"][0]["enabled"], text(u.selFootText))
     check("sel: 층·Lua 오류 없음(여기까지)", not m.lua_errors and not list(a.errors.values()), str(m.lua_errors[:2]))
 
     # --- 툴팁: 트리거(다음 질문에 쓰일 구독·모델 + 사용량 줄) / 줄(막대·퍼센트 쪽은 기존 사용량 툴팁)

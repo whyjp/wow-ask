@@ -267,7 +267,7 @@ P5a 의 `settings.json`(schema 1) `[관찰 366a9e2 settings_store.py]` 에 아�
 | 새 메서드 `set_ack(group, key, version)` | `ack.<group>.<key> = {version, at}` 를 한 번의 원자적 쓰기로 넣고 `rev+1`. `put()` 의 "ack 는 읽기 전용" 규칙은 그대로 |
 | 새 메서드 `update(rev, changes)` | 선택 API 가 `selection` 과 `default_provider` 를 한 번에 바꾸는 얇은 래퍼(`put` 과 같은 검사와 rev 충돌) |
 
-`PUT /api/settings` 로는 `selection` 을 바꿀 수 없다(같은 값만 받는다). 선택은 `POST /api/providers/select` 한 길로만 바뀐다(A-30). Gate 의 선택 시점 검사를 한 곳에서 하기 위해서다.
+`PUT /api/settings` 로는 `selection` 을 바꿀 수 없다(같은 값만 받는다). 선택을 쓰는 함수는 `ConnectRuntime.select` 하나이고(→ `selection.apply`, Gate 의 선택 시점 검사가 한 곳, A-30) 호출하는 입구는 둘이다: 대시보드 `POST /api/providers/select` 와 게임 안 `SEL set` 프레임([36i](36i-addon-model-select.md), 계약 11 의 47절). 게임 입구는 연결된 구독 안에서 구독과 모델 단계만 고르고(추론 깊이·로그인·고지 확인·차단은 못 한다) `refresh=False` 로 프레임 읽기 스레드를 막지 않으며 감사 줄 `game_select` 를 남긴다.
 
 ### 2.7 질의 경로 반영
 
@@ -606,7 +606,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 | `POST /api/providers/{id}/login/{login_id}/cancel` | 전부 | `{}` | 200 `{state:"cancelled"}` | 404, 409 `adapter_missing` | `provider_login_cancel` |
 | `POST /api/providers/{id}/logout` | 전부. Route 당 분당 3 | `{}` | oauth 200 `{revoked, deleted}`. `claude.cli` 200 `{kind:"cli"}`(창 없이 `claude auth logout` 실행). `codex.cli` 202 `{kind:"terminal", command}` | 404, 409 `adapter_missing`, 409 `not_installed`, 501 `terminal_unavailable`, 501 `not_implemented`(`gemini.agy`: 로그아웃 하위 명령이 없다), 502 `logout_failed`(`claude.cli` 종료 코드 0 아님) | `provider_logout` |
 | `POST /api/providers/{id}/ack` | 전부 | `{group:"notice"\|"transfer", version}` | 200 `{ack}` | 404 `unknown_route`, 422 `invalid`(고지가 없는 Route 이거나 `group` 이 다름), 422 `version_mismatch`(현재 문안 버전과 다름), 500 `settings_save_failed`. 어댑터가 없는 Route 도 받는다 | `provider_ack` |
-| `GET /api/state` | 읽기 | | 기존 + `connect:{route, ready, reason}` | | |
+| `GET /api/state` | 읽기 | | 기존 + `connect:{route, ready, reason, rev}`(`rev` 는 선택 변경이 상태 이벤트에 보이게 한다) | | |
 | `GET·POST /api/providers/claude.cli/install`, `GET …/install/{id}`, `POST …/install/{id}/cancel` | `claude.cli` 만. 시작 분당 2 | 시작 `{consent:true, version}`, 취소 `{}` | 정보 200 `{supported, version, platform, size, fetched, job}`, 시작 202 `{id, state, version, received, total}`, 상태 200 같은 모양(+`reason`, `message`) | 422 `consent_required`·`invalid`, 409 `already_installed`·`install_in_progress`·`version_mismatch`·`unsupported_platform`, 404 `not_found` | `provider_install`, `provider_install_cancel` |
 
 - `command` 는 표시용 문자열이다(예: `agy`). 서버는 이 값을 다시 받지 않는다.
@@ -863,7 +863,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-27 | Q22(게시 계정의 두 답) | 36e 와 무관. 영향 없음 | 없음 | 해당 없음 | 열림(36e 밖) | Q22 |
 | A-28 | 구독 경로의 비용 표시 | 단가표 추정(`cost_estimated`), 일일 한도 그대로 적용 | 한도를 끄면 `CostLog` 분기 | B3b | 열림 | |
 | A-29 | salvage 건너뛰기 | `errors.SALVAGE_SKIP`: `auth_required`·`rate_limited`·`policy_blocked`·`cli_missing`·`cli_version_unsupported`·`adapter_missing`·`cli_unsupported_install`·`isolation_violation`·`model_unresolved`. `cmdline_too_long` 은 건너뛰지 않는다 | 집합 한 줄 | B1 | 열림 | 36b 8 |
-| A-30 | 선택을 쓰는 길 | `POST /api/providers/select` 만, `PUT /api/settings` 로는 못 바꿈 | 열면 Gate 검사가 두 곳 | B1 | 열림 | |
+| A-30 | 선택을 쓰는 길 | `ConnectRuntime.select` 한 함수. 입구는 `POST /api/providers/select` 와 게임 `SEL set`(36i). `PUT /api/settings` 로는 못 바꿈 | 열면 Gate 검사가 두 곳 | B1 | 열림 | |
 | A-31 | `claude.oauth` 의 `expired` 판정 | 갱신이 `invalid_grant` 일 때만 | access 만료를 따로 보이면 상태 값 추가 | B3a | 열림 | 36b 10.2 |
 | A-32 | 터미널 | `wt` 우선, 없으면 `cmd /k`, 창을 남김 | 닫히게 하면 결과를 못 봄 | B2 | 열림 | |
 | A-33 | CLI 최소·시험한 최고 버전 값 | Claude 최소 2.1.318(`loginExpiresAt` 근거), 시험한 최고 2.1.337(`cli_locate.CLAUDE`). Codex 최소 0.172.0·시험한 최고 0.174.0(`codex_auth.CODEX`), `agy` 최소 1.0.0·시험한 최고 1.5.25(`agy_auth.AGY`) `[미검증: 실제 CLI 로 확인하지 않은 값]` | 값만 | B2·B5·B6 | 열림 | 36b 6.1 |
