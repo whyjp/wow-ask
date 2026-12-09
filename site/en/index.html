@@ -260,7 +260,8 @@ The selection box that shows the character name is covered.</figcaption>
   <p class="note">Slots are the channel that returns answers to the game.<br>
 A slot that has been read cannot be used again, so the slots run down as you ask more questions.<br>
 When they are used up, recover them with <code>/reload</code>.<br>
-When 24 or fewer slots remain, the status line is highlighted.</p>
+When fewer than 10% of the slots remain (25 or fewer of 256), the status line is highlighted and the <b>채팅 슬롯 소진 : refresh</b> button (Chat slots low : refresh) appears.<br>
+Clicking it opens a warning popup, and the game reloads only after you confirm there.</p>
 </section>
 
 <section id="first">
@@ -869,8 +870,9 @@ If there is no tray icon or the line says <code>서비스 중지됨</code> (serv
 Send again any question you already sent.<br>
 If it is running but still no answer comes, check your remaining slots with <code>/wask status</code>.</p></div>
     <div class="card"><h3>I see "슬롯이 소진되었습니다" (Slots are used up)</h3><p>It means the channels (slots) that receive answers are full.<br>
-Click the <b>리로드로 슬롯 복구</b> button (Restore slots by reloading) that appears in the window, or type <code>/reload</code>.<br>
-The screen reloads only when you click the button, and the button cannot be clicked during combat.</p></div>
+Click the <b>채팅 슬롯 소진 : refresh</b> button (Chat slots low : refresh) that appears in the window, or type <code>/reload</code>.<br>
+The button opens a warning popup ("This reloads the game"), and the screen reloads only when you confirm the reload there.<br>
+The button cannot be clicked during combat.</p></div>
     <div class="card"><h3>It takes too long (timeout)</h3><p>It usually takes around 20 seconds, and a long one can take more than 40 seconds.<br>
 If there is no progress for 25 seconds, Wask stops the question and tells you.<br>
 If only part of the answer was confirmed, it shows only the confirmed facts, with low confidence.<br>

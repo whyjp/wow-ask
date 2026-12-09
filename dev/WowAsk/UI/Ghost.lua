@@ -67,7 +67,7 @@ function A.GhostApplyAlpha()
 end
 
 -- 투명 모드에서 숨기는 입력/조작 요소 (읽기 전용이라 쓸 수 없다). 칩/미리보기/복구 버튼/패널은 Layout·Refresh 가 모드에 맞춰 정한다.
-local GHOST_HIDE = { "questBtn", "input", "send", "count", "info", "preview", "slots", "notice", "recover", "grip" }
+local GHOST_HIDE = { "questBtn", "input", "send", "count", "info", "preview", "slots", "notice", "slotReload", "grip" }
 local GHOST_SHOW = { "questBtn", "input", "send", "count", "info", "slots", "notice", "grip" }
 
 function A.GhostChrome(on)

@@ -281,7 +281,7 @@ A.Z = {
   chat     = { strata = "DIALOG", level = 20 },            -- 대화 스크롤(+0), 내용(+1), 말풍선/아바타/참조 칩/링크(+2~)
   controls = { strata = "DIALOG", level = 30 },            -- 입력, 전송, 추천 칩, 옵션 체크, i 버튼
   float    = { strata = "DIALOG", level = 40 },            -- '↓ 새 답변' (대화 영역 위에 뜸)
-  alert    = { strata = "DIALOG", level = 42 },            -- 슬롯 소진 복구 버튼
+  alert    = { strata = "DIALOG", level = 42 },            -- 슬롯 리로드 버튼(채팅 슬롯 소진 : refresh)
   grip     = { strata = "DIALOG", level = 44 },            -- 크기 조절 손잡이
   picker   = { strata = "DIALOG", level = 46 },            -- 퀘스트 고르기: 바깥 클릭 받이(+0), 목록 팝업(+1), 목록 항목(+2)
   header   = { strata = "DIALOG", level = 50 },            -- 제목 줄(+0), 설정/투명 모드/X(+1)

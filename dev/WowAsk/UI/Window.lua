@@ -425,12 +425,14 @@ local function buildInputRow(f)
 end
 
 -- 상태 줄과 크기 조절 손잡이
+local SLOT_X, SLOT_RELOAD_W, SLOT_GAP = 268, 200, 8   -- 슬롯 글 폭(260) + 간격 / 슬롯 리로드 버튼 폭(영문 `Chat slots low : refresh` 이 들어가는 폭) / 버튼과 알림 사이
 local function buildStatusRow(f)
   U.slots = makeText(f, FONT_SMALL)
   U.notice = makeText(f, FONT_SMALL, "link")
-  U.recover = makeButton(f, A.GName("RecoverButton"), L("리로드로 슬롯 복구"), 176, ROW_STATUS, "alert")
-  call(U.recover, "SetScript", "OnClick", function() A.OnRecoverClick() end)
-  call(U.recover, "Hide")
+  -- 슬롯이 부족할 때(A.SlotLow) 나타나는 리로드 버튼. 눌러도 바로 리로드하지 않고 확인 팝업(A.ConfirmReload)을 거친다.
+  U.slotReload = makeButton(f, A.GName("SlotReloadButton"), L("채팅 슬롯 소진 : refresh"), SLOT_RELOAD_W, ROW_STATUS, "alert")
+  call(U.slotReload, "SetScript", "OnClick", function() A.OnSlotReloadClick() end)
+  call(U.slotReload, "Hide")
   -- 크기 조절 손잡이 (하단 오른쪽)
   U.grip = makeFrame("Button", A.GName("ResizeGrip"), f, { "BackdropTemplate" }, "grip")
   if U.grip then
@@ -591,11 +593,11 @@ function A.Layout()
   call(U.slots, "ClearAllPoints")
   call(U.slots, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, Y_STATUS + 5)
   call(U.slots, "SetWidth", 260)
-  call(U.recover, "ClearAllPoints")
-  call(U.recover, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD + 268, Y_STATUS)
-  -- 알림: 복구 버튼이 보이면 그 오른쪽, 아니면 같은 자리
-  U.noticeShift = (A.SlotsLeft() == 0)
-  local nx = PAD + 268 + (U.noticeShift and 184 or 0)
+  call(U.slotReload, "ClearAllPoints")
+  call(U.slotReload, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD + SLOT_X, Y_STATUS)
+  -- 알림: 슬롯 리로드 버튼이 보이면 그 오른쪽, 아니면 같은 자리
+  U.noticeShift = A.SlotLow(A.SlotsLeft())
+  local nx = PAD + SLOT_X + (U.noticeShift and (SLOT_RELOAD_W + SLOT_GAP) or 0)
   call(U.notice, "ClearAllPoints")
   call(U.notice, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", nx, Y_STATUS + 5)
   call(U.notice, "SetSize", math.max(60, w - nx - PAD - 20), 16)
@@ -676,23 +678,25 @@ function A.Refresh()
   local loc = locationText()
   call(U.char, "SetText", loc and (who .. " · " .. loc) or who)
   local left = A.SlotsLeft()
+  local low = A.SlotLow(left)
   local st
   if left == 0 then st = L("슬롯 남음 %s/%s (/reload 필요)", left, A.SLOT_COUNT)
-  elseif left <= A.SLOT_WARN then st = L("슬롯 남음 %s/%s (부족)", left, A.SLOT_COUNT)
+  elseif low then st = L("슬롯 남음 %s/%s (부족)", left, A.SLOT_COUNT)
   else st = L("슬롯 남음 %s/%s", left, A.SLOT_COUNT) end
   call(U.slots, "SetText", st)
-  if left <= A.SLOT_WARN then call(U.slots, "SetTextColor", C.hot[1], C.hot[2], C.hot[3])
+  if low then call(U.slots, "SetTextColor", C.hot[1], C.hot[2], C.hot[3])
   else call(U.slots, "SetTextColor", C.dim[1], C.dim[2], C.dim[3]) end
   local can = (not S.busy) and left > 0
   for _, c in ipairs(U.chipOrder or {}) do setEnabled(U.chips[c.key], can) end
   local text = A.InputText()
   setEnabled(U.send, can and A.CleanText(text) ~= "")
   call(U.count, "SetText", A.InputPlainLen(text) .. "/" .. A.TEXT_MAX_CHARS)   -- 링크는 이름 글자 수로 센다(전송되는 글 기준)
-  show(U.recover, left == 0 and not S.busy and not U.ghost)
+  show(U.slotReload, low and not U.ghost)
   A.RefreshMemory()
   A.RefreshThreads()
-  if (left == 0) ~= (U.noticeShift and true or false) then A.Layout() end   -- 복구 버튼이 생기거나 사라질 때만
-  setEnabled(U.recover, not A.InCombat())
+  if low ~= (U.noticeShift and true or false) then A.Layout() end   -- 슬롯 리로드 버튼이 생기거나 사라질 때만
+  setEnabled(U.slotReload, not A.InCombat())
+  if type(A.RefreshReloadConfirm) == "function" then A.RefreshReloadConfirm() end   -- 열린 리로드 확인 팝업의 전투·질문 중 표시(UI/Threads.lua)
   usageCall("RefreshUsage")
   -- 전송 미리보기 (조회 중이면 실제로 보낸 내용)
   if U.previewOpen then
@@ -733,12 +737,9 @@ function A.OnSendClick()
   A.RefreshSafe()
 end
 
--- 사용자가 클릭했을 때만 리로드한다 (자동 리로드 금지)
-function A.OnRecoverClick()
-  if A.InCombat() then A.Print(L("전투 중에는 리로드할 수 없습니다")); return end
-  if A.SlotsLeft() > 0 then return end
-  A.SaveReloadProbe()
-  local ok = A.CallG("ReloadUI")
-  if not ok then A.Print(L("ReloadUI 를 쓸 수 없습니다. /reload 를 입력하세요")) end
+-- 슬롯 리로드 버튼: 확인 팝업만 연다. 리로드는 팝업에서 사용자가 확인했을 때만 한다(자동 리로드 금지, A.ConfirmReload).
+function A.OnSlotReloadClick()
+  if not A.SlotLow(A.SlotsLeft()) then return end
+  A.ConfirmReload(L("채팅 슬롯 소진"))
 end
 

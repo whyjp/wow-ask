@@ -184,12 +184,9 @@ function A.LangReloadPending()
   return A.langLoaded ~= nil and A.langLoaded ~= A.Lang()
 end
 
+-- `지금 다시 불러오기`: 공통 리로드 확인 팝업(UI/Threads.lua A.ConfirmReload)을 연다. 리로드는 팝업에서 확인할 때만 한다. 반환: 팝업이 열렸는가
 function A.ReloadForLang()
-  if A.InCombat() then A.Print(L("전투 중에는 리로드할 수 없습니다")); return false end
-  if A.state and A.state.busy then A.Print(L("질문을 조회 중입니다. 끝난 뒤에 다시 불러오세요.")); return false end
-  local ok = A.CallG("ReloadUI")
-  if not ok then A.Print(L("ReloadUI 를 쓸 수 없습니다. /reload 를 입력하세요")) end
-  return ok
+  return A.ConfirmReload(L("언어 변경"))
 end
 
 -- 선택을 저장하고 화면(설정 창)을 갱신한다. 반환: 저장했는지

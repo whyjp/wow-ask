@@ -1,4 +1,4 @@
--- WowAsk UI/Threads: 대화 스레드 패널, 접기 탭, 삭제 확인. 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
+-- WowAsk UI/Threads: 대화 스레드 패널, 접기 탭, 확인 팝업(대화 삭제, 게임 리로드). 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
 local _, A = ...
 local L = A.L
 local S = A.state
@@ -280,7 +280,40 @@ end
 
 -- 삭제 확인 팝업: 블리자드 StaticPopup 은 애드온이 항목을 넣으면 기본 UI 가 오염(taint)될 수 있어 같은 모양의 자체 프레임을 쓴다.
 -- 문구에는 이름을 직접 바꾼 제목만 넣는다(자동 제목은 첫 질문에서 온 것이라 넣지 않는다).
+-- 같은 팝업(U.confirm) 하나를 두 쓰임이 나눠 쓴다: 대화 삭제(U.confirmTid / U.confirmAll)와 게임 리로드(U.confirmReload). 한 번에 한 쓰임만 열려 중복 팝업이 없다.
 local CONFIRM_W, CONFIRM_H = 360, 132
+
+-- ESC(CloseSpecialWindows)는 UISpecialFrames 의 보이는 프레임을 전부 닫는다. 팝업이 열린 동안만 메인 창과 설정 창을 목록에서 빼서
+-- ESC 한 번에 팝업만 닫히게 하고, 닫히면(다음 프레임에) 뺐던 것을 되돌린다(QuestPicker 와 같은 방식).
+local escHeld = {}
+local function specialList()
+  local t = A.G("UISpecialFrames")
+  return type(t) == "table" and t or nil
+end
+local function specialRemove(name)
+  local t, hit = specialList(), false
+  if not t then return false end
+  for i = #t, 1, -1 do
+    if t[i] == name then pcall(table.remove, t, i); hit = true end
+  end
+  return hit
+end
+local function specialAdd(name)
+  local t = specialList()
+  if not t then return end
+  for i = 1, #t do if t[i] == name then return end end
+  pcall(table.insert, t, name)
+end
+local function confirmOpen()
+  local ok, sh = call(U.confirm, "IsShown")
+  return ok and sh == true
+end
+
+-- 팝업을 연 쓰임을 정한다. 다른 쓰임의 상태를 지우고 확인 버튼을 되살린다.
+local function confirmMode(tid, all, reload)
+  U.confirmTid, U.confirmAll, U.confirmReload = tid, all, reload
+  setEnabled(U.confirmOk, true)
+end
 
 function A.BuildConfirm()
   if U.confirm then return U.confirm end
@@ -297,11 +330,18 @@ function A.BuildConfirm()
     show(U.memShield, true)
     call(U.input, "ClearFocus")
     A.ReapplyZ()
+    for _, name in ipairs({ A.GName("Frame"), A.GName("SettingsPanel") }) do
+      if specialRemove(name) then escHeld[name] = true end
+    end
   end)
   call(p, "SetScript", "OnHide", function()
-    U.confirmTid = nil
-    U.confirmAll = nil
+    confirmMode(nil, nil, nil)
     if not (U.settings and select(2, call(U.settings, "IsShown")) == true) then show(U.memShield, false) end
+    -- 열고 닫기를 타이머 전에 되풀이해도 마지막 닫힘이 복구를 예약하도록 항상 예약한다(specialAdd 는 중복을 막는다)
+    A.After(0, function()
+      if confirmOpen() then return end
+      for name in pairs(escHeld) do specialAdd(name); escHeld[name] = nil end
+    end)
   end)
   local usf = A.G("UISpecialFrames")
   if type(usf) == "table" then pcall(table.insert, usf, A.GName("Confirm")) end   -- ESC 로 취소
@@ -312,7 +352,7 @@ function A.BuildConfirm()
   call(U.confirmText, "SetJustifyV", "TOP")
   U.confirmOk = makeButton(p, A.GName("ConfirmOk"), L("삭제"), 110, 26)
   call(U.confirmOk, "SetPoint", "BOTTOMRIGHT", p, "BOTTOM", -8, 14)
-  call(U.confirmOk, "SetScript", "OnClick", function() A.ConfirmDeleteAccept() end)
+  call(U.confirmOk, "SetScript", "OnClick", function() A.ConfirmAccept() end)
   U.confirmCancel = makeButton(p, A.GName("ConfirmCancel"), L("취소"), 110, 26)
   call(U.confirmCancel, "SetPoint", "BOTTOMLEFT", p, "BOTTOM", 8, 14)
   call(U.confirmCancel, "SetScript", "OnClick", function() call(U.confirm, "Hide") end)
@@ -326,8 +366,7 @@ function A.ConfirmDeleteThread(tid)
   local p = A.BuildConfirm()
   if not p then return end
   A.EndRename()
-  U.confirmAll = nil
-  U.confirmTid = tid
+  confirmMode(tid, nil, nil)
   local named = (t.auto == false) and t.title and t.title ~= "" and t.title ~= A.NEW_TITLE
   local head = named and L("'%s' 대화를 삭제할까요?", A.Utf8Truncate(t.title, 14)) or L("이 대화를 삭제할까요?")
   call(U.confirmText, "SetText", head .. "\n" .. L("삭제하면 되돌릴 수 없습니다."))
@@ -358,8 +397,7 @@ function A.ConfirmDeleteAll()
   local p = A.BuildConfirm()
   if not p then return end
   A.EndRename()
-  U.confirmTid = nil
-  U.confirmAll = true
+  confirmMode(nil, true, nil)
   local lines = { L("정말 지울까요? 대화 %d개를 모두 삭제합니다.", A.ThreadsContentCount()),
                   L("설정, 페르소나, 기억 탭 정보는 그대로 둡니다.") }
   if S.busy then lines[#lines+1] = L("진행 중인 질문은 취소됩니다.") end
@@ -374,6 +412,11 @@ end
 function A.OnClearAllClick()
   if not A.ThreadsHaveContent() then return end
   A.ConfirmDeleteAll()
+end
+
+-- 확인 버튼: 열린 쓰임에 따라 리로드 또는 삭제
+function A.ConfirmAccept()
+  if U.confirmReload then A.ConfirmReloadAccept() else A.ConfirmDeleteAccept() end
 end
 
 function A.ConfirmDeleteAccept()
@@ -456,4 +499,71 @@ function A.OnThreadEnter(tid)
   local sp = U.scrollByTid and U.scrollByTid[tid]
   if sp and not sp.bottom then A.ScrollTo(sp.pos) else A.ScrollToBottom() end
   A.RefreshSafe()
+end
+
+---------------------------------------------------------------------------
+-- 게임 리로드 확인: 리로드를 사용자에게 보이는 기능으로 쓰는 모든 곳이 이 한 곳(A.ConfirmReload)을 거친다.
+--   쓰는 곳: 상태 줄의 `채팅 슬롯 소진 : refresh` 버튼(UI/Window.lua), 설정 > 기본 > 언어 `지금 다시 불러오기`(UI/Settings.lua).
+--   규칙: 호출은 사용자가 누른 때만(자동 리로드 금지). 팝업은 사유 한 줄과 `이 기능은 게임을 리로드합니다` 경고를 보이고, 확인할 때만 리로드한다.
+--   전투 중, 질문 조회 중에는 팝업은 열리되 확인 버튼이 꺼지고 이유 문구가 붙는다(상태가 바뀌면 A.Refresh 가 다시 그린다. 확인 때도 한 번 더 막는다).
+---------------------------------------------------------------------------
+-- 리로드를 막는 이유: "combat" | "busy" | nil
+function A.ReloadBlockReason()
+  if A.InCombat() then return "combat" end
+  if S.busy then return "busy" end
+  return nil
+end
+
+-- 리로드의 유일한 실행 지점: 슬롯 측정값을 남기고 ReloadUI. ReloadUI 를 쓸 수 없으면 안내만 한다. 반환: 불렀는가
+function A.DoReload()
+  A.SaveReloadProbe()
+  local ok = A.CallG("ReloadUI")
+  if not ok then A.Print(L("ReloadUI 를 쓸 수 없습니다. /reload 를 입력하세요")) end
+  return ok
+end
+
+local function reloadLines(reason)
+  local lines = { L("게임 리로드") }
+  if type(reason) == "string" and reason ~= "" then lines[#lines + 1] = L("사유: %s", reason) end
+  lines[#lines + 1] = L("이 기능은 게임을 리로드합니다. 진행 중인 입력과 일부 화면이 초기화될 수 있습니다. 계속할까요?")
+  local why = A.ReloadBlockReason()
+  if why == "combat" then lines[#lines + 1] = L("전투 중에는 리로드할 수 없습니다")
+  elseif why == "busy" then lines[#lines + 1] = L("질문을 조회 중입니다. 끝난 뒤에 다시 불러오세요.") end
+  return lines, why
+end
+
+-- 열린 리로드 팝업의 문구, 높이, 확인 버튼 상태를 지금 상태로 맞춘다(열려 있지 않으면 아무 일도 안 한다)
+function A.RefreshReloadConfirm()
+  local r = U.confirmReload
+  if not r or not U.confirm then return end
+  local lines, why = reloadLines(r.reason)
+  call(U.confirmText, "SetText", table.concat(lines, "\n"))
+  local ok, th = call(U.confirmText, "GetStringHeight")
+  call(U.confirm, "SetSize", CONFIRM_W, A.ConfirmHeightFor(#lines, ok and th or nil))
+  setEnabled(U.confirmOk, why == nil)
+end
+
+-- 리로드 확인 팝업을 연다. reason: 사용자에게 보일 사유(이미 번역된 글). 반환: 팝업이 열렸는가(투명 모드이거나 창이 없으면 false)
+function A.ConfirmReload(reason)
+  if U.ghost then return false end
+  local p = A.BuildConfirm()
+  if not p then return false end
+  A.EndRename()
+  if U.confirmReload and confirmOpen() then   -- 이미 열려 있으면 새로 만들지 않고 사유만 갱신한다
+    U.confirmReload.reason = reason
+    A.RefreshReloadConfirm()
+    return true
+  end
+  confirmMode(nil, nil, { reason = reason })
+  setBtnText(U.confirmOk, L("리로드"))
+  A.RefreshReloadConfirm()
+  call(p, "Show")
+  return true
+end
+
+function A.ConfirmReloadAccept()
+  if not U.confirmReload then return false end
+  if A.ReloadBlockReason() then A.RefreshReloadConfirm(); return false end   -- 열려 있는 동안 전투·질문이 시작됐다
+  call(U.confirm, "Hide")
+  return A.DoReload()
 end

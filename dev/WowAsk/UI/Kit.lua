@@ -28,7 +28,6 @@ local HEADER_H = 64
 local SHIELD_TOP = 33   -- 설정 창 가림막의 위쪽 끝: 제목 줄(1 + 30)과 닫기 X(UIPanelCloseButton 기본 32px) 아래
 local PAD = 12
 local CHIP = 24   -- 참조 칩(24x24 아이콘 버튼)
-A.SLOT_WARN = 24   -- 남은 슬롯 경고 기준: 1Q-N답(20.3) 중간 답 폴링이 질문당 슬롯을 더 써서 약 두 질문분
 A.THR_PW, A.THR_GAP, A.THR_TAB_W = 160, 16, 12   -- 좌측 대화 목록 패널 폭, 대화 영역과의 간격(접기 탭이 들어간다), 접기 탭 폭 (24.4)
 -- 하단 줄 y (창 아래에서)
 local Y_STATUS, Y_USAGE, Y_INPUT, Y_CHIPS, Y_PREVIEW = 10, 36, 58, 94, 128   -- 사용량 줄(Y_USAGE)은 입력 줄 바로 아래, 상태 줄 위

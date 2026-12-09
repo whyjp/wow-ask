@@ -132,6 +132,14 @@ function A.SlotsLeft()
   return left
 end
 
+-- 슬롯 부족 규칙(한 곳): 남은 슬롯이 전체(A.SLOT_COUNT)의 10% 미만이면 부족이다(256 이면 25 이하).
+-- A.SLOT_WARN = 그 경계값(10% 올림)이고 `남은 슬롯 < A.SLOT_WARN` 이 부족이다. 상태 줄의 `(부족)`·붉은 글, 채팅 슬롯 소진 refresh 버튼, SEL 전송 가드가 모두 이 규칙을 쓴다.
+A.SLOT_LOW_PCT = 10
+A.SLOT_WARN = math.floor((A.SLOT_COUNT * A.SLOT_LOW_PCT + 99) / 100)
+function A.SlotLow(left)
+  return left < A.SLOT_WARN
+end
+
 ---------------------------------------------------------------------------
 -- 서비스 연결 판정 (설정 기본 탭의 서비스 연결 구역, 계약 41절과 42절). 새 신호를 만들지 않고 이미 있는 것만 쓴다:
 --   이 질의의 슬롯 레코드(하트비트, 진행, 답)나 제목 수집 확인(CP)의 응답 레코드를 읽으면 서비스가 살아 있다(A.NoteService).

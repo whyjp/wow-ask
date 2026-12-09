@@ -402,20 +402,22 @@ def sc_exhaust():
     g = frames(m, "GIVEUP")
     check("exhaust: 253..256 소비 후 GIVEUP reason=slots", len(g) == 1 and g[0]["fields"]["reason"] == "slots" and S(m).nextSlot == 257)
     check("exhaust: 소진 문구", U(S(m).statusText).startswith("슬롯이 소진되었습니다"))
-    check("exhaust: 복구 버튼 표시, 프리셋 숨김", A(m).ui.recover._shown is True and A(m).ui.chips.hunt._enabled is False)
+    check("exhaust: 슬롯 리로드 버튼 표시(복구 버튼은 따로 없음), 프리셋 숨김", A(m).ui.slotReload._shown is True and A(m).ui.recover is None and A(m).ui.chips.hunt._enabled is False)
     nq = len(frames(m, "Q"))
     r = A(m).Ask("hunt")
     check("exhaust: 이후 질의는 보내지 않음", len(frames(m, "Q")) == nq and (r[1] if isinstance(r, tuple) else None) == "exhausted")
     check("exhaust: 자동 리로드 없음", m.mock.reloads == 0)
     m.mock.combat = True
     m.mock.Fire("PLAYER_REGEN_DISABLED")
-    check("exhaust: 전투 중 복구 버튼 비활성", A(m).ui.recover._enabled is False)
-    ask_click(m, "recover")
+    check("exhaust: 전투 중 슬롯 리로드 버튼 비활성", A(m).ui.slotReload._enabled is False)
+    ask_click(m, "slotReload")
     check("exhaust: 전투 중 클릭해도 리로드 안 함", m.mock.reloads == 0)
     m.mock.combat = False
     m.mock.Fire("PLAYER_REGEN_ENABLED")
-    ask_click(m, "recover")
-    check("exhaust: 클릭 시에만 ReloadUI 1회", m.mock.reloads == 1)
+    ask_click(m, "slotReload")
+    check("exhaust: 클릭하면 확인 팝업만 뜨고 아직 ReloadUI 는 부르지 않는다", m.mock.reloads == 0 and A(m).ui.confirm._shown is True, str(m.mock.reloads))
+    A(m).ui.confirmOk.Click(A(m).ui.confirmOk)
+    check("exhaust: 팝업에서 확인해야 ReloadUI 1회", m.mock.reloads == 1)
     db = m.to_py(m.g.WowAskDB)
     check("exhaust: reloadProbe.before=256", db["reloadProbe"]["before"] == 256)
     common("exhaust", m)
@@ -424,8 +426,206 @@ def sc_exhaust():
     boot(m2)
     m2.slash("")
     check("exhaust_all: 시작부터 소진, slots_loaded=256, 복구 버튼", frames(m2, "HELLO")[0]["fields"]["slots_loaded"] == "256"
-          and U(S(m2).statusText).startswith("슬롯이 소진") and A(m2).ui.recover._shown is True)
+          and U(S(m2).statusText).startswith("슬롯이 소진") and A(m2).ui.slotReload._shown is True)
     common("exhaust_all", m2)
+
+
+def reload_mock(name, left, lang=None):
+    """남은 슬롯이 left 개인 상태로 창을 연 모의 세계(앞쪽 256-left 칸을 이미 로드)."""
+    pre = [slot_name(n) for n in range(1, 256 - left + 1)]
+    m = new_mock(name, Backend(default={"delay": 0.5}), preloaded=pre)
+    if lang:
+        m.lua.execute(L(f'WowAskDB = {{ lang = "{lang}" }}'))
+    boot(m)
+    m.slash("")
+    return m
+
+
+def same(m, a, b):
+    """같은 Lua 객체인가(파이썬 감싸개는 매번 달라 is/== 로는 못 가른다)."""
+    return bool(m.lua.eval("function(a, b) return rawequal(a, b) end")(a, b))
+
+
+def sp_names(m):
+    return [U(x) for x in lua_list(m.g.UISpecialFrames)]
+
+
+def sc_reload_confirm():
+    print("[reload_confirm] 채팅 슬롯 소진 refresh 버튼(10% 미만) + 공통 리로드 확인 팝업: 경계, 통합, 취소/확인, 전투·질문 중, 중복·ESC, 언어 탭 경유, 투명, 영문, 층")
+    # (a) 경계: SLOT_WARN = 10% 올림 = 26, 남음 < 26 이면 부족
+    m = reload_mock("reload_confirm", 26)
+    a, u = A(m), A(m).ui
+    check("reload_confirm: SLOT_WARN=26, SlotLow(25) 참 / SlotLow(26) 거짓 / SlotLow(0) 참", a.SLOT_WARN == 26 and a.SlotLow(25) is True and a.SlotLow(26) is False and a.SlotLow(0) is True)
+    check("reload_confirm: 남음 26 -> 버튼 숨김, `(부족)` 없음", a.SlotsLeft() == 26 and u.slotReload._shown is False and "(부족)" not in ui(m, "slots"), ui(m, "slots"))
+    S(m).nextSlot = 232   # 남음 25
+    a.RefreshSafe()
+    check("reload_confirm: 남음 25(10% 미만) -> 버튼 표시 + `(부족)` + 라벨", a.SlotsLeft() == 25 and u.slotReload._shown is True and "(부족)" in ui(m, "slots")
+          and btn_label(u.slotReload) == "채팅 슬롯 소진 : refresh", btn_label(u.slotReload))
+    rs, rb, rn = (rect_of(m, x, u.h) for x in (u.slots, u.slotReload, u.notice))
+    check("reload_confirm: 버튼은 슬롯 글 오른쪽(같은 줄, 겹침 없음), 알림은 버튼 오른쪽", rb[0] >= rs[2] and rb[1] <= rs[3] and rb[3] >= rs[1] and rn[0] >= rb[2], str((rs, rb, rn)))
+    layout_check("reload_confirm(25)", m)
+    S(m).nextSlot = 231   # 남음 26
+    a.RefreshSafe()
+    check("reload_confirm: 남음 26 으로 돌아가면 다시 숨김, 알림 자리 원위치", u.slotReload._shown is False and rect_of(m, u.notice, u.h)[0] == 12 + 268, str(rect_of(m, u.notice, u.h)))
+    # (b) 클릭 -> 팝업만, 취소 -> 호출 없음, 확인 -> 1회(SaveReloadProbe 포함)
+    S(m).nextSlot = 232
+    a.RefreshSafe()
+    r0 = m.mock.reloads
+    check("reload_confirm: 처음에는 팝업이 없다(자동 리로드 없음)", u.confirm is None or u.confirm._shown is False)
+    ask_click(m, "slotReload")
+    check("reload_confirm: 버튼 클릭 -> 팝업만 뜨고 ReloadUI 는 아직", u.confirm._shown is True and m.mock.reloads == r0)
+    body = text(u.confirmText)
+    check("reload_confirm: 팝업 문구 - 제목, 사유(채팅 슬롯 소진), `이 기능은 게임을 리로드합니다` 경고", "게임 리로드" in body and "사유: 채팅 슬롯 소진" in body
+          and "이 기능은 게임을 리로드합니다" in body and "계속할까요?" in body, body)
+    check("reload_confirm: 확인 버튼 `리로드`, 취소 버튼 `취소`, 확인 켜짐", btn_label(u.confirmOk) == "리로드" and btn_label(u.confirmCancel) == "취소" and u.confirmOk._enabled is True)
+    confirm_fit("reload_confirm", m, 3)
+    u.confirmCancel.Click(u.confirmCancel)
+    check("reload_confirm: 취소 -> 팝업 닫힘, ReloadUI 호출 없음", u.confirm._shown is False and m.mock.reloads == r0)
+    ask_click(m, "slotReload")
+    db0 = m.to_py(m.g.WowAskDB).get("reloadProbe")
+    u.confirmOk.Click(u.confirmOk)
+    db1 = m.to_py(m.g.WowAskDB).get("reloadProbe")
+    check("reload_confirm: 확인 -> ReloadUI 정확히 1회, 팝업 닫힘, 슬롯 측정값(reloadProbe) 저장", m.mock.reloads == r0 + 1 and u.confirm._shown is False
+          and isinstance(db1, dict) and db1.get("before") == S(m).loadedCount and db1.get("t") is not None, str((m.mock.reloads, db0, db1)))
+    # (c) 전투 중
+    m.mock.combat = True
+    m.mock.Fire("PLAYER_REGEN_DISABLED")
+    check("reload_confirm: 전투 중 슬롯 리로드 버튼 비활성", u.slotReload._enabled is False)
+    ask_click(m, "slotReload")
+    check("reload_confirm: 전투 중 버튼을 눌러도(비활성) 리로드 없음", m.mock.reloads == r0 + 1)
+    m.mock.combat = False
+    m.mock.Fire("PLAYER_REGEN_ENABLED")
+    ask_click(m, "slotReload")
+    check("reload_confirm: 비전투에서 팝업 열림, 확인 켜짐", u.confirm._shown is True and u.confirmOk._enabled is True)
+    m.mock.combat = True
+    m.mock.Fire("PLAYER_REGEN_DISABLED")
+    a.RefreshSafe()
+    check("reload_confirm: 팝업이 열린 채 전투가 시작되면 확인이 꺼지고 `전투 중에는 리로드할 수 없습니다`", u.confirmOk._enabled is False and "전투 중에는 리로드할 수 없습니다" in text(u.confirmText), text(u.confirmText))
+    u.confirmOk.Click(u.confirmOk)
+    check("reload_confirm: 전투 중 확인을 눌러도(비활성/재검사) 리로드 없음, 팝업 유지", m.mock.reloads == r0 + 1 and u.confirm._shown is True)
+    a.ReloadForLang()
+    check("reload_confirm: 전투 중에는 ConfirmReload 가 직접 호출돼도 확인이 꺼져 있다", u.confirmOk._enabled is False)
+    m.mock.combat = False
+    m.mock.Fire("PLAYER_REGEN_ENABLED")
+    a.RefreshSafe()
+    check("reload_confirm: 전투가 끝나면 확인이 다시 켜지고 경고 문구가 사라진다", u.confirmOk._enabled is True and "전투 중에는" not in text(u.confirmText))
+    u.confirmCancel.Click(u.confirmCancel)
+    # (d) 질문 중: 거부(팝업은 열리되 확인 꺼짐)
+    S(m).busy = True
+    ask_click(m, "slotReload")
+    check("reload_confirm: 질문 조회 중 -> 팝업은 열리되 확인 꺼짐 + 안내 문구", u.confirm._shown is True and u.confirmOk._enabled is False
+          and "질문을 조회 중입니다" in text(u.confirmText), text(u.confirmText))
+    u.confirmOk.Click(u.confirmOk)
+    check("reload_confirm: 질문 중 확인을 눌러도 리로드 없음", m.mock.reloads == r0 + 1)
+    S(m).busy = False
+    a.RefreshSafe()
+    check("reload_confirm: 질문이 끝나면 확인이 켜진다", u.confirmOk._enabled is True and "질문을 조회" not in text(u.confirmText))
+    u.confirmCancel.Click(u.confirmCancel)
+    # (e) 이중 팝업 방지: 같은 프레임, 사유만 갱신, UISpecialFrames 한 번
+    a.BuildSettings()   # 설정 창을 만들어 둔다(ESC 목록에 들어간다, 열지는 않는다)
+    ask_click(m, "slotReload")
+    f1 = u.confirm
+    a.ConfirmReload(L("언어 변경"))
+    check("reload_confirm: 이미 열려 있으면 새로 만들지 않는다(같은 프레임, 사유만 갱신, 레지스트리 한 번)", same(m, u.confirm, f1) and "사유: 언어 변경" in text(u.confirmText)
+          and sp_names(m).count("WowAskConfirm") == 1, str((same(m, u.confirm, f1), "사유: 언어 변경" in text(u.confirmText), sp_names(m))))
+    # (f) ESC: 팝업만 닫히고 메인 창은 유지, 다음 프레임에 목록 복구
+    sp = sp_names(m)
+    check("reload_confirm: 열린 동안 UISpecialFrames 에 메인 창·설정 창이 없고 팝업만 있다", "WowAskFrame" not in sp and "WowAskSettingsPanel" not in sp and "WowAskConfirm" in sp, str(sp))
+    r1 = m.mock.reloads
+    esc(m)
+    check("reload_confirm: ESC 한 번 -> 팝업만 닫히고(취소) 메인 창은 그대로, 리로드 없음", u.confirm._shown is False and u.frame._shown is True and m.mock.reloads == r1)
+    m.advance(0.1)
+    sp = sp_names(m)
+    check("reload_confirm: 닫힌 다음 프레임에 메인 창·설정 창이 ESC 목록으로 돌아온다(중복 없음)", sp.count("WowAskFrame") == 1 and sp.count("WowAskSettingsPanel") == 1 and sp.count("WowAskConfirm") == 1, str(sp))
+    esc(m)
+    check("reload_confirm: 팝업이 없을 때 ESC 는 원래대로 메인 창을 닫는다", u.frame._shown is False)
+    u.frame.Show(u.frame)
+    a.RefreshSafe()
+    # (g) 대화 삭제 확인과 같은 프레임 공유: 모드가 섞이지 않는다
+    S(m).busy = True
+    ask_click(m, "slotReload")
+    S(m).busy = False
+    a.ChatAdd(mk(m, role="user", text="질문"))
+    a.ConfirmDeleteAll()
+    check("reload_confirm: 삭제 확인이 같은 프레임을 이어받으면 리로드 모드가 풀리고 확인 버튼이 켜진다", same(m, u.confirm, f1) and u.confirmReload is None and u.confirmOk._enabled is True
+          and btn_label(u.confirmOk) == "모두 삭제", str((same(m, u.confirm, f1), u.confirmReload, u.confirmOk._enabled, btn_label(u.confirmOk))))
+    r2 = m.mock.reloads
+    u.confirmCancel.Click(u.confirmCancel)
+    check("reload_confirm: 삭제 확인을 취소해도 리로드 없음", m.mock.reloads == r2)
+    # (h) 소진(0) 통합: 버튼은 하나, 구 복구 버튼 없음, 같은 팝업
+    S(m).nextSlot = 257
+    a.RefreshSafe()
+    check("reload_confirm: 남음 0 -> 같은 버튼 하나만 표시(구 복구 버튼 없음), 글은 `(/reload 필요)`", a.SlotsLeft() == 0 and u.slotReload._shown is True and u.recover is None
+          and "(/reload 필요)" in ui(m, "slots"), ui(m, "slots"))
+    layout_check("reload_confirm(0)", m)
+    ask_click(m, "slotReload")
+    check("reload_confirm: 남음 0 에서도 클릭 -> 같은 팝업(사유 채팅 슬롯 소진)", u.confirm._shown is True and "사유: 채팅 슬롯 소진" in text(u.confirmText))
+    u.confirmCancel.Click(u.confirmCancel)
+    # (i) 투명 모드: 버튼 숨김, 팝업 안 열림, 해제하면 복원
+    u.ghostBtn.Click(u.ghostBtn)
+    check("reload_confirm: 투명 모드에서는 버튼이 숨고 ConfirmReload 는 열지 않는다", u.slotReload._shown is False and a.ConfirmReload(L("시험")) is False and u.confirm._shown is False)
+    u.ghostBtn.Click(u.ghostBtn)
+    check("reload_confirm: 투명 모드를 풀면 버튼이 돌아온다", u.slotReload._shown is True)
+    # (j) 설정 > 언어 탭 경유: 같은 팝업, 설정 창 위
+    m.slash("lang en")
+    m.slash("설정")
+    check("reload_confirm: 언어가 바뀌면 `지금 다시 불러오기` 버튼", u.langReload._shown is True)
+    r3 = m.mock.reloads
+    u.langReload.Click(u.langReload)
+    check("reload_confirm: 언어 탭 버튼도 같은 팝업(사유 언어 변경), 아직 리로드 없음", same(m, u.confirm, f1) and u.confirm._shown is True and u.confirmReload is not None
+          and m.mock.reloads == r3 and ("언어 변경" in text(u.confirmText) or "Language change" in text(u.confirmText)), text(u.confirmText))
+    check("reload_confirm: 설정 창이 열린 채로 팝업이 설정 창과 그 모든 하위 프레임 위, 가림막이 켜져 있다", u.memShield._shown is True
+          and all(zkey(m, u.confirm) > zkey(m, f) for f in z_subtree(u.settings)), str(zkey(m, u.confirm)))
+    check("reload_confirm: 층 표 일치(설정 창 위 팝업)", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    u.confirmOk.Click(u.confirmOk)
+    check("reload_confirm: 언어 탭에서도 확인해야 리로드 1회", m.mock.reloads == r3 + 1)
+    common("reload_confirm", m)
+    # (k) 영문 로케일: 한글 없음
+    me = reload_mock("reload_confirm_en", 20, lang="en")
+    ue = A(me).ui
+    check("reload_confirm(en): 버튼 `Chat slots low : refresh`, 상태 `(low)`", btn_label(ue.slotReload) == "Chat slots low : refresh" and "(low)" in ui(me, "slots"), btn_label(ue.slotReload))
+    layout_check("reload_confirm(en)", me)
+    ask_click(me, "slotReload")
+    check("reload_confirm(en): 팝업 영어 문구", "Reload game" in text(ue.confirmText) and "Reason: Chat slots low" in text(ue.confirmText)
+          and "This reloads the game" in text(ue.confirmText) and btn_label(ue.confirmOk) == "Reload", text(ue.confirmText))
+    leaks = hangul_leaks(me)
+    check("reload_confirm(en): 한글 없음", not leaks, str(leaks[:5]))
+    # (l) 최소 창(640x520)과 가장 큰 크기 단계에서도 팝업이 창 안, 버튼과 겹치지 않음
+    ue.confirmCancel.Click(ue.confirmCancel)
+    ue.frame.SetSize(ue.frame, A(me).MIN_W, A(me).MIN_H)
+    A(me).OnResized()
+    layout_check("reload_confirm(en, 최소 창)", me)
+    S(me).busy = True
+    ask_click(me, "slotReload")
+    cr = (ue.confirm._w, ue.confirm._h)
+    check("reload_confirm(en, 최소 창): 가장 긴 문구(질문 중 경고 포함)도 팝업이 창 안(폭 360, 높이 <= 창 높이 - 제목 줄)", cr[0] <= ue.w and cr[1] <= ue.h - 64, str((cr, ue.w, ue.h)))
+    S(me).busy = False
+    common("reload_confirm_en", me)
+    # (m) 크기 단계 대와 UI 스케일 작은 화면
+    for step in ("s", "l"):
+        mz = reload_mock("reload_confirm_" + step, 10)
+        A(mz).SetScaleStep(step)
+        ask_click(mz, "slotReload")
+        check(f"reload_confirm(크기 {step}): 팝업은 메인 창의 자식이라 같이 커지고 창 안", A(mz).ui.confirm._shown is True and A(mz).ui.confirm._h <= A(mz).ui.h - 64)
+    # (n) 두 애드온 동시 로드: 팝업이 열린 채 묶음·SPAN 유지, 정식 팝업 > dev 모든 프레임
+    md = dual_mock("reload_confirm_dual", preload=None)
+    ad, dd = A(md), zd(md)
+    md.slash("")
+    dev_slash(md)
+    S(md).nextSlot = 240
+    ad.RefreshSafe()
+    dd.RefreshSafe()
+    ad.ToggleSettings("basic")
+    ask_click(md, "slotReload")
+    check("reload_confirm(dual): 정식 슬롯 리로드 팝업이 열린다", ad.ui.confirm is not None and ad.ui.confirm._shown is True)
+    md.mock.Script(ad.ui.confirm, "OnMouseDown", "LeftButton")
+    ok, why = z_bundles_ok(md)
+    check("reload_confirm(dual): 팝업이 열린 채로 묶음이 끼어들지 않고, 안쪽 순서·SPAN 유지", ok and not z_group_errors(md, ad) and not z_group_errors(md, dd)
+          and all(z_span_of(md, x)[1][1] - z_span_of(md, x)[0][1] < x.Z_SPAN for x in (ad, dd)), why + str(z_group_errors(md, ad)[:2]))
+    check("reload_confirm(dual): 정식 팝업 > 정식 설정 창 > 가림막, 모두 dev 위", zkey(md, ad.ui.confirm) > zkey(md, ad.ui.settings) > zkey(md, ad.ui.memShield)
+          and zkey(md, ad.ui.memShield) > max(zkey(md, f) for f in z_group(dd) if zkey(md, f)[0] > 3), "")
+    esc(md)
+    check("reload_confirm(dual): ESC -> 정식 팝업만 닫히고(정식 메인 창·설정 창은 그대로), 리로드 없음", ad.ui.confirm._shown is False and ad.ui.frame._shown is True and ad.ui.settings._shown is True and md.mock.reloads == 0)
 
 
 def sc_reload():
@@ -703,8 +903,8 @@ def layout_check(tag, m):
     for k in ("questBtn", "input", "send", "count", "info", "slots", "notice"):
         if u[k] is not None:
             items[k] = u[k]
-    if u.recover._shown:
-        items["recover"] = u.recover
+    if u.slotReload._shown:
+        items["slotReload"] = u.slotReload
     if u.previewOpen:
         items["preview"] = u.preview
     for key in ("hunt", "growth", "ex1", "ex2"):
@@ -2819,15 +3019,15 @@ def sc_multi_variants():
     check("otherqid: 다른 qid 의 part 는 무시", len(bm) == 1 and U(bm[0].lines[1]) == "내 답")
     common("multi_otherqid", m)
 
-    m = new_mock("multi_warn", Backend(), preloaded=[slot_name(n) for n in range(1, 232)])
+    m = new_mock("multi_warn", Backend(), preloaded=[slot_name(n) for n in range(1, 231)])
     boot(m)
     m.slash("")
-    w25 = ui(m, "slots")
-    m2 = new_mock("multi_warn2", Backend(), preloaded=[slot_name(n) for n in range(1, 233)])
+    w26 = ui(m, "slots")
+    m2 = new_mock("multi_warn2", Backend(), preloaded=[slot_name(n) for n in range(1, 232)])
     boot(m2)
     m2.slash("")
-    check("slot_warn: 남은 25 경고 없음, 24 부터 '(부족)'", w25 == "슬롯 남음 25/256" and ui(m2, "slots") == "슬롯 남음 24/256 (부족)",
-          f"{w25} | {ui(m2, 'slots')}")
+    check("slot_warn: 남은 26 경고 없음, 25(256 의 10% 미만)부터 '(부족)'", w26 == "슬롯 남음 26/256" and ui(m2, "slots") == "슬롯 남음 25/256 (부족)",
+          f"{w26} | {ui(m2, 'slots')}")
 
 
 def sc_window():
@@ -2875,8 +3075,8 @@ def sc_window():
               and all(int(x[-3:]) <= 256 for x in loaded), f"{S(mm).nextSlot}")
         check(f"window_{start}: 백엔드 20칸 윈도우도 256 에서 잘림", all(b <= 256 for _, b in be_written) and be_written != [], str(be_written))
         left = 256 - start
-        check(f"window_{start}: 남음 {left}, 24 이하 경고 / 0 이면 복구", A(mm).SlotsLeft() == left
-              and (("(부족)" in ui(mm, "slots")) == (0 < left <= 24)) and ((A(mm).ui.recover._shown is True) == (left == 0)))
+        check(f"window_{start}: 남음 {left}, 26 미만(10%) 경고와 리로드 버튼", A(mm).SlotsLeft() == left
+              and (("(부족)" in ui(mm, "slots")) == (0 < left < 26)) and ((A(mm).ui.slotReload._shown is True) == (left < 26)))
         common(f"window_{start}", mm)
 
 # ---------------------------------------------------------------------------- 로컬 DB 값 표시 (계약 19.4)
@@ -3125,7 +3325,7 @@ def z_order_errors(m):
     u = A(m).ui
     bad = []
     pk, sk = zkey(m, u.settings), zkey(m, u.memShield)
-    below = [f for k in ("scroll", "newBtn", "input", "send", "info", "recover", "grip") for f in z_subtree(u[k])]
+    below = [f for k in ("scroll", "newBtn", "input", "send", "info", "slotReload", "grip") for f in z_subtree(u[k])]
     below += [f for c in lua_list(u.chipOrder) for f in z_subtree(u.chips[c.key])]
     below += z_subtree(u.frame)[:1]
     for f in below:
@@ -3211,7 +3411,7 @@ def sc_zorder():
     sr = rect_of(m, sh, H)
     sp = u.scroll._point
     rects = {"chat": (sp[4], H + sp[5] - u.scroll._h, sp[4] + u.scroll._w, H + sp[5])}
-    for k in ("input", "send", "info", "recover", "newBtn"):
+    for k in ("input", "send", "info", "slotReload", "newBtn"):
         r = rect_of(m, u[k], H)
         if r is not None:
             rects[k] = r
@@ -4807,7 +5007,7 @@ def sc_ghost_readonly():
     u = A(m).ui
     A(m).Ask("ask", L("읽기 전용 전 질문"))
     wait_idle(m)
-    hide_names = ["thr", "thrToggle", "input", "send", "count", "info", "slots", "notice", "recover", "grip"]
+    hide_names = ["thr", "thrToggle", "input", "send", "count", "info", "slots", "notice", "slotReload", "grip"]
 
     def shown(k):
         return u[k]._shown is not False
@@ -4817,7 +5017,7 @@ def sc_ghost_readonly():
     A(m).RefreshSafe()
     open_w, open_h = u.chatW, u.chatH
     before_visible = {k: shown(k) for k in hide_names}
-    check("ro: 시작 시 입력/칩/패널이 보임(복구 버튼은 슬롯이 남아 숨김), 미리보기 열림", all(before_visible[k] for k in hide_names if k != "recover")
+    check("ro: 시작 시 입력/칩/패널이 보임(복구 버튼은 슬롯이 남아 숨김), 미리보기 열림", all(before_visible[k] for k in hide_names if k != "slotReload")
           and u.preview._shown is not False and all(u.chips[k]._shown is True for k in ("hunt", "growth", "ex1", "ex2")))
     u.ghostBtn.Click(u.ghostBtn)
     check("ro: ON -> 목록·접기 탭·입력·전송·글자 수·옵션·정보·슬롯·알림·크기 손잡이 모두 숨김", A(m).ui.ghost is True and not any(shown(k) for k in hide_names),
@@ -4845,7 +5045,7 @@ def sc_ghost_readonly():
     u.ghostBtn.Click(u.ghostBtn)
     db = db_of(m)
     check("ro: OFF -> 숨겼던 요소 복원(복구 버튼 제외), 칩 4개, 미리보기 열림", A(m).ui.ghost is False
-          and all(shown(k) for k in hide_names if k != "recover") and all(u.chips[k]._shown is True for k in ("hunt", "growth", "ex1", "ex2"))
+          and all(shown(k) for k in hide_names if k != "slotReload") and all(u.chips[k]._shown is True for k in ("hunt", "growth", "ex1", "ex2"))
           and u.preview._shown is not False, str([k for k in hide_names if not shown(k)]))
     check("ro: OFF -> 대화 영역 폭/높이 원래대로, 접힘 저장값 변화 없음", abs(u.chatW - open_w) < 0.5 and abs(u.chatH - open_h) < 0.5
           and not db.get("thrCollapsed"))
@@ -9400,7 +9600,9 @@ def sc_locale_setting():
           and A(m).langLoaded == "ko" and u.langReload._shown is True and text(u.langBtns.en) == "[English]", str((u.langReload._shown, text(u.langBtns.en))))
     before = m.mock.reloads
     u.langReload.Click(u.langReload)
-    check("locale_setting: 다시 불러오기 버튼은 ReloadUI 를 한 번 부른다(사용자가 눌렀을 때만)", m.mock.reloads == before + 1, str((before, m.mock.reloads)))
+    check("locale_setting: 다시 불러오기 버튼은 공통 확인 팝업만 연다(아직 ReloadUI 없음)", m.mock.reloads == before and u.confirm._shown is True and ("언어 변경" in text(u.confirmText) or "Language change" in text(u.confirmText)), text(u.confirmText))
+    u.confirmOk.Click(u.confirmOk)
+    check("locale_setting: 팝업에서 확인하면 ReloadUI 를 한 번 부른다(사용자가 눌렀을 때만)", m.mock.reloads == before + 1 and u.confirm._shown is False, str((before, m.mock.reloads)))
     u.langBtns.ko.Click(u.langBtns.ko)
     check("locale_setting: 접속 언어로 되돌리면 다시 불러오기 버튼이 다시 숨겨진다", u.langReload._shown is False)
     common("locale_setting(설정 창)", m)
@@ -10132,7 +10334,7 @@ def sc_sel():
     S(m).nextSlot = 256 - a.SLOT_WARN + 1
     ok2, why2 = tup(a.SelCanSend("get"))
     S(m).nextSlot = keep
-    check("sel(guard): 남은 슬롯 24 미만이면 보내지 않고(slots) 24 이면 보낸다", ok is False and why == "slots" and ok2 is True, str((ok, why, ok2, why2)))
+    check("sel(guard): 남은 슬롯이 10% 미만(25 이하)이면 보내지 않고(slots) 26 이면 보낸다", ok is False and why == "slots" and ok2 is True, str((ok, why, ok2, why2)))
     check("sel(guard): 슬롯 부족 안내 문구", U(a.SelWhyText("slots")) == "슬롯이 부족합니다. /reload 뒤에 고를 수 있습니다")
     ok, why = tup(a.SelRequest("set", "bogus", "light"))
     ok2, why2 = tup(a.SelRequest("set", "codex.cli", "turbo"))
@@ -12087,7 +12289,7 @@ def sc_zorder_dual():
 
 
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
-             ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
+             ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload_confirm", sc_reload_confirm), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_always", sc_meta_always),
              ("size", sc_size), ("cancel", sc_cancel), ("fallback", sc_fallback), ("secret", sc_secret),
              ("widgets", sc_widgets), ("bubbles", sc_bubbles), ("lazy_height", sc_lazy_height),
