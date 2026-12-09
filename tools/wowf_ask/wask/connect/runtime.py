@@ -726,7 +726,8 @@ class ConnectRuntime:
         """경로 상태를 한 번 다시 확인한다(모델 호출 없음). 확인한 경로 id 목록을 돌려준다. 한 번에 하나만 돈다(이미 돌고 있으면 빈 목록).
         대상: `_refreshable` 이고 로그인 진행 중이 아니며 한도 상태(`rate_limited`)가 아닌 경로. 방금(`KEEPER_SKIP_FRESH_S`) 확인한 연결은 건너뛴다.
         `auto_check` 공급자는 `status.check`(경로당 최소 간격 적용)로, 아닌 공급자(agy)는 이미 연결 확인돼 있던 경우만 `renew()` 로 이어 둔다.
-        `check()`(사용자의 연결 확인)와 달리 한도 차단을 풀지 않고 모델 목록도 받지 않는다. pending_only 면 `status_pending` 인 경로만."""
+        `check()`(사용자의 연결 확인)와 달리 한도 차단을 풀지 않고 모델 목록도 받지 않는다. pending_only 면 `status_pending` 인 경로만.
+        끝나면 활성 경로의 사용량 갱신을 건다(`_kick_active_usage`)."""
         if self.fake_ask is not None or not self._refresh_lock.acquire(blocking=False):
             return []
         done: list = []
@@ -763,7 +764,17 @@ class ConnectRuntime:
                     continue
         finally:
             self._refresh_lock.release()
+        self._kick_active_usage()
         return done
+
+    def _kick_active_usage(self) -> None:
+        """상태가 복구되면(연결됨) 활성 경로의 사용량 갱신을 건다(명령형 codex·agy 만 해당, 이벤트형 claude 는 아무 일도 없다).
+        최소 간격(`COMMAND_GAP_S`)·준비 판정·실패 쉼은 `UsageHub.refresh_async` 가 지킨다. 그래서 첫 질문이 끝난 레코드부터 사용량이 채워져 있다."""
+        try:
+            if self.usage.enabled:
+                self.usage.refresh_async(selection.current(self._doc())["route"] or routes.DEFAULT_ROUTE)
+        except Exception:
+            pass
 
     def start_status_keeper(self, stop: threading.Event | None = None, interval: float | None = None) -> threading.Thread:
         """서비스가 도는 동안 `interval`(기본 `KEEPER_INTERVAL_S`)마다 `refresh_statuses` 를 부르는 데몬 스레드. `stop` 이 세워지면 끝난다.

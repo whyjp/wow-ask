@@ -1,6 +1,6 @@
 -- WowAsk Core/Notify: 답변 완료 알림. 질문 한 건이 끝날 때 (1) 알림음, (2) 와스크 창이 닫혀 있으면 답변 팝업(UI/Popup.lua)을 정한다.
 -- (3) 실행 아이콘의 미확인 답변 배지(+n, 아래 "미확인 답변 배지").
--- 설정 세 개는 WowAskDB 에 저장한다(없으면 켬): notifySound(답변 완료 알림음), notifyPopup(창을 닫았을 때 답변 팝업), notifyBadge(실행 아이콘 배지).
+-- 설정 세 개는 WowAskDB 에 저장한다(없으면 켬): notifySound(답변 완료 알림음), notifyPopup(창을 닫았을 때 답변 팝업), notifyBadge(실행 아이콘 배지). 팝업의 크기·배율(popupSize, popupScale)은 UI/Popup.lua 가 쓰고 여기서는 틀린 값만 지운다.
 -- 소리 번호는 Core/Core.lua 의 A.SOUND 한 곳. 음원 파일은 저장소와 애드온에 넣지 않고 번호로만 재생한다(블리자드 자산 비동봉).
 -- 게임 소리 CVar 는 읽기만 한다(몰래 바꾸지 않는다). 보호 함수가 없어 전투 중에도 동작한다.
 local _, A = ...
@@ -36,6 +36,13 @@ function A.NotifyMigrate()
   local db = A.DB()
   if type(db.notifySound) ~= "boolean" then db.notifySound = true end
   if type(db.notifyPopup) ~= "boolean" then db.notifyPopup = true end
+  -- 팝업 크기·배율 저장값(UI/Popup.lua): 형식이 틀리면 지운다(없음 = 기본). 배율은 단계 표에 없는 값을 읽을 때 100 으로 본다.
+  local ps = db.popupSize
+  if ps ~= nil then
+    if type(ps) ~= "table" or type(ps.w) ~= "number" or ps.w ~= ps.w then db.popupSize = nil
+    elseif ps.h ~= nil and (type(ps.h) ~= "number" or ps.h ~= ps.h) then ps.h = nil end
+  end
+  if db.popupScale ~= nil and (type(db.popupScale) ~= "number" or db.popupScale ~= db.popupScale) then db.popupScale = nil end
   if type(db.notifyBadge) ~= "boolean" then db.notifyBadge = true end
 end
 

@@ -224,7 +224,9 @@ end
 -- 시작. mode = "move" | "size". onEnd(f, changed, left, bottom) 는 종료 때 한 번. soft = true 이면 이미 같은 드래그가 진행 중일 때
 -- 다시 시작하지 않고 그대로 둔다 (OnMouseDown 으로 시작한 뒤 엔진의 OnDragStart 가 늦게 오는 경우). 반환: 직접 구현으로 시작했는가
 -- start = { x, y } 를 주면 그 원시 커서 좌표를 기준으로 한다 (눌렀을 때의 좌표). who = 시작한 핸들러 이름(dragdebug 용: bar/f/grip/launcher).
-function A.DragBegin(f, mode, onEnd, soft, start, who)
+-- bounds (크기조절 전용, 선택) = { minW, minH, maxW, maxH, apply(w, h) }: 메인 창이 아닌 프레임(답변 팝업)이 자기 최소·최대 크기와 크기 적용 함수를 쓴다.
+--   없으면 메인 창 규칙(A.ClampSize, A.MIN_W/MIN_H, SetSize + A.OnResized)이다. apply 는 SetSize 대신 불리고(취소 때는 시작 크기로), 크기 반영은 apply 가 맡는다.
+function A.DragBegin(f, mode, onEnd, soft, start, who, bounds)
   if not f then return false end
   A.ZRaise()   -- 끌기·크기 조절을 시작한 창의 애드온 묶음을 위로 (순서가 안 바뀌면 아무 일도 없다)
   local old = U.drag
@@ -242,7 +244,7 @@ function A.DragBegin(f, mode, onEnd, soft, start, who)
   if mode == "size" and not t then t = b + h end
   local sw, sh = A.ScreenSize(f)
   local D = { f = f, mode = mode, cx0 = cx, cy0 = cy, fe = fe, left0 = l, bottom0 = b, top0 = t, w0 = w, h0 = h, sw = sw, sh = sh,
-              onEnd = onEnd, x = l, y = b, n = 0, t = 0, changed = false }
+              onEnd = onEnd, x = l, y = b, n = 0, t = 0, changed = false, bounds = (mode == "size") and bounds or nil }
   if mode == "size" then D.x, D.y = w, h end   -- 크기조절에서 x,y 는 마지막으로 적용한 너비,높이
   U.drag = D
   if U.dragDebug then debugLine(L("%s 시작", mode), f, "by=" .. tostring(who or "?") .. " start=" .. fmt(cx) .. "," .. fmt(cy) .. " " .. envExtra()) end   -- 앵커 절대화 전의 원래 앵커(pt1)를 보이기 위해 먼저
@@ -280,16 +282,26 @@ local function tick(elapsed)
       D.x, D.y, D.changed = tx, ty, true
     end
   else
-    local w, h = A.ClampSize(D.w0 + dx, D.h0 - dy)
+    local bd = D.bounds
+    local w, h
+    if bd then
+      w = math.floor(math.max(bd.minW, math.min(bd.maxW, D.w0 + dx)) + 0.5)
+      h = math.floor(math.max(bd.minH, math.min(bd.maxH, D.h0 - dy)) + 0.5)
+    else
+      w, h = A.ClampSize(D.w0 + dx, D.h0 - dy)
+    end
     if D.sw and D.sh then   -- 화면 밖으로 커지지 않게 (오른쪽 끝, 아래쪽 끝). 최소 크기가 우선
-      w = math.max(A.MIN_W, math.min(w, math.floor(D.sw - D.left0)))
-      h = math.max(A.MIN_H, math.min(h, math.floor(D.top0)))
+      w = math.max(bd and bd.minW or A.MIN_W, math.min(w, math.floor(D.sw - D.left0)))
+      h = math.max(bd and bd.minH or A.MIN_H, math.min(h, math.floor(D.top0)))
     end
     tx, ty = w, h
     if w ~= D.x or h ~= D.y then
-      call(f, "SetSize", w, h)
       D.x, D.y, D.changed = w, h, true
-      A.OnResized()
+      if bd then bd.apply(w, h)
+      else
+        call(f, "SetSize", w, h)
+        A.OnResized()
+      end
     end
   end
   if U.dragDebug and D.n < SAMPLES then
@@ -356,7 +368,9 @@ function A.DragEnd(cancel)
   A.DragWatchEvents(U.dragDriver, false)   -- 구독 여부와 무관하게 항상 해제 (해제는 안전)
   local f = D.f
   if cancel == true and D.changed then   -- 취소: 이미 움직인 만큼 되돌린다
-    if D.mode == "size" then call(f, "SetSize", D.w0, D.h0); A.OnResized() else place(D, D.left0, D.bottom0) end
+    if D.mode == "size" then
+      if D.bounds then D.bounds.apply(D.w0, D.h0) else call(f, "SetSize", D.w0, D.h0); A.OnResized() end
+    else place(D, D.left0, D.bottom0) end
     D.x, D.y, D.changed = (D.mode == "size") and D.w0 or D.left0, (D.mode == "size") and D.h0 or D.bottom0, false
   end
   -- 저장 좌표는 마지막으로 직접 적용한 값 (엔진이 덮어썼는지는 dragdebug 의 delta 로 본다). 엔진 SetClampedToScreen 은 되돌리지 않는다.

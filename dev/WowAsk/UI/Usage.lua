@@ -187,7 +187,7 @@ end
 -- 막대가 없을 때 줄 끝 문구와 툴팁 설명(상태별)
 local function noteText(note)
   if note == "unsupported" then return L("이 경로는 사용량을 알 수 없습니다") end
-  if note == "not_ready" then return L("곧 받아옵니다") end
+  if note == "not_ready" then return L("연결이 확인되면 표시됩니다") end
   if note == "empty" then return L("아직 받은 값이 없습니다. 질문을 한 번 하면 채워집니다") end
   return L("아직 받은 값이 없습니다. 질문을 한 번 하면 채워집니다")
 end

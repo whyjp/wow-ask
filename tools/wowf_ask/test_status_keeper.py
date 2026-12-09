@@ -2,6 +2,7 @@
 
 python -X utf8 -W ignore -m unittest test_status_keeper   (tools/wowf_ask 폴더에서. 벤더 CLI 실행 없음: 인증 공급자는 모두 가짜)"""
 import inspect
+import json
 import sys
 import tempfile
 import threading
@@ -15,6 +16,7 @@ sys.path.insert(0, str(HERE))
 import wask.addon_select as asel  # noqa: E402
 from wask.connect import routes, runtime as rtm, status as stm  # noqa: E402
 from wask.connect.status import BaseAuth, RouteStatus, StatusCache  # noqa: E402
+from wask.settings_store import defaults  # noqa: E402
 import test_connect as tc  # noqa: E402
 import test_addon_select as tas  # noqa: E402
 
@@ -69,6 +71,7 @@ class FakeAgy(FakeAuth):
 def make(states=None, environ=None, agy_renew="logged_in", outs=None):
     """가짜 시계(clock[0]) + 실제 ConnectRuntime + 가짜 인증 공급자. states: {경로: 상태 또는 RouteStatus}."""
     tmp = tempfile.mkdtemp(prefix="wowf_keeper_")
+    (Path(tmp) / "settings.json").write_text(json.dumps({**defaults(), "rev": 1, **tc.acked_doc(("transfer", "openai"), ("transfer", "google"))}), encoding="utf-8")
     clock = [T0]
     rt = tc.runtime(tc.store(tmp), environ=environ or {}, clock=lambda: clock[0])
     rt.usage.enabled = False
@@ -438,6 +441,91 @@ class SelTest(unittest.TestCase):
         rt, h, clock = sel_make(self.base_states(**{CODEX: RouteStatus("unknown", checked_at=T0 - 999)}))
         rec = tas.put(h, CODEX, "light")
         self.assertEqual((rec["res"], rec["why"]), ("rejected", "not_linked"))
+
+
+class FakeCollector:
+    kind = "command"
+
+    def __init__(self, windows):
+        self.windows, self.calls = windows, 0
+
+    def collect(self):
+        self.calls += 1
+        return self.windows
+
+
+def win(wid, pct, resets):
+    return {"id": wid, "used_pct": pct, "resets_at": resets, "status": "ok", "scope": None}
+
+
+class UsageTest(unittest.TestCase):
+    """같은 뿌리의 `not_ready`: 상태 캐시가 TTL 로 unknown 이 되면 사용량도 `not_ready` 가 된다. 상태 복구가 사용량을 되살린다."""
+
+    def hub(self, states, collectors=None):
+        rt, clock = make(states)
+        rt.usage.enabled = True
+        rt.usage.collectors.update({CODEX: FakeCollector([]), AGY: FakeCollector([])})      # 실제 수집기(벤더 CLI)는 쓰지 않는다
+        rt.usage.collectors.update(collectors or {})
+        rt.usage._start = lambda route: rt.usage._run(route)          # 백그라운드 스레드 대신 그 자리에서(시험)
+        return rt, clock
+
+    def test_claude_event_value_comes_back_after_status_recovery(self):
+        rt, clock = self.hub({CLAUDE: "logged_in"})
+        rt.usage.feed_event(CLAUDE, [win("5h", 42, int(T0) + 7200)])
+        self.assertEqual((rt.usage.view(CLAUDE)["state"], rt.usage.view(CLAUDE)["pct"]), ("ok", 42))
+        clock[0] += stm.TTL_S + 1
+        self.assertEqual(rt.usage.view(CLAUDE)["state"], "not_ready")        # 버그: 값은 저장돼 있는데 준비 안 됨으로 숨는다
+        rt.refresh_statuses()
+        v = rt.usage.view(CLAUDE)
+        self.assertEqual((v["state"], v["pct"]), ("ok", 42))
+
+    def test_claude_before_the_first_query_is_empty_not_not_ready(self):
+        """claude.cli 의 사용량은 질의 중 rate_limit_event 로만 들어온다: 연결이 확인된 뒤 첫 질의 전에는 값이 없는 것이 정상(`empty`)."""
+        rt, clock = self.hub({CLAUDE: "logged_in"})
+        clock[0] += stm.TTL_S + 1
+        self.assertEqual(rt.usage.view(CLAUDE)["state"], "not_ready")
+        rt.refresh_statuses()
+        v = rt.usage.view(CLAUDE)
+        self.assertEqual((v["state"], v["as_of"], v["source"]), ("empty", None, "none"))
+
+    def test_command_routes_fill_after_the_status_recovers(self):
+        for rid, wins in ((CODEX, [win("5h", 10, int(T0) + 9000)]), (AGY, [win("5h", 30, int(T0) + 9000)])):
+            col = FakeCollector(wins)
+            rt, clock = self.hub({rid: "logged_in"}, {rid: col})
+            rt.select(rid, "light", rt._doc()["rev"], refresh=False)
+            clock[0] += stm.TTL_S + 1
+            self.assertEqual(rt.usage.view(rid)["state"], "not_ready", rid)
+            self.assertFalse(rt.usage.refresh_async(rid), rid)               # 준비 전에는 수집하지 않는다
+            self.assertEqual(col.calls, 0)
+            rt.refresh_statuses()                                             # 상태 복구(agy 는 renew)
+            self.assertEqual(rt.status.get(rid).state, "logged_in", rid)
+            self.assertEqual(col.calls, 1, rid)                               # 활성 경로의 수집이 걸렸다
+            v = rt.usage.view(rid)
+            self.assertEqual((v["state"], v["pct"], v["source"]), ("ok", wins[0]["used_pct"], "command"), rid)
+
+    def test_usage_is_not_collected_for_a_route_that_is_not_active(self):
+        col = FakeCollector([win("5h", 10, int(T0) + 9000)])
+        rt, clock = self.hub({CODEX: "logged_in"}, {CODEX: col})          # 활성은 기본(claude.cli)
+        clock[0] += rtm.KEEPER_INTERVAL_S
+        rt.refresh_statuses()
+        self.assertEqual(col.calls, 0)
+
+    def test_usage_collection_keeps_its_own_minimum_gap(self):
+        col = FakeCollector([win("5h", 10, int(T0) + 9000)])
+        rt, clock = self.hub({CLAUDE: "logged_in"}, {CLAUDE: col})
+        col.kind = "command"                                                  # 활성 경로(claude.cli)를 명령형으로 흉내
+        rt.refresh_statuses()
+        rt.refresh_statuses()
+        clock[0] += 100
+        rt.refresh_statuses()
+        self.assertEqual(col.calls, 1)                                        # 300초 최소 간격은 허브가 지킨다
+
+    def test_disabled_usage_never_collects(self):
+        col = FakeCollector([win("5h", 10, int(T0) + 9000)])
+        rt, clock = self.hub({CLAUDE: "logged_in"}, {CLAUDE: col})
+        rt.usage.enabled = False
+        rt.refresh_statuses()
+        self.assertEqual(col.calls, 0)
 
 
 class DocTest(unittest.TestCase):
