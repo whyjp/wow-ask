@@ -2,7 +2,7 @@
 --   기본: 구역 목록(A.SettingsBasicSections)을 위에서 아래로 쌓는다. 지금은 '테마'(종족 색), '글꼴', '서비스 연결'(연결 상태와 설치 방법 버튼). 새 구역은 목록에 { build, refresh } 를 하나 더하면 붙는다.
 --   페르소나: 연결 구멍 U.buildPersonaTab(parent) 하나. 함수가 없으면 안내 한 줄만 보인다.
 --   연동: 갓존슨, Questie, Leatrix Maps 체크박스. 켜기/끄기는 슬래시(/wask gj|questie|leatrix on|off)와 같은 저장소·함수(A.Integrations.SetEnabled/Enabled)를 쓴다(단일 진실).
---   알림: 답변 완료 알림음(켜기/끄기, 미리 듣기)과 창을 닫았을 때 답변 팝업(켜기/끄기). 저장은 A.SetNotifySound/A.SetNotifyPopup(Core/Notify.lua) 한 곳. 게임 소리가 꺼져 있으면 안내 한 줄.
+--   알림: 답변 완료 알림음(켜기/끄기, 미리 듣기)과 창을 닫았을 때 답변 팝업(켜기/끄기). 저장은 A.SetNotifySound/A.SetNotifyPopup(Core/Notify.lua) 한 곳. 팝업 크기·배율 기본으로 버튼(A.PopupResetSize, UI/Popup.lua). 게임 소리가 꺼져 있으면 안내 한 줄.
 --   기억: UI/Memory.lua 가 본문을 채운다. 기억 탭은 이 창의 탭으로만 열린다(`/wask 설정 기억`).
 --   라이선스: UI/License.lua 가 본문(읽기 전용 목록)을 채운다. 항목은 Core/LicenseData.lua(생성 파일).
 --   정보: U.buildInfoTab(parent) (UI/InfoTab.lua). 이름, 버전, 개발자, 저장소, CurseForge. 값은 Core/Info.lua. 함수가 없거나 오류면 안내 한 줄.
@@ -428,7 +428,8 @@ end
 -- 게임 소리 CVar 는 읽기만 한다(몰래 바꾸지 않는다): 전체 소리가 꺼져 있거나 창이 비활성일 때 소리가 안 난다는 안내 줄을 보인다.
 ---------------------------------------------------------------------------
 local NOTE_PREVIEW_W = 110
-local NOTE_ROW1, NOTE_ROW2, NOTE_WARN = 40, 112, 190   -- 행 y: 알림음, 팝업, 소리 안내 줄(둘)
+local NOTE_ROW1, NOTE_ROW2, NOTE_RESET, NOTE_WARN = 40, 112, 192, 272   -- 행 y: 알림음, 팝업, 팝업 크기 기본으로, 소리 안내 줄(둘)
+local NOTE_RESET_W = 210
 
 local function buildNotify(body)
   local t = makeText(body, FONT)
@@ -465,6 +466,17 @@ local function buildNotify(body)
   U.notifyPopupCheck = row(NOTE_ROW2, "NotifyPopupCheck", N("창을 닫았을 때 답변 팝업 표시"),
     N("질문한 뒤 와스크 창을 닫은 상태에서 답이 끝나면, 답변만 보이는 작은 창을 띄웁니다. 팝업의 `투명 모드` 버튼을 누르면 반투명이 되고 클릭이 게임으로 통과합니다."),
     function(on) A.SetNotifyPopup(on) end)
+  U.notifyPopupReset = makeButton(body, A.GName("NotifyPopupReset"), L("팝업 크기·배율 기본으로"), NOTE_RESET_W, 24)
+  call(U.notifyPopupReset, "SetPoint", "TOPLEFT", body, "TOPLEFT", 40, -NOTE_RESET)
+  call(U.notifyPopupReset, "SetScript", "OnClick", function()
+    if type(A.PopupResetSize) == "function" then A.PopupResetSize() end
+    A.RefreshSettings()
+  end)
+  local rd = makeText(body, FONT_SMALL, "dim")
+  call(rd, "SetPoint", "TOPLEFT", body, "TOPLEFT", 40, -(NOTE_RESET + 30))
+  call(rd, "SetWidth", PW - 52)
+  call(rd, "SetWordWrap", true)
+  call(rd, "SetText", L("팝업 크기는 오른쪽 아래 손잡이를 끌어, 배율은 제목 줄의 배율 버튼으로 바꿉니다. 이 버튼은 바꾼 크기와 배율을 지우고 기본(폭 480, 100%, 높이는 내용에 맞춤)으로 되돌립니다."))
   U.notifyMuted = makeText(body, FONT_SMALL, "warn")
   call(U.notifyMuted, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -NOTE_WARN)
   call(U.notifyMuted, "SetWidth", PW - 24)

@@ -87,6 +87,7 @@ confirm	Button	FULLSCREEN_DIALOG	22
 confirm	Button	FULLSCREEN_DIALOG	22
 confirm	Button	FULLSCREEN_DIALOG	22
 confirm	Button	FULLSCREEN_DIALOG	22
+confirm	Button	FULLSCREEN_DIALOG	22
 confirm	Button	FULLSCREEN_DIALOG	23
 confirm	Button	FULLSCREEN_DIALOG	23
 confirm	Button	FULLSCREEN_DIALOG	23
@@ -253,6 +254,7 @@ confirm	Frame	FULLSCREEN_DIALOG	23
 confirm	Frame	FULLSCREEN_DIALOG	23
 confirm	Frame	FULLSCREEN_DIALOG	23
 confirm	Frame	FULLSCREEN_DIALOG	23
+confirm	Frame	FULLSCREEN_DIALOG	23
 confirm	Frame	FULLSCREEN_DIALOG	24
 confirm	Frame	FULLSCREEN_DIALOG	24
 confirm	Frame	FULLSCREEN_DIALOG	24
@@ -329,6 +331,7 @@ picker	Button	FULLSCREEN_DIALOG	21
 picker	Button	FULLSCREEN_DIALOG	21
 picker	Button	FULLSCREEN_DIALOG	21
 picker	Button	FULLSCREEN_DIALOG	21
+picker	Button	FULLSCREEN_DIALOG	22
 picker	Button	FULLSCREEN_DIALOG	22
 picker	Button	FULLSCREEN_DIALOG	22
 picker	Button	FULLSCREEN_DIALOG	22
@@ -514,6 +517,7 @@ picker	Frame	FULLSCREEN_DIALOG	23
 picker	Frame	FULLSCREEN_DIALOG	23
 picker	Frame	FULLSCREEN_DIALOG	23
 picker	Frame	FULLSCREEN_DIALOG	23
+picker	Frame	FULLSCREEN_DIALOG	23
 picker	Frame	FULLSCREEN_DIALOG	24
 picker	Frame	FULLSCREEN_DIALOG	24
 picker	Frame	FULLSCREEN_DIALOG	24
@@ -523,6 +527,8 @@ popup	Button	DIALOG	63
 popup	Button	DIALOG	63
 popup	Button	DIALOG	81
 popup	Button	DIALOG	81
+popup	Button	DIALOG	81
+popup	Button	DIALOG	82
 popup	Button	MEDIUM	10
 popup	Frame	DIALOG	60
 popup	Frame	DIALOG	62
@@ -593,6 +599,7 @@ settings	Button	FULLSCREEN_DIALOG	21
 settings	Button	FULLSCREEN_DIALOG	21
 settings	Button	FULLSCREEN_DIALOG	21
 settings	Button	FULLSCREEN_DIALOG	21
+settings	Button	FULLSCREEN_DIALOG	22
 settings	Button	FULLSCREEN_DIALOG	22
 settings	Button	FULLSCREEN_DIALOG	22
 settings	Button	FULLSCREEN_DIALOG	22
@@ -725,6 +732,7 @@ settings	Frame	FULLSCREEN_DIALOG	22
 settings	Frame	FULLSCREEN_DIALOG	22
 settings	Frame	FULLSCREEN_DIALOG	22
 settings	Frame	FULLSCREEN_DIALOG	22
+settings	Frame	FULLSCREEN_DIALOG	23
 settings	Frame	FULLSCREEN_DIALOG	23
 settings	Frame	FULLSCREEN_DIALOG	23
 settings	Frame	FULLSCREEN_DIALOG	23

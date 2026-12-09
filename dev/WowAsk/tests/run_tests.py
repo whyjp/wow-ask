@@ -10712,6 +10712,251 @@ def sc_answer_popup():
     common("popup", m)
 
 
+def popup_grip_drag(m, P, dx, dy, button="LeftButton"):
+    """손잡이를 눌러 (dx, dy) 만큼 끌었다 놓는다. dy 는 커서 y 의 변화(위로 +): 아래로 끌면(dy < 0) 높이가 커진다."""
+    m.mock.cursorX, m.mock.cursorY = 900, 800
+    P.grip._scripts.OnMouseDown(P.grip, button)
+    m.mock.cursorX, m.mock.cursorY = 900 + dx, 800 + dy
+    m.advance(0.05)
+    P.grip._scripts.OnMouseUp(P.grip)
+
+
+def popup_expect_h(a, P, minv=None):
+    """규칙 그대로 계산한 기대 높이: 제목 줄 + 2 + 보이는 높이 + 2. 보이는 높이 = max(최소, min(내용 + 여유, 상한))"""
+    kit = a.BubbleKit
+    K = a.ui.kit
+    lh = (K.CHIP + 6) if len(lua_list(P.bubble.chips)) > 0 else 0
+    total = kit.GAP + P.bubble.frame._h + lh + kit.GAP + a.POPUP_SLACK
+    return 28 + 2 + total + 2, total
+
+
+SIZE_LONG = ["가나다라마바사 " * 18 for _ in range(16)]
+SIZE_MID = ["중간 길이 답 줄 %d 입니다 서리 화살" % i for i in range(1, 6)]
+
+
+def sc_popup_size():
+    print("[popup_size] 답변 팝업 크기·배율: 내용에 맞춘 높이(여유·하한·상한·재계산), 손잡이로 폭 조절·저장·복원, 높이 상한, 배율 버튼(위치 유지), 투명 모드에서 조절 불가, 기본으로, 경계 보정, 마이그레이션, 영어")
+    be = Backend(default={"delay": 0.5, "lines": ["짧은 답"]})
+    m = new_mock("popup_size", be)
+    boot(m)
+    a, u = A(m), A(m).ui
+    P = u.popup
+    ask_wait(m)
+    f = P.frame
+    ph = lambda: db_of(m).get("popupSize")
+    # (1) 높이 = 내용 + 여유, 하한, 상한
+    exp_h, total = popup_expect_h(a, P)
+    check("popup_size: 짧은 답 -> 높이 = 제목 줄 28 + 2 + (말풍선 + 링크·칩 + 여백 10x2 + 여유 8) + 2", abs(f._h - max(exp_h, a.POPUP_MIN_H)) < 1e-6 and f._w == 480 and abs(P.content._h - total) < 1e-6, str((f._h, exp_h, P.content._h, total)))
+    check("popup_size: 여유 상수 8, 최소 높이 110, 기본 폭 480, 최소 폭 300", (a.POPUP_SLACK, a.POPUP_MIN_H, a.POPUP_W, a.POPUP_MIN_W) == (8, 110, 480, 300))
+    be.default = {"delay": 0.5, "lines": SIZE_MID, "refs": POPUP_REFS}
+    ask_wait(m, "중간 질문")
+    exp_h, total = popup_expect_h(a, P)
+    short_h = f._h
+    check("popup_size: 중간 길이 답 -> 높이가 내용에 비례(기대 높이와 같다), 스크롤 없음", abs(f._h - exp_h) < 1e-6 and P.maxScroll == 0 and 110 < f._h < 640, str((f._h, exp_h)))
+    be.default = {"delay": 0.5, "lines": SIZE_LONG}
+    ask_wait(m, "긴 질문")
+    check("popup_size: 매우 긴 답 -> 상한 640(화면 70% 1080 보다 작은 값)에서 멈추고 스크롤", f._h == 640 and P.maxScroll > 0, str((f._h, P.maxScroll)))
+    be.default = {"delay": 0.5, "lines": ["짧은 답"]}
+    ask_wait(m, "다시 짧게")
+    exp_h, _ = popup_expect_h(a, P)
+    check("popup_size: 짧은 답으로 갱신하면 높이를 다시 계산한다(긴 답 높이가 남지 않는다)", abs(f._h - max(exp_h, 110)) < 1e-6 and f._h < 200, str(f._h))
+    # 최소 높이: 하한을 올려 시험(상수는 A 표에서 읽는다)
+    a.POPUP_MIN_H = 300
+    a.PopupLayout()
+    check("popup_size: 최소 높이 하한 -> 내용이 작아도 하한 높이(여백만 늘어난다)", f._h == 300 and P.maxScroll == 0, str(f._h))
+    a.POPUP_MIN_H = 110
+    a.POPUP_SLACK = 40
+    a.PopupLayout()
+    exp_h, _ = popup_expect_h(a, P)
+    check("popup_size: 여유 값을 바꾸면 높이가 그만큼 달라진다(여유가 높이에 들어 있다)", abs(f._h - max(exp_h, 110)) < 1e-6 and exp_h > 117, str((f._h, exp_h)))
+    a.POPUP_SLACK = 8
+    a.PopupLayout()
+    # (2) 폭 조절: 손잡이
+    check("popup_size: 손잡이 이름·크기 16x16, 층 popup+22(DIALOG), 제목 줄 버튼 위", P.grip is not None and U(P.grip._name) == "WowAskPopupResizeGrip" and P.grip._w == 16 and U(P.grip.GetFrameStrata(P.grip)) == "DIALOG" and P.grip.GetFrameLevel(P.grip) == a.Z.popup.level + 22, str(P.grip.GetFrameLevel(P.grip)))
+    check("popup_size: 층 표 일치(손잡이 포함)", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    be.default = {"delay": 0.5, "lines": SIZE_LONG[:3]}
+    ask_wait(m, "폭 질문")
+    left0, top0, h_before = f.GetLeft(f), f.GetTop(f), f._h
+    popup_grip_drag(m, P, 100, 2)
+    check("popup_size: 손잡이를 오른쪽으로 100 끌면 폭 580, 왼쪽 위(제목 줄)는 제자리, 엔진 StartSizing 없음", f._w == 580 and abs(f.GetLeft(f) - left0) < 1e-6 and abs(f.GetTop(f) - top0) < 1e-6 and not f._sizing and u.drag is None, str((f._w, f.GetLeft(f), f.GetTop(f))))
+    check("popup_size: 폭만 바꾸면 폭만 저장한다(높이는 저장하지 않는다)", ph() is not None and ph()["w"] == 580 and ph().get("h") is None, str(ph()))
+    check("popup_size: 같은 줄이 넓은 폭에서는 줄바꿈이 줄어 높이가 같거나 낮다(폭에 맞춰 다시 잰다)", f._h <= h_before, str((f._h, h_before)))
+    be.default = {"delay": 0.5, "lines": ["새 답 하나"]}
+    ask_wait(m, "새 답")
+    check("popup_size: 새 답이 와도 사용자가 정한 폭 580 을 그대로 쓴다", f._w == 580, str(f._w))
+    P.closeX.Click(P.closeX)
+    ask_wait(m, "닫은 뒤")
+    check("popup_size: 닫았다 다시 떠도 폭 580(저장값)", popup_shown(P) and f._w == 580)
+    popup_grip_drag(m, P, 2000, 2)
+    check("popup_size: 너무 넓게 끌면 읽을 수 있는 최대 폭(말풍선 글 폭 상한 608 + 아바타 칸·여백 = 678)에서 멈춘다", f._w == 678 and ph()["w"] == 678, str((f._w, ph())))
+    popup_grip_drag(m, P, -2000, 2)
+    check("popup_size: 너무 좁게 끌면 최소 폭 300 에서 멈춘다, 제목 줄 버튼이 폭 안에 들어간다", f._w == 300 and ph()["w"] == 300 and 144 + 48 <= 300, str((f._w, ph())))
+    # 좁은 폭 -> 같은 글의 높이가 커진다(재계산)
+    be.default = {"delay": 0.5, "lines": SIZE_MID}
+    ask_wait(m, "좁은 폭")
+    h_narrow = f._h
+    popup_grip_drag(m, P, 300, 2)
+    check("popup_size: 폭을 넓히면 같은 답의 줄바꿈이 바뀌어 높이가 줄어든다(높이 재계산)", f._w == 600 and f._h < h_narrow, str((f._w, f._h, h_narrow)))
+    # (3) 높이 상한
+    be.default = {"delay": 0.5, "lines": SIZE_LONG}
+    ask_wait(m, "긴 질문 2")
+    check("popup_size: 긴 답은 높이 상한 640", f._h == 640)
+    popup_grip_drag(m, P, 0, 300)
+    check("popup_size: 손잡이를 위로 300 끌면 높이 340 으로 줄고 그 높이를 저장(상한)", f._h == 340 and ph()["h"] == 340 and ph()["w"] == 600 and P.maxScroll > 0, str((f._h, ph())))
+    ask_wait(m, "긴 질문 3")
+    check("popup_size: 새 긴 답도 사용자 높이 340 에서 멈춘다(상한)", f._h == 340, str(f._h))
+    be.default = {"delay": 0.5, "lines": ["짧은 답"]}
+    ask_wait(m, "짧은 질문 3")
+    exp_h, _ = popup_expect_h(a, P)
+    check("popup_size: 내용이 사용자 높이보다 짧으면 내용에 맞춘다(340 으로 늘리지 않는다)", f._h < 340 and abs(f._h - max(exp_h, 110)) < 1e-6, str(f._h))
+    # 취소: 끌기를 취소(전역 마우스 누름)하면 저장하지 않고 원래대로
+    be.default = {"delay": 0.5, "lines": SIZE_LONG}
+    ask_wait(m, "긴 질문 4")
+    w_before, h_before2, saved_before = f._w, f._h, dict(ph())
+    m.mock.cursorX, m.mock.cursorY = 900, 800
+    P.grip._scripts.OnMouseDown(P.grip, "LeftButton")
+    m.mock.cursorX, m.mock.cursorY = 900 + 50, 800
+    m.advance(0.05)
+    during_w = f._w
+    a.DragEnd(True)
+    check("popup_size: 끌기 중 폭이 따라 바뀌고(+50), 취소하면 원래 폭·높이로 돌아가 저장하지 않는다", during_w == w_before + 50 and f._w == w_before and f._h == h_before2 and dict(ph()) == saved_before and P.dragSize is None, str((during_w, f._w, ph(), saved_before)))
+    # (4) 기본으로: 손잡이 오른쪽 클릭
+    P.scaleBtn.Click(P.scaleBtn)
+    check("popup_size: 배율 버튼 한 번 -> 115% 저장, 프레임 배율 1.15", text(P.scaleBtn) == "115%" and db_of(m).get("popupScale") == 115 and abs(f._scale - 1.15) < 1e-9, str((text(P.scaleBtn), f._scale)))
+    P.grip._scripts.OnMouseDown(P.grip, "RightButton")
+    check("popup_size: 손잡이 오른쪽 클릭 -> 크기·배율 저장값 삭제, 폭 480, 배율 1, 라벨 100%, 높이는 다시 내용에 맞춤(640)", ph() is None and "popupScale" not in db_of(m) and f._w == 480 and abs(f._scale - 1) < 1e-9 and text(P.scaleBtn) == "100%" and f._h == 640, str((ph(), f._w, f._scale, f._h)))
+    # (5) 배율 단계와 위치 유지
+    be.default = {"delay": 0.5, "lines": SIZE_MID}
+    ask_wait(m, "배율 질문")
+    L0, T0, s0 = f.GetLeft(f), f.GetTop(f), f._scale
+    steps = []
+    for _ in range(6):
+        P.scaleBtn.Click(P.scaleBtn)
+        steps.append((text(P.scaleBtn), round(f._scale, 4), db_of(m).get("popupScale")))
+    check("popup_size: 배율 버튼이 115, 130, 150, 80, 90, 100% 순으로 돈다(100 이면 저장값 없음)", steps == [("115%", 1.15, 115), ("130%", 1.3, 130), ("150%", 1.5, 150), ("80%", 0.8, 80), ("90%", 0.9, 90), ("100%", 1.0, None)], str(steps))
+    check("popup_size: 100% 로 돌아오면 제목 줄 왼쪽 위의 화면 자리가 처음과 같다(환산이 쌓이지 않는다)", abs(f.GetLeft(f) - L0) < 1e-6 and abs(f.GetTop(f) - T0) < 1e-6, str((f.GetLeft(f), L0, f.GetTop(f), T0)))
+    P.scaleBtn.Click(P.scaleBtn)
+    check("popup_size: 배율을 바꿔도 왼쪽 위 화면 위치(프레임 위치 x 배율)가 그대로", abs(f.GetLeft(f) * 1.15 - L0) < 1e-6 and abs(f.GetTop(f) * 1.15 - T0) < 1e-6, str((f.GetLeft(f), f.GetTop(f))))
+    pos = db_of(m)["popupPos"]
+    check("popup_size: 바뀐 위치와 그때의 배율을 popupPos 에 저장(x, top, s)", abs(pos["x"] - f.GetLeft(f)) < 1e-6 and abs(pos["top"] - f.GetTop(f)) < 1e-6 and abs(pos["s"] - 1.15) < 1e-9, str(pos))
+    check("popup_size: 배율에 따라 폭·글꼴 크기 단위는 같고 화면 크기만 커진다(프레임 폭 480 그대로)", f._w == 480 and abs(f.GetEffectiveScale(f) - 1.15) < 1e-9)
+    P.closeX.Click(P.closeX)
+    ask_wait(m, "배율 유지")
+    check("popup_size: 닫았다 다시 떠도 배율 115% 와 같은 화면 위치", popup_shown(P) and abs(f._scale - 1.15) < 1e-9 and abs(f.GetLeft(f) * 1.15 - L0) < 1e-6, str((f._scale, f.GetLeft(f))))
+    a.SetScaleStep("l")
+    a.PopupLayout()
+    check("popup_size: 메인 창 크기 단계(대 1.25)에 팝업 배율(115%)이 곱해진다(1.4375)", abs(f._scale - 1.4375) < 1e-9 and abs(f.GetLeft(f) * 1.4375 - L0) < 1e-4, str((f._scale, f.GetLeft(f) * 1.4375, L0)))
+    a.SetScaleStep("m")
+    a.PopupLayout()
+    # 다른 배율에서 저장된 위치도 같은 화면 자리에 뜬다
+    a.PopupSetScale(100)
+    P.closeX.Click(P.closeX)
+    db_of(m)["popupPos"] = None
+    m.lua.execute("WowAskDB.popupPos = { x = 200, top = 900, s = 1 }")
+    a.PopupSetScale(150)
+    ask_wait(m, "저장 배율 다름")
+    check("popup_size: 배율 1 에서 저장한 위치(200, 900)는 배율 1.5 로 떠도 같은 화면 자리(x 133.33, top 600)", abs(f.GetLeft(f) - 200 / 1.5) < 1e-6 and abs(f.GetTop(f) - 600) < 1e-6, str((f.GetLeft(f), f.GetTop(f))))
+    # 폭이 화면 95% 를 넘는 배율은 줄여 화면 안에 둔다
+    m.g.UIParent._w = 600
+    a.PopupLayout()
+    check("popup_size: 폭 x 배율이 화면(600)의 95% 를 넘으면 배율을 줄여 맞춘다(570/480 = 1.1875)", abs(f._scale - 570 / 480) < 1e-9 and f.GetLeft(f) * f._scale + f._w * f._scale <= 600 + 1e-6, str(f._scale))
+    m.g.UIParent._w = 2743
+    a.PopupLayout()
+    check("popup_size: 화면이 다시 넓어지면 배율 150% 로 복귀", abs(f._scale - 1.5) < 1e-9)
+    a.PopupResetSize()
+    # (6) 화면 경계 보정
+    m.lua.execute("WowAskDB.popupPos = { x = 2600, top = 1400, s = 1 }")
+    P.closeX.Click(P.closeX)
+    ask_wait(m, "경계 질문")
+    check("popup_size: 화면 오른쪽 끝에 저장된 위치도 폭이 화면 안에 들어오게 보정한다", f.GetLeft(f) + f._w <= 2743 + 1e-6 and f.GetLeft(f) >= 0, str((f.GetLeft(f), f._w)))
+    a.PopupSetScale(150)
+    check("popup_size: 배율을 키워도 화면 밖으로 나가지 않는다(오른쪽·위·아래)", (f.GetLeft(f) + f._w) * 1.5 <= 2743 + 1e-6 and f.GetTop(f) * 1.5 <= 1543 + 1e-6 and f.GetBottom(f) >= 0, str((f.GetLeft(f), f.GetTop(f), f.GetBottom(f))))
+    a.PopupResetSize()
+    m.lua.execute("WowAskDB.popupPos = { x = 100, top = 200, s = 1 }")
+    P.closeX.Click(P.closeX)
+    be.default = {"delay": 0.5, "lines": SIZE_LONG}
+    ask_wait(m, "아래 경계")
+    check("popup_size: 아래쪽에 낮게 저장된 위치에서 긴 답이 높이를 키워도 화면 아래로 나가지 않는다", f.GetBottom(f) >= 0 and f.GetTop(f) <= 1543, str((f.GetBottom(f), f.GetTop(f))))
+    # 끌어 키울 때도 화면 오른쪽을 넘지 않는다
+    m.lua.execute("WowAskDB.popupPos = { x = 2400, top = 1400, s = 1 }")
+    P.closeX.Click(P.closeX)
+    ask_wait(m, "오른쪽 경계")
+    left_r = f.GetLeft(f)
+    popup_grip_drag(m, P, 600, 2)
+    check("popup_size: 오른쪽 끝에 붙은 팝업은 끌어도 화면 밖(오른쪽)으로 커지지 않는다", f.GetLeft(f) + f._w <= 2743 + 1e-6, str((f.GetLeft(f), f._w)))
+    a.PopupResetSize()
+    # (7) 투명 모드: 손잡이 숨김·마우스 꺼짐·조절 불가, 제목 줄 배율 버튼은 가능
+    m.lua.execute("WowAskDB.popupPos = { x = 300, top = 1200, s = 1 }")
+    P.closeX.Click(P.closeX)
+    be.default = {"delay": 0.5, "lines": SIZE_MID}
+    ask_wait(m, "투명 질문")
+    check("popup_size: 평소에는 손잡이가 보이고 마우스를 받는다", P.grip._shown is not False and P.grip._mouse is True)
+    P.ghostBtn.Click(P.ghostBtn)
+    check("popup_size: 투명 모드 -> 손잡이 숨김·마우스 꺼짐(클릭이 게임으로 통과), 제목 줄 배율 버튼은 마우스 켜짐", P.ghost is True and P.grip._shown is False and not P.grip._mouse and P.scaleBtn._mouse is not False, str((P.grip._shown, P.grip._mouse)))
+    w_g = f._w
+    popup_grip_drag(m, P, 120, 2)
+    P.grip._scripts.OnMouseDown(P.grip, "RightButton")
+    check("popup_size: 투명 모드에서는 손잡이 핸들러가 불려도 크기가 안 바뀌고 저장도 기본으로 지우기도 안 된다", f._w == w_g and u.drag is None and ph() is None, str((f._w, ph())))
+    P.scaleBtn.Click(P.scaleBtn)
+    check("popup_size: 투명 모드에서도 제목 줄 배율 버튼은 동작한다(115%), 투명은 유지", text(P.scaleBtn) == "115%" and abs(f._scale - 1.15) < 1e-9 and P.ghost is True and P.grip._shown is False)
+    be.default = {"delay": 0.5, "lines": ["투명 중 새 답"]}
+    ask_wait(m, "투명 새 답")
+    check("popup_size: 투명 중 새 답으로 갱신해도 손잡이는 숨은 채", P.ghost is True and P.grip._shown is False and not P.grip._mouse)
+    P.ghostBtn.Click(P.ghostBtn)
+    check("popup_size: 투명 해제 -> 손잡이가 다시 보이고 마우스를 받는다", P.ghost is False and P.grip._shown is not False and P.grip._mouse is True)
+    popup_grip_drag(m, P, 120, 2)
+    check("popup_size: 해제 뒤에는 손잡이로 조절된다(배율 1.15 라 커서 120 = 프레임 단위 104)", f._w == 584 and ph()["w"] == 584, str((f._w, ph())))
+    # (8) 설정 > 알림의 기본으로 버튼
+    m.slash("설정 알림")
+    check("popup_size: 설정 > 알림 탭에 '팝업 크기·배율 기본으로' 버튼", u.notifyPopupReset is not None and text(u.notifyPopupReset) == "팝업 크기·배율 기본으로" and u.notifyPopupReset._point[4] + u.notifyPopupReset._w <= 540 - 12, str(text(u.notifyPopupReset)))
+    check("popup_size: 설정 창이 열려 있는 동안(메인 창 열림)은 팝업이 닫혀 있다", not popup_shown(P))
+    u.notifyPopupReset.Click(u.notifyPopupReset)
+    check("popup_size: 버튼 -> 크기·배율 저장값 삭제, 라벨 100%", ph() is None and "popupScale" not in db_of(m) and text(P.scaleBtn) == "100%", str((ph(), text(P.scaleBtn))))
+    u.settings.Hide(u.settings)
+    u.frame.Hide(u.frame)
+    be.default = {"delay": 0.5, "lines": SIZE_MID}
+    ask_wait(m, "초기화 뒤")
+    check("popup_size: 초기화 뒤 새로 뜬 팝업은 폭 480·배율 1", popup_shown(P) and f._w == 480 and abs((f._scale or 1) - 1) < 1e-9, str((f._w, f._scale)))
+    # (9) 영어 툴팁
+    be.default = {"delay": 0.5, "lines": ["답"]}
+    check("popup_size: 층 표 일치(전체)", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    common("popup_size", m)
+    # (10) 재접속 복원 + 마이그레이션(틀린 값은 기본으로)
+    sv = "WowAskDB = { popupSize = { w = 560, h = 400 }, popupScale = 130 }\n"
+    mr = new_mock("popup_size_sv", Backend(default={"delay": 0.5, "lines": SIZE_LONG}))
+    boot(mr, sv)
+    ask_wait(mr, "복원 질문")
+    Pr = A(mr).ui.popup
+    check("popup_size: 재접속 복원 -> 저장한 폭 560·높이 상한 400·배율 130%", Pr.frame._w == 560 and Pr.frame._h == 400 and abs(Pr.frame._scale - 1.3) < 1e-9 and text(Pr.scaleBtn) == "130%", str((Pr.frame._w, Pr.frame._h, Pr.frame._scale)))
+    for tag, bad, want in (("string", 'popupSize = "x", popupScale = "y"', (None, None)), ("nan", "popupSize = { w = 0/0 }, popupScale = 0/0", (None, None)),
+                           ("badh", 'popupSize = { w = 520, h = "z" }, popupScale = 77', (520, 100)), ("nowidth", "popupSize = { h = 300 }", (None, 100))):
+        mb = new_mock("popup_size_bad_" + tag, Backend(default={"delay": 0.5, "lines": ["답"]}))
+        boot(mb, "WowAskDB = { " + bad + " }\n")
+        ask_wait(mb, "틀린 값 " + tag)
+        fb = A(mb).ui.popup.frame
+        d = db_of(mb)
+        pw = d.get("popupSize")
+        check(f"popup_size: 틀린 저장값({tag}) -> 기본으로(폭 {want[0] or 480}, 배율 {want[1] or 100}%), 오류 없음",
+              fb._w == (want[0] or 480) and abs((fb._scale or 1) - (want[1] or 100) / 100) < 1e-9 and not mb.lua_errors and not list(A(mb).errors.values())
+              and (want[0] is None) == (pw is None) and (pw is None or pw.get("h") is None), str((fb._w, fb._scale, pw)))
+    # 영어 클라이언트: 툴팁·설정 문구에 한글이 없다
+    me = new_mock("popup_size_en", Backend(default={"delay": 0.5, "lines": ["Answer"]}))
+    me.mock.locale = "enUS"
+    boot(me)
+    ask_wait(me, "q")
+    Pe = A(me).ui.popup
+    tips = []
+    for w_ in (Pe.scaleBtn, Pe.grip):
+        w_._scripts.OnEnter(w_)
+        tips.append([U(x) for x in lua_list(me.mock.tt)])
+    flat = [str(x) for t in tips for x in t]
+    check("popup_size: 영어 클라이언트 툴팁(배율·손잡이)에 한글 없음, 핵심 문구 영어", flat and not [x for x in flat if re.search(r"[가-힣]", x)] and "text:Popup scale: 100%" in flat and "text:Drag to resize the popup" in flat, str(flat))
+    me.slash("settings alerts")
+    ts = [text(x) for x in lua_list(me.mock.fstrings)]
+    check("popup_size: 영어 설정 알림 탭 기본으로 버튼 영어", text(A(me).ui.notifyPopupReset) == "Reset popup size and scale" and not [t for t in ts if t == "팝업 크기·배율 기본으로"], text(A(me).ui.notifyPopupReset))
+    common("popup_size_en", me)
+
+
 def sc_notify_settings():
     print("[notify_settings] 설정 > 알림 탭: 알림음·팝업 켜기/끄기(저장), 미리 듣기, 게임 소리 꺼짐 안내, 기본값 이전, 슬래시, 영어, 높이")
     m = new_mock("notify_set", Backend(default={"delay": 0.5, "lines": ["답"]}))
@@ -11322,7 +11567,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("notify_settings", sc_notify_settings), ("onboard", sc_onboard)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("popup_size", sc_popup_size), ("notify_settings", sc_notify_settings), ("onboard", sc_onboard)]
 
 
 def main():
