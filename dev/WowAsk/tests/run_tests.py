@@ -11078,6 +11078,16 @@ def sc_zorder_dual():
         m.mock.Script(fr, "OnMouseUp", "LeftButton")
         a.DragEnd()
     check("zorder_dual(c): SetScript 로 OnMouseDown 을 쓰는 프레임 7곳(창 본체, 제목 줄, 크기 손잡이, 스크롤바 트랙·썸, 실행 아이콘, 팝업 제목 줄)도 누르면 정식이 맨 위", not missed, str(missed))
+    # Drag.lua 가 없는 폴백(A.DragBegin 없음)에서도 끌기·크기 조절 핸들러가 직접 올린다(DragBegin 의 올리기에 기대지 않는다)
+    m.lua.execute(L("WowAsk.DragBegin = nil"))
+    missed = []
+    for nm, fr in {"창 본체": u.frame, "제목 줄": u.closeX._parent, "크기 손잡이": u.grip}.items():
+        m.mock.Script(du.input, "OnMouseDown", "LeftButton")
+        m.mock.Script(fr, "OnMouseDown", "LeftButton")
+        if z_ranked(m)[-1] != "WowAsk":
+            missed.append(nm)
+        m.mock.Script(fr, "OnMouseUp", "LeftButton")
+    check("zorder_dual(c): DragBegin 이 없어도(Drag.lua 없음 폴백) 창 본체·제목 줄·크기 손잡이 누름이 정식을 맨 위로 올린다", not missed, str(missed))
     common("zorder_dual", m)
     check("zorder_dual: dev 쪽 Lua 오류도 없다", not list(d.errors.values()), str(list(d.errors.values())[:3]))
     # (e) 등록부 판이 다르면 덮어쓰지 않고 각자 혼자처럼 동작
