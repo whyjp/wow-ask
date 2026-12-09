@@ -999,6 +999,7 @@ AddOns 폴더가 없을 때(게임을 지웠거나 옮김): 기록에 바로가�
 |---|---|---|---|
 | 폴더·TOC 파일 | `WowAsk/WowAsk.toc` | `WowAsk-dev/WowAsk-dev.toc` | 정식은 저장소 파일, dev 는 배포 스크립트가 만든다 |
 | `## Title` / `## Title-koKR` | `Wow Ask` / `와스크` | `Wow Ask (dev)` / `와스크 (dev)` | TOC |
+| 화면에 보이는 이름 옆 표시 | 없다(`A.NAME_TAG` 는 빈 글) | `(dev)`: 메인 창 제목 `와스크 (dev)`, 런처 툴팁, 설정 > 정보 탭 이름 줄, 채팅 머리말 | `Core.lua` 의 `A.NAME_TAG`(폴더 이름이 `-dev` 로 끝날 때만 ` (dev)`). 다른 파일은 글자를 쓰지 않고 이 값을 붙인다. 애드온 목록의 제목 꼬리(TOC `Title`, 슬롯 TOC)와 같은 글이다. 정식 폴더(`WowAsk`, wheel 에 담기는 사본 포함)는 폴더 이름으로 정식이 되어 붙지 않는다 |
 | `## SavedVariables` | `WowAskDB` | `WowAskDevDB` | TOC, 코드는 `A.SV` 로 읽는다 |
 | 전역 Lua 표 | `WowAsk` | `WowAskDev` | `Core.lua` 가 `_G[A.GLOBAL] = A` 로 내보낸다(하이픈은 Lua 식별자에 쓸 수 없어 `-dev` 를 `Dev` 로 쓴다). 매크로·`/dump`·개발 도구가 이 이름으로 찾는다 |
 | 이름 붙은 프레임 | `WowAskEventFrame`, `WowAskLauncher` 등 | `WowAskDevEventFrame` 등 | `A.GLOBAL .. "<접미>"` |

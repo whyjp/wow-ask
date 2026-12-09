@@ -37,6 +37,7 @@ REPO = TOOLS.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(TOOLS))
 import test_installed_layout as til  # noqa: E402
+import wask  # noqa: E402
 import wask.ports as wports  # noqa: E402
 import wask.service as sv  # noqa: E402
 import wask.service_info as service_info  # noqa: E402
@@ -209,6 +210,7 @@ class ServiceHandlesOnlyItsVariantTest(unittest.TestCase):
         svc, store, costs = self.run_variant("prod")
         self.assertEqual(svc.service_name, "WowAskService")
         self.assertEqual(svc.state()["service"], "WowAskService")
+        self.assertEqual((svc.state()["variant"], svc.state()["version"]), ("prod", wask.__version__))   # 대시보드가 (dev) 표시와 하단 버전에 읽는 값
         self.assertEqual(costs_qids(costs), [f"{PROD_QC}-001", f"{PROD_QC}-002"])
         data = (store.dir(1) / "Data.lua").read_text(encoding="utf-8")
         self.assertIn(f'qid = "{PROD_QC}-001"', data)
@@ -219,7 +221,7 @@ class ServiceHandlesOnlyItsVariantTest(unittest.TestCase):
     def test_dev_service(self):
         svc, store, costs = self.run_variant("dev")
         self.assertEqual(svc.service_name, "WowAskService-dev")
-        self.assertEqual(svc.state()["variant"], "dev")
+        self.assertEqual((svc.state()["variant"], svc.state()["version"]), ("dev", wask.__version__))
         self.assertEqual(costs_qids(costs), [f"{DEV_QC}-001", f"{DEV_QC}-002"])
         self.assertEqual(store.dir(1).name, "WowAskDevSlot001")
         data = (store.dir(1) / "Data.lua").read_text(encoding="utf-8")

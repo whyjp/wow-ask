@@ -38,6 +38,8 @@ class NamesTest(unittest.TestCase):
             self.assertEqual(n["sv"], ns.SV)
             self.assertEqual(n["slot_prefix"], ns.SLOT_PREFIX)
             self.assertEqual(n["slot_data"], ns.SLOT_DATA)
+            self.assertEqual(ns.NAME_TAG, ad.VARIANTS[variant]["title_suffix"], "화면 이름 옆 표시 = 애드온 목록 제목의 꼬리")
+            self.assertEqual(ns.NAME_TAG, slots.VARIANTS[variant]["label"], "슬롯 TOC 의 꼬리와 같다")
             self.assertEqual(slots.slot_name(1, variant), ns.SLOT_PREFIX + "001")
             self.assertIn(f'{ns.SLOT_DATA}["001"]', slots.render_data(1, variant=variant))
             self.assertIn(f"\\AddOns\\{n['folder']}\\Media\\", slots.render_toc(1, variant))
@@ -200,8 +202,9 @@ class CoexistMockTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from mock_wow import MockWoW, U
+        from mock_wow import MockWoW, U, L
         cls.U = staticmethod(U)
+        cls.L = staticmethod(L)
         cls.t = tmpdir()
         root = Path(cls.t.name)
         addons = root / "AddOns"
@@ -280,6 +283,39 @@ class CoexistMockTest(unittest.TestCase):
         prod_out = " ".join(self.m.chat[n:])
         self.assertRegex(prod_out, r"/wask(?!dev)")
         self.assertNotIn("/waskdev", prod_out)
+
+    def tooltip(self, a):
+        b = a.ui.launcher
+        b._scripts.OnEnter(b)
+        t = self.U(self.m.g.GameTooltip._text)
+        b._scripts.OnLeave(b)
+        return t
+
+    def info_name(self, a, slash, key):
+        """설정 > 정보 탭의 이름 줄 글. 탭을 열어 줄을 읽는다."""
+        self.m.mock.Slash(self.L("설정 정보"), key)
+        for r in (a.ui.infoRows[i] for i in range(1, len(a.ui.infoRows) + 1)):
+            if self.U(r.key) == "name":
+                return self.U(r.text._text)
+        self.fail("정보 탭에 이름 줄이 없다")
+
+    def test_dev_tag_next_to_the_name_only_in_dev(self):
+        """이름 "와스크" 옆의 (dev): 메인 창 제목, 런처 툴팁, 정보 탭 이름 줄, 채팅 머리말. 정식에는 아무것도 붙지 않는다."""
+        p, d = self.m.g.WowAsk, self.m.g.WowAskDev
+        self.assertEqual((self.U(p.NAME_TAG), self.U(d.NAME_TAG)), ("", " (dev)"))
+        self.assertEqual(self.U(p.ui.title._text), "와스크")
+        self.assertEqual(self.U(d.ui.title._text), "와스크 (dev)")
+        self.assertEqual(self.tooltip(p), "와스크 Wow Ask (/wask)")
+        self.assertEqual(self.tooltip(d), "와스크 Wow Ask (/waskdev) (dev)")
+        self.assertEqual(self.info_name(p, self.m.slash, "WOWASK"), "와스크 (Wow Ask, Wask)")
+        self.assertEqual(self.info_name(d, None, "WOWASKDEV"), "와스크 (Wow Ask, Wask) (dev)")
+        n = len(self.m.chat)
+        self.m.mock.Slash("no-such-command", "WOWASKDEV")
+        self.assertTrue(all("와스크 (dev)|r " in c for c in self.m.chat[n:]), self.m.chat[n:])
+        n = len(self.m.chat)
+        self.m.slash("no-such-command")
+        self.assertTrue(self.m.chat[n:] and all("와스크|r " in c and "(dev)" not in c for c in self.m.chat[n:]), self.m.chat[n:])
+        self.assertEqual(self.m.lua_errors, [])
 
     def test_devtools_attaches_to_dev(self):
         """둘 다 있으면 개발 도구는 dev(WowAskDev)에 붙는다: dev 슬래시의 `npc` 는 개발 도구가 받고, 정식 슬래시의 `npc` 는 사용법 줄만."""

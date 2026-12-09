@@ -13,6 +13,7 @@ A.SV = A.GLOBAL .. "DB"                            -- SavedVariables(TOC 의 ## 
 A.SLOT_PREFIX = A.GLOBAL .. "Slot"                 -- 슬롯 애드온 WowAskSlot001.. / WowAskDevSlot001..
 A.SLOT_DATA = A.GLOBAL .. "SlotData"               -- 슬롯 Data.lua 가 채우는 전역 표
 A.MARKER = DEV and "WFD|1|" or "WFA|1|"            -- General.log 프레임 표지: 두 변형이 같은 로그에 쓰므로 갈라 읽는다
+A.NAME_TAG = DEV and " (dev)" or ""                -- 화면에 보이는 이름 "와스크" 옆의 변형 표시. dev(WowAsk-dev)에서만 붙고 정식은 빈 글이다(애드온 목록 제목의 꼬리는 배포 도구가 TOC 에 쓴다)
 A.SLASH_KEY = string.upper(A.GLOBAL)
 A.SLASH_CMDS = DEV and { "/waskdev", "/wfd" } or { "/wowfask", "/wask", "/wfa", "/와스크" }   -- 한글 별칭은 지원되는 클라이언트에서만
 A.ADDON_PATH = "Interface\\AddOns\\" .. ADDON .. "\\"
@@ -329,6 +330,6 @@ function A.Print(msg)
   local cf = A.G("DEFAULT_CHAT_FRAME")
   if cf and type(cf.AddMessage) == "function" then
     local name = type(A.L) == "function" and A.L("와스크") or "와스크"   -- Core 는 Locale 보다 먼저 로드된다(호출 때 찾는다)
-    pcall(cf.AddMessage, cf, "|cff66ccff" .. name .. "|r " .. tostring(msg))
+    pcall(cf.AddMessage, cf, "|cff66ccff" .. name .. A.NAME_TAG .. "|r " .. tostring(msg))
   end
 end

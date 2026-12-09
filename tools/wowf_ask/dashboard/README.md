@@ -115,6 +115,7 @@ Wanted Sans 1.0.3 공식 릴리스를 내려받아 한글(KS X 1001 2350자)+라
 ```
 python -X utf8 tools/wowf_ask/dashboard/dev_mock.py --port 8799 --interval 6
 ```
+`--variant dev` 를 붙이면 서비스 변형이 dev 인 상태(`/api/state` 의 `variant`)를 흉내 내어 헤더의 이름 옆과 탭 제목에 `(dev)` 가 붙는다(기본 정식은 붙지 않는다).
 `http://127.0.0.1:8799/` 를 연다. 몇 초마다 새 질의가 접수 → 조사 중 → 정리 중 → 완료/오류로 진행한다. 샘플: 사냥터(표 포함), 성장, 자유 질문(잘못된 `javascript:` 출처 포함), low 신뢰도(질문에 `<script>` 포함), timeout 오류, 캐시 적중, giveup(취소). 응답 헤더(CSP 포함)와 Host 검사는 실서버와 같다.
 
 `--icon-fail`을 주면 `…-deadbeef.webp` 아이콘이 404가 되어 화면이 아이콘을 숨기는지 볼 수 있다(이때 브라우저 콘솔에 의도된 404 한 줄이 찍힌다). 가짜 아이콘은 PNG 바이트를 실서버와 같은 `image/webp` 헤더로 보낸다(브라우저가 내용으로 디코드).
