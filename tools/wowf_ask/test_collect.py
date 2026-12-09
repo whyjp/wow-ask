@@ -618,7 +618,7 @@ class ChannelAndServiceTest(unittest.TestCase):
             self.assertEqual(env.svc.stats["errors"], 0)
             self.assertEqual(env.svc.collect_status()["state"], "off")
             # 구버전 서비스는 KINDS 에 없는 종류의 줄을 파서에서 버린다(= 오류 없이 무시)
-            old = [k for k in sv.KINDS if k not in ("CP", "QT", "QS", "PERSONA")]   # PERSONA 는 페르소나 계약(docs/11 38절)에서 추가
+            old = [k for k in sv.KINDS if k not in ("CP", "QT", "QS", "PERSONA", "SEL")]   # PERSONA 는 페르소나 계약(docs/11 38절), SEL 은 구독·모델 선택 계약(docs/11 47절)에서 추가
             self.assertEqual(old, ["HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD"])
         finally:
             env.close()

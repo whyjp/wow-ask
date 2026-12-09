@@ -9982,6 +9982,37 @@ def sc_sel():
     check("sel: 화살표는 이름 글 오른쪽(트리거 안, 글 폭 + 2)", u.selArrow._points[4] >= 2 and u.selArrow._points[4] < tr._w, str(u.selArrow._points and u.selArrow._points[4]))
     check("sel: 사용량 줄의 이름 글은 화살표 칸(14)만큼 좁혀 맞춘다", u.usageText._w is not None and u.usageText._w <= g.barX - 10, str((u.usageText._w, g.barX)))
 
+    # --- 받기 검증(A.SelClean): 허용 필드만, 상한, 제어 문자·|, 모르는 v, 모양이 틀린 입력
+    def sclean(rec):
+        c = a.SelClean(to_lua(m, rec))
+        if c is None:
+            return None
+        py = m.to_py(c)
+        for k in ("routes",):
+            d = py.get(k, {})
+            py[k] = [d[i] for i in sorted(d)]
+        for r_ in py["routes"]:
+            d = r_.get("tiers", {})
+            r_["tiers"] = [d[i] for i in sorted(d)]
+        return py
+
+    many = [{"id": f"{ch}.cli", "name": "A|cFF0000" + "가" * 60, "ok": True, "pct": 140, "level": "bogus", "extra": "x", "accountEmail": "x@example.com",
+             "tiers": [{"id": t_, "m": "M" * 60} for t_ in ("default", "light", "medium", "high", "turbo", "default")]} for ch in "abcdefg"]
+    many.insert(1, {"id": "Bad Id", "name": "x", "ok": True})
+    many.append("not a table")
+    c = sclean({"status": "sel", "v": 1, "route": "a.cli", "tier": "turbo", "rev": 5, "accountEmail": "x@example.com", "routes": many, "usage": {"state": "ok"}})
+    r0 = c["routes"][0]
+    check("sel(clean): 목록은 앞 5개 항목만 읽고(잘못된 id 는 그 자리에서 버린다) 구독 id 는 `이름.종류` 꼴만", [r_["id"] for r_ in c["routes"]] == ["a.cli", "b.cli", "c.cli", "d.cli"], str([r_["id"] for r_ in c["routes"]]))
+    c5 = sclean({"status": "sel", "routes": [{"id": f"{ch}.cli", "ok": True} for ch in "abcdefg"]})
+    check("sel(clean): 구독은 최대 5개", len(c5["routes"]) == 5, str(len(c5["routes"])))
+    check("sel(clean): 모르는 필드(개인정보 자리)는 버린다, 모르는 단계 id(turbo)는 버린다(활성 단계 없음)", "accountEmail" not in c and "accountEmail" not in r0 and "extra" not in r0 and c.get("tier") is None, str(c))
+    check("sel(clean): 이름의 | 와 제어 문자는 빼고 40자로 자른다", r0["name"].startswith("AcFF0000") and len(r0["name"]) == 40 and "|" not in r0["name"] and "" not in r0["name"], r0["name"])
+    check("sel(clean): 단계는 최대 4개·중복 없음·모르는 id 제외, 모델 이름은 40자", [t_["id"] for t_ in r0["tiers"]] == ["default", "light", "medium", "high"] and all(len(t_["m"]) == 40 for t_ in r0["tiers"]), str(r0["tiers"]))
+    check("sel(clean): 퍼센트는 100 으로 자르고 모르는 level 은 버린다", r0["pct"] == 100 and r0.get("level") is None, str(r0))
+    check("sel(clean): ok 는 true 일 때만 켜짐(문자열 `true` 는 꺼짐)", sclean({"status": "sel", "routes": [{"id": "a.cli", "ok": "true"}]})["routes"][0]["ok"] is False)
+    check("sel(clean): 응답이 아닌 것(status 다름, 표 아님)은 nil, v 가 더 크면 tooNew", sclean({"status": "ok"}) is None and a.SelClean(7) is None and a.SelClean(None) is None and sclean({"status": "sel", "v": 2})["tooNew"] is True and sclean({"status": "sel", "v": 1})["tooNew"] is False)
+    check("sel(clean): 거부된 입력은 마지막 목록을 지우지 않는다(NoteSel nil)", a.NoteSel(to_lua(m, {"status": "ok"})) is None and a.SelCurrent()[0] is None)
+
     # --- 열기: SEL get 한 줄, 확인 중, 응답 뒤 목록
     n0 = len(frames(m, "SEL"))
     slot0 = S(m).nextSlot
