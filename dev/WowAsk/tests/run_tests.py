@@ -10802,6 +10802,209 @@ def sc_notify_settings():
     common("notify_settings", m)
 
 
+ONB_DOWN_BODY = "서비스와 연결되어 있지 않습니다. 서비스를 설치하거나 서비스를 실행하셔야 합니다."
+ONB_URL = "https://whyjp.github.io/wow-ask/#start"
+
+
+def onb_sel(routes=None, **over):
+    """서비스의 SEL 응답(계약 47)을 흉내 낸다. routes 는 구독 행 목록(기본: 연결된 구독 없음)."""
+    rec = {"status": "sel", "v": 1, "op": "get", "rev": 3, "route": "claude.cli", "tier": "default", "routes": routes or []}
+    rec.update(over)
+    return rec
+
+
+ONB_ROW_OK = {"id": "claude.cli", "name": "Claude", "ok": True, "pct": 10, "level": "ok", "tiers": [{"id": "default"}]}
+ONB_ROW_UNLINKED = {"id": "claude.cli", "name": "Claude", "why": "unlinked", "tiers": [{"id": "default"}]}
+ONB_ROW_NOTICE = {"id": "gemini.agy", "name": "Gemini", "why": "notice", "tiers": [{"id": "default"}]}
+
+
+def onb_mock(name, sel, sv=None, backend=None, **kw):
+    """49절 시험용 mock: 자동 SEL 확인을 켠다. sel = SEL 응답 레코드(None 이면 응답 없음)."""
+    be = backend or Backend(default={"delay": 0.5})
+    be.sel = sel
+    m = new_mock(name, be, onboard=True, **kw)
+    boot(m, sv)
+    return m, be
+
+
+def onb_dialog(m):
+    D = A(m).ui.onboard
+    return D if (D is not None and D.frame is not None and D.frame._shown is True) else None
+
+
+def onb_open(m):
+    return onb_dialog(m) is not None
+
+
+def sc_onboard():
+    print("[onboard] 시작 안내: 서비스 미연결 팝업 1회(문구·주소 입력칸·확인), 연결됨+모델 0개 로그인 안내, 모델 있으면 없음, 구버전·질문 중·전투 중, 영어, 층")
+    # ---- (1) 서비스 응답 없음 -> 미연결 안내
+    m, be = onb_mock("onb_down", None)
+    a, u = A(m), A(m).ui
+    check("onboard: 모듈 로드(Core/Onboard.lua, UI/OnboardDialog.lua), 안내 창은 필요할 때 만든다", u.onboard is not None and u.onboard.frame is None and a.ONBOARD.ENABLED is True and a.ONBOARD.PROBE_DELAY == 20)
+    check("onboard: 설치 안내 주소는 A.INFO.installUrl 한 곳이고 랜딩 주소 + `#start`", U(a.INFO.installUrl) == ONB_URL and U(a.INFO.installUrl) == U(a.INFO.landingUrl) + "#start", U(a.INFO.installUrl))
+    m.advance(15)
+    check("onboard: 확인 시각(HELLO 20초 뒤) 전에는 SEL 도 안내도 없다", len(frames(m, "SEL")) == 0 and not onb_open(m))
+    m.advance(8)
+    f = frames(m, "SEL")
+    check("onboard: HELLO 20초 뒤 SEL get 1개(예약 슬롯 1칸), 아직 안내는 없다(응답을 기다린다)", len(f) == 1 and f[0]["fields"]["op"] == "get" and not onb_open(m), str(f))
+    m.advance(6)
+    D = onb_dialog(m)
+    check("onboard: 응답이 없으면 안내 창이 뜬다(이름 WowAskOnboardDialog)", D is not None and U(D.frame._name) == "WowAskOnboardDialog")
+    check("onboard: 제목 `와스크 서비스 연결 안 됨`", D is not None and text(D.title) == "와스크 서비스 연결 안 됨", text(D.title) if D else "")
+    check("onboard: 본문은 사용자가 정한 문구 그대로", D is not None and text(D.body) == ONB_DOWN_BODY, text(D.body) if D else "")
+    check("onboard: 설치 안내 주소가 복사용 입력칸에 정확히 들어 있다(보임, 안내 글과 라벨도 보임)", D is not None and D.edit._shown is not False and U(D.edit._text) == ONB_URL and D.urlLabel._shown is not False and text(D.urlLabel) == "서비스 설치 안내 주소" and "Ctrl+C" in text(D.hint),
+          f"{U(D.edit._text)!r} {text(D.hint)!r}" if D else "")
+    D.edit.SetText(D.edit, L("다른 글"))
+    check("onboard: 주소 입력칸은 읽기 전용(고치려 해도 주소로 되돌아간다)", U(D.edit._text) == ONB_URL and U(D.edit.waText) == ONB_URL, U(D.edit._text))
+    check("onboard: 입력칸에 포커스를 주지 않는다(걷는 키가 들어가지 않게)", D.edit._focus is not True)
+    check("onboard: 확인 버튼 `확인`, ESC 닫힘 목록에 등록", text(D.ok) == "확인" and "WowAskOnboardDialog" in [U(x) for x in lua_list(m.g.UISpecialFrames)])
+    check("onboard: 창은 화면 안, 폭 440, 높이는 내용에 맞는다", D.frame._w == 440 and 150 <= D.frame._h <= 400 and D.frame.GetLeft(D.frame) >= 0 and D.frame.GetTop(D.frame) <= m.g.UIParent._h, str((D.frame._w, D.frame._h)))
+    check("onboard: 층 표 일치(FULLSCREEN_DIALOG 40, 설정 창 위)", not z_table_errors(m) and U(D.frame.GetFrameStrata(D.frame)) == "FULLSCREEN_DIALOG" and D.frame.GetFrameLevel(D.frame) == a.Z.onboard.level and a.Z.onboard.level > a.Z.overlay.level,
+          str(z_table_errors(m)[:3]))
+    check("onboard: 한 번 띄웠다고 표시(세션당 1회)", a.onboard.shown.down is True and not a.onboard.shown.login)
+    D.ok.Click(D.ok)
+    check("onboard: 확인 -> 창이 닫힌다", not onb_open(m))
+    m.advance(300)
+    check("onboard: 닫은 뒤 다시 뜨지 않는다(5분), SEL 도 다시 보내지 않는다(응답 없음 쉬는 중)", not onb_open(m) and len(frames(m, "SEL")) == 1, str(len(frames(m, "SEL"))))
+    a.OnboardPresent("down")
+    check("onboard: 같은 종류는 직접 불러도 다시 뜨지 않는다(아직 미연결인 채로)", not onb_open(m))
+    be.sel = onb_sel([ONB_ROW_OK])
+    a.NoteService(m.lua.table_from({}))
+    m.advance(60)
+    check("onboard: 서비스가 나중에 연결돼도 다시 띄우지 않는다", not onb_open(m))
+    # 판정 함수: 응답 없음은 서비스가 응답한 적이 없을 때만 미연결, 모델이 있으면 안내 없음, 근거 없는 결과는 기다림
+    V = lambda res: a.OnboardVerdict(to_lua(m, res))
+    ok_rec = lambda rows: {"ok": True, "rec": {"routes": rows}}
+    check("onboard(판정): 서비스가 응답한 뒤의 응답 없음(구버전)은 미연결이 아니다", V({"ok": False, "why": "noresp"}) is None)
+    check("onboard(판정): 모델이 있으면 안내 없음, 없으면 login, 근거 없는 결과(lost, bad, 표 아님)는 기다림", V(ok_rec([{"id": "claude.cli", "ok": True}])) is None and U(V(ok_rec([]))) == "login"
+          and U(V({"ok": False, "why": "lost"})) == "wait" and U(V({"ok": False, "why": "bad"})) == "wait" and U(a.OnboardVerdict(None)) == "wait")
+    common("onboard_down", m)
+    m, be = onb_mock("onb_verdict", None)
+    a = A(m)
+    check("onboard(판정): 서비스가 응답한 적이 없으면 응답 없음은 미연결(down)", U(a.OnboardVerdict(to_lua(m, {"ok": False, "why": "noresp"}))) == "down")
+
+    # ---- (2) 영어
+    m, be = onb_mock("onb_en", None, 'WowAskDB = { lang = "en" }')
+    m.advance(30)
+    D = onb_dialog(m)
+    check("onboard(en): 영어 제목·본문·주소 라벨·안내·버튼", D is not None and text(D.title) == "Wask service not connected" and text(D.body) == "Not connected to the service. You need to install the service or start it."
+          and text(D.urlLabel) == "Service install guide address" and text(D.ok) == "OK" and U(D.edit._text) == ONB_URL, str([text(D.title), text(D.body), text(D.ok)]) if D else "")
+    check("onboard(en): 영어 화면에 한글 없음", not hangul_leaks(m, hover=False), str(hangul_leaks(m, hover=False)[:3]))
+    common("onboard_en", m)
+
+    # ---- (3) 연결됨 + 연결된 구독 0개 -> 로그인 안내 (구독 목록이 비었거나 활성 구독만 연결이 풀린 경우)
+    for tag, rows in (("빈 목록", []), ("활성 구독 연결 풀림", [ONB_ROW_UNLINKED]), ("어댑터 없음", [dict(ONB_ROW_UNLINKED, why="missing")])):
+        m, be = onb_mock("onb_login", onb_sel(rows))
+        a = A(m)
+        m.advance(30)
+        D = onb_dialog(m)
+        want = ["서비스는 연결되었지만 로그인된 모델이 없습니다.", "1. 와스크 서비스 창(트레이 아이콘의 '모델 선택…' 또는 대시보드의 '모델 선택' 탭)을 엽니다.", "2. 사용할 구독을 고르고 로그인합니다.", "3. 연결이 확인되면 게임에서 질문하세요."]
+        check(f"onboard(login, {tag}): 로그인 안내 창, 제목 `연결된 모델이 없습니다`, 본문 네 줄", D is not None and text(D.title) == "연결된 모델이 없습니다" and text(D.body) == "\n".join(want), text(D.body) if D else "")
+        check(f"onboard(login, {tag}): 주소 입력칸·라벨·안내 글은 숨는다(주소를 박지 않는다: 대시보드 포트는 동적)", D is not None and D.edit._shown is False and D.urlLabel._shown is False and D.hint._shown is False)
+        check(f"onboard(login, {tag}): 서비스는 연결됨(ServiceConn), 안내는 login 한 번, 미연결 안내는 아님", U(m.lua.eval("function(a) return (a.ServiceConn()) end")(a)) == "connected" and a.onboard.shown.login is True and not a.onboard.shown.down)
+        D.ok.Click(D.ok)
+        m.advance(200)
+        check(f"onboard(login, {tag}): 확인으로 닫히고 다시 뜨지 않는다, SEL 은 1번뿐", not onb_open(m) and len(frames(m, "SEL")) == 1)
+        common("onboard_login", m)
+
+    # ---- (4) 연결된 구독이 하나라도 있으면 안내 없음(고지 확인 전 구독도 연결된 것으로 센다)
+    for tag, rows in (("로그인됨", [ONB_ROW_OK]), ("고지 확인 전(notice)", [ONB_ROW_NOTICE]), ("하나는 풀림, 하나는 연결", [ONB_ROW_UNLINKED, ONB_ROW_NOTICE])):
+        m, be = onb_mock("onb_ok", onb_sel(rows))
+        m.advance(40)
+        check(f"onboard(모델 있음, {tag}): SEL 1번, 안내 창 없음(창 프레임도 만들지 않음)", len(frames(m, "SEL")) == 1 and not onb_open(m) and A(m).ui.onboard.frame is None and not A(m).onboard.shown.login, str(A(m).onboard.shown))
+        check(f"onboard(모델 있음, {tag}): 사용량 줄·선택 목록에 응답이 반영된다(SelCurrent)", A(m).SelCurrent() is not None)
+        common("onboard_ok", m)
+
+    # ---- (5) SEL 을 모르는 구버전 서비스: 응답은 하는데 SEL 에는 답이 없다 -> 다른 응답을 읽었으면 미연결로 보지 않는다
+    m, be = onb_mock("onb_old", None)
+    A(m).NoteService(m.lua.table_from({}))   # 제목 수집 확인(CP) 응답처럼 서비스가 응답한 적이 있다
+    m.advance(40)
+    check("onboard(구버전): SEL 응답이 없어도 서비스가 이미 응답했으면 미연결 안내를 띄우지 않는다", len(frames(m, "SEL")) == 1 and not onb_open(m) and not A(m).onboard.shown.down)
+
+    # ---- (6) 질문 중에는 확인도 안내도 하지 않는다. 질문이 끝난 뒤 판정한다
+    be = Backend(default={"delay": 12})
+    m, be = onb_mock("onb_busy", None, backend=be)
+    m.advance(15)
+    A(m).Ask("ask", L("시작 질문"))
+    m.advance(10)   # 22.5 + ... : 확인 시각(22초)에 질문 중
+    check("onboard(질문 중): 확인 시각에 질문 중이면 SEL 을 보내지 않고 안내도 없다", S(m).busy and len(frames(m, "SEL")) == 0 and not onb_open(m))
+    wait_idle(m)
+    m.advance(25)
+    check("onboard(질문 중): 질문이 끝난 뒤 SEL 을 보낸다. 서비스가 답한 질문이었으니 미연결 안내는 없다", len(frames(m, "SEL")) == 1 and not onb_open(m))
+    be = Backend(modes={"ask": None}, default={"delay": 0.5})
+    be.default = {"delay": 0.5}
+    m, be = onb_mock("onb_busy2", None, backend=be)
+    m.advance(15)
+    A(m).Ask("ask", L("무응답 질문"))
+    seen_open = False
+    for _ in range(40):   # 질문이 무활동 한도(25초)로 끝날 때까지 안내가 한 번도 열리지 않는다
+        m.advance(1)
+        seen_open = seen_open or onb_open(m)
+        if not S(m).busy:
+            break
+    check("onboard(질문 중): 응답 없는 질문이 도는 동안 안내 창이 열리지 않는다", not seen_open and not S(m).busy and len(frames(m, "SEL")) == 0, str((seen_open, S(m).busy, len(frames(m, "SEL")))))
+    m.advance(40)
+    check("onboard(질문 중): 질문이 응답 없이 끝난 뒤에는 미연결 안내가 뜬다", onb_open(m) and A(m).onboard.shown.down is True and len(frames(m, "SEL")) == 1)
+
+    # ---- (6b) 질문 중에 직접 불러도 띄우지 않고, 끝난 뒤 미룬 것이 뜬다 / 미룬 사이에 서비스가 연결되면 뜨지 않는다
+    be = Backend(modes={"ask": None}, default={"delay": 0.5})
+    m, be = onb_mock("onb_busy3", None, backend=be)
+    m.advance(5)
+    A(m).Ask("ask", L("무응답 질문"))
+    m.advance(3)
+    A(m).OnboardPresent("down")
+    check("onboard(질문 중): 질문 중에 불러도 안내 창이 열리지 않는다", S(m).busy and not onb_open(m))
+    m.advance(40)
+    check("onboard(질문 중): 질문이 끝난 뒤 미룬 안내가 뜬다", not S(m).busy and onb_open(m))
+    m, be = onb_mock("onb_defer", None)
+    m.lua.execute(L("MOCK.combat = true"))
+    m.advance(40)
+    check("onboard(미룸): 전투 중이라 미룬 상태", not onb_open(m) and not A(m).onboard.shown.down)
+    A(m).NoteService(m.lua.table_from({}))   # 미룬 사이 서비스가 응답했다
+    m.lua.execute(L("MOCK.combat = false"))
+    m.advance(30)
+    check("onboard(미룸): 미룬 사이에 서비스가 연결되면 띄우지 않는다(띄우기 직전에 다시 확인)", not onb_open(m) and not A(m).onboard.shown.down)
+    # 복원본(/reload 뒤 확인 전 목록)으로는 로그인 안내를 띄우지 않는다
+    m, be = onb_mock("onb_stale", None, 'WowAskDB = { selLast = { status = "sel", v = 1, route = "claude.cli", routes = {}, at = 1796200000 } }')
+    a = A(m)
+    a.NoteService(m.lua.table_from({}))
+    sel, stale, _epoch = a.SelCurrent()
+    a.OnboardPresent("login")
+    check("onboard(복원본): 확인 전(복원된) 구독 목록으로는 로그인 안내를 띄우지 않는다", sel is not None and stale and not onb_open(m) and not a.onboard.shown.login, str((sel is not None, stale)))
+
+    # ---- (7) 전투 중에는 띄우지 않고, 전투가 끝난 뒤 띄운다
+    m, be = onb_mock("onb_combat", None)
+    m.lua.execute(L("MOCK.combat = true"))
+    m.advance(40)
+    check("onboard(전투): 전투 중에는 안내 창이 열리지 않는다(판정은 끝났고 미룬다)", not onb_open(m) and not A(m).onboard.shown.down)
+    m.lua.execute(L("MOCK.combat = false"))
+    m.advance(15)
+    check("onboard(전투): 전투가 끝나면 뜬다", onb_open(m) and A(m).onboard.shown.down is True)
+
+    # ---- (8) 두 안내는 겹치지 않는다: 안내 창이 열려 있으면 다른 안내는 미룬다(창 하나)
+    m, be = onb_mock("onb_one", None)
+    m.advance(30)
+    a = A(m)
+    check("onboard(겹침): 미연결 안내가 열린 상태", onb_open(m) and a.onboard.shown.down is True)
+    be.sel = onb_sel([])
+    a.NoteService(m.lua.table_from({}))
+    a.NoteSel(to_lua(m, onb_sel([])))
+    a.OnboardPresent("login")
+    check("onboard(겹침): 열려 있는 동안 로그인 안내를 띄우지 않는다(창은 하나, 문구는 그대로)", text(a.ui.onboard.title) == "와스크 서비스 연결 안 됨" and not a.onboard.shown.login)
+    a.ui.onboard.ok.Click(a.ui.onboard.ok)
+    m.advance(15)
+    check("onboard(겹침): 닫은 뒤 미룬 로그인 안내가 뜬다(연결됨 + 구독 0개)", onb_open(m) and text(a.ui.onboard.title) == "연결된 모델이 없습니다" and a.onboard.shown.login is True)
+    common("onboard_one", m)
+
+    # ---- (9) /reload 뒤(새 세션)에는 다시 판정한다, 안내 문구 시험용 설정 끔(ENABLED=false)이면 아무것도 보내지 않는다
+    m = new_mock("onb_off", Backend(default={"delay": 0.5}))
+    boot(m)
+    m.advance(60)
+    check("onboard(끔): ENABLED=false 이면 SEL 도 안내도 없다(기존 시나리오의 슬롯 번호 보존)", len(frames(m, "SEL")) == 0 and not onb_open(m) and A(m).onboard.scheduled is False)
+
+
+
 
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
@@ -10823,7 +11026,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("notify_settings", sc_notify_settings)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("notify_settings", sc_notify_settings), ("onboard", sc_onboard)]
 
 
 def main():

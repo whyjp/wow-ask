@@ -821,6 +821,66 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertEqual(r["laterOld"], r["go"])      # 설정이 바뀌면(rev 가 다르면) 다시 안내한다
         self.assertEqual(r["laterEmpty"], r["go"])
 
+    def test_onboard_model(self):
+        """시작 안내 카드(docs/36e 5.2a): 연결된 모델이 하나도 없으면 보이고, 하나라도 연동되면 사라진다. 닫으면 숨고 `시작 안내 보기`(force)로 다시 연다."""
+        r = self._run(["p:rows", "p:onboard"], """
+          const row = (id, state) => ({ id, status: { state } });
+          const D = (o) => ({ ready: false, selection: { route: null }, routes: [row('claude.cli', 'logged_out'), row('codex.cli', 'not_installed')], ...o });
+          const m = (d, ui) => onboardModel(d, ui);
+          const sum = (x) => ({ v: x.visible, linked: x.linked, now: x.now, done: x.steps.map((s) => s.done) });
+          return {
+            first: sum(m(D({}))),
+            picked: sum(m(D({ selection: { route: 'claude.cli' } }))),
+            linked: sum(m(D({ selection: { route: 'claude.cli' }, routes: [row('claude.cli', 'logged_in')], ready: true }))),
+            expiring: m(D({ routes: [row('a.b', 'expiring')] })).linked,
+            limited: m(D({ routes: [row('a.b', 'rate_limited')] })).linked,
+            expired: m(D({ routes: [row('a.b', 'expired')] })).linked,
+            unknown: m(D({ routes: [row('a.b', 'unknown')] })).linked,
+            closed: m(D({}), { closed: true }).visible,
+            force: m(D({ routes: [row('claude.cli', 'logged_in')], ready: true }), { force: true }).visible,
+            forceClosed: m(D({}), { force: true, closed: true }).visible,
+            noData: m(null, { force: true }).visible, noRoutes: sum(m({ ready: false })),
+            texts: m(D({})).steps.map((s) => s.text),
+          };""")
+        self.assertEqual(r["first"], {"v": True, "linked": False, "now": 1, "done": [False, False, False]})
+        self.assertEqual(r["picked"], {"v": True, "linked": False, "now": 2, "done": [True, False, False]})       # 고르기만 했고 로그인 전
+        self.assertEqual(r["linked"], {"v": False, "linked": True, "now": 0, "done": [True, True, True]})        # 모델이 연결되면 저절로 사라진다
+        self.assertTrue(r["expiring"] and r["limited"])           # 만료 임박·한도 도달은 연동된 상태
+        self.assertFalse(r["expired"] or r["unknown"])            # 만료됨·확인 안 됨은 연결된 모델이 아니다
+        self.assertFalse(r["closed"])                             # 사용자가 닫으면 숨는다
+        self.assertTrue(r["force"])                               # `시작 안내 보기` 는 연결 뒤에도 연다
+        self.assertTrue(r["forceClosed"])                         # force 가 closed 보다 앞선다
+        self.assertFalse(r["noData"])                             # 데이터를 받기 전에는 보이지 않는다
+        self.assertEqual(r["noRoutes"], {"v": True, "linked": False, "now": 1, "done": [False, False, False]})
+        self.assertEqual(r["texts"], ["사용할 구독을 고르세요.", "로그인하세요.", "연결이 확인되면 게임에서 질문하세요."])
+
+    def test_onboard_wiring_and_dev_mode_independence(self):
+        """안내 카드의 배선: 닫기·다시 열기, 저장 키, 카드와 구독 선택·로그인은 개발 모드(devOn)에 매이지 않는다(모델 단계·깊이 컨트롤만 매인다)."""
+        p = self.pjs
+        self.assertIn("GUIDE_CLOSED_KEY = 'wowf-onboard-closed'", p)
+        self.assertIn("'data-fk': 'guide-close'", p)
+        self.assertIn("'data-fk': 'guide-open'", p)
+        self.assertIn("text: '시작 안내 보기'", p)
+        banner = p.split("function bannerEl()", 1)[1].split("function footEl()", 1)[0]
+        self.assertIn("onboardModel(d, { closed: P.guideShut || guideClosed(), force: P.guideForce })", banner)
+        self.assertLess(banner.index("guideEl(gm)"), banner.index("pv-lead"))          # 카드는 안내 줄 위
+        self.assertIn("P.guideForce, P.guideShut", p.split("function render(quiet)", 1)[1].split("P.sig = sig", 1)[0])   # 다시 그리기 서명에 들어 있다
+        self.assertNotIn("devOn", banner)                                                  # 카드를 보일지는 개발 모드와 무관
+        guide_code = p.split("function guideClosed()", 1)[1].split("function bannerEl()", 1)[0]
+        pure = self.pblocks["onboard"]
+        for name, code in (("카드", guide_code), ("순수 구간", pure)):
+            self.assertNotIn("devOn", code, name)
+        for fn, nxt in (("useRadio(r, active)", "function loginButton"), ("loginButton(r)", "function ")):
+            body = p.split("function " + fn, 1)[1].split(nxt, 1)[0]
+            self.assertNotIn("devOn()", body, fn)                                          # 구독 라디오·로그인 버튼은 개발 모드와 무관
+        for fn in ("modelRow(r)", "effortRow(r)"):
+            self.assertIn("devOn()", p.split("function " + fn, 1)[1][:200], fn)           # 모델·깊이 컨트롤만 개발 모드가 정한다
+        self.assertNotIn("모델 단계", guide_code)
+        self.assertNotIn("추론 깊이", pure)
+        css = (ds.CSS_DIR / "dashboard-providers.css").read_text(encoding="utf-8")
+        for cls in (".pv-guide ", ".pv-guide-steps", ".pv-guide-step.pv-now", ".pv-guide-step.pv-done"):
+            self.assertIn(cls, css, cls)
+
     def test_registry_register_mount_and_sse(self):
         r = self._run(["registry"], """
           const log = [];

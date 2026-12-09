@@ -142,6 +142,18 @@ function A.NoteSel(rec)
   return clean
 end
 
+-- 연결이 확인된 구독의 수(로그인된 모델 수). 연결이 풀렸거나(unlinked) 이 빌드에 어댑터가 없는(missing) 줄은 세지 않는다.
+-- 구독·모델 메뉴의 `연결된 구독이 없습니다` 배너와 시작 안내(Core/Onboard.lua)가 같은 판정을 쓴다.
+function A.SelLinkedCount(sel)
+  local n = 0
+  if type(sel) == "table" and type(sel.routes) == "table" then
+    for _, r in ipairs(sel.routes) do
+      if r.why ~= "unlinked" and r.why ~= "missing" then n = n + 1 end
+    end
+  end
+  return n
+end
+
 -- 마지막 응답이 60초 안인가(메뉴를 열 때 다시 묻지 않는다)
 function A.SelFresh()
   return S.sel ~= nil and S.selStale == false and S.selAt ~= nil and (A.Now() - S.selAt) < K.CACHE_SEC

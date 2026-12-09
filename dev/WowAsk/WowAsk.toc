@@ -33,6 +33,7 @@ Query\Rpc.lua
 Query\Collect.lua
 Query\Select.lua
 Core\Notify.lua
+Core\Onboard.lua
 UI\Kit.lua
 UI\Drag.lua
 UI\Window.lua
@@ -52,4 +53,5 @@ UI\Popup.lua
 UI\Threads.lua
 UI\QuestPicker.lua
 UI\SelectMenu.lua
+UI\OnboardDialog.lua
 Core\Main.lua

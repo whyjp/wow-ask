@@ -51,9 +51,7 @@ function A.SelMenuModel()
   elseif (not sel and not checking) or dead then
     m.banner = { msg = L("와스크 서비스가 응답하지 않습니다"), hint = L("서비스가 실행 중인지, 최신으로 업데이트했는지 확인해 주세요") }
   elseif sel and not stale then
-    local linked = false
-    for _, r in ipairs(sel.routes) do if r.why ~= "unlinked" and r.why ~= "missing" then linked = true end end
-    if not linked then
+    if A.SelLinkedCount(sel) == 0 then
       m.banner = { msg = L("연결된 구독이 없습니다"), hint = L("서비스 창의 '모델 선택' 탭에서 로그인한 뒤 다시 열어 주세요") }
     end
   end

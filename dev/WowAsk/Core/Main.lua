@@ -46,6 +46,7 @@ if ok and ev then
         A.After(2, function()
           if A.CanSend() then A.SendHello() end
           if type(A.CollectSchedule) == "function" then A.CollectSchedule() end   -- 수집 확인 CP 예약 (27절)
+          if type(A.OnboardSchedule) == "function" then A.OnboardSchedule() end   -- 시작 안내(서비스 미연결·모델 0개) 확인 예약 (49절)
           A.RefreshSafe()
         end)
       end

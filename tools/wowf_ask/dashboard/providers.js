@@ -11,6 +11,7 @@
 
   // ------------------------------------------------------------------ 문구
   const SETUP_LATER_KEY = 'wowf-setup-later';        // app.js 의 가드가 같은 키를 읽는다
+  const GUIDE_CLOSED_KEY = 'wowf-onboard-closed';    // 시작 안내 카드를 이번 세션에 닫았다('1', sessionStorage). 닫아도 `시작 안내 보기` 로 다시 연다
   const POLL_STATUS_MS = 5000;                       // 터미널 로그인 뒤 상태 다시 읽기(캐시만 읽는 GET)
   const POLL_STATUS_MAX_MS = 5 * 60 * 1000;
   const POLL_LOGIN_MS = 2000;                        // 브라우저 로그인 진행 상태
@@ -165,7 +166,7 @@
     code: {},              // route id -> 붙여넣는 중인 코드(다시 그려도 입력을 유지)
     last: '',              // 마지막 기록(footer)
     timers: { status: null, login: {} },
-    fromSetup: false, back: '', install: {}, pendingFk: null, forceFk: null, rendering: false, pollSince: 0, pollGiveUp: false,
+    fromSetup: false, back: '', guideForce: false, guideShut: false, install: {}, pendingFk: null, forceFk: null, rendering: false, pollSince: 0, pollGiveUp: false,
     fetch: { info: null, job: null, timer: null },   // 공식 claude 받기(claude.cli 만): GET …/install 의 정보와 진행 중 작업
   };
   const qs = new URLSearchParams(location.search);
@@ -620,6 +621,21 @@
     return !!open && !insideOverlay;
   }
   // @pure-end rows
+  // 시작 안내(docs/36e 5.2a): 연결된 모델이 하나도 없으면 3단계 안내 카드를 보인다. 사용자가 닫으면 숨고(`ui.closed`), `시작 안내 보기`(`ui.force`)로 다시 연다.
+  // 구독 선택과 로그인만 말한다(모델 단계·추론 깊이는 개발 모드에서만 보이는 컨트롤이라 이 안내와 무관하다).
+  // @pure-start onboard  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM·전역 상태를 쓰지 않는다. isLinked 는 rows 구간의 것)
+  const ONBOARD_STEPS = ['사용할 구독을 고르세요.', '로그인하세요.', '연결이 확인되면 게임에서 질문하세요.'];
+  // d = GET /api/providers 본문(없으면 보이지 않음), ui = { closed, force } -> { visible, linked, now(지금 할 단계 번호, 모두 끝나면 0), steps:[{n, text, done}] }
+  function onboardModel(d, ui) {
+    const routes = d && Array.isArray(d.routes) ? d.routes : [];
+    const linked = routes.some((r) => isLinked(r));
+    const done = [!!(d && d.selection && d.selection.route), linked, !!(d && d.ready === true)];
+    const steps = ONBOARD_STEPS.map((text, i) => ({ n: i + 1, text, done: done[i] }));
+    const next = steps.find((s) => !s.done);
+    const u = ui || {};
+    return { visible: !!d && (!!u.force || (!linked && !u.closed)), linked, now: next ? next.n : 0, steps };
+  }
+  // @pure-end onboard
   // @pure-start loginflow  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다)
   // 로그인 응답 -> 화면이 할 일. installable 은 설치 안내 문구가 있는 경로인가
   function classifyLogin(status, b, installable) {
@@ -1089,6 +1105,34 @@
     try { sessionStorage.setItem(SETUP_LATER_KEY, String(P.data ? P.data.rev : '')); } catch (_) { /* 저장 못 하면 다음 열기에서 다시 안내한다 */ }
     location.href = backHref();
   }
+  function guideClosed() {
+    try { return sessionStorage.getItem(GUIDE_CLOSED_KEY) === '1'; } catch (_) { return false; }
+  }
+  function closeGuide() {
+    try { sessionStorage.setItem(GUIDE_CLOSED_KEY, '1'); } catch (_) { /* 저장 못 하면 이번 화면에서만 닫힌다 */ }
+    P.guideForce = false;
+    P.guideShut = true;
+    P.forceFk = 'guide-open';
+    render();
+  }
+  function openGuide() {
+    try { sessionStorage.removeItem(GUIDE_CLOSED_KEY); } catch (_) { /* 저장소가 없으면 이번 화면에서만 */ }
+    P.guideForce = true;
+    P.guideShut = false;
+    P.forceFk = 'guide-close';
+    render();
+  }
+  function guideEl(m) {
+    return h('section', { class: 'pv-guide', 'aria-labelledby': 'pv-guide-title' },
+      h('div', { class: 'pv-guide-head' },
+        h('h3', { class: 'pv-guide-title', id: 'pv-guide-title', text: '시작 안내' }),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '닫기', 'data-fk': 'guide-close', title: '안내를 닫습니다. 위쪽 `시작 안내 보기` 로 다시 엽니다.', on: { click: closeGuide } })),
+      h('ol', { class: 'pv-guide-steps' }, m.steps.map((s) =>
+        h('li', { class: `pv-guide-step${s.done ? ' pv-done' : ''}${s.n === m.now ? ' pv-now' : ''}`, 'aria-current': s.n === m.now ? 'step' : null },
+          h('span', { class: 'pv-guide-mark', 'aria-hidden': 'true', text: s.done ? '✓' : String(s.n) }),
+          h('span', { class: 'pv-guide-text', text: s.done ? `${s.text} (완료)` : s.text })))),
+      h('p', { class: 'pv-guide-note' }, rich('아래 목록에서 구독 줄의 `로그인` 버튼으로 로그인하고, 로그인이 끝난 구독의 라디오를 눌러 질문에 쓸 경로로 고릅니다.')));
+  }
   function bannerEl() {
     const d = P.data;
     const children = [];
@@ -1104,8 +1148,11 @@
           P.fromSetup ? h('button', { type: 'button', class: 'btn btn-ghost', text: '나중에', 'data-fk': 'later', title: '이번 세션에는 다시 안내하지 않습니다', on: { click: later } }) : null));
       }
     }
+    const gm = onboardModel(d, { closed: P.guideShut || guideClosed(), force: P.guideForce });
+    if (gm.visible) children.push(guideEl(gm));
     children.push(h('p', { class: 'pv-lead' }, '질문과 맥락은 고른 회사로 전송됩니다. ',
-      h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '전송 내용 보기', 'data-fk': 'transfer', on: { click: () => showNotices(null) } })));
+      h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '전송 내용 보기', 'data-fk': 'transfer', on: { click: () => showNotices(null) } }),
+      gm.visible ? null : h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '시작 안내 보기', 'data-fk': 'guide-open', on: { click: openGuide } })));
     return children;
   }
   function footEl() {
@@ -1117,7 +1164,7 @@
   // ------------------------------------------------------------------ 그리기
   function render(quiet) {
     if (!P.root) return;
-    const sig = JSON.stringify([devOn(), P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.pick, P.pickEffort, P.last, P.install, P.fromSetup, P.fetch.info, P.fetch.job, P.usage && [P.usage.routes, Math.floor((P.usage.now || 0) / 60)]]);
+    const sig = JSON.stringify([devOn(), P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.pick, P.pickEffort, P.last, P.install, P.fromSetup, P.guideForce, P.guideShut, P.fetch.info, P.fetch.job, P.usage && [P.usage.routes, Math.floor((P.usage.now || 0) / 60)]]);
     if (quiet && sig === P.sig) return;
     P.sig = sig;
     const ae = document.activeElement;

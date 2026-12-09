@@ -18,6 +18,17 @@
 .pv-banner-text { margin: 0; font: 700 14px/1.5 var(--font); }
 .pv-banner-warn { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn); }
 .pv-banner-ok { border-color: var(--high); background: var(--high-bg); color: var(--high); }
+/* 시작 안내 카드(연결된 모델이 없을 때 3단계). 구독 선택과 로그인만 말한다 */
+.pv-guide { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius-s); background: var(--surface-2); }
+.pv-guide-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pv-guide-title { margin: 0; font: 800 15px/1.3 var(--font-title); color: var(--title); text-shadow: var(--text-shadow); }
+.pv-guide-steps { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pv-guide-step { display: flex; align-items: center; gap: 10px; font: 600 14px/1.5 var(--font); color: var(--muted); }
+.pv-guide-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 50%; font: 800 12px/1 var(--font); color: var(--muted); background: var(--surface); }
+.pv-guide-step.pv-now { color: var(--ink); }
+.pv-guide-step.pv-now .pv-guide-mark { border-color: var(--accent); color: var(--accent); }
+.pv-guide-step.pv-done .pv-guide-mark { border-color: var(--high); color: var(--high); background: var(--high-bg); }
+.pv-guide-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .pv-lead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; font-size: 13.5px; color: var(--muted); }
 
 /* 구독 경로 목록: 모든 경로가 행이다. 행마다 질문에 쓸 경로 라디오(연동 전에는 꺼짐), 아이콘, 이름·상태, 모델, 로그인·연결 확인, `⋯` 메뉴 */

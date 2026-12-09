@@ -10,6 +10,7 @@ A.INFO = {
   repoUrl = "https://github.com/whyjp/wow-ask",   -- GitHub 저장소 주소(바뀌면 이 한 줄만 바꾼다)
   curseUrl = "https://www.curseforge.com/wow/addons/wowask",   -- CurseForge 프로젝트 주소(설치 안내의 원천 tools/site/install_steps.json addon 단계 link.url 과 같아야 한다. 시험이 확인한다)
   landingUrl = "https://whyjp.github.io/wow-ask/",   -- 설치·제거 안내가 있는 랜딩 페이지(기본 탭의 설치 방법 버튼)
+  installUrl = "https://whyjp.github.io/wow-ask/#start",   -- 랜딩 페이지의 `설치와 시작` 절(서비스 연결 안내 팝업의 복사용 주소, UI/OnboardDialog.lua). landingUrl 에 절 이름을 붙인 값이어야 한다(시험이 확인한다)
 }
 
 -- 정보 탭의 데이터 안내(보안 고지). 사실 근거와 전체 표는 저장소 docs/privacy.md. 문구를 바꾸면 landing(site/)과 docs/privacy.md, SECURITY.md 의 핵심 문장(개발자 서버 없음, 개발자나 분석·광고 서버로 보내지 않음, Anthropic 전달, 웹 조회 때 검색어, 내 PC 저장. 표현은 "웹 조회 때"로 통일)도 함께 맞춘다. 시험(sc_info_guide)이 이 문장들을 확인한다.

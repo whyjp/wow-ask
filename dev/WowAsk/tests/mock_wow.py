@@ -763,11 +763,12 @@ def U(s):
 
 class MockWoW:
     def __init__(self, addon_dir, work_dir, *, flush_bytes=0, preloaded=(), remove=(), templates=None,
-                 combat=False, log_path=None, collect_poll=False, extra_addons=()):
+                 combat=False, log_path=None, collect_poll=False, onboard=False, extra_addons=()):
         # extra_addons: WowAsk 다음에 같은 세계에 로드할 애드온 폴더(폴더 이름 = 애드온 이름, <이름>.toc 의 순서대로)
         self.extra_addons = [os.path.abspath(d) for d in extra_addons]
         self.addon_name = os.path.basename(os.path.abspath(addon_dir))   # 폴더 이름 = 애드온 이름(WowAsk, WowAsk-dev)
         self.collect_poll = collect_poll   # False: 애드온의 자동 CP(수집 확인) 시각을 비운다(기존 시나리오의 슬롯 번호 보존)
+        self.onboard = onboard             # False: 시작 안내의 자동 SEL 확인을 끈다(같은 이유. 49절 시험만 True)
         self.addon_dir = os.path.abspath(addon_dir)
         self.work_dir = os.path.abspath(work_dir)
         self.slots_dir = os.path.join(self.work_dir, "slots")
@@ -881,6 +882,11 @@ class MockWoW:
                 ns = self.mock.ns[name]
                 if ns is not None and ns.COLLECT is not None:
                     ns.COLLECT.CP_DELAYS = self.lua.table_from([])
+        if not self.onboard:
+            for name in [self.addon_name] + [os.path.basename(d) for d in self.extra_addons]:
+                ns = self.mock.ns[name]
+                if ns is not None and ns.ONBOARD is not None:
+                    ns.ONBOARD.ENABLED = False
 
     def boot(self, sv_source=None):
         self.load_addon(sv_source)
