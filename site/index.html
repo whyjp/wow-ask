@@ -63,7 +63,7 @@
     <p class="lead2">퀘스트, 아이템, 주문은 마우스를 올리거나 누르면 반응하는 링크가 됩니다.<br>
 내 캐릭터의 지금 상태와 직전 상태를 내 PC 안에서 기억합니다.<br>
 확인하지 못한 것은 확인하지 못했다고 적습니다.<br>
-답을 만드는 AI는 내 구독 로그인으로 Claude, OpenAI Codex, Gemini Antigravity 중에서 고릅니다.</p>
+답을 만드는 AI는 내 구독 로그인으로 Claude, OpenAI Codex, Gemini Antigravity 중에서 고릅니다(실험 경로로 ChatGPT 로그인도 있습니다).</p>
     <div class="chips"><span class="chip">대상 <b>포에버 플레이어</b></span><span class="chip">형태 <b>개인용 로컬 앱</b></span><span class="chip">AI 구독 <b>Claude · OpenAI Codex · Gemini Antigravity</b></span><span class="chip">저장소 <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">라이선스 <b>GPL-3.0</b></span><span class="chip">버전 <b>0.0.4</b></span><span class="chip">언어 <b>애드온 한국어·영어, 답변 한국어</b></span><span class="chip">개발자용 <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">문서 목차(GitHub)</a></span></div>
     <div class="btnrow"><a class="btn" href="#start">설치 시작</a><a class="btn btn-ghost" href="#first">첫 질문 보기</a></div>
   </div>
@@ -93,12 +93,13 @@
 답 아래에는 신뢰도와 출처가 붙습니다.</p></div>
   </div>
   <h3 class="h">어떻게 동작하나요</h3>
-  <p class="sub" style="margin-top:0">질문은 내 PC 안의 로컬 서비스가 받고, 서비스가 내가 고른 경로의 AI 프로그램(Claude, Codex, Antigravity 중 하나)을 내 PC에서 실행해 그 회사(Anthropic, OpenAI, Google)의 서버에서 답을 만들게 합니다.<br>
+  <p class="sub" style="margin-top:0">질문은 내 PC 안의 로컬 서비스가 받고, 서비스가 내가 고른 경로로 그 회사(Anthropic, OpenAI, Google)의 서버에서 답을 만들게 합니다.<br>
+Claude, Codex, Antigravity 경로는 그 AI 프로그램을 내 PC에서 실행하고, 실험 경로인 ChatGPT 로그인은 서비스가 직접 OpenAI에 보냅니다.<br>
 답은 같은 길로 게임에 돌아옵니다.</p>
   <figure class="diagram" aria-label="와스크 동작 구조도">
   <svg viewBox="0 0 960 400" role="img" aria-labelledby="dgT dgD">
     <title id="dgT">와스크 동작 구조</title>
-    <desc id="dgD">게임 안의 와스크 애드온이 질문과 내 캐릭터의 상태를 내 PC의 와스크 로컬 서비스로 보낸다. 서비스는 내 PC 안의 와우 자료와 저장해 둔 내 상태를 조회한다. 답을 쓰는 AI는 내가 고른 경로(Claude, Codex, Antigravity 중 하나)의 프로그램을 내 PC에서 실행해 질문과 상태 일부를 그 회사(Anthropic, OpenAI, Google)의 서버로 보내 만들고, 자세한 답에서는 모델이 필요할 때 인터넷 검색과 열람도 한다. 게임 API 호출은 설정에서 허용하고 게임 API 목록 파일(catalog.json)이 있을 때만 서비스가 애드온에 요청한다. 답은 같은 길로 게임에 돌아온다.</desc>
+    <desc id="dgD">게임 안의 와스크 애드온이 질문과 내 캐릭터의 상태를 내 PC의 와스크 로컬 서비스로 보낸다. 서비스는 내 PC 안의 와우 자료와 저장해 둔 내 상태를 조회한다. 답을 쓰는 AI는 내가 고른 경로(Claude, Codex, Antigravity, 또는 실험 경로인 ChatGPT 로그인)로 질문과 상태 일부를 그 회사(Anthropic, OpenAI, Google)의 서버로 보내 만든다. Claude, Codex, Antigravity는 서비스가 그 프로그램을 내 PC에서 실행하고, ChatGPT 로그인은 서비스가 직접 OpenAI에 보낸다. 자세한 답에서는 모델이 필요할 때 인터넷 검색과 열람도 한다. 게임 API 호출은 설정에서 허용하고 게임 API 목록 파일(catalog.json)이 있을 때만 서비스가 애드온에 요청한다. 답은 같은 길로 게임에 돌아온다.</desc>
     <defs>
       <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow"/></marker>
       <marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow-out"/></marker>
@@ -120,7 +121,7 @@
     <text x="489" y="206" class="d-sub" text-anchor="middle">질문 분류</text>
     <text x="489" y="228" class="d-sub" text-anchor="middle">자료·상태 조회</text>
     <text x="489" y="250" class="d-sub" text-anchor="middle">답 정리와 검증</text>
-    <text x="489" y="282" class="d-sub d-flag-in" text-anchor="middle">고른 AI 프로그램 실행</text>
+    <text x="489" y="282" class="d-sub d-flag-in" text-anchor="middle">고른 경로로 AI 호출</text>
 
     <rect x="724" y="40" width="228" height="152" rx="6" class="d-zone d-zone-in"/>
     <text x="736" y="58" class="d-cap">내 PC 안에 저장</text>
@@ -161,7 +162,7 @@
   </svg>
   <figcaption><b>1</b> 애드온이 질문과 내 캐릭터의 상태를 서비스에 보냅니다.<br>
 서비스는 상태 항목을 시각과 함께 내 PC에 저장해 둡니다. <b>2</b> 서비스가 내 PC 안의 퀘스트, NPC, 지도 같은 자료와 저장해 둔 내 상태를 조회합니다.<br>
-게임 API 호출은 설정에서 허용하고 게임 API 목록 파일(catalog.json)이 있을 때만 서비스가 애드온에 요청합니다. <b>3</b> 고른 경로의 AI(Claude, Codex, Antigravity 중 하나)가 확인한 자료를 읽고 추론해 답을 씁니다.<br>
+게임 API 호출은 설정에서 허용하고 게임 API 목록 파일(catalog.json)이 있을 때만 서비스가 애드온에 요청합니다. <b>3</b> 고른 경로의 AI(Claude, Codex, Antigravity, 또는 실험 경로인 ChatGPT 로그인)가 확인한 자료를 읽고 추론해 답을 씁니다.<br>
 이때 질문과 상태 일부가 그 회사(Anthropic, OpenAI, Google)의 서버로 나가고, 자세한 답에서는 모델이 필요할 때 인터넷 검색과 열람도 하므로 검색어가 밖으로 나갑니다. <b>4</b> 서비스가 답을 검증해 게임으로 돌려주고, 애드온이 링크를 붙여 보여 줍니다.<br>
 개인용 로컬 앱이라 서버를 열지 않고, API 키 없이 구독 로그인만 씁니다.</figcaption>
   </figure>
@@ -180,7 +181,7 @@ Windows 용입니다.</p>
 서비스 연결 상태는 게임 안 설정 &gt; 기본 탭에서 봅니다.<br>
 설치 폴더와 DB 파일의 경로에는 Windows 사용자 이름이 들어갈 수 있어 게임 안에 표시하지 않습니다.</p>
   <h3 class="h">1. 준비물</h3>
-  <p class="sub" style="margin-top:0">Windows, WoW Forever 클라이언트, 쓸 AI 구독 하나(Claude, ChatGPT(Codex), Google(Antigravity) 중 하나)가 필요합니다.<br>
+  <p class="sub" style="margin-top:0">Windows, WoW Forever 클라이언트, 쓸 AI 구독 하나(Claude, ChatGPT(Codex 또는 실험 경로인 ChatGPT 로그인), Google(Antigravity) 중 하나)가 필요합니다.<br>
 구독 로그인은 4단계에서 앱이 안내합니다. uv가 이미 있으면 건너뜁니다.</p>
   <div class="flow flow-cmd">
     <div class="step" id="step-uv"><div class="who">1.<br>
@@ -214,6 +215,7 @@ PowerShell 에서 실행합니다.</p>
 처음에는 모델 선택 화면이 먼저 보입니다.<br>
 쓸 경로(Claude, OpenAI Codex, Gemini Antigravity)를 고르고 브라우저에서 로그인한 뒤 게임에서 /wask 를 입력합니다.<br>
 Codex나 Antigravity를 고르면 해당 CLI(codex, agy)를 먼저 설치해 둡니다.<br>
+실험 경로인 ChatGPT 로그인은 CLI가 필요 없습니다.<br>
 창을 닫은 뒤에는 트레이 메뉴의 열기로 다시 엽니다.<br>
 컴퓨터를 다시 켠 뒤에도 이 아이콘을 실행합니다.</p></div>
   </div>
@@ -261,7 +263,8 @@ Codex나 Antigravity를 고르면 해당 CLI(codex, agy)를 먼저 설치해 둡
 <section id="models">
   <h2>3. 모델 고르기와 로그인</h2>
   <p class="sub">와스크는 API 키 없이 AI 구독 로그인으로 답을 만듭니다.<br>
-Claude, OpenAI Codex(ChatGPT 구독), Gemini Antigravity(Google 계정) 세 경로 중에서 고르고, 질문마다 고른 경로 하나만 쓰입니다.</p>
+Claude, OpenAI Codex(ChatGPT 구독), Gemini Antigravity(Google 계정) 중에서 고르고, 실험 경로로 CLI 없이 쓰는 ChatGPT 로그인도 있습니다.<br>
+질문마다 고른 경로 하나만 쓰입니다.</p>
   <div class="tw"><table>
     <thead><tr><th>경로</th><th>로그인하는 계정</th><th>먼저 준비할 것</th><th>질문이 가는 곳</th></tr></thead>
     <tbody>
@@ -270,10 +273,13 @@ PC에 Claude Code가 없으면 안내를 읽고 동의한 뒤 공식 배포 서�
 직접 설치한 Claude Code가 있으면 그것을 먼저 씁니다.</td><td>Anthropic</td></tr>
       <tr><td class="k">OpenAI Codex</td><td>ChatGPT 구독</td><td>Codex CLI(<code>codex</code>)를 먼저 설치해 PATH 에 둡니다.</td><td>OpenAI</td></tr>
       <tr><td class="k">Gemini Antigravity</td><td>Google 계정</td><td>Antigravity CLI(<code>agy</code>)를 먼저 설치해 PATH 에 둡니다.</td><td>Google</td></tr>
+      <tr><td class="k">ChatGPT 로그인(실험)</td><td>ChatGPT 구독</td><td>CLI가 필요 없습니다.<br>
+브라우저에서 ChatGPT에 로그인하면 와스크 서비스가 직접 OpenAI를 부릅니다.</td><td>OpenAI</td></tr>
     </tbody>
   </table></div>
   <p class="note">로그인은 브라우저에서 하고 터미널 창을 열 필요가 없습니다.<br>
-로그인 정보(토큰)는 각 프로그램이 보관하고 와스크는 읽지 않습니다.</p>
+Claude, Codex, Antigravity는 로그인 정보(토큰)를 각 프로그램이 보관하고 와스크는 읽지 않습니다.<br>
+ChatGPT 로그인(실험)만 와스크가 받은 토큰을 Windows 암호화(DPAPI)로 이 PC에 보관합니다.</p>
 
   <h3 class="h" id="model-select">대시보드에서 고르고 로그인하기</h3>
   <p class="sub" style="margin-top:0">와스크 아이콘을 처음 실행하면 대시보드가 모델 선택 화면을 먼저 보여 줍니다.<br>
@@ -286,11 +292,15 @@ PC에 Claude Code가 없으면 안내를 읽고 동의한 뒤 공식 배포 서�
     <li>OpenAI Codex와 Gemini Antigravity: 해당 CLI(<code>codex</code>, <code>agy</code>)를 먼저 설치해 둡니다.<br>
 설치돼 있지 않으면 줄에 <b>설치 안내</b>가 나오고, 설치한 뒤 <b>연결 확인</b>을 누릅니다.<br>
 두 경로는 질문과 맥락이 그 회사로 전송된다는 <b>전송 안내</b>를 확인해야 고를 수 있습니다.</li>
+    <li>ChatGPT 로그인(실험): CLI를 설치하지 않습니다.<br>
+줄에 <b>실험</b> 배지가 붙고, 로그인할 때 ChatGPT 플랜 사용 권한을 허용해야 질문에 쓸 수 있습니다.<br>
+이 경로도 <b>전송 안내</b>를 확인해야 고를 수 있습니다.<br>
+사용량은 조회할 수 없어 숫자가 보이지 않으니 ChatGPT 설정의 사용량 화면에서 확인합니다.</li>
     <li>로그인이 끝난 경로의 라디오 버튼을 눌러 질문에 쓸 경로로 고릅니다.<br>
 한 번에 한 경로가 쓰이고, 선택은 다음 질문부터 적용됩니다.</li>
   </ol>
   <figure class="shot u" id="ph-prov">
-    <img src="img/dash-providers.png" loading="lazy" width="1280" height="885" alt="대시보드의 모델 선택 화면. 구독 경로 목록에 Claude 로컬 CLI, Gemini Antigravity, OpenAI Codex 세 줄이 있고 모두 로그인됨으로 표시된다. 줄마다 왼쪽에 라디오 버튼이 있고 Claude 줄이 선택된 사용 중 상태이며, 오른쪽에 지금 적용되는 모델과 연결 확인 버튼이 있다. 줄 아래의 구독 사용량 막대에는 사용 퍼센트와 리셋까지 남은 시간이 보인다.">
+    <img src="img/dash-providers.png" loading="lazy" width="1280" height="885" alt="대시보드의 모델 선택 화면. 구독 경로 목록에 Claude 로컬 CLI, Gemini Antigravity, OpenAI Codex 줄이 있고 모두 로그인됨으로 표시된다. 줄마다 왼쪽에 라디오 버튼이 있고 Claude 줄이 선택된 사용 중 상태이며, 오른쪽에 지금 적용되는 모델과 연결 확인 버튼이 있다. 줄 아래의 구독 사용량 막대에는 사용 퍼센트와 리셋까지 남은 시간이 보인다.">
     <figcaption><b>모델 선택 화면.</b> 구독 경로마다 로그인 상태와 구독 사용량 막대가 한 칸에 있습니다.<br>
 막대 옆에 <b>기준</b> 표시가 붙은 창의 사용률과 리셋까지 남은 시간이 나오고, 아래에는 창별로 쓴 비율과 남은 비율이 나옵니다.<br>
 왼쪽 라디오 버튼이 지금 질문에 쓰는 경로입니다.<br>
@@ -354,8 +364,8 @@ PC에 Claude Code가 없으면 안내를 읽고 동의한 뒤 공식 배포 서�
 기다리기 싫으면 <b>취소</b>를 누릅니다.</p>
   <figure class="shot u" id="ph-02">
     <img src="img/user/32-window-first.png" loading="lazy" width="1421" height="1077" alt="와스크 창을 처음 연 화면. 제목 줄 왼쪽 위에 원형 로고가 걸쳐 있고 100%, 설정, 투명 모드 버튼이 있다. 한 줄 요약 아래 왼쪽에 새 채팅 목록이, 가운데에 빈 대화 영역이, 아래에 추천 질문 버튼 4개와 퀘스트 버튼이 붙은 입력칸, 전송 버튼, 사용량 줄(Claude / haiku / 기본 추론, 27%), 슬롯 남음 222/256이 보인다.">
-    <figcaption><b>첫 화면.</b> 제목 줄에 <b>크기</b>(<code>100%</code>), <b>설정</b>, <b>투명 모드</b> 버튼이 있고, 왼쪽 대화 목록 아래에 <code>최근 사용 순 1/15</code>가 보입니다.<br>
-아래에는 추천 질문 버튼 4개, 200자 입력칸, <b>전송</b>, <b>사용량 줄</b>(쓰는 구독과 사용률, 3절), 남은 슬롯(<code>슬롯 남음 222/256</code>)이 있습니다.<br>
+    <figcaption><b>첫 화면.</b> 제목 줄에 <b>크기</b>(<code>100%</code>), <b>설정</b>, <b>투명 모드</b> 버튼이 있고, 왼쪽 대화 목록 아래에 <b>최근 사용 순 1/15</b>가 보입니다.<br>
+아래에는 추천 질문 버튼 4개, 200자 입력칸, <b>전송</b>, <b>사용량 줄</b>(쓰는 구독과 사용률, 3절), 남은 슬롯(<b>슬롯 남음 222/256</b>)이 있습니다.<br>
 입력칸 왼쪽의 <b>퀘스트</b> 버튼은 내 퀘스트 이름을 질문에 넣을 때 씁니다(바로 아래).<br>
 위쪽 한 줄은 종족, 직업, 레벨, 진영, 위치 요약입니다.<br>
 위치·상태 정보는 질문과 함께 항상 보내며 끄는 옵션이 없습니다(10절).</figcaption>
@@ -857,7 +867,7 @@ PC에 Claude Code가 없으면 안내를 읽고 동의한 뒤 공식 배포 서�
 모델이 답을 만들 때 도구로 읽는 저장 상태와 조회 결과는 미리보기에 없지만, 설정 &gt; 기억 탭에서 항목별로 끌 수 있습니다.</p>
   <div class="decide callout-sec"><b>저장은 내 PC 안에서 이뤄집니다.</b><br>
 와스크는 개발자가 운영하는 서버를 두지 않고, 개발자나 분석·광고용 서버로 데이터를 보내지 않습니다(계정, 텔레메트리, 분석 없음).<br>
-질문을 처리하려고 모델 선택 화면에서 고른 경로의 프로그램(내 PC의 <code>claude</code>, <code>codex</code>, <code>agy</code> 중 하나)이 내 로그인으로 질문과 캐릭터 정보 일부를 그 제공자(Anthropic, OpenAI, Google)로 보내고, 웹 조회 때 검색어가 외부로 나갑니다.<br>
+질문을 처리하려고 모델 선택 화면에서 고른 경로가 내 로그인으로 질문과 캐릭터 정보 일부를 그 제공자(Anthropic, OpenAI, Google)로 보내고(보내는 쪽은 내 PC의 <code>claude</code>, <code>codex</code>, <code>agy</code> 프로그램 중 하나이거나, 실험 경로인 ChatGPT 로그인에서는 와스크 서비스입니다), 웹 조회 때 검색어가 외부로 나갑니다.<br>
 그 밖에 대시보드 아이콘과 이름 확인 요청, 공식 Claude Code 받기, 로컬 DB와 게임 API 목록을 만들 때의 요청이 있고, 코드 검색으로 확인한 외부 통신 목적지는 아래 표에 모두 적었습니다.<br>
 캐릭터 상태와 기억은 내 PC에만 저장됩니다.</div>
   <div class="tw"><table>
@@ -867,6 +877,10 @@ PC에 Claude Code가 없으면 안내를 읽고 동의한 뒤 공식 배포 서�
 고른 경로의 프로그램(<code>claude</code>, <code>codex</code>, <code>agy</code> 중 하나)이 내 구독 로그인으로 보냅니다.<br>
 한 질문은 한 제공자로만 갑니다.</td><td>설정 &gt; 기억 탭에서 항목 끄기와 대화 기억 끄기, 서비스 옵션 <code>--no-profiles</code>, <code>--thread-memory off</code>.<br>
 위치·상태 메타는 끌 수 없습니다.</td></tr>
+      <tr><td class="k">OpenAI(ChatGPT 로그인, 실험)</td><td>위 행과 같은 질문과 자료를 와스크 서비스가 직접 <code>api.openai.com</code>으로 보냅니다(OpenAI에는 저장하지 않도록 요청).<br>
+로그인할 때는 승인 주소(앱 이름, 설치별 무작위 호스트 id), 토큰 교환과 갱신, 로그아웃 때의 토큰 폐기 요청, 모델 목록 요청(토큰만)이 <code>auth.openai.com</code>, <code>api.openai.com</code>으로 갑니다.</td><td>이 경로로 로그인하거나 질문할 때만.<br>
+받은 토큰은 와스크가 Windows 암호화(DPAPI)로 이 PC에 보관합니다.</td><td>이 경로를 쓰지 않으면 없습니다.<br>
+로그아웃하면 갱신 토큰 폐기를 요청합니다.</td></tr>
       <tr><td class="k">웹 검색과 페이지 열람</td><td>모델이 정한 검색어와 URL(프롬프트는 영어 엔티티 이름으로 검색하게 하지만 질문 내용이 섞일 수 있음)</td><td>자세한 답을 만들 때</td><td>끄는 옵션이 없습니다.</td></tr>
       <tr><td class="k">downloads.claude.ai</td><td>공식 Claude Code 실행 파일을 받는 요청 한 건(주소는 버전과 플랫폼뿐이고 내 데이터와 계정 정보는 나가지 않음)</td><td>모델 선택 화면에서 <b>공식 Claude Code 받기</b>를 누르고 동의했을 때만(자동으로 받지 않음)</td><td>누르지 않거나 Claude Code를 직접 설치하면 없습니다(직접 설치한 것을 먼저 씁니다).</td></tr>
       <tr><td class="k">azeroth.wiki</td><td>엔티티 이름(답의 이름 표기를 확인할 때, 질문 문장은 아님), 모델의 도구 호출 인자, 대시보드 아이콘 경로</td><td>로컬 DB에 없을 때, 아이콘을 열 때</td><td><code>--no-wowdb</code>(이름 확인만)</td></tr>
@@ -879,6 +893,7 @@ PC에 Claude Code가 없으면 안내를 읽고 동의한 뒤 공식 배포 서�
   <p class="note">모든 요청은 내 PC의 IP 주소가 상대 서버에 보입니다.<br>
 고른 제공자(Anthropic, OpenAI, Google)에서의 보관과 학습 정책은 각 제공자의 약관을 따르며 와스크는 이를 확인하지 못했습니다.<br>
 <code>claude</code>, <code>codex</code>, <code>agy</code> 프로그램 자체의 통신(로그인, 업데이트, 텔레메트리)은 와스크 코드 밖이라 확인하지 못했습니다 <span class="tag t-unk">미검증</span>.<br>
+ChatGPT 로그인(실험)은 와스크 서비스가 직접 <code>auth.openai.com</code>과 <code>api.openai.com</code>에 요청하고(로그인, 토큰 갱신, 로그아웃, 모델 목록, 질문), 받은 토큰을 Windows 암호화(DPAPI)로 이 PC에 보관합니다.<br>
 와스크 쪽에는 업데이트 확인, 오류 보고, 사용 통계를 보내는 코드가 없습니다(코드 검색으로 확인).<br>
 이 안내 페이지는 분석 스크립트와 외부 요청이 없고, 언어와 테마 선택은 이 브라우저(localStorage)에만 저장되며 서버로 보내지 않습니다.<br>
 대시보드(<code>127.0.0.1</code>의 로컬 포트)는 이 PC에서만 열리고 외부 글꼴과 스크립트를 쓰지 않습니다.<br>

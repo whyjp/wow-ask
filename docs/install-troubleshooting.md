@@ -10,7 +10,7 @@
 |---|---|
 | 운영체제 | Windows. 베타의 구현과 시험은 Windows만이다(docs/36c 6.1) |
 | 게임 | WoW Forever 한국어 클라이언트(koKR). 기본 경로 `C:\World of Warcraft\_forever_` |
-| 답변 생성 | AI 구독 하나: Claude, ChatGPT(Codex), Google(Antigravity) 중 하나. 로그인은 설치 뒤 앱의 `모델 선택` 화면에서 브라우저로 한다. Claude는 PC에 Claude Code CLI가 없으면 그 화면에서 동의한 뒤 공식 배포 서버에서 받는다. Codex(`codex`)와 Antigravity(`agy`)는 CLI를 먼저 설치해 PATH에 둔다(화면의 `설치 안내`) |
+| 답변 생성 | AI 구독 하나: Claude, ChatGPT(Codex 또는 실험 경로인 ChatGPT 로그인), Google(Antigravity) 중 하나. 로그인은 설치 뒤 앱의 `모델 선택` 화면에서 브라우저로 한다. Claude는 PC에 Claude Code CLI가 없으면 그 화면에서 동의한 뒤 공식 배포 서버에서 받는다. Codex(`codex`)와 Antigravity(`agy`)는 CLI를 먼저 설치해 PATH에 둔다(화면의 `설치 안내`). 실험 경로인 ChatGPT 로그인은 CLI가 필요 없다 |
 | 서비스 설치 | [uv](https://docs.astral.sh/uv/getting-started/installation/). 설치는 `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 \| iex"`, winget을 쓰면 `winget install --id=astral-sh.uv  -e` |
 | Python | 패키지는 3.11 이상을 요구한다(`requires-python`). uv가 맞는 Python을 직접 받아 쓰는지는 이 PC에서 확인하지 않았다 `[미검증]` |
 | 애드온 | [CurseForge의 `WowAsk` 페이지](https://www.curseforge.com/wow/addons/wowask)에서 설치(CurseForge 앱에서는 `WowAsk` 검색) |

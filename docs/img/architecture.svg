@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 860" width="1280" height="860" role="img" aria-labelledby="t d" lang="ko">
-<title id="t">구조도</title><desc id="d">와스크 구조: 질문은 내 PC의 로컬 서비스가 받아 처리하고, 밖으로 나가는 길은 세 묶음입니다. 게임 애드온 - 슬롯 파일 채널 - 로컬 서비스 - 고른 AI 경로(Claude, Codex, Antigravity)와 도구(MCP) - 로컬 DB, 위키, 대시보드. 개발자 서버 없음 · 텔레메트리, 분석, 계정 없음 · 캐릭터 상태와 기억은 이 PC에만 저장</desc>
+<title id="t">구조도</title><desc id="d">와스크 구조: 질문은 내 PC의 로컬 서비스가 받아 처리하고, 밖으로 나가는 길은 세 묶음입니다. 게임 애드온 - 슬롯 파일 채널 - 로컬 서비스 - 고른 AI 경로(Claude, Codex, Antigravity, ChatGPT 로그인(실험))와 도구(MCP) - 로컬 DB, 위키, 대시보드. 개발자 서버 없음 · 텔레메트리, 분석, 계정 없음 · 캐릭터 상태와 기억은 이 PC에만 저장</desc>
 <defs><style>
 :root{--navy1:#1d3470;--navy2:#0b1534;--panel:#101b3d;--gold:#e0b043;--goldhi:#f6d77f;--ink:#eee6d2;--muted:#b3a78c;--link:#71d5ff;--ext:#ff9a3c;--extbg:#2a1a0c}
 text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;fill:#eee6d2}
@@ -28,7 +28,7 @@ text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans 
 </style><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d3470"/><stop offset="1" stop-color="#0b1534"/></linearGradient><marker id="al" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#71d5ff"/></marker><marker id="ax" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#ff9a3c"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#e0b043"/></marker></defs>
 <rect width="1280" height="860" fill="url(#bg)"/>
 <text x="24" y="38" class="ttl">와스크 구조: 질문은 내 PC의 로컬 서비스가 받아 처리하고, 밖으로 나가는 길은 세 묶음입니다</text>
-<text x="24" y="62" class="sub">게임 애드온 - 슬롯 파일 채널 - 로컬 서비스 - 고른 AI 경로(Claude, Codex, Antigravity)와 도구(MCP) - 로컬 DB, 위키, 대시보드</text>
+<text x="24" y="62" class="sub">게임 애드온 - 슬롯 파일 채널 - 로컬 서비스 - 고른 AI 경로(Claude, Codex, Antigravity, ChatGPT 로그인(실험))와 도구(MCP) - 로컬 DB, 위키, 대시보드</text>
 <rect x="20" y="90" width="860" height="700" rx="6" class="frame"/>
 <text x="34" y="112" class="bt">내 PC 안</text>
 <rect x="40" y="128" width="236" height="392" rx="4" class="gframe"/>
@@ -62,6 +62,7 @@ text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans 
 <rect x="676" y="128" width="192" height="392" rx="4" class="box"/>
 <text x="690" y="154" class="bt">고른 AI 경로</text>
 <text x="690" y="174" class="bs">Claude · Codex · Antigravity</text>
+<text x="690" y="191" class="bs">· ChatGPT 로그인(실험)</text>
 <text x="690" y="208" class="bl">구독 로그인으로 호출</text>
 <text x="690" y="234" class="bl">도구(MCP)</text>
 <text x="690" y="260" class="bl">wowlocal  로컬 DB</text>
@@ -115,7 +116,7 @@ text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans 
 <text x="936" y="448" class="bl">wowf.io (질문별 소량 조회)</text>
 <text x="936" y="470" class="bl">웹 페이지 열람</text>
 <text x="936" y="492" class="bl">보내는 것: 이름, ID, 주소</text>
-<rect x="922" y="540" width="322" height="170" rx="4" class="ebox"/>
+<rect x="922" y="540" width="322" height="194" rx="4" class="ebox"/>
 <circle cx="944" cy="566" r="11" class="badge"/>
 <text x="944" y="571" text-anchor="middle" class="badget">3</text>
 <text x="964" y="571" class="bt" style="fill:#ffb878;font-size:15px">설치와 대시보드</text>
@@ -123,6 +124,8 @@ text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans 
 <text x="936" y="620" class="bl">DB 만들 때: GitHub, wago.tools</text>
 <text x="936" y="642" class="bl">아이콘 이미지: wago.tools,</text>
 <text x="936" y="664" class="bl">azeroth.wiki (파일 ID로 요청)</text>
+<text x="936" y="686" class="bl">Claude Code 받기: downloads.claude.ai</text>
+<text x="936" y="708" class="bl">(받기에 동의했을 때만)</text>
 <path d="M870 300 H920" class="xline" marker-end="url(#ax)"/>
 <path d="M870 425 H920" class="xline" marker-end="url(#ax)"/>
 <path d="M880 640 H920" class="xline" marker-end="url(#ax)"/>

@@ -16,7 +16,8 @@ Wask (Wow Ask) is an in-game AI chat for players of the WoW Forever Korean clien
 It reads your class, level, location and active quests, and answers questions such as "what should I do next?" or "where is this NPC?" for your character as it is right now.  
 It is a personal local app that runs on your PC.  
 It opens no server to the outside and needs no API key, only the login of the AI subscription you use.  
-**Choose the AI you use from Claude, OpenAI Codex (ChatGPT subscription) and Gemini Antigravity (Google account), and log in with your browser, no terminal needed.**
+**Choose the AI you use from Claude, OpenAI Codex (ChatGPT subscription) and Gemini Antigravity (Google account), and log in with your browser, no terminal needed.**  
+As an experimental route, you can also log in with a ChatGPT account without any CLI.
 
 When you ask how to reach a quest objective, quest and place names come back as links.  
 A line under the bubble shows confidence, sources, elapsed time and the query ID.
@@ -28,7 +29,7 @@ A line under the bubble shows confidence, sources, elapsed time and the query ID
 | Answers that know your character | Answers use your class, level, location, active quests and talent points.<br>Location and state information is sent with every question. |
 | Only what was checked | It writes only what it confirmed from data, and says so when it could not confirm something.<br>Confidence and sources appear under each answer. |
 | Links you can use | Quest, NPC, item, spell and place names are links.<br>Hover for a tooltip, click to mark the map or start navigation. |
-| Pick an AI route and log in | Choose one of Claude, OpenAI Codex and Gemini Antigravity.<br>You log in with your browser, switch between connected subscriptions in the chat window and see usage per subscription.<br>[Choosing a model and logging in](#choosing-a-model-and-logging-in) |
+| Pick an AI route and log in | Choose one of Claude, OpenAI Codex and Gemini Antigravity (an experimental ChatGPT login route also exists).<br>You log in with your browser, switch between connected subscriptions in the chat window and see usage per subscription.<br>[Choosing a model and logging in](#choosing-a-model-and-logging-in) |
 | Answers you do not miss | While the main window is closed, a finished answer shows in a small popup, with a sound and an unread `+n` badge on the launcher icon. |
 | A local service on your PC | The service runs on your PC, and character state and memory are stored only on your PC.<br>There is no developer server. |
 
@@ -42,12 +43,12 @@ Quests are yellow links, and the NPCs who give them are orange links.*
 
 ## How it works
 
-![Wask architecture: the in-game addon writes a question to the client log with C_Log, the local service on your PC reads it, builds the answer with the AI route you chose (Claude, Codex, Antigravity) and tools (local DB, wiki, your state, game API), and returns it through slot files. External traffic: the provider of your chosen route for each question (Anthropic, OpenAI or Google); azeroth.wiki, wowf.io and the web when needed; GitHub and wago.tools at install time and for dashboard icons.](docs/img/architecture.en.png)
+![Wask architecture: the in-game addon writes a question to the client log with C_Log, the local service on your PC reads it, builds the answer with the AI route you chose (Claude, Codex, Antigravity or the experimental ChatGPT login) and tools (local DB, wiki, your state, game API), and returns it through slot files. External traffic: the provider of your chosen route for each question (Anthropic, OpenAI or Google); azeroth.wiki, wowf.io and the web when needed; GitHub and wago.tools at install time and for dashboard icons; downloads.claude.ai only if you agree.](docs/img/architecture.en.png)
 
 [SVG source](docs/img/architecture.en.svg)
 
 1. The addon writes the question and character state to the client log (`Logs\General.log`) with `C_Log`.
-2. The local service on the same PC reads the log and runs the program of the route you chose in the model picker (`claude`, `codex` or `agy`) in isolation. The question goes to that company under your own subscription login.
+2. The local service on the same PC reads the log and sends the question over the route you chose in the model picker. The Claude, Codex and Antigravity routes run their program (`claude`, `codex` or `agy`) in isolation, and the experimental ChatGPT login route sends the question straight from the service to OpenAI. Either way the question goes to that company under your own subscription login.
 3. The agent uses the local DB (`wowlocal`), the LLM wiki (`wowwiki`), your character state (`wowfstate`), game API lookups (`wowgame`) and web search tools.
 4. The service checks the references in the answer, turns them into links and writes them to `Data.lua` of 256 pre-made slot addons.
 5. The addon reads it with `LoadAddOn` and shows it as a bubble with links.
@@ -74,7 +75,7 @@ The basis and measurements of the channel are in [`docs/08`](docs/08-beyond-wow-
 - **What you can ask about.** Quest progress and quest chains, NPC locations (including paths of wandering NPCs), travel routes and distances, item and gear suggestions, class growth and spells, dungeon entrances, professions (crafting), reputation rewards.
 - **Window.** Resize, ghost (transparent) mode, race color themes, and a form of address and tone (persona) setting.
 - **Choosing the AI route.**  
-  Pick one of Claude, OpenAI Codex and Gemini Antigravity, and log in with your browser.  
+  Pick one of Claude, OpenAI Codex and Gemini Antigravity (an experimental ChatGPT login route also exists), and log in with your browser.  
   The usage line in the chat window switches between connected subscriptions and shows usage ([Choosing a model and logging in](#choosing-a-model-and-logging-in)).
 - **Answers you do not miss.**  
   While the main window is closed, a finished answer shows in a small answer popup (resizable, scalable and transparent).  
@@ -104,7 +105,7 @@ If you work from a repository checkout, see [`CONTRIBUTING.md`](CONTRIBUTING.md)
    Answer `y` to the confirmation questions (AddOns links, shortcuts). The service is started once when the install finishes.
 4. **Run and log in.** Run the `와스크` (Wask) icon on your desktop. A tray icon appears and the dashboard window opens.  
    On the `모델 선택` (Model selection) screen, choose the route you want and log in with your browser ([details](#choosing-a-model-and-logging-in)).  
-   If you choose Codex or Antigravity, install its CLI (`codex`, `agy`) first.  
+   If you choose Codex or Antigravity, install its CLI (`codex`, `agy`) first. The experimental ChatGPT login route needs no CLI.  
    Start the game and open the window with `/wask` in the world.
 
 **Everyday use.** Run the `와스크` icon before you play. Do the same after you restart your computer.  
@@ -114,13 +115,14 @@ In the tray menu, `열기` (Open) opens the dashboard window. Closing the window
 
 ## Choosing a model and logging in
 
-Wask needs no API key: it logs in with the AI subscription you use. Choose one of three routes.
+Wask needs no API key: it logs in with the AI subscription you use. Choose one of the routes below. The first three are the standard routes and the fourth is experimental.
 
 | Route | What you need | Where the question goes |
 |---|---|---|
 | Claude | A Claude subscription.<br>If the PC has no Claude Code CLI, the model screen downloads it from Anthropic's official release server after you agree. | Anthropic |
 | OpenAI Codex | A ChatGPT subscription and the Codex CLI (`codex`).<br>Install the CLI first and put it on your PATH. | OpenAI |
 | Gemini Antigravity | A Google account and the Antigravity CLI (`agy`).<br>Install the CLI first and put it on your PATH. | Google |
+| ChatGPT login (experimental) | A ChatGPT subscription. No CLI is needed: you log in to ChatGPT in your browser and the Wask service calls OpenAI directly.<br>Wask keeps the token it receives on this PC, encrypted with Windows DPAPI.<br>The usage numbers cannot be queried, so none is shown; check usage on the ChatGPT settings usage page. | OpenAI |
 
 ![The dashboard model selection screen: the Claude, Gemini Antigravity and OpenAI Codex routes with subscription usage](docs/img/dash-providers.png)
 
@@ -223,7 +225,8 @@ The references are collected [below](#references).
 **Summary.**  
 Wask runs no developer server and sends no data to a developer server.  
 There is no telemetry, analytics or account.  
-While processing a question, the program of the route you chose in the model picker (`claude`, `codex` or `agy` on your PC, using your subscription login) sends the question and the material it needs to that provider (Anthropic, OpenAI or Google).  
+While processing a question, the route you chose in the model picker sends the question and the material it needs to that provider (Anthropic, OpenAI or Google) under your subscription login.  
+On most routes the program on your PC (`claude`, `codex` or `agy`) does the sending and keeps your login token, which Wask does not read. On the experimental ChatGPT login route the Wask service sends it directly and is the only one that keeps a token: it stores it encrypted with DPAPI on your PC.  
 One question goes through one route and one provider only.  
 When the model searches the web, the search terms leave your PC.  
 Character state and memory are stored only on your PC.
@@ -235,6 +238,8 @@ The [diagram](#how-it-works) groups them by time into three (per question, when 
 | When | Where | What is sent |
 |---|---|---|
 | Every question | The provider of your chosen route: Anthropic (`claude -p`), OpenAI (`codex`) or Google (`agy`), sent by the program on your PC under your subscription login | The question, material needed for the answer (part of the character state: race, faction, class, level, location and coordinates, active quests, equipped item IDs), results the agent looked up with tools (including stored state such as bags, money, currencies and reputation), and for a follow-up the previous 4 turns (truncated original text) |
+| Every question (ChatGPT login, experimental) | OpenAI (`api.openai.com`), sent by the Wask service itself under your ChatGPT login, without a CLI | The same question and material as the row above, sent with the system prompt; OpenAI is asked not to store it (`store: false`) |
+| When you log in or out (ChatGPT login, experimental) | OpenAI (`auth.openai.com`, `api.openai.com`) | The approval address (app name, a random per-install host id), token exchange and refresh, a token revocation request at logout, and the model list request (token only). Wask keeps the received token on your PC, encrypted with DPAPI |
 | Every question | Web search and page reads (when the model decides it needs them) | Search terms the model wrote and addresses of pages to read |
 | When you agree in the model picker | `downloads.claude.ai` (Anthropic's release server) | One request for the official executable after you agree to `공식 Claude Code 받기` (Get official Claude Code).<br>None of your information is sent, and it is never downloaded automatically |
 | Only when needed | `azeroth.wiki` (wowdb lookups), `wowf.io` (small per-question lookups) | The service looks up entity names that are not in the local DB.<br>When the model looks something up with a tool, the arguments the model chose are sent as they are.<br>`wowf.io` lookups are not made in quick answers or local-first mode |

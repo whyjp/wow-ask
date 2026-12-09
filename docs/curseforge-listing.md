@@ -31,20 +31,20 @@ WowAsk (Wask, 와스크): in-game AI chat for the WoW Forever Korean client. Log
 
 WowAsk (Wask, 와스크) is an in-game chat window for players of the WoW Forever Korean client (koKR). It reads your class, level, location and active quests, and answers questions such as "what should I do next?" or "where is this NPC?" for your character as it is right now.
 
-**Log in with the AI subscription you already have.** Choose Claude, OpenAI Codex (ChatGPT subscription) or Gemini Antigravity (Google account) on the model screen of the Wask app and log in with your browser. No API key and no terminal window. Your question and its context go to the company of the route you pick (Anthropic, OpenAI or Google), one route at a time.
+**Log in with the AI subscription you already have.** Choose Claude, OpenAI Codex (ChatGPT subscription) or Gemini Antigravity (Google account) on the model screen of the Wask app and log in with your browser. No API key and no terminal window. There is also an experimental ChatGPT login route that needs no command-line tool: the Wask service talks to OpenAI directly and keeps the token it receives on your PC, encrypted with Windows DPAPI. Your question and its context go to the company of the route you pick (Anthropic, OpenAI or Google), one route at a time.
 
 **Important: this addon needs the Wask local service.** The addon only provides the chat window. Answers come from a small service that runs on your own PC, and without it the addon cannot answer. Setup takes four steps:
 1. Have Windows, the WoW Forever client, [uv](https://docs.astral.sh/uv/getting-started/installation/) and one AI subscription (Claude, ChatGPT (Codex) or Google (Antigravity)). The app guides you through the login in step 4.
 2. Install this addon.
 3. With the game closed, run `uv tool install wow-ask`, then `wask install` (answer `y` to its questions; it creates links in your AddOns folder and a desktop icon, then starts the service once).
-4. Run the Wask (와스크) icon on your desktop. The dashboard opens: on its Model selection screen pick a route and log in with your browser, then type `/wask` in the game. If you pick Codex or Antigravity, install its CLI (`codex`, `agy`) first; the screen shows how. Run the icon again after you restart your PC.
+4. Run the Wask (와스크) icon on your desktop. The dashboard opens: on its Model selection screen pick a route and log in with your browser, then type `/wask` in the game. If you pick Codex or Antigravity, install its CLI (`codex`, `agy`) first; the screen shows how. The experimental ChatGPT login needs no CLI. Run the icon again after you restart your PC.
 
 To remove it, with the game closed, stop the service with Exit in the tray menu (if there is no tray icon, run the Wask icon first, then Exit). Then run `wask uninstall` and `uv tool uninstall wow-ask`, and remove this addon here.
 
 Full guide: https://whyjp.github.io/wow-ask/ (source and details: https://github.com/whyjp/wow-ask).
 
 **Features**
-- Choose your AI: Claude, OpenAI Codex or Gemini Antigravity, with a browser login. If Claude Code is not on your PC, the app can download the official one after you agree.
+- Choose your AI: Claude, OpenAI Codex or Gemini Antigravity, with a browser login (plus an experimental ChatGPT login route without a CLI). If Claude Code is not on your PC, the app can download the official one after you agree.
 - Pick a subscription right in the chat window: click the name in the usage line under the input box to choose among your connected subscriptions. See the usage in percent and its reset time, with a notice when you reach a limit. The choice applies from your next question.
 - Never miss an answer: while the main window is closed, a finished answer shows in a small popup (resizable, scalable and transparent), with a completion sound and an unread +n badge on the launcher icon. Turn them on or off in Settings > Alerts.
 - Answers that know your character: class, level, location, active quests and talent points.
@@ -57,7 +57,7 @@ Full guide: https://whyjp.github.io/wow-ask/ (source and details: https://github
 **Requirements**
 - WoW Forever (Interface 16001). The Korean client (koKR) is the main target: answers are written in Korean.
 - Windows PC.
-- One AI subscription: Claude, ChatGPT (Codex) or Google (Antigravity). Codex and Antigravity also need their command-line tools (`codex`, `agy`) installed on your PC.
+- One AI subscription: Claude, ChatGPT (Codex) or Google (Antigravity). Codex and Antigravity also need their command-line tools (`codex`, `agy`) installed on your PC; the experimental ChatGPT login needs none.
 - The Wask local service on your PC (PyPI package `wow-ask`, installed with uv). The service talks to the addon only through files on your PC and serves its dashboard on localhost. There is no developer server.
 
 **Status:** public beta. Expect rough edges.
@@ -70,11 +70,11 @@ Also known as: WowAsk, Wask, Wow Ask, 와스크. Keywords: AI assistant, ask, ch
 
 ## 갤러리 순서와 캡션 (영어)
 
-설명 칸이 아니라 프로젝트의 이미지 갤러리에 올린다. 순서는 위에서 아래이고 첫 장이 대표 이미지다. 파일이 없는 이미지는 `[사용자 캡처 대기]` 이고, 받을 때까지 그 장은 올리지 않는다(번호는 `D:/work-github/tmp/release004` 의 BRIEF 이미지 계획과 같다). 모델 단계·추론 깊이를 나열하는 장면은 쓰지 않는다.
+설명 칸이 아니라 프로젝트의 이미지 갤러리에 올린다. 순서는 위에서 아래이고 첫 장이 대표 이미지다. 올릴 때는 아래 "파일" 칸의 저장소 경로(`site/img/user/…`, `docs/img/…`)의 파일을 그대로 올린다(번호는 `D:/work-github/tmp/release004` 의 BRIEF 이미지 계획과 같다). 본문에는 모델 단계·추론 깊이를 나열하지 않는다. 3번 그림(선택 팝업)에 보이는 읽기 전용 단계 표는 그림 안의 '선택시 표현'이라 허용한다.
 
-| 순서 | 파일 | 상태 | 캡션 |
+| 순서 | 파일(저장소 경로) | 상태 | 캡션 |
 |---|---|---|---|
-| 1 | `site/img/user/29-window-answer.png`(번호 29) | `[사용자 캡처 대기]`. 올 때까지는 `docs/img/answer-quests.png` | An answer in the Wask chat window, with quest states and clickable links. |
+| 1 | `site/img/user/29-window-answer.png` | 있음 | An answer in the Wask chat window, with quest states and clickable links. |
 | 2 | `docs/img/dash-providers.png` | 있음 | The model selection screen: choose Claude, OpenAI Codex or Gemini Antigravity, log in with your browser and see your subscription usage. |
-| 3 | `site/img/user/27-model-select-popup.png`(번호 27) | `[사용자 캡처 대기]` | Click the usage line under the input box to switch between your connected subscriptions. |
-| 4 | `site/img/user/28-answer-popup.png`(번호 28) | `[사용자 캡처 대기]` | With the main window closed, a finished answer appears in a small popup and the launcher icon shows an unread badge. |
+| 3 | `site/img/user/27-model-select-popup.png` | 있음 | Click the usage line under the input box to switch between your connected subscriptions. |
+| 4 | `site/img/user/28-answer-popup.png` | 있음 | With the main window closed, a finished answer appears in a small popup and the launcher icon shows an unread badge. |
