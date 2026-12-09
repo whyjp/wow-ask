@@ -26,6 +26,7 @@ from wask.executors import agy_cli, codex_cli as cx  # noqa: E402
 from wask.executors.agy_cli import AgyCliExecutor  # noqa: E402
 from wask.executors.base import CancelToken, McpServer, RunRequest, web_mcp_from  # noqa: E402
 from wask.executors.codex_cli import CodexCliExecutor  # noqa: E402
+from wask.executors.codex_appserver import CodexAppServerExecutor  # noqa: E402
 
 import test_agy_adapter as ta  # noqa: E402
 import test_codex_executor as tc  # noqa: E402
@@ -381,10 +382,12 @@ class RouteWebFlagTest(unittest.TestCase):
         from wask.connect.runtime import ConnectRuntime
         with tempfile.TemporaryDirectory(dir=ta.TMP_ROOT) as d:
             rt = ConnectRuntime(tcn.store(d), wp.Paths.dev(), cache_route=sv.cache_route, environ={}, runner=tcn.GuardRunner())
-            for rid, cls in (("codex.cli", CodexCliExecutor), ("gemini.agy", AgyCliExecutor)):
-                ex = rt.build_executor(routes.get(rid), None)
+            for rid, transport, cls in (("codex.cli", "appserver", CodexAppServerExecutor), ("codex.cli", "exec", CodexCliExecutor),
+                                        ("gemini.agy", "appserver", AgyCliExecutor)):
+                with mock.patch.dict(os.environ, {routes.CODEX_TRANSPORT_ENV: transport}):
+                    ex = rt.build_executor(routes.get(rid), None)
                 self.assertIsInstance(ex, cls)
-                self.assertEqual((ex.web_mcp.name, ex.web_mcp.args), ("wowweb", ("-m", "wask.wowweb_mcp")), rid)
+                self.assertEqual((ex.web_mcp.name, ex.web_mcp.args), ("wowweb", ("-m", "wask.wowweb_mcp")), (rid, transport))
                 self.assertTrue(ex.web_mcp.command)
 
     def test_a_missing_executor_class_is_false(self):

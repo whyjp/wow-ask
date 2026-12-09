@@ -1875,12 +1875,12 @@ class RuntimeWiringTest(unittest.TestCase):
         self.assertEqual(len(rig.rows("p")), 1)
         rt.providers_view()
         self.assertEqual(len(rig.rows("p")), 1)
-        self.assertEqual(rt.providers_view()["routes"][2]["status"]["state"], "logged_in")
+        self.assertEqual(next(r for r in rt.providers_view()["routes"] if r["id"] == "gemini.agy")["status"]["state"], "logged_in")
 
     def test_login_through_the_runtime_is_a_paste_flow_and_makes_no_model_call(self):
         rig, rt = self.rt("login_ok")
         rig.auth.url_wait_s = 10.0
-        card = lambda: rt.providers_view()["routes"][2]                      # noqa: E731
+        card = lambda: next(r for r in rt.providers_view()["routes"] if r["id"] == "gemini.agy")      # noqa: E731
         self.assertEqual(card()["login"], {"kind": "browser", "in_progress": False})
         out = rt.login(ROUTE, "code")
         self.addCleanup(lambda: rig.auth._flow.finished() or rt.login_cancel(ROUTE, out["login_id"]))
@@ -1906,7 +1906,7 @@ class RuntimeWiringTest(unittest.TestCase):
 
     def test_default_login_through_the_runtime_is_acp_and_modes_are_checked(self):
         rig, rt = self.rt("acp_ok")
-        card = lambda: rt.providers_view()["routes"][2]                      # noqa: E731
+        card = lambda: next(r for r in rt.providers_view()["routes"] if r["id"] == "gemini.agy")      # noqa: E731
         for route_id, mode in ((ROUTE, "terminal"), ("claude.cli", "code")):
             with self.assertRaises(ConnectError) as cm:
                 rt.login(route_id, mode)
