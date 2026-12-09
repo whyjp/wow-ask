@@ -213,47 +213,38 @@ class AgyTest(unittest.TestCase):
         self.assertEqual(auth(rt, CLAUDE).calls, 1)
         self.assertEqual(rt.status.peek(AGY).state, "logged_in")
 
-    def test_a_linked_agy_is_renewed_before_and_after_the_ttl(self):
+    def test_a_linked_agy_stays_linked_without_periodic_reads(self):
+        """연결 확인된 agy 는 TTL 이 지나도 알 수 없음으로 돌아가지 않고, 주기 확인이 읽지도 않는다(질의 뒤에만 갱신)."""
         rt, clock = make({AGY: "logged_in"})
-        clock[0] += rtm.KEEPER_INTERVAL_S
-        self.assertIn(AGY, rt.refresh_statuses())
-        self.assertEqual(auth(rt, AGY).renews, 1)
-        self.assertEqual(rt.route_status(AGY).state, "logged_in")
-        clock[0] += stm.TTL_S + 1                    # 한 번 놓쳐 TTL 이 지나도 마지막이 연결 확인이었으면 다시 이어 둔다
-        self.assertEqual(rt.route_status(AGY).state, "unknown")
-        self.assertIn(AGY, rt.refresh_statuses())
-        self.assertEqual(rt.route_status(AGY).state, "logged_in")
+        for _ in range(3):
+            clock[0] += stm.TTL_S + 1
+            self.assertNotIn(AGY, rt.refresh_statuses())
+            self.assertEqual(rt.route_status(AGY).state, "logged_in")
+        self.assertEqual(auth(rt, AGY).renews, 0)
+        self.assertFalse(rt.status_pending(AGY))
 
-    def test_agy_is_not_probed_when_logged_out_or_blocked(self):
-        for st in ("logged_out", "not_installed", "policy_blocked"):
-            rt, clock = make({AGY: st})
+    def test_agy_is_never_read_by_the_keeper(self):
+        for st in (None, "unknown", "logged_out", "not_installed", "policy_blocked"):
+            rt, clock = make({AGY: st} if st else {})
             clock[0] += rtm.KEEPER_INTERVAL_S
             self.assertNotIn(AGY, rt.refresh_statuses(), st)
             self.assertEqual(auth(rt, AGY).renews, 0, st)
 
-    def test_unknown_agy_is_probed_by_the_free_read_after_a_restart(self):
-        """서비스를 다시 켠 직후(캐시 없음·알 수 없음)에도 무료 읽기로 연결을 되살린다. 모델 호출은 하지 않는다."""
-        for st in (None, "unknown"):
-            rt, clock = make({AGY: st} if st else {})
-            clock[0] += rtm.KEEPER_INTERVAL_S
-            self.assertIn(AGY, rt.refresh_statuses(), st)
-            self.assertEqual(auth(rt, AGY).renews, 1, st)
-            self.assertEqual(rt.route_status(AGY).state, "logged_in", st)
+    def test_sticky_state_is_replaced_by_a_query_result(self):
+        rt, clock = make({AGY: "logged_in"})
+        clock[0] += stm.TTL_S * 3
+        rt.status.set(AGY, RouteStatus("logged_out", checked_at=clock[0]))
+        self.assertEqual(rt.route_status(AGY).state, "logged_out")
 
-    def test_unknown_agy_that_is_not_linked_stops_counting_as_checking(self):
-        """읽어 봤는데 연결이 아니면 확인한 것으로 적는다(확인 중으로 영영 남아 로그인 안내를 막지 않는다)."""
-        rt, clock = make({}, agy_renew=None)
-        clock[0] += rtm.KEEPER_INTERVAL_S
-        self.assertTrue(rt.status_pending(AGY))
-        self.assertNotIn(AGY, rt.refresh_statuses())
-        self.assertEqual(rt.route_status(AGY).state, "unknown")
-        self.assertFalse(rt.status_pending(AGY))
+    def test_other_routes_still_expire_by_ttl(self):
+        rt, clock = make({CODEX: "logged_in"})
+        clock[0] += stm.TTL_S + 1
+        self.assertEqual(rt.status.get(CODEX).state, "unknown")
 
     def test_failed_renewal_leaves_the_state_alone(self):
-        rt, clock = make({AGY: "logged_in"}, agy_renew=None)
-        clock[0] += rtm.KEEPER_INTERVAL_S
-        self.assertNotIn(AGY, rt.refresh_statuses())
-        self.assertEqual(rt.status.peek(AGY).checked_at, T0)         # 쓰지 않았다
+        rt, clock = make({}, agy_renew=None)
+        rt.start_background_checks().join(5)
+        self.assertIsNone(rt.status.peek(AGY))                       # 시작 때 읽었지만 연결이 아니면 쓰지 않는다
 
     def test_auth_contract(self):
         from wask.connect.agy_auth import AgyAuth
@@ -349,12 +340,10 @@ class PendingTest(unittest.TestCase):
         for r in routes.ROUTES:
             if routes.adapter_missing(r.id):
                 self.assertFalse(rt.status_pending(r.id), r.id)
-        self.assertTrue(rt.status_pending(AGY))                                   # agy: 확인한 적이 없으면 무료 읽기로 확인한다(서비스를 다시 켠 직후)
-        rt.status.set(AGY, RouteStatus("logged_out", checked_at=T0))
-        self.assertFalse(rt.status_pending(AGY))                                  # 로그아웃으로 확인된 agy 는 서비스가 다시 읽지 않는다
+        self.assertFalse(rt.status_pending(AGY))                                  # agy: 서비스가 스스로 확인하지 않는다(시작 때 한 번, 이후 질의 결과)
         rt.status.set(AGY, RouteStatus("logged_in", checked_at=T0))
         clock[0] += stm.TTL_S + 1
-        self.assertTrue(rt.status_pending(AGY))                                   # 이어 둘 수 있었던 연결이 낡았다
+        self.assertFalse(rt.status_pending(AGY))                                  # 연결 확인된 agy 는 TTL 로 낡지 않는다
         self.assertFalse(rt.status_pending("nope.none"))
 
     def test_kick_checks_only_pending_routes_in_the_background(self):
@@ -420,9 +409,9 @@ class SelTest(unittest.TestCase):
         self.assertNotIn("chk", rec)
         self.assertEqual(tas.row(rec, CLAUDE)["why"], "unlinked")
 
-    def test_never_checked_agy_is_pending_until_the_free_read_answers(self):
+    def test_never_checked_agy_is_not_pending(self):
         rt, h, clock = sel_make(self.base_states(**{AGY: RouteStatus("unknown")}))
-        self.assertEqual(tas.get(h)["chk"], 1)
+        self.assertNotIn("chk", tas.get(h))
 
     def test_get_kicks_a_background_check_set_does_not(self):
         rt, h, clock = sel_make(self.base_states(**{CLAUDE: RouteStatus("unknown", checked_at=T0 - 999)}))
@@ -509,7 +498,7 @@ class UsageTest(unittest.TestCase):
         self.assertEqual((v["state"], v["as_of"], v["source"]), ("empty", None, "none"))
 
     def test_command_routes_fill_after_the_status_recovers(self):
-        for rid, wins in ((CODEX, [win("5h", 10, int(T0) + 9000)]), (AGY, [win("5h", 30, int(T0) + 9000)])):
+        for rid, wins in ((CODEX, [win("5h", 10, int(T0) + 9000)]),):   # agy 는 연결 확인 뒤 TTL 로 만료되지 않아 복구가 필요 없다
             col = FakeCollector(wins)
             rt, clock = self.hub({rid: "logged_in"}, {rid: col})
             rt.select(rid, "light", rt._doc()["rev"], refresh=False)
@@ -517,11 +506,16 @@ class UsageTest(unittest.TestCase):
             self.assertEqual(rt.usage.view(rid)["state"], "not_ready", rid)
             self.assertFalse(rt.usage.refresh_async(rid), rid)               # 준비 전에는 수집하지 않는다
             self.assertEqual(col.calls, 0)
-            rt.refresh_statuses()                                             # 상태 복구(agy 는 renew)
+            rt.refresh_statuses()                                             # 상태 복구
             self.assertEqual(rt.status.get(rid).state, "logged_in", rid)
             self.assertEqual(col.calls, 1, rid)                               # 활성 경로의 수집이 걸렸다
             v = rt.usage.view(rid)
             self.assertEqual((v["state"], v["pct"], v["source"]), ("ok", wins[0]["used_pct"], "command"), rid)
+
+    def test_linked_agy_usage_stays_ready_after_the_ttl(self):
+        rt, clock = self.hub({AGY: "logged_in"}, {AGY: FakeCollector([win("5h", 30, int(T0) + 9000)])})
+        clock[0] += stm.TTL_S + 1
+        self.assertNotEqual(rt.usage.view(AGY)["state"], "not_ready")
 
     def test_usage_is_not_collected_for_a_route_that_is_not_active(self):
         col = FakeCollector([win("5h", 10, int(T0) + 9000)])

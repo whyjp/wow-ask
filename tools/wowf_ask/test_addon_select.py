@@ -83,8 +83,12 @@ def get(h, n=1, slot=5, sid=SID):
     return h.on_sel(sid, {"sq": f"{sid}-s{n}", "slot": str(slot), "op": "get"}, sid)
 
 
-def put(h, rid, tr, n=1, slot=5, sid=SID):
-    return h.on_sel(sid, {"sq": f"{sid}-s{n}", "slot": str(slot), "op": "set", "rt": rid, "tr": tr}, sid)
+def put(h, rid, tr=None, n=1, slot=5, sid=SID):
+    """set 프레임. 애드온은 그 구독의 기억된 단계를 tr 로 되돌려 보낸다(tr=None 이면 필드를 뺀다: tr 없는 프레임도 받는다)."""
+    payload = {"sq": f"{sid}-s{n}", "slot": str(slot), "op": "set", "rt": rid}
+    if tr is not None:
+        payload["tr"] = tr
+    return h.on_sel(sid, payload, sid)
 
 
 def row(rec, rid):
@@ -179,11 +183,14 @@ class GetTest(unittest.TestCase):
 
     def test_active_selection_and_remembered_tier(self):
         rt, h = make()
-        put(h, "codex.cli", "high")
+        rt.select("codex.cli", "high", rt.settings.snapshot()["rev"], None, refresh=False)       # 단계는 대시보드(개발 모드)가 정한다
+        rt.select("claude.cli", "light", rt.settings.snapshot()["rev"], None, refresh=False)
+        put(h, "codex.cli")
         h.t[0] += 5
         rec = get(h, 2)
-        self.assertEqual((rec["route"], rec["tier"]), ("codex.cli", "high"))
+        self.assertEqual((rec["route"], rec["tier"]), ("codex.cli", "high"))        # 구독을 바꿔도 그 구독의 기억된 단계 그대로
         self.assertEqual(row(rec, "codex.cli")["tier"], "high")
+        self.assertEqual(row(rec, "claude.cli")["tier"], "light")
 
     def test_notice_unacked_row_is_disabled(self):
         rt, h = make(acked=())
@@ -218,7 +225,7 @@ class GetTest(unittest.TestCase):
 
     def test_active_route_stays_listed_when_link_is_lost(self):
         rt, h = make(states={"claude.cli": "logged_in", "codex.cli": "logged_in"})
-        put(h, "codex.cli", "light")
+        put(h, "codex.cli")
         h.t[0] += 5
         rt.status.set("codex.cli", RouteStatus("expired"))
         rec = get(h, 2)
@@ -299,11 +306,11 @@ class ParseGuardTest(unittest.TestCase):
 class SetTest(unittest.TestCase):
     def test_set_changes_selection_and_returns_new_state(self):
         rt, h = make()
-        rec = put(h, "codex.cli", "light")
-        self.assertEqual((rec["res"], rec["route"], rec["tier"], rec["op"]), ("ok", "codex.cli", "light", "set"))
+        rec = put(h, "codex.cli")
+        self.assertEqual((rec["res"], rec["route"], rec["tier"], rec["op"]), ("ok", "codex.cli", "default", "set"))
         self.assertNotIn("why", rec)
         sel = selection.current(rt.settings.snapshot())
-        self.assertEqual((sel["route"], sel["models"]["codex.cli"]), ("codex.cli", "light"))
+        self.assertEqual((sel["route"], sel["models"]["codex.cli"]), ("codex.cli", "default"))
         self.assertEqual(rt.settings.snapshot()["default_provider"], "codex")
         self.assertEqual(rec["rev"], rt.settings.snapshot()["rev"])
         self.assertEqual(rt.snapshot().route.id, "codex.cli")     # 다음 질문부터 이 경로(질의는 접수 때 스냅샷을 잡는다)
@@ -311,7 +318,10 @@ class SetTest(unittest.TestCase):
     def test_set_same_result_as_dashboard_select(self):
         rt, h = make()
         rt2, _ = make()
-        put(h, "codex.cli", "high")
+        for r_ in (rt, rt2):        # 단계는 대시보드 길로 미리 정해 둔다
+            r_.select("codex.cli", "high", r_.settings.snapshot()["rev"], None, refresh=False)
+            r_.select("claude.cli", "default", r_.settings.snapshot()["rev"], None, refresh=False)
+        put(h, "codex.cli")
         rt2.select("codex.cli", "high", rt2.settings.snapshot()["rev"])
         a, b = rt.settings.snapshot(), rt2.settings.snapshot()
         self.assertEqual((a["selection"], a["default_provider"]), (b["selection"], b["default_provider"]))
@@ -319,18 +329,100 @@ class SetTest(unittest.TestCase):
     def test_effort_is_untouched(self):
         rt, h = make()
         rt.settings.update(rt.settings.snapshot()["rev"], {"selection": {"route": "codex.cli", "models": {}, "efforts": {"codex.cli": "high"}}})
-        put(h, "codex.cli", "medium")
+        put(h, "codex.cli")
         self.assertEqual(selection.effort_for(rt.settings.snapshot(), "codex.cli"), "high")       # 기억된 깊이 그대로
         with mock.patch.object(rt, "select", wraps=rt.select) as sel:
             h.t[0] += 5
-            put(h, "codex.cli", "high")
+            put(h, "codex.cli")
+        self.assertIsNone(sel.call_args.args[1])             # 단계 인자는 None(그 구독의 기억된 단계를 그대로 둔다)
         self.assertIsNone(sel.call_args.args[3])             # effort 인자는 None(바꾸지 않는다)
         self.assertIs(sel.call_args.kwargs.get("refresh"), False)
+
+    # ---- 모델 단계 잠금(애드온에서는 단계를 바꿀 수 없다)
+    def tiers_of(self, rt):
+        return dict(selection.current(rt.settings.snapshot())["models"])
+
+    def test_tier_change_is_rejected_and_nothing_saved(self):
+        """단계만 바꾸는 요청도, 경로를 바꾸면서 다른 단계를 같이 보내는 요청도 거부한다(`tier_locked`). 설정(rev)은 그대로."""
+        rt, h = make()
+        rt.select("codex.cli", "light", rt.settings.snapshot()["rev"], None, refresh=False)       # 대시보드가 정한 단계
+        rev0, tiers0, doc0 = rt.settings.snapshot()["rev"], self.tiers_of(rt), rt.settings.snapshot()
+        for n, (rid, tr) in enumerate((("codex.cli", "high"), ("codex.cli", "default"), ("claude.cli", "high"), ("claude.cli", "light"))):
+            h.t[0] += 5
+            rec = put(h, rid, tr, n=n + 1)
+            self.assertEqual((rec["res"], rec["why"]), ("rejected", "tier_locked"), (rid, tr))
+            self.assertEqual(rec["route"], "codex.cli")              # 거부 응답도 지금 상태를 싣는다
+            self.assertEqual(rec["tier"], "light")
+        self.assertEqual((rt.settings.snapshot()["rev"], self.tiers_of(rt)), (rev0, tiers0))
+        self.assertEqual(rt.settings.snapshot()["selection"], doc0["selection"])
+
+    def test_route_switch_keeps_each_routes_remembered_tier(self):
+        """구독을 바꿔도 두 구독의 기억된 단계 모두 그대로다(새 경로에 이전 경로의 단계를 옮기지도, 기본으로 덮지도 않는다)."""
+        rt, h = make()
+        rt.select("codex.cli", "high", rt.settings.snapshot()["rev"], None, refresh=False)
+        rt.select("claude.cli", "light", rt.settings.snapshot()["rev"], None, refresh=False)
+        rec = put(h, "codex.cli")
+        self.assertEqual((rec["res"], rec["route"], rec["tier"]), ("ok", "codex.cli", "high"))
+        self.assertEqual(self.tiers_of(rt), {"codex.cli": "high", "claude.cli": "light"})
+        h.t[0] += 5
+        rec = put(h, "claude.cli")
+        self.assertEqual((rec["res"], rec["route"], rec["tier"]), ("ok", "claude.cli", "light"))
+        self.assertEqual(self.tiers_of(rt), {"codex.cli": "high", "claude.cli": "light"})
+
+    def test_route_without_remembered_tier_gets_default(self):
+        rt, h = make()
+        rec = put(h, "codex.cli")
+        self.assertEqual((rec["res"], rec["tier"]), ("ok", "default"))
+        self.assertEqual(self.tiers_of(rt)["codex.cli"], "default")
+
+    def test_old_addon_frame_with_remembered_tier_still_switches_route(self):
+        """구애드온은 경로를 바꿀 때 그 구독의 기억된 단계를 `tr` 로 같이 보낸다: 같은 값이면 경로 바꾸기로 받는다(호환)."""
+        rt, h = make()
+        rt.select("codex.cli", "high", rt.settings.snapshot()["rev"], None, refresh=False)
+        rt.select("claude.cli", "light", rt.settings.snapshot()["rev"], None, refresh=False)
+        rec = put(h, "codex.cli", "high")
+        self.assertEqual((rec["res"], rec["route"], rec["tier"]), ("ok", "codex.cli", "high"))
+        h.t[0] += 5
+        rec = put(h, "claude.cli", "default", n=2)           # 그 사이 단계가 달라졌다고 믿는 구애드온 값은 거부한다
+        self.assertEqual((rec["res"], rec["why"]), ("rejected", "tier_locked"))
+        self.assertEqual(rec["route"], "codex.cli")
+
+    def test_dashboard_select_can_still_change_tier(self):
+        """단계 변경 길은 대시보드(개발 모드) 한 곳이다: 같은 ConnectRuntime.select 는 단계를 바꾼다."""
+        rt, h = make()
+        rt.select("codex.cli", "medium", rt.settings.snapshot()["rev"], None, refresh=False)
+        self.assertEqual(self.tiers_of(rt)["codex.cli"], "medium")
+        h.t[0] += 5
+        self.assertEqual(get(h, 2)["tier"], "medium")
+
+    def test_tier_locked_is_audited_and_counts_for_rate_limit(self):
+        rt, h = make()
+        rec = put(h, "codex.cli", "high")
+        self.assertEqual(rec["why"], "tier_locked")
+        rows = [json.loads(x) for x in h.audit_path.read_text(encoding="utf-8").splitlines() if x.strip()]
+        self.assertEqual([(r["action"], r["result"], r["provider"]) for r in rows], [("game_select", "tier_locked", "codex.cli")])
+        h.t[0] += 0.3
+        self.assertEqual(put(h, "codex.cli", n=2)["why"], "rate")             # 거부된 시도도 1초 제한 안에 든다
+
+    def test_link_check_comes_before_tier_locked(self):
+        """연동이 확인되지 않은 구독은 단계 값과 무관하게 `not_linked`, 확인된 구독에서만 다른 단계 값이 `tier_locked`."""
+        rt, h = make(states={"claude.cli": "logged_in", "codex.cli": "expired"})
+        self.assertEqual(put(h, "codex.cli", "high", n=1)["why"], "not_linked")
+        h.t[0] += 5
+        self.assertEqual(put(h, "codex.cli", "default", n=2)["why"], "not_linked")
+        h.t[0] += 5
+        self.assertEqual(put(h, "codex.cli", n=3)["why"], "not_linked")
+
+    def test_tier_id_must_still_be_a_tier(self):
+        rt, h = make()
+        for n, tr in enumerate(("turbo", "", "xhigh"), 1):
+            self.assertEqual(put(h, "codex.cli", tr, n=n)["why"], "invalid", tr)
+            h.t[0] += 5
 
     def test_other_settings_untouched(self):
         rt, h = make()
         before = rt.settings.snapshot()
-        put(h, "codex.cli", "light")
+        put(h, "codex.cli")
         after = rt.settings.snapshot()
         changed = {k for k in set(before) | set(after) if before.get(k) != after.get(k)}
         self.assertEqual(changed, {"rev", "updated_at", "selection", "default_provider"})      # ack·routes.disabled·로그인 상태 등은 그대로
@@ -339,43 +431,43 @@ class SetTest(unittest.TestCase):
 
     def test_not_linked_is_enforced_by_service(self):
         rt, h = make(states={"claude.cli": "logged_in", "codex.cli": "expired"})
-        rec = put(h, "codex.cli", "light")
+        rec = put(h, "codex.cli")
         self.assertEqual((rec["res"], rec["why"]), ("rejected", "not_linked"))
         self.assertIsNone(selection.current(rt.settings.snapshot())["route"])           # 저장되지 않았다
         for state in ("logged_out", "unknown", "logging_in", "not_installed", "policy_blocked"):
             rt.status.set("codex.cli", RouteStatus(state))
             h.t[0] += 5
-            self.assertEqual(put(h, "codex.cli", "light")["why"], "not_linked", state)
+            self.assertEqual(put(h, "codex.cli")["why"], "not_linked", state)
         for state in ("logged_in", "expiring", "rate_limited"):                          # 연결된 상태는 통과
             rt.status.set("codex.cli", RouteStatus(state))
             h.t[0] += 5
-            self.assertEqual(put(h, "codex.cli", "light")["res"], "ok", state)
+            self.assertEqual(put(h, "codex.cli")["res"], "ok", state)
 
     def test_model_unresolved_rejects_set(self):
         """모델 인자가 필수인데 단계를 모델로 풀지 못하면 거부하고 선택을 바꾸지 않는다."""
         rt, h = make()
         with mock.patch.object(rt, "_unresolved", return_value=True):
-            rec = put(h, "codex.cli", "light")
+            rec = put(h, "codex.cli")
         self.assertEqual((rec["res"], rec["why"]), ("rejected", "model_unresolved"))
         self.assertIsNone(selection.current(rt.settings.snapshot())["route"])
         h.t[0] += 5
-        self.assertEqual(put(h, "codex.cli", "light", n=2)["res"], "ok")           # 풀리면 통과
+        self.assertEqual(put(h, "codex.cli", n=2)["res"], "ok")           # 풀리면 통과
 
     def test_gate_codes_map_to_why(self):
         rt, h = make(acked=())
-        self.assertEqual(put(h, "codex.cli", "light")["why"], "notice_required")
+        self.assertEqual(put(h, "codex.cli")["why"], "notice_required")
         rt, h = make(environ={"WASK_DISABLE_ROUTES": "codex.cli"})
-        self.assertEqual(put(h, "codex.cli", "light")["why"], "policy_blocked")
+        self.assertEqual(put(h, "codex.cli")["why"], "policy_blocked")
         rt, h = make()
         with mock.patch.dict(routes.ADAPTERS, {"codex.cli": False}):
-            rec = put(h, "codex.cli", "light")
+            rec = put(h, "codex.cli")
             self.assertEqual((rec["res"], rec["why"]), ("rejected", "not_linked"))       # 어댑터가 없으면 상태가 unavailable 이라 연결된 구독이 아니다
         rt, h = make()
         with tc.manifest_not_selectable("codex.cli"):
-            self.assertEqual(put(h, "codex.cli", "light")["why"], "not_eligible")
+            self.assertEqual(put(h, "codex.cli")["why"], "not_eligible")
         rt, h = make()
         for i, rid in enumerate(("nope.cli", "claude.oauth", "../x", "claude.cli;x=1", "")):
-            self.assertEqual(put(h, rid, "light", n=i + 1)["why"], "invalid", rid)
+            self.assertEqual(put(h, rid, n=i + 1)["why"], "invalid", rid)
             h.t[0] += 5
         for tr in ("super", "", "haiku", "xhigh"):                          # 단계 id 가 아닌 값(모델 이름, 추론 깊이)
             self.assertEqual(put(h, "codex.cli", tr)["why"], "invalid", tr)
@@ -388,7 +480,7 @@ class SetTest(unittest.TestCase):
         direct = rt.select("codex.cli", "light", rt.settings.snapshot()["rev"], None, refresh=False)       # 대시보드 길은 막지 않는다
         self.assertEqual(direct["selection"]["route"], "codex.cli")
         rt2, h2 = make(states={"claude.cli": "logged_in", "codex.cli": "logged_out"})
-        self.assertEqual(put(h2, "codex.cli", "light")["why"], "not_linked")
+        self.assertEqual(put(h2, "codex.cli")["why"], "not_linked")
 
     def test_rev_conflict_retried_once(self):
         rt, h = make()
@@ -400,13 +492,13 @@ class SetTest(unittest.TestCase):
                 raise RevConflict(99)
             return real(*a, **k)
         with mock.patch.object(rt, "select", side_effect=flaky):
-            rec = put(h, "codex.cli", "light")
+            rec = put(h, "codex.cli")
         self.assertEqual((rec["res"], len(calls)), ("ok", 2))
 
     def test_rev_conflict_twice_is_busy(self):
         rt, h = make()
         with mock.patch.object(rt, "select", side_effect=RevConflict(99)):
-            rec = put(h, "codex.cli", "light")
+            rec = put(h, "codex.cli")
         self.assertEqual((rec["res"], rec["why"]), ("rejected", "busy"))
         self.assertIsNone(selection.current(rt.settings.snapshot())["route"])
 
@@ -414,25 +506,25 @@ class SetTest(unittest.TestCase):
         from wask.settings_store import SaveFailed
         rt, h = make()
         with mock.patch.object(rt, "select", side_effect=SaveFailed()):
-            self.assertEqual(put(h, "codex.cli", "light")["why"], "save_failed")
+            self.assertEqual(put(h, "codex.cli")["why"], "save_failed")
 
     def test_rate_limit_one_set_per_second_per_sid(self):
         rt, h = make()
-        self.assertEqual(put(h, "codex.cli", "light", n=1)["res"], "ok")
+        self.assertEqual(put(h, "codex.cli", n=1)["res"], "ok")
         h.t[0] += 0.4
-        self.assertEqual((put(h, "claude.cli", "light", n=2)["why"]), "rate")
+        self.assertEqual((put(h, "claude.cli", n=2)["why"]), "rate")
         self.assertEqual(selection.current(rt.settings.snapshot())["route"], "codex.cli")           # 두 번째는 적용되지 않았다
         h.t[0] += 0.7
-        self.assertEqual(put(h, "claude.cli", "light", n=3)["res"], "ok")
+        self.assertEqual(put(h, "claude.cli", n=3)["res"], "ok")
         self.assertEqual(get(h, 4)["op"], "get")           # get 은 제한하지 않는다
         h.t[0] += 0.01
         self.assertEqual(get(h, 5)["op"], "get")
-        other = put(h, "codex.cli", "light", n=6, sid="Zz999999")      # 다른 sid 는 따로 센다
+        other = put(h, "codex.cli", n=6, sid="Zz999999")      # 다른 sid 는 따로 센다
         self.assertEqual(other["res"], "ok")
 
     def test_rejected_response_still_carries_current_state(self):
         rt, h = make(states={"claude.cli": "logged_in", "codex.cli": "expired"})
-        rec = put(h, "codex.cli", "light")
+        rec = put(h, "codex.cli")
         self.assertEqual((rec["status"], rec["res"], rec["route"]), ("sel", "rejected", "claude.cli"))
         self.assertTrue(rec["routes"])
 
@@ -446,7 +538,7 @@ class SetTest(unittest.TestCase):
             gate.wait(5)
         rt._refresh_models = slow
         t0 = time.monotonic()
-        rec = put(h, "codex.cli", "light")
+        rec = put(h, "codex.cli")
         self.assertLess(time.monotonic() - t0, 2.0)
         self.assertEqual(rec["res"], "ok")
         self.assertTrue(entered.wait(2))        # 백그라운드에서 시작은 했다
@@ -464,22 +556,22 @@ class SetTest(unittest.TestCase):
         """선택이 없을 때(claude.cli + 서비스 --model)와 게임에서 처음 claude.cli/default 를 고른 뒤의 답 캐시 서명이 같다."""
         rt, h = make()
         before = rt.snapshot().cache_route
-        put(h, "claude.cli", "default")
+        put(h, "claude.cli")
         self.assertEqual(rt.snapshot().cache_route, before)
 
     def test_cache_signature_follows_selection(self):
         rt, h = make()
         a = rt.snapshot().cache_route
-        put(h, "codex.cli", "light")
+        put(h, "codex.cli")
         b = rt.snapshot().cache_route
         self.assertNotEqual(a, b)                  # 다른 선택이 만든 답은 적중하지 않는다(서명 앞부분이 다르다)
         h.t[0] += 5
-        put(h, "claude.cli", "default")
+        put(h, "claude.cli")
         self.assertEqual(rt.snapshot().cache_route, a)
 
     def test_playground_route_option_is_unaffected(self):
         rt, h = make()
-        put(h, "codex.cli", "light")
+        put(h, "codex.cli")
         self.assertEqual(rt.resolve("claude.cli").route.id, "claude.cli")      # 질의별 경로 지정은 활성 선택과 무관
 
 
@@ -491,9 +583,9 @@ class AuditTest(unittest.TestCase):
 
     def test_ok_and_rejected_set_are_audited_with_allowed_fields_only(self):
         rt, h = make(states={"claude.cli": "logged_in", "codex.cli": "logged_in", "gemini.agy": "expired"})
-        put(h, "codex.cli", "light", n=1)
+        put(h, "codex.cli", n=1)
         h.t[0] += 5
-        put(h, "gemini.agy", "light", n=2)
+        put(h, "gemini.agy", n=2)
         h.t[0] += 5
         get(h, 3)                                    # 읽기는 감사하지 않는다
         rows = self.lines(h)
@@ -508,12 +600,12 @@ class AuditTest(unittest.TestCase):
         rt, h = make()
         h.audit = mock.Mock()
         h.audit.record.side_effect = OSError("disk")
-        self.assertEqual(put(h, "codex.cli", "light")["res"], "ok")
+        self.assertEqual(put(h, "codex.cli")["res"], "ok")
 
     def test_no_audit_object_is_fine(self):
         rt, h = make()
         h.audit = None
-        self.assertEqual(put(h, "codex.cli", "light")["res"], "ok")
+        self.assertEqual(put(h, "codex.cli")["res"], "ok")
 
 
 class SecretTest(unittest.TestCase):
@@ -525,16 +617,16 @@ class SecretTest(unittest.TestCase):
                          message="canary@example.com canary-plan-pro", reason="canary-credit-99")
         rt.status.set("claude.cli", st)
         rt.status.set("codex.cli", RouteStatus("rate_limited", message="C:\\Users\\canary", resets_at=1_800_003_600))
-        out = [get(h, 1), put(h, "codex.cli", "light", n=2)]
+        out = [get(h, 1), put(h, "codex.cli", n=2)]
         h.t[0] += 5
-        out.append(put(h, "claude.cli", "default", n=3))
+        out.append(put(h, "claude.cli", n=3))
         text = json.dumps(out, ensure_ascii=False) + "".join(sl.render_data(5, r) for r in out)
         for c in self.CANARIES + ("ANTHROPIC_API_KEY", "9.9.9"):
             self.assertNotIn(c, text, c)
 
     def test_record_keys_are_an_allowlist(self):
         rt, h = make()
-        rec = put(h, "codex.cli", "light")
+        rec = put(h, "codex.cli")
         self.assertLessEqual(set(rec), {"status", "qid", "v", "t", "op", "res", "why", "rev", "route", "tier", "routes", "usage", "chk"})
         for r in rec["routes"]:
             self.assertLessEqual(set(r), {"id", "name", "tier", "tiers", "ok", "why", "pct", "level", "lim", "lr"})
@@ -595,12 +687,20 @@ class GoldenTest(unittest.TestCase):
 
     def test_rejected_record_golden(self):
         h, w = self.handler()
-        h.on_sel(SID, {"sq": f"{SID}-s2", "slot": "9", "op": "set", "rt": "openai.siwc", "tr": "light"}, SID)
+        h.on_sel(SID, {"sq": f"{SID}-s2", "slot": "9", "op": "set", "rt": "openai.siwc"}, SID)
         text = sl.render_data(9, w.last)
         if os.environ.get("WASK_REGEN_GOLDEN") == "1":
             GOLDEN_SET.write_text(text, encoding="utf-8", newline="\n")
         self.assertEqual(text, GOLDEN_SET.read_text(encoding="utf-8"))
         self.assertIn('why = "not_linked"', text)
+
+
+class DashboardCopyTest(unittest.TestCase):
+    def test_applied_tooltip_says_tier_is_dev_mode_only(self):
+        """대시보드 "적용 …" 줄 툴팁: 모델 단계는 개발 모드에서만 바꾸고 게임 안에서는 구독만 바꾼다(애드온의 단계 잠금과 같은 말)."""
+        js = (HERE / "dashboard" / "providers.js").read_text(encoding="utf-8")
+        self.assertIn("모델 단계와 추론 깊이는 하단의 개발 모드를 켜서 바꿉니다. 게임 안에서는 구독만 바꿀 수 있습니다.", js)
+        self.assertNotIn("게임 안 와스크 창에서도 고를 수 있고", js)
 
 
 class AnchorTest(unittest.TestCase):

@@ -2,7 +2,7 @@
 -- 애드온이 프레임 1개(`SEL`, 예약 슬롯 번호 포함)를 보내고 2초 뒤 그 슬롯을 읽는다(제목 수집 CP 와 같은 방식). 응답은 전용 레코드 status="sel":
 -- 연결이 확인된 구독의 목록(구독별 모델 단계), 지금 활성 선택, 활성 구독의 사용량. 선택은 대시보드와 같은 설정 하나이고 애드온 전용 선택은 없다.
 -- 이 파일은 TOC 에 새로 추가된 파일이라 /reload 만으로는 로드되지 않는다(클라이언트 재시작). 없으면 사용량 줄의 선택 트리거만 빠진다(UI/Window.lua usageCall).
--- 로그인·고지 확인·차단·추론 깊이는 보내지 않는다(프레임에 그 필드가 없다). 보내는 값은 경로 id·단계 id·요청 ID·슬롯 번호뿐이다.
+-- 로그인·고지 확인·차단·추론 깊이는 보내지 않는다(프레임에 그 필드가 없다). 보내는 값은 경로 id·기억된 단계 id(되돌려 보냄, 지정이 아니다)·요청 ID·슬롯 번호뿐이다(모델 단계는 애드온에서 바꿀 수 없다).
 local _, A = ...
 local S = A.state
 
@@ -233,7 +233,9 @@ local function load(p)
   A.After(K.RETRY_WAIT, function() load(p) end)
 end
 
--- op = "get" | "set". set 은 rt(경로 id)와 tr(단계 id)가 필요하다. done(result) 는 끝났을 때 한 번: { ok, why, rec }.
+-- op = "get" | "set". set 은 rt(경로 id)와 tr 가 필요하다. 모델 단계는 애드온에서 바꿀 수 없다(잠금): tr 는 그 구독의 **기억된 단계를 되돌려 보내는 값**이다
+-- (단계 지정이 아니다. 단계를 지정하지 않으면 거부하는 잠금 이전의 서비스와도 구독 바꾸기가 되게 하려는 것이고, 잠금 서비스는 기억된 단계와 같은 값만 받는다, 계약 47.3).
+-- done(result) 는 끝났을 때 한 번: { ok, why, rec }.
 -- 반환: 보냈는지, 못 보낸 이유(A.SelCanSend 의 이유 또는 "invalid")
 function A.SelRequest(op, rt, tr, done)
   if op ~= "get" and op ~= "set" then return false, "invalid" end
@@ -277,6 +279,7 @@ local WHY_TEXT = {
   unresolved = A.N("모델 목록을 받지 못했습니다"),
   unlinked = A.N("연결이 풀렸습니다. 서비스 창에서 다시 로그인해 주세요"),
   checking = A.N("연결 상태를 확인하는 중입니다"),
+  tier_locked = A.N("모델 단계는 대시보드(개발 모드)에서 바꿉니다"),
   rate = A.N("지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도해 주세요"),
   busy = A.N("지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도해 주세요"),
   save_failed = A.N("지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도해 주세요"),

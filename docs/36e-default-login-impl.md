@@ -134,7 +134,7 @@ class Route:
 - 어댑터 유무는 `wask/connect/routes.py` 의 `ADAPTERS`(Route id → 있음 여부) 한 곳에서 정한다. `False` 인 Route 는 선택·로그인·추론 세 시점의 Gate 가 모두 `adapter_missing` 으로 거부하고, `ack` 를 뺀 `select`·`login`·`check`·`logout`·`login/{id}/code`·`login/{id}/cancel` 은 409 `adapter_missing` 이다(로그인 상태 조회 GET 은 흐름이 없어 404 `not_found`) `[관찰]`.
 - `ready = not setup.needed`.
 
-CLI 경로(`cli_web`)의 상태는 저장하지 않는다(36b 4절). 메모리 캐시 TTL 300초이고, 서비스 시작 때 설치된 CLI 마다 상태 명령을 한 번 백그라운드로 돌린다(모델 호출 없음, `agy` 는 무료 읽기 `renew()`, A-21).
+CLI 경로(`cli_web`)의 상태는 저장하지 않는다(36b 4절). 메모리 캐시 TTL 300초이고, 서비스 시작 때 설치된 CLI 마다 상태 명령을 한 번 백그라운드로 돌린다(모델 호출 없음, `agy` 는 시작 때 한 번 무료 읽기 `renew()`, A-21).
 
 **캐시는 알 수 없음으로 방치되지 않는다**(`ConnectRuntime.start_status_keeper`, 서비스 `main` 이 `svc.stop_event` 와 함께 시작). `GET /api/providers` 와 질의는 캐시만 읽는다는 계약은 그대로이고, 갱신은 서비스가 도는 동안 도는 데몬 스레드 하나가 맡는다.
 
@@ -276,7 +276,7 @@ P5a 의 `settings.json`(schema 1) `[관찰 366a9e2 settings_store.py]` 에 아�
 | 새 메서드 `set_ack(group, key, version)` | `ack.<group>.<key> = {version, at}` 를 한 번의 원자적 쓰기로 넣고 `rev+1`. `put()` 의 "ack 는 읽기 전용" 규칙은 그대로 |
 | 새 메서드 `update(rev, changes)` | 선택 API 가 `selection` 과 `default_provider` 를 한 번에 바꾸는 얇은 래퍼(`put` 과 같은 검사와 rev 충돌) |
 
-`PUT /api/settings` 로는 `selection` 을 바꿀 수 없다(같은 값만 받는다). 선택을 쓰는 함수는 `ConnectRuntime.select` 하나이고(→ `selection.apply`, Gate 의 선택 시점 검사가 한 곳, A-30) 호출하는 입구는 둘이다: 대시보드 `POST /api/providers/select` 와 게임 안 `SEL set` 프레임([36i](36i-addon-model-select.md), 계약 11 의 47절). 게임 입구는 연결된 구독 안에서 구독과 모델 단계만 고르고(추론 깊이·로그인·고지 확인·차단은 못 한다) `refresh=False` 로 프레임 읽기 스레드를 막지 않으며 감사 줄 `game_select` 를 남긴다.
+`PUT /api/settings` 로는 `selection` 을 바꿀 수 없다(같은 값만 받는다). 선택을 쓰는 함수는 `ConnectRuntime.select` 하나이고(→ `selection.apply`, Gate 의 선택 시점 검사가 한 곳, A-30) 호출하는 입구는 둘이다: 대시보드 `POST /api/providers/select` 와 게임 안 `SEL set` 프레임([36i](36i-addon-model-select.md), 계약 11 의 47절). 게임 입구는 연결된 구독 안에서 구독만 고르고(모델 단계는 그 구독의 기억된 단계 그대로이며 바꾸려는 요청은 `tier_locked` 로 거부한다. 추론 깊이·로그인·고지 확인·차단도 못 한다) `refresh=False` 로 프레임 읽기 스레드를 막지 않으며 감사 줄 `game_select` 를 남긴다.
 
 ### 2.7 질의 경로 반영
 
@@ -871,7 +871,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-18 | `agy` 의 사용 범위 | CLI 가 루프를 소유하는 실행만, salvage 끔(실행기가 `salvage`·`verify`·`judge` 등급을 프로세스 전에 거절한다) | salvage 를 켜면 runtime 의 `agy` ask 함수 한 곳 | B6 | 닫힘 | Q3(C14) |
 | A-19 | 기본 제공자 | 기본 제공자를 자동으로 정하지 않는다. 사용자가 고르고, 없으면 A-04 | 자동 추천을 넣으면 FE 문구 | B4 | 열림 | |
 | A-20 | 도구 호스트 방식 | 프로세스 안 디스패치, 생성이 확인되지 않은 서버만 stdio | 전부 stdio 로 하면 기동 시간 증가 | B3b | 열림 | 36a 5 |
-| A-21 | 시작 때 상태 확인과 주기 확인 | 설치된 CLI 상태 명령 1회(모델 호출 없음)와 240초 주기 확인(`start_status_keeper`). `agy` 는 상태 명령 대신 `renew()`(`agy usage --json`, 모델 호출 아님)를 시작 때와 주기로 읽는다(연결 확인됐던 경로와 알 수 없음 경로 대상, 로그아웃·미설치·차단은 제외) | 끄면 행이 처음엔 `확인 안 됨` 이고 5분 뒤 연결된 경로도 `알 수 없음` | B2 | 열림 | |
+| A-21 | 시작 때 상태 확인과 주기 확인 | 설치된 CLI 상태 명령 1회(모델 호출 없음)와 240초 주기 확인(`start_status_keeper`). `agy` 는 상태 명령 대신 시작 때 한 번만 `renew()`(`agy usage --json`, 모델 호출 아님)로 읽고, 이후에는 주기로 읽지 않는다. 연결 확인된 agy 의 상태는 TTL 로 만료되지 않고 질의 결과나 사용자의 연결 확인이 바꾼다 | 끄면 행이 처음엔 `확인 안 됨` 이고 5분 뒤 연결된 경로도 `알 수 없음` | B2 | 열림 | |
 | A-22 | FE 보기 분리 방식 | 36f 4절의 등록부 `WaskDash.registerView` 하나를 36e·36f 가 같이 쓴다. 보기 파일 `providers.js`·`playground.js` 와 `index.html` 한 줄씩. 등록부는 B4·G3 중 먼저 통합되는 쪽이 넣는다 | 동적 로딩으로 바꾸면 `index.html` 불변이지만 36f G3 설계를 고쳐야 한다 | B4·G3 착수 전 | 열림 | U7, 36f 4절 |
 | A-23 | 트레이 | 메뉴 항목 `모델 선택…`, 상태 줄에 준비 안 됨 표시 | 36c 11.2, `test_tray.py` | B4 | 열림 | U4 |
 | A-24 | 문서 개정 주체 | B8 한 묶음 | 묶음마다 하면 문서 충돌 | B8 | 확정(1.3절의 문서에 반영됨) | U7 |
@@ -880,7 +880,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-27 | Q22(게시 계정의 두 답) | 36e 와 무관. 영향 없음 | 없음 | 해당 없음 | 열림(36e 밖) | Q22 |
 | A-28 | 구독 경로의 비용 표시 | 단가표 추정(`cost_estimated`), 일일 한도 그대로 적용 | 한도를 끄면 `CostLog` 분기 | B3b | 열림 | |
 | A-29 | salvage 건너뛰기 | `errors.SALVAGE_SKIP`: `auth_required`·`rate_limited`·`policy_blocked`·`cli_missing`·`cli_version_unsupported`·`adapter_missing`·`cli_unsupported_install`·`isolation_violation`·`model_unresolved`. `cmdline_too_long` 은 건너뛰지 않는다 | 집합 한 줄 | B1 | 열림 | 36b 8 |
-| A-30 | 선택을 쓰는 길 | `ConnectRuntime.select` 한 함수. 입구는 `POST /api/providers/select` 와 게임 `SEL set`(36i). `PUT /api/settings` 로는 못 바꿈 | 열면 Gate 검사가 두 곳 | B1 | 열림 | |
+| A-30 | 선택을 쓰는 길 | `ConnectRuntime.select` 한 함수. 입구는 `POST /api/providers/select`(경로·단계) 와 게임 `SEL set`(36i, 경로만: 단계는 잠금이라 `tier_locked`). `PUT /api/settings` 로는 못 바꿈 | 열면 Gate 검사가 두 곳 | B1 | 열림 | |
 | A-31 | `claude.oauth` 의 `expired` 판정 | 갱신이 `invalid_grant` 일 때만 | access 만료를 따로 보이면 상태 값 추가 | B3a | 열림 | 36b 10.2 |
 | A-32 | 터미널 | `wt` 우선, 없으면 `cmd /k`, 창을 남김 | 닫히게 하면 결과를 못 봄 | B2 | 열림 | |
 | A-33 | CLI 최소·시험한 최고 버전 값 | Claude 최소 2.1.318(`loginExpiresAt` 근거), 시험한 최고 2.1.337(`cli_locate.CLAUDE`). Codex 최소 0.172.0·시험한 최고 0.174.0(`codex_auth.CODEX`), `agy` 최소 1.0.0·시험한 최고 1.5.25(`agy_auth.AGY`) `[미검증: 실제 CLI 로 확인하지 않은 값]` | 값만 | B2·B5·B6 | 열림 | 36b 6.1 |

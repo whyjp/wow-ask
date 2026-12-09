@@ -4,7 +4,10 @@
   새 계산을 만들지 않고 `ConnectRuntime.providers_view()`(대시보드 카드와 같은 값)를 읽는다.
   상태가 알 수 없음인 경로는 "로그인 안 됨" 으로 보내지 않는다: 아직 확인하지 못한 경로(`ConnectRuntime.status_pending`)가 있으면 응답에 그 수(`chk`)를 싣고
   백그라운드 확인을 건다(`kick_pending`, 기다리지 않는다). 활성 구독 줄의 사유는 연결이 풀림(`unlinked`)이 아니라 확인 중(`checking`)이다.
-- `SEL op=set`: 구독과 모델 단계 하나를 고른다. 선택을 쓰는 길은 `ConnectRuntime.select` 한 함수이고(A-30), 이 처리기는 그 함수의 두 번째 호출자다.
+- `SEL op=set`: 구독 하나를 고른다. **모델 단계는 바꾸지 않는다(잠금)**: 그 구독의 기억된 단계를 그대로 둔다(`ConnectRuntime.select` 에 모델 None).
+  `tr`(애드온이 그 구독의 기억된 단계를 되돌려 보내는 값)는 없어도 되고, 있으면 그 구독의 기억된 단계와 같은 값만 받고(경로 바꾸기로 처리) 다른 값은
+  `tier_locked` 로 거부한다(조용히 무시하면 단계가 바뀐 것처럼 보이므로 거부해 사유를 보인다). 단계는 대시보드의 개발 모드에서만 바꾼다.
+  선택을 쓰는 길은 `ConnectRuntime.select` 한 함수이고(A-30), 이 처리기는 그 함수의 두 번째 호출자다.
   게임 채널은 인증이 없으므로 **이미 연결이 확인되고 Gate 를 통과하는 구독 안에서 고르는 것**만 한다: 로그인·로그아웃·고지 확인(ack)·차단 설정·추론 깊이·
   다른 설정 키는 이 파일이 부르지 않는다(깊이는 `effort=None` 으로 기억된 값을 그대로 둔다).
 - 응답에는 계정·이메일·플랜·크레딧·토큰·파일 경로가 없다(허용 필드만 이름으로 조립한다). 감사 로그에는 구독 id 와 결과 코드만 남는다.
@@ -37,6 +40,7 @@ WHY_CHECKING = "checking"       # 상태가 아직 확인되지 않음(연결이
 # 쓰기 거부 코드(응답 `why`, 감사 `result`): docs/36i 4.4. Gate 의 선택 시점 코드는 그대로 둔다
 WHY_INVALID, WHY_NOT_LINKED, WHY_RATE, WHY_BUSY, WHY_SAVE_FAILED = "invalid", "not_linked", "rate", "busy", "save_failed"
 WHY_MODEL_UNRESOLVED = "model_unresolved"
+WHY_TIER_LOCKED = "tier_locked"     # 단계를 바꾸려는 요청(애드온에서는 단계를 바꿀 수 없다)
 _GATE_WHY = {"invalid", "adapter_missing", "policy_blocked", "not_eligible", "notice_required"}
 _CTRL = re.compile(r"[\x00-\x1f\x7f|]")
 
@@ -200,10 +204,10 @@ class AddonSelect:
 
     # ---------------------------------------------------------------- 쓰기
     def _set(self, sid: str, sq: str, p: dict) -> dict:
-        rid, tr = p.get("rt", ""), p.get("tr", "")
+        rid, tr = p.get("rt", ""), p.get("tr")
         if self._rate_limited(sid):
             return self._reject(sq, WHY_RATE, rid)
-        if not RT_RE.match(str(rid)) or tr not in TIER_IDS:
+        if not RT_RE.match(str(rid)) or (tr is not None and tr not in TIER_IDS):
             return self._reject(sq, WHY_INVALID, rid)
         view = self.rt.providers_view()
         card = next((c for c in view.get("routes") or [] if c.get("id") == rid), None)
@@ -211,13 +215,16 @@ class AddonSelect:
             return self._reject(sq, WHY_INVALID, rid, view)
         if not routes.linked((card.get("status") or {}).get("state")):
             return self._reject(sq, WHY_NOT_LINKED, rid, view)       # Gate 가 보지 않는 연동 상태를 게임 채널은 이 처리기가 강제한다
-        if self.rt._unresolved(rid, self.rt._resolution(rid, tr)):
+        stored = card.get("model") if card.get("model") is not None else model_tiers.DEFAULT     # 그 구독의 기억된 단계(없으면 기본 단계)
+        if tr is not None and tr != (stored if stored in TIER_IDS else model_tiers.DEFAULT):
+            return self._reject(sq, WHY_TIER_LOCKED, rid, view)       # 단계 변경은 게임 채널에서 하지 않는다(대시보드 개발 모드의 일)
+        if self.rt._unresolved(rid, self.rt._resolution(rid, stored)):
             return self._reject(sq, WHY_MODEL_UNRESOLVED, rid, view)
-        why, out = self._apply(rid, tr)
+        why, out = self._apply(rid)
         if why is not None:
             return self._reject(sq, why, rid)
         self._audit("ok", rid, out["rev"], out.get("_changed"))
-        self.say(f"[선택] 게임에서 구독 선택: {rid} / {tr}")
+        self.say(f"[선택] 게임에서 구독 선택: {rid}")
         try:
             self.rt.refresh_models_async(rid)       # 선택은 인라인으로 끝났다. 모델 목록은 기다리지 않고 백그라운드로
             self.rt.usage.refresh_async(rid)        # 새 활성 구독의 사용량 수집(최소 간격이 그대로 적용된다)
@@ -225,14 +232,14 @@ class AddonSelect:
             pass
         return self._record(sq, "set", res="ok")
 
-    def _apply(self, rid: str, tr: str) -> tuple:
-        """`ConnectRuntime.select`(refresh=False) 호출. rev 충돌이면 한 번 다시 읽어 재시도한다. (거부 코드 또는 None, 결과)."""
+    def _apply(self, rid: str) -> tuple:
+        """`ConnectRuntime.select`(refresh=False) 호출. 단계는 None: 그 구독의 기억된 단계를 그대로 둔다. rev 충돌이면 한 번 다시 읽어 재시도한다. (거부 코드 또는 None, 결과)."""
         from wask.connect.errors import ConnectError
         from wask.settings_store import Invalid, RevConflict, SaveFailed
         for attempt in (0, 1):
             try:
                 rev = self.rt.settings.snapshot()["rev"] if self.rt.settings is not None else 0
-                return None, self.rt.select(rid, tr, rev, None, refresh=False)
+                return None, self.rt.select(rid, None, rev, None, refresh=False)
             except RevConflict:
                 if attempt == 1:
                     return WHY_BUSY, None

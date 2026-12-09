@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import collections
 import json
+import math
 import os
 import re
 import shutil
@@ -10153,12 +10154,14 @@ class SelSvc:
         if fl.get("op") == "set":
             rid, tr = fl.get("rt"), fl.get("tr")
             row = self.row(rid) if rid in self.tiers else None
-            if row is None or tr not in ("default", "light", "medium", "high"):
+            if row is None or (tr is not None and tr not in ("default", "light", "medium", "high")):
                 res, why = "rejected", "invalid"
+            elif tr is not None and tr != self.tiers[rid]:
+                res, why = "rejected", "tier_locked"        # 단계 변경은 서비스도 거부한다(계약 47.3)
             elif not row.get("ok"):
                 res, why = "rejected", {"notice": "notice_required", "unresolved": "model_unresolved"}.get(row.get("why"), "not_linked")
             else:
-                self.route, self.tiers[rid] = rid, tr
+                self.route = rid                              # 그 구독의 기억된 단계는 그대로
                 self.rev += 1
                 res = "ok"
         rows = [self.row(r) for r in ("claude.cli", "gemini.agy", "codex.cli")] if self.linked else []
@@ -10280,11 +10283,11 @@ def sc_sel():
     dots = [u.selRows[i].dot._shown is not False for i in range(1, 4)]
     check("sel(rows): 활성 구독에만 ● 표시", dots == [True, False, False], str(dots))
     tt = [(t["id"], t["label"], t.get("model"), t["active"], t["enabled"]) for t in mod["tiers"]]
-    check("sel(tiers): 활성 구독의 단계 4개(기본/라이트/미디엄/하이) + 해석된 모델 이름, 라이트가 활성", tt == [("default", "기본 모델", "Claude Sonnet 5.5", False, True), ("light", "라이트", "Claude Haiku 5.5", True, True),
-                                                                                                  ("medium", "미디엄", "Claude Sonnet 5.5", False, True), ("high", "하이", "Claude Opus 5.5", False, True)], str(tt))
+    check("sel(tiers): 활성 구독의 단계 4개(기본/라이트/미디엄/하이) + 해석된 모델 이름, 라이트가 활성, 모두 읽기 전용(enabled False)", tt == [("default", "기본 모델", "Claude Sonnet 5.5", False, False), ("light", "라이트", "Claude Haiku 5.5", True, False),
+                                                                                                  ("medium", "미디엄", "Claude Sonnet 5.5", False, False), ("high", "하이", "Claude Opus 5.5", False, False)], str(tt))
     tr_txt = [(text(u.selTiers[i].text), text(u.selTiers[i].right)) for i in range(1, 5)]
     check("sel(tiers): 단계 줄 글자", tr_txt == [("기본 모델", "Claude Sonnet 5.5"), ("라이트", "Claude Haiku 5.5"), ("미디엄", "Claude Sonnet 5.5"), ("하이", "Claude Opus 5.5")], str(tr_txt))
-    check("sel(stamp): 받은 직후 `방금 확인`, 제목 `구독·모델 선택`, 안내 한 줄은 기본 안내", text(u.selStamp) == "방금 확인" and text(u.selTitle) == "구독·모델 선택" and "서비스 창의 '모델 선택' 탭" in text(u.selFootText), str((text(u.selStamp), text(u.selFootText))))
+    check("sel(stamp): 받은 직후 `방금 확인`, 제목 `구독·모델 선택`, 안내 한 줄은 기본 안내", text(u.selStamp) == "방금 확인" and text(u.selTitle) == "구독·모델 선택" and "모델 단계는 대시보드(개발 모드)에서 바꿉니다" in text(u.selFootText) and "서비스 창의 '모델 선택' 탭" in text(u.selFootText), str((text(u.selStamp), text(u.selFootText))))
     check("sel(layout): 추론 깊이 표시·변경은 없다(추론 글자 없음)", not any("추론" in text(u.selTiers[i].text) or "추론" in text(u.selTiers[i].right) for i in range(1, 5)))
     check("sel(usage): 응답의 usage 로 사용량 줄이 갱신된다(Claude / Claude Haiku 5.5, 42%)", text(u.usageText).startswith("Claude / Claude Haiku 5.5") and text(u.usagePct) == "42%", str((text(u.usageText), text(u.usagePct))))
     check("sel(layer): 층 표 일치(받이 picker+0, 팝업 +1, 줄 +2)", not z_table_errors(m), str(z_table_errors(m)[:3]))
@@ -10302,7 +10305,7 @@ def sc_sel():
     rr1 = u.selRows[3]
     rr1.frame.Click(rr1.frame)
     f = frames(m, "SEL")
-    check("sel(set): Codex 행 -> SEL set rt=codex.cli tr=default(그 구독의 기억된 단계), 슬롯 예약", f[-1]["fields"]["op"] == "set" and f[-1]["fields"]["rt"] == "codex.cli" and f[-1]["fields"]["tr"] == "default" and f[-1]["fields"]["slot"] == str(S(m).nextSlot - 1), str(f[-1]))
+    check("sel(set): Codex 행 -> SEL set rt=codex.cli tr=default(그 구독의 기억된 단계를 되돌려 보냄, 지정 아님), 슬롯 예약", f[-1]["fields"]["op"] == "set" and f[-1]["fields"]["rt"] == "codex.cli" and f[-1]["fields"]["tr"] == "default" and f[-1]["fields"]["slot"] == str(S(m).nextSlot - 1), str(f[-1]))
     shown_applying = text(u.selRows[3].right)
     u.selRows[3].frame.Click(u.selRows[3].frame)
     check("sel(set): 보낸 직후 `적용 중…` 표시, 그 사이 다시 누르면 새 프레임 없음", shown_applying == "적용 중…" and len(frames(m, "SEL")) == len(f), str(shown_applying))
@@ -10312,16 +10315,42 @@ def sc_sel():
     check("sel(set): 응답 뒤 활성이 Codex 로, 단계 목록이 Codex 것(기본 GPT-5.5 활성)", [r["name"] for r in mod["rows"] if r["active"]] == ["Codex"] and [t["id"] for t in mod["tiers"] if t["active"]] == ["default"] and mod["tiers"][0]["model"] == "GPT-5.5", str(mod))
     check("sel(set): 안내 한 줄 `다음 질문부터 Codex / GPT-5.5 을(를) 씁니다`(성공)", text(u.selFootText) == "다음 질문부터 Codex / GPT-5.5 을(를) 씁니다", text(u.selFootText))
     check("sel(set): 사용량 줄이 선택된 구독의 값으로 바뀐다(한도 도달 문구, 위험 색)", "Codex" in text(u.usageText) and text(u.usageNote).startswith("한도 도달"), str((text(u.usageText), text(u.usageNote))))
-    check("sel(set): 단계 목록의 비어 있는 모델 이름(라이트·미디엄)도 줄은 있고 단계는 고를 수 있다", [(t["id"], t["enabled"]) for t in mod["tiers"]] == [("default", True), ("light", True), ("medium", True), ("high", True)] and text(u.selTiers[2].right) == "")
-    # 단계 고르기
-    u.selTiers[4].frame.Click(u.selTiers[4].frame)
-    f = frames(m, "SEL")
-    check("sel(set): 단계 `하이` -> SEL set rt=codex.cli tr=high", f[-1]["fields"]["rt"] == "codex.cli" and f[-1]["fields"]["tr"] == "high", str(f[-1]["fields"]))
-    m.advance(2.6)
-    check("sel(set): 단계 선택 뒤 활성 단계 하이, 안내에 모델 이름 GPT-5.5 Pro", [t["id"] for t in sel_model(m)["tiers"] if t["active"]] == ["high"] and "Codex / GPT-5.5 Pro" in text(u.selFootText), text(u.selFootText))
+    check("sel(set): 구독을 바꿔도 Codex 의 기억된 단계(기본)가 그대로이고, 비어 있는 모델 이름(라이트·미디엄) 줄도 있으며 모두 잠김(enabled False, locked)", [(t["id"], t["enabled"], t.get("locked")) for t in mod["tiers"]] == [("default", False, True), ("light", False, True), ("medium", False, True), ("high", False, True)] and text(u.selTiers[2].right) == "" and svc.tiers["codex.cli"] == "default" and svc.tiers["claude.cli"] == "light", str((mod["tiers"], svc.tiers)))
+    # 단계 줄: 눌러도 아무 일이 없다(프레임·안내·표시 변화 없음), 호버 반응도 없다
     n2 = len(frames(m, "SEL"))
-    u.selTiers[4].frame.Click(u.selTiers[4].frame)
-    check("sel(set): 이미 활성인 선택을 누르면 아무것도 보내지 않는다", len(frames(m, "SEL")) == n2)
+    foot0, act0 = text(u.selFootText), [t["id"] for t in sel_model(m)["tiers"] if t["active"]]
+    for i in range(1, 5):
+        u.selTiers[i].frame.Click(u.selTiers[i].frame)
+    m.advance(2.6)
+    check("sel(lock): 모델 단계 4줄을 눌러도 프레임을 보내지 않고 안내·활성 단계가 그대로다", len(frames(m, "SEL")) == n2 and text(u.selFootText) == foot0 and [t["id"] for t in sel_model(m)["tiers"] if t["active"]] == act0 == ["default"], str((len(frames(m, "SEL")) - n2, text(u.selFootText))))
+    check("sel(lock): 단계 줄은 마우스를 받지 않고 클릭·호버 핸들러가 없다(구독 줄에는 있다)", all(not u.selTiers[i].frame._mouse and u.selTiers[i].frame._scripts.OnClick is None and u.selTiers[i].frame._scripts.OnEnter is None for i in range(1, 5)) and u.selRows[1].frame._mouse and u.selRows[1].frame._scripts.OnClick is not None, str([(u.selTiers[i].frame._mouse) for i in range(1, 5)]))
+    check("sel(lock): 단계 줄은 흐리지 않고(알파 1) 활성 단계만 본문색 + ●", all(u.selTiers[i].text._alpha == 1 for i in range(1, 5)) and u.selTiers[1].dot._shown is not False and all(u.selTiers[i].dot._shown is False for i in range(2, 5)), str([(u.selTiers[i].text._alpha, u.selTiers[i].dot._shown) for i in range(1, 5)]))
+    check("sel(lock): 서비스가 단계 변경을 거부한 사유 문구(tier_locked)", U(a.SelWhyText("tier_locked")) == "모델 단계는 대시보드(개발 모드)에서 바꿉니다", U(a.SelWhyText("tier_locked")))
+    # A.SelPick 은 구독만 받는다: 두 번째 인자(단계)를 줘도 보내는 tr 는 그 구독의 기억된 단계(claude = light)다
+    a.SelPick("claude.cli", "high")
+    fk = frames(m, "SEL")[-1]["fields"]
+    check("sel(lock): A.SelPick(구독, 단계) 의 단계 인자는 무시된다 — 보낸 tr 는 그 구독의 기억된 단계(light), high 가 아니다", fk["rt"] == "claude.cli" and fk["tr"] == "light", str(fk))
+    m.advance(2.6)
+    check("sel(lock): 서비스 쪽 Claude 의 기억된 단계는 그대로(light)", svc.tiers["claude.cli"] == "light" and svc.route == "claude.cli", str((svc.tiers, svc.route)))
+    a.SelPick("codex.cli")
+    m.advance(2.6)
+    check("sel(lock): 다시 Codex 로(기억된 단계 default 그대로)", svc.route == "codex.cli" and svc.tiers["codex.cli"] == "default", str((svc.route, svc.tiers)))
+    # 오래된 목록: 그 사이 대시보드(개발 모드)가 Claude 의 단계를 바꿨다 -> 애드온이 되돌려 보낸 옛 단계는 거부되고(tier_locked) 목록이 서비스 값으로 바로잡힌다
+    svc.tiers["claude.cli"] = "high"
+    a.SelPick("claude.cli")
+    m.advance(2.6)
+    cl = [r for r in sel_model(m)["rows"] if r["name"] == "Claude"][0]
+    check("sel(lock): 서비스가 단계 변경으로 보고 거부(tier_locked)하면 안내 한 줄 `모델 단계는 대시보드(개발 모드)에서 바꿉니다`, 활성은 그대로(Codex), 단계는 바뀌지 않는다",
+          text(u.selFootText) == "모델 단계는 대시보드(개발 모드)에서 바꿉니다" and [r["name"] for r in sel_model(m)["rows"] if r["active"]] == ["Codex"] and svc.tiers["claude.cli"] == "high" and svc.route == "codex.cli", str((text(u.selFootText), svc.route)))
+    a.SelPick("claude.cli")
+    m.advance(2.6)
+    check("sel(lock): 서비스 값으로 바로잡힌 뒤에는 같은 구독을 고를 수 있다(되돌려 보내는 단계가 새 기억값 high)", svc.route == "claude.cli" and svc.tiers["claude.cli"] == "high" and frames(m, "SEL")[-1]["fields"]["tr"] == "high", str((svc.route, frames(m, "SEL")[-1]["fields"])))
+    svc.tiers["claude.cli"] = "light"
+    a.SelPick("codex.cli")
+    m.advance(2.6)
+    svc.route = "codex.cli"
+    a.NoteSel(to_lua(m, svc({"op": "get"})))
+    n2 = len(frames(m, "SEL"))
     # 꺼진 행: 안내만, 프레임 없음
     u.selRows[2].frame.Click(u.selRows[2].frame)
     check("sel(set): 꺼진 행(안내 미확인)을 누르면 프레임 없이 이유 한 줄 `서비스 창에서 안내를 확인한 뒤 고를 수 있습니다`", len(frames(m, "SEL")) == n2 and text(u.selFootText) == "서비스 창에서 안내를 확인한 뒤 고를 수 있습니다", text(u.selFootText))
@@ -10549,6 +10578,7 @@ def sc_sel():
     sel_open(m)
     en = [(text(u.selTitle), text(u.selStamp)), text(u.selHeadL), text(u.selHeadR), text(u.selTiers[1].text)]
     check("sel(en): 제목·스탬프·열 머리·단계 이름이 영어", en == [("Subscription & model", "Checked just now"), "Subscription", "Model tier", "Default model"], str(en))
+    check("sel(en): 안내 한 줄(기본)·단계 잠금 사유가 영어이고 한글이 없다", text(u.selFootText) == "Change the model tier in the dashboard (dev mode). Connect subscriptions on the service window's Model tab" and U(a.SelWhyText("tier_locked")) == "Change the model tier in the dashboard (dev mode)", str((text(u.selFootText), U(a.SelWhyText("tier_locked")))))
     u.selRows[2].frame.Click(u.selRows[2].frame)
     check("sel(en): 꺼진 행 이유 문구가 영어(`Confirm the notice in the service window first`)", text(u.selFootText) == "Confirm the notice in the service window first", text(u.selFootText))
     mine_fs = [u.selTitle, u.selStamp, u.selHeadL, u.selHeadR, u.selFootText, u.selMsg1, u.selMsg2, u.selArrow]
@@ -11016,7 +11046,8 @@ def sc_popup_size():
     a.POPUP_SLACK = 8
     a.PopupLayout()
     # (2) 폭 조절: 손잡이
-    check("popup_size: 손잡이 이름·크기 16x16, 층 popup+22(DIALOG), 제목 줄 버튼 위", P.grip is not None and U(P.grip._name) == "WowAskPopupResizeGrip" and P.grip._w == 16 and U(P.grip.GetFrameStrata(P.grip)) == "DIALOG" and P.grip.GetFrameLevel(P.grip) == a.Z.popup.level + 22, str(P.grip.GetFrameLevel(P.grip)))
+    check("popup_size: 손잡이 이름·크기 20x20(히트 영역), 층 popup+22(DIALOG), 제목 줄 버튼·스크롤·말풍선 위", P.grip is not None and U(P.grip._name) == "WowAskPopupResizeGrip" and P.grip._w == 20 and P.grip._h == 20 and U(P.grip.GetFrameStrata(P.grip)) == "DIALOG" and P.grip.GetFrameLevel(P.grip) == a.Z.popup.level + 22
+          and P.grip.GetFrameLevel(P.grip) > P.scroll.GetFrameLevel(P.scroll) and P.grip.GetFrameLevel(P.grip) > P.closeX.GetFrameLevel(P.closeX) and P.grip.GetFrameLevel(P.grip) > P.bubble.frame.GetFrameLevel(P.bubble.frame), str(P.grip.GetFrameLevel(P.grip)))
     check("popup_size: 층 표 일치(손잡이 포함)", not z_table_errors(m), str(z_table_errors(m)[:3]))
     be.default = {"delay": 0.5, "lines": SIZE_LONG[:3]}
     ask_wait(m, "폭 질문")
@@ -11031,8 +11062,29 @@ def sc_popup_size():
     P.closeX.Click(P.closeX)
     ask_wait(m, "닫은 뒤")
     check("popup_size: 닫았다 다시 떠도 폭 580(저장값)", popup_shown(P) and f._w == 580)
+    left_w = f.GetLeft(f)
     popup_grip_drag(m, P, 2000, 2)
-    check("popup_size: 너무 넓게 끌면 읽을 수 있는 최대 폭(말풍선 글 폭 상한 608 + 아바타 칸·여백 = 678)에서 멈춘다", f._w == 678 and ph()["w"] == 678, str((f._w, ph())))
+    check("popup_size: 넓게 끌면 예전 상한 678 을 넘어 화면 오른쪽 끝(왼쪽 위치에서 화면 끝까지)에서 멈춘다", f._w == math.floor(2743 - left_w) and f._w > 678 and ph()["w"] == f._w, str((f._w, left_w, ph())))
+    be.default = {"delay": 0.5, "lines": SIZE_LONG[:3]}
+    ask_wait(m, "넓은 폭 긴 글")
+    check("popup_size: 폭이 넓어지면 말풍선 글 폭 상한(38자 = 608)이 풀려 말풍선이 팝업 안쪽 폭(폭 - 2 - 아바타 칸 40 - 8)까지 넓어진다", P.bubble.frame._w > 1000 and P.bubble.frame._w <= f._w - 2 - 40 - 8, str((P.bubble.frame._w, f._w)))
+    be.default = {"delay": 0.5, "lines": SIZE_LONG[:3]}
+    m.lua.execute("WowAskDB.popupPos = { x = 0, top = 1400, s = 1 }")
+    P.closeX.Click(P.closeX)
+    ask_wait(m, "왼쪽 끝 넓게")
+    popup_grip_drag(m, P, 5000, 2)
+    check("popup_size: 왼쪽 끝에서 끌면 최대 폭은 화면 폭의 90%(2743 x 0.9 = 2468)", f._w == 2468 and ph()["w"] == 2468 and abs(f.GetLeft(f)) < 1e-6, str((f._w, ph())))
+    popup_grip_drag(m, P, -5000, 2)
+    check("popup_size: 되돌려 좁게 끌면 최소 폭 300", f._w == 300, str(f._w))
+    a.PopupSetScale(150)
+    popup_grip_drag(m, P, 5000, 2)
+    check("popup_size: 배율 150% 에서는 최대 폭이 화면(프레임 단위 2743/1.5)의 90% = 1645, 화면 안에 든다", f._w == 1645 and f._w * 1.5 <= 2743 + 1e-6, str(f._w))
+    a.PopupResetSize()
+    m.lua.execute("WowAskDB.popupPos = nil")
+    P.closeX.Click(P.closeX)
+    be.default = {"delay": 0.5, "lines": SIZE_LONG[:3]}
+    ask_wait(m, "원위치")
+    popup_grip_drag(m, P, 100, 2)
     popup_grip_drag(m, P, -2000, 2)
     check("popup_size: 너무 좁게 끌면 최소 폭 300 에서 멈춘다, 제목 줄 버튼이 폭 안에 들어간다", f._w == 300 and ph()["w"] == 300 and 144 + 48 <= 300, str((f._w, ph())))
     # 좁은 폭 -> 같은 글의 높이가 커진다(재계산)
@@ -11041,18 +11093,61 @@ def sc_popup_size():
     h_narrow = f._h
     popup_grip_drag(m, P, 300, 2)
     check("popup_size: 폭을 넓히면 같은 답의 줄바꿈이 바뀌어 높이가 줄어든다(높이 재계산)", f._w == 600 and f._h < h_narrow, str((f._w, f._h, h_narrow)))
-    # (3) 높이 상한
+    # (3) 높이: 기본은 자동(내용 맞춤), 손잡이로 높이를 끌면 그 높이로 고정(놓은 뒤에도 유지, 짧으면 빈 칸, 길면 스크롤)
     be.default = {"delay": 0.5, "lines": SIZE_LONG}
     ask_wait(m, "긴 질문 2")
-    check("popup_size: 긴 답은 높이 상한 640", f._h == 640)
+    check("popup_size: 자동(저장 높이 없음) 상태에서 긴 답은 자동 상한 640", f._h == 640 and ph().get("h") is None)
     popup_grip_drag(m, P, 0, 300)
-    check("popup_size: 손잡이를 위로 300 끌면 높이 340 으로 줄고 그 높이를 저장(상한)", f._h == 340 and ph()["h"] == 340 and ph()["w"] == 600 and P.maxScroll > 0, str((f._h, ph())))
+    check("popup_size: 손잡이를 위로 300 끌면 높이 340 으로 줄고 그 높이를 저장(고정)", f._h == 340 and ph()["h"] == 340 and ph()["w"] == 600 and P.maxScroll > 0, str((f._h, ph())))
     ask_wait(m, "긴 질문 3")
-    check("popup_size: 새 긴 답도 사용자 높이 340 에서 멈춘다(상한)", f._h == 340, str(f._h))
+    check("popup_size: 새 긴 답도 고정 높이 340 에서 멈추고 스크롤", f._h == 340 and P.maxScroll > 0, str(f._h))
     be.default = {"delay": 0.5, "lines": ["짧은 답"]}
     ask_wait(m, "짧은 질문 3")
-    exp_h, _ = popup_expect_h(a, P)
-    check("popup_size: 내용이 사용자 높이보다 짧으면 내용에 맞춘다(340 으로 늘리지 않는다)", f._h < 340 and abs(f._h - max(exp_h, 110)) < 1e-6, str(f._h))
+    exp_h, tot = popup_expect_h(a, P)
+    check("popup_size: 내용이 고정 높이보다 짧아도 고정 높이 340 을 지킨다(내용에 맞춰 줄이지 않는다), 스크롤 없음", f._h == 340 and P.maxScroll == 0 and exp_h < 340 and abs(P.content._h - tot) < 1e-6, str((f._h, exp_h)))
+    left_h, top_h = f.GetLeft(f), f.GetTop(f)
+    popup_grip_drag(m, P, 0, -200)
+    check("popup_size: 짧은 답에서도 손잡이를 아래로 200 끌면 높이 540 으로 커지고 놓은 뒤에도 유지·저장, 왼쪽 위는 제자리", f._h == 540 and ph()["h"] == 540 and abs(f.GetLeft(f) - left_h) < 1e-6 and abs(f.GetTop(f) - top_h) < 1e-6 and u.drag is None, str((f._h, ph())))
+    P.closeX.Click(P.closeX)
+    ask_wait(m, "닫았다 열기")
+    check("popup_size: 닫았다 다시 떠도 사용자 높이 540 이 그대로(내용은 짧은 답)", popup_shown(P) and f._h == 540, str(f._h))
+    popup_grip_drag(m, P, 0, -5000)
+    sh_ = 1543
+    check("popup_size: 아래로 한껏 끌면 640 을 넘어 화면 높이의 90%(1543 x 0.9 = 1388) 또는 화면 아래 끝에서 멈춘다", f._h > 640 and f._h <= math.floor(sh_ * 0.9) and f.GetBottom(f) >= -1e-6 and ph()["h"] == f._h, str((f._h, f.GetBottom(f), ph())))
+    popup_grip_drag(m, P, 0, 5000)
+    check("popup_size: 위로 한껏 끌면 최소 높이 110 에서 멈춘다", f._h == 110 and ph()["h"] == 110, str((f._h, ph())))
+    # 높이를 끌 때는 8 이상 움직여야 고정한다: 폭만 끌면(세로 움직임 3) 자동 그대로
+    a.PopupResetSize()
+    be.default = {"delay": 0.5, "lines": SIZE_MID}
+    ask_wait(m, "자동 복귀")
+    auto_h = f._h
+    popup_grip_drag(m, P, 80, -3)
+    check("popup_size: 세로로 3 만 움직이며 폭을 늘리면 높이는 고정되지 않고 자동(저장에 h 없음)", ph() is not None and ph().get("h") is None and f._w == 560, str((ph(), f._w)))
+    popup_grip_drag(m, P, 0, -30)
+    check("popup_size: 세로로 30 끌면 고정(자동 높이 + 30), 폭은 그대로", f._h == auto_h + 30 and ph()["h"] == auto_h + 30 and f._w == 560, str((f._h, auto_h, ph())))
+    ask_wait(m, "고정 확인")
+    check("popup_size: 고정 상태에서 새 답이 와도 같은 높이", f._h == auto_h + 30, str(f._h))
+    P.grip._scripts.OnMouseDown(P.grip, "RightButton")
+    check("popup_size: 손잡이 오른쪽 클릭 -> 자동으로 복귀(저장 삭제, 높이는 내용 맞춤)", ph() is None and abs(f._h - auto_h) < 1e-6 and f._w == 480, str((ph(), f._h, auto_h)))
+    # 화면이 작아지면 고정 높이를 화면 90% 안으로(저장값은 그대로)
+    m.lua.execute("WowAskDB.popupSize = { w = 520, h = 1300 }")
+    a.PopupLayout()
+    h_big = f._h
+    m.g.UIParent._h = 800
+    a.PopupLayout()
+    check("popup_size: 화면 높이가 800 으로 줄면 고정 높이 1300 은 화면의 90%(720)로 줄여 보인다, 저장값은 1300 그대로", f._h == 720 and h_big == 1300 and ph()["h"] == 1300, str((f._h, h_big, ph())))
+    m.g.UIParent._h = 1543
+    a.PopupLayout()
+    check("popup_size: 화면이 다시 커지면 고정 높이 1300 복귀", f._h == 1300, str(f._h))
+    m.lua.execute("WowAskDB.popupSize = { w = 520, h = 40 }")
+    a.PopupLayout()
+    check("popup_size: 너무 작은 저장 높이(40)는 최소 높이 110 으로", f._h == 110, str(f._h))
+    a.PopupResetSize()
+    be.default = {"delay": 0.5, "lines": SIZE_LONG}
+    ask_wait(m, "긴 질문 3b")
+    popup_grip_drag(m, P, 0, 300)
+    be.default = {"delay": 0.5, "lines": SIZE_LONG}
+    ask_wait(m, "긴 질문 3c")
     # 취소: 끌기를 취소(전역 마우스 누름)하면 저장하지 않고 원래대로
     be.default = {"delay": 0.5, "lines": SIZE_LONG}
     ask_wait(m, "긴 질문 4")
@@ -11174,7 +11269,12 @@ def sc_popup_size():
     boot(mr, sv)
     ask_wait(mr, "복원 질문")
     Pr = A(mr).ui.popup
-    check("popup_size: 재접속 복원 -> 저장한 폭 560·높이 상한 400·배율 130%", Pr.frame._w == 560 and Pr.frame._h == 400 and abs(Pr.frame._scale - 1.3) < 1e-9 and text(Pr.scaleBtn) == "130%", str((Pr.frame._w, Pr.frame._h, Pr.frame._scale)))
+    check("popup_size: 재접속 복원 -> 저장한 폭 560·고정 높이 400(긴 답은 스크롤)·배율 130%", Pr.frame._w == 560 and Pr.frame._h == 400 and Pr.maxScroll > 0 and abs(Pr.frame._scale - 1.3) < 1e-9 and text(Pr.scaleBtn) == "130%", str((Pr.frame._w, Pr.frame._h, Pr.frame._scale)))
+    ms = new_mock("popup_size_sv_short", Backend(default={"delay": 0.5, "lines": ["짧은 답"]}))
+    boot(ms, sv)
+    ask_wait(ms, "복원 짧은 질문")
+    Ps = A(ms).ui.popup
+    check("popup_size: 재접속 복원 -> 짧은 답도 저장한 고정 높이 400 을 지킨다(내용에 맞춰 줄이지 않는다), 스크롤 없음", Ps.frame._w == 560 and Ps.frame._h == 400 and Ps.maxScroll == 0 and not ms.lua_errors, str((Ps.frame._w, Ps.frame._h, Ps.maxScroll)))
     for tag, bad, want in (("string", 'popupSize = "x", popupScale = "y"', (None, None)), ("nan", "popupSize = { w = 0/0 }, popupScale = 0/0", (None, None)),
                            ("badh", 'popupSize = { w = 520, h = "z" }, popupScale = 77', (520, 100)), ("nowidth", "popupSize = { h = 300 }", (None, 100))):
         mb = new_mock("popup_size_bad_" + tag, Backend(default={"delay": 0.5, "lines": ["답"]}))

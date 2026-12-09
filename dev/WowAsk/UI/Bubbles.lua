@@ -161,8 +161,8 @@ end
 -- 반환: 폭, 높이(링크 제외), 링크 높이, 재측정 필요
 local function measureBubble(b, m, maxW, host)
   local inner = maxW - 2 * BUBBLE_PAD
-  -- 도우미 답은 한 줄이 너무 길어지지 않게 폭 상한(A.LINE_COLS 한글 자 폭)을 둔다
-  local wrapW = (m.role == "bot") and math.min(inner, A.LINE_COLS * FONT) or nil
+  -- 도우미 답은 한 줄이 너무 길어지지 않게 폭 상한(A.LINE_COLS 한글 자 폭)을 둔다. 놓는 곳(host.lineCap)이 다른 상한을 정할 수 있다(답변 팝업은 상한 없음 = 팝업 폭)
+  local wrapW = (m.role == "bot") and math.min(inner, (host and host.lineCap) or (A.LINE_COLS * FONT)) or nil
   local text = bubbleText(m, wrapW, host)
   if m.role == "pending" then
     -- 제목 줄(점 3개 + 초)이 줄바꿈 없이 inner 안에 안 들어가면 시간 문구를 다음 줄로 (끊김 방지)
