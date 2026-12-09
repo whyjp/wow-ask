@@ -110,7 +110,7 @@ WowAskSlotData["NNN"] = {
 }
 ```
 - 값은 정수·불리언·짧은 문자열뿐이다(문자열 40자, `|`·제어 문자 제거는 애드온이 받을 때 한다). 모르는 값은 키를 뺀다. 구독 이름 `name` 은 `usage.PROVIDER_SHORT` 와 같은 표(Claude·Codex·Gemini·ChatGPT)다. 계정·이메일·플랜·크레딧·토큰·경로(파일)는 담지 않는다.
-- `routes[].ok`: 고를 수 있다. 없으면 `why` 가 사유(`notice` 고지 확인 필요, `unresolved` 모델 목록 없음, `blocked` 차단·정책, `missing` 이 빌드에 어댑터 없음, `unlinked` 연결이 풀림). 연결되지 않은 구독(상태가 `logged_in`·`expiring`·`rate_limited` 가 아닌 경로)은 `routes` 에 넣지 않는다. **단 활성 구독은 연결이 풀렸어도 항상 넣는다**(`why="unlinked"`, `ok` 없음): 대시보드가 활성 라디오를 체크된 채 끄고 이유를 보이는 것과 같이(36e), 팝업이 "선택된 것이 없음"으로 비지 않게 한다.
+- `routes[].ok`: 고를 수 있다. 없으면 `why` 가 사유(`notice` 고지 확인 필요, `unresolved` 모델 목록 없음, `blocked` 차단·정책, `missing` 이 빌드에 어댑터 없음, `unlinked` 연결이 풀림, `checking` 서비스가 아직 상태를 확인하지 못함). 연결되지 않은 구독(상태가 `logged_in`·`expiring`·`rate_limited` 가 아닌 경로)은 `routes` 에 넣지 않는다. **단 활성 구독은 연결이 풀렸어도 항상 넣는다**(`why="unlinked"`, `ok` 없음): 대시보드가 활성 라디오를 체크된 채 끄고 이유를 보이는 것과 같이(36e), 팝업이 "선택된 것이 없음"으로 비지 않게 한다.
 - `routes[].pct/level`: 그 구독의 binding 창 사용률(`UsageHub.view(route)`), `lim/lr`: 한도 도달 여부와 리셋 epoch(`RouteStatus.resets_at`). 사용량 값이 없으면 키를 뺀다. 창 목록은 활성 구독의 `usage` 에만 있다.
 - 크기: 구독 5개 × (단계 4 × 약 45바이트) ≈ 1.2KB + `usage` 약 0.6KB. 슬롯 상한 24KB 에 한참 못 미친다. `v` 가 1 이 아니면 애드온은 알려진 필드만 읽는다(필드 추가는 `v` 를 올리지 않고, 의미가 바뀌는 변경만 올린다).
 
@@ -133,6 +133,7 @@ WowAskSlotData["NNN"] = {
 | `adapter_missing` | 이 빌드에 어댑터 없음 | 이 버전에서 지원하지 않는 구독입니다 / This subscription isn't supported in this version |
 | `model_unresolved` | 모델 단계를 풀지 못함 | 모델 목록을 받지 못했습니다 / Model list unavailable |
 | (행의 `why=unlinked`) | 활성 구독의 연결이 풀림 | 연결이 풀렸습니다. 서비스 창에서 다시 로그인해 주세요 / Disconnected. Log in again in the service window |
+| (행의 `why=checking`) | 활성 구독의 상태를 서비스가 아직 확인하지 못함(알 수 없음, 로그아웃이 아니다) | 연결 상태를 확인하는 중입니다 / Checking the connection |
 | `rate`, `busy`, `save_failed` | 너무 잦음, 충돌 재시도 실패, 저장 실패 | 지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도해 주세요 / Can't change right now. Try again shortly |
 
 ### 4.5 슬롯 예산과 폴링 규칙 `[결정]`
@@ -149,6 +150,7 @@ WowAskSlotData["NNN"] = {
 | 서비스 미연결·응답 없음 | 마지막 값을 흐리게(36h 의 stale 규칙) | "와스크 서비스가 응답하지 않습니다" + 확인 안내, 목록은 마지막 값을 흐리게, 고르기 꺼짐 |
 | 구버전 서비스(`SEL` 무응답) | 같음 | 위와 같은 안내(응답 없음과 구분할 수 없다) `[미검증: 구분 불가]` |
 | 연결된 구독 없음(`routes` 비어 있음) | "사용량 정보 없음"(회색) | "연결된 구독이 없습니다" + 서비스 창 `모델 선택` 탭에서 로그인 안내 |
+| 연결된 구독 없음이지만 서비스가 상태를 아직 확인하지 못함(`chk`≥1) | 영향 없음 | "연결 상태를 확인하는 중입니다" + "잠시 뒤 다시 열어 주세요"(로그인 안내가 아니다). 서비스는 상태를 주기로 다시 확인하므로(36e 2.2) 서비스를 막 켠 직후나 확인이 실패한 때에만 보인다 |
 | 로그인 안 됨·만료(활성이 아닌 구독) | 영향 없음 | 그 구독은 목록에 없음(연결 확인된 것만) |
 | 로그인 안 됨·만료(활성 구독) | 값이 `not_ready` 로 오면 36h 문구 | 그 구독은 선택 표시(●)를 유지한 채 꺼짐 + "연결이 풀렸습니다. 서비스 창에서 다시 로그인해 주세요", 다른 연결된 구독은 고를 수 있다 |
 | 한도 도달(활성 구독) | "한도 도달, N시간 M분 뒤 리셋"(위험 색) | 그 구독 행에 같은 문구, 다른 구독을 고르기 쉽게 |
@@ -280,6 +282,8 @@ WowAskSlotData["NNN"] = {
 | 서비스 창에서 안내를 확인한 뒤 고를 수 있습니다 | Confirm the notice in the service window first |
 | 애드온을 업데이트해 주세요(응답 `v` 가 애드온이 아는 값보다 클 때) | Please update the addon |
 | 확인 전(복원된 마지막 목록) | Not checked yet |
+| 연결 상태를 확인하는 중입니다 | Checking the connection |
+| 잠시 뒤 다시 열어 주세요 | Reopen in a moment |
 | 4.4절 표의 나머지 사유 문구 | 같은 표 |
 기존 키 재사용: `한도 도달`, `한도 도달, %s 뒤 리셋`, `사용량 정보 없음`, `방금`·`%s분 전`. 대시보드의 탭 이름은 `모델 선택` 이다([12](12-dashboard-contract.md) 의 `providers` 보기).
 

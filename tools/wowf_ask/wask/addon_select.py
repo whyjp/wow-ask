@@ -2,6 +2,8 @@
 
 - `SEL op=get`: 연결이 확인된 구독의 목록(구독별 모델 단계와 해석한 모델 이름)과 지금 활성 선택, 활성 구독의 사용량(`usage`)을 낸다.
   새 계산을 만들지 않고 `ConnectRuntime.providers_view()`(대시보드 카드와 같은 값)를 읽는다.
+  상태가 알 수 없음인 경로는 "로그인 안 됨" 으로 보내지 않는다: 아직 확인하지 못한 경로(`ConnectRuntime.status_pending`)가 있으면 응답에 그 수(`chk`)를 싣고
+  백그라운드 확인을 건다(`kick_pending`, 기다리지 않는다). 활성 구독 줄의 사유는 연결이 풀림(`unlinked`)이 아니라 확인 중(`checking`)이다.
 - `SEL op=set`: 구독과 모델 단계 하나를 고른다. 선택을 쓰는 길은 `ConnectRuntime.select` 한 함수이고(A-30), 이 처리기는 그 함수의 두 번째 호출자다.
   게임 채널은 인증이 없으므로 **이미 연결이 확인되고 Gate 를 통과하는 구독 안에서 고르는 것**만 한다: 로그인·로그아웃·고지 확인(ack)·차단 설정·추론 깊이·
   다른 설정 키는 이 파일이 부르지 않는다(깊이는 `effort=None` 으로 기억된 값을 그대로 둔다).
@@ -31,6 +33,7 @@ AUDIT_ACTION = "game_select"
 
 # 행의 사유 코드(응답 `routes[].why`)
 WHY_NOTICE, WHY_UNRESOLVED, WHY_BLOCKED, WHY_MISSING, WHY_UNLINKED = "notice", "unresolved", "blocked", "missing", "unlinked"
+WHY_CHECKING = "checking"       # 상태가 아직 확인되지 않음(연결이 풀린 것이 아니다)
 # 쓰기 거부 코드(응답 `why`, 감사 `result`): docs/36i 4.4. Gate 의 선택 시점 코드는 그대로 둔다
 WHY_INVALID, WHY_NOT_LINKED, WHY_RATE, WHY_BUSY, WHY_SAVE_FAILED = "invalid", "not_linked", "rate", "busy", "save_failed"
 WHY_MODEL_UNRESOLVED = "model_unresolved"
@@ -94,17 +97,23 @@ class AddonSelect:
 
     # ---------------------------------------------------------------- 읽기
     def _get(self, sq: str) -> dict:
-        return self._record(sq, "get")
+        rec = self._record(sq, "get")
+        if rec.get("chk"):
+            try:
+                self.rt.kick_pending()          # 확인 전 경로를 백그라운드로 확인한다(다음 조회가 정확해진다)
+            except Exception:
+                pass
+        return rec
 
     def _record(self, sq: str, op: str, res=None, why=None, view=None) -> dict:
         """응답 레코드. 거부 응답에도 지금 상태를 같이 실어 애드온이 목록을 바로 바로잡게 한다."""
         view = view or self.rt.providers_view()
         sel = view.get("selection") or {}
         active = sel.get("route") if routes.get(sel.get("route")) is not None else routes.DEFAULT_ROUTE
-        rows, active_tier = self._rows(view, active)
+        rows, active_tier, chk = self._rows(view, active)
         rec = {"status": "sel", "qid": sq, "v": SCHEMA_V, "t": int(self.clock()), "op": op,
                "res": res, "why": why, "rev": view.get("rev") if isinstance(view.get("rev"), int) else None,
-               "route": active, "tier": active_tier, "routes": rows}
+               "route": active, "tier": active_tier, "routes": rows, "chk": chk or None}
         hub = getattr(self.rt, "usage", None)
         if hub is not None and getattr(hub, "enabled", False):
             try:
@@ -114,20 +123,30 @@ class AddonSelect:
         return _prune(rec)
 
     def _rows(self, view: dict, active: str) -> tuple:
-        """(구독 행 목록, 활성 구독의 기억된 단계). 연결이 확인된 구독만, 단 활성 구독은 연결이 풀렸어도 넣는다(`why=unlinked`)."""
-        rows, active_tier = [], None
+        """(구독 행 목록, 활성 구독의 기억된 단계, 확인 중인 구독 수). 연결이 확인된 구독만, 단 활성 구독은 연결이 풀렸어도 넣는다
+        (`why=unlinked`, 아직 확인하지 못한 것이면 `why=checking`). 확인 중인 구독은 행에 들지 않아도 수(`chk`)에는 센다."""
+        rows, active_tier, chk = [], None, 0
         for card in view.get("routes") or []:
             rid = card.get("id")
-            linked = routes.linked(((card.get("status") or {}).get("state")))
+            state = (card.get("status") or {}).get("state")
+            linked = routes.linked(state)
+            pending = (not linked) and state == "unknown" and self._pending(rid)
+            chk += 1 if pending else 0
             if rid == active:
                 active_tier = card.get("model") if card.get("model") in TIER_IDS else None
             if not (linked or rid == active):
                 continue
-            row = self._row(card, linked)
+            row = self._row(card, linked, pending)
             rows.append(row)
-        return rows[:ROUTES_MAX], active_tier
+        return rows[:ROUTES_MAX], active_tier, min(chk, ROUTES_MAX)
 
-    def _row(self, card: dict, linked: bool) -> dict:
+    def _pending(self, rid) -> bool:
+        try:
+            return bool(self.rt.status_pending(rid))
+        except Exception:
+            return False
+
+    def _row(self, card: dict, linked: bool, pending: bool = False) -> dict:
         rid = card["id"]
         tiers = []
         remembered_unresolved = False
@@ -140,7 +159,7 @@ class AddonSelect:
                 remembered_unresolved = True
         row = {"id": rid, "name": usage_mod.PROVIDER_SHORT.get(rid) or rid,
                "tier": card.get("model") if card.get("model") in TIER_IDS else None, "tiers": tiers}
-        why = self._row_why(card, linked, remembered_unresolved)
+        why = self._row_why(card, linked, remembered_unresolved, pending)
         if why is None:
             row["ok"] = True
         else:
@@ -163,7 +182,7 @@ class AddonSelect:
         return _prune(row)
 
     @staticmethod
-    def _row_why(card: dict, linked: bool, unresolved: bool):
+    def _row_why(card: dict, linked: bool, unresolved: bool, pending: bool = False):
         """고를 수 없는 사유 코드(없으면 None = 고를 수 있음). 켜진 행은 대시보드 카드의 `selectable`(라디오)과 같은 규칙에 고지 확인과 모델 해석을 더한 것이다."""
         gate_reason = (card.get("gate") or {}).get("reason")
         if gate_reason == "adapter_missing":
@@ -171,7 +190,7 @@ class AddonSelect:
         if gate_reason in ("policy_blocked", "not_eligible", "invalid") or (linked and not card.get("selectable")):
             return WHY_BLOCKED
         if not linked:
-            return WHY_UNLINKED
+            return WHY_CHECKING if pending else WHY_UNLINKED
         notice = card.get("notice")
         if isinstance(notice, dict) and not notice.get("acked"):
             return WHY_NOTICE

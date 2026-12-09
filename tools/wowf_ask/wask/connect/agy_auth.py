@@ -155,6 +155,7 @@ class AgyAuth(web_login.WebLoginAuth):
     login_modes = LOGIN_MODES
     thread_tag = "agy"
     receive = web_login.RECEIVE_PASTE          # 보조 로그인(`mode="code"`)의 받기 방식. 기본 로그인은 RECEIVE_ACP
+    auto_check = False                         # `status()` 는 모델 호출 1회라 서비스가 시작·주기로 부르지 않는다(A-21). 대신 `renew()` 가 무료 읽기로 연결을 이어 둔다
 
     def __init__(self, ctx, *, locator: CliLocator | None = None, spawner: "spawn.ChildSpawner | None" = None, cache=None):
         super().__init__(ctx)
@@ -367,6 +368,12 @@ class AgyAuth(web_login.WebLoginAuth):
         prev = self.status_cache.get(self.route_id) if self.status_cache is not None else RouteStatus()
         state = "logged_in" if usage_ok(pr.returncode, pr.stdout) else "unknown"
         return RouteStatus(state, prev.version, None, self._now(), self._env_keys(), prev.notes)
+
+    def renew(self) -> RouteStatus | None:
+        """이미 연결 확인된 경로의 상태를 `agy usage --json` 한 번(모델 호출 아님)으로 다시 쓴다. 로그인됨으로 확인될 때만 값을 주고,
+        실패하거나 차단 중이면 None(상태를 건드리지 않으므로 마지막 확인이 TTL 로 사라지게 둔다)."""
+        st = self._confirm_status()
+        return st if st is not None and st.state == "logged_in" else None
 
     def logout(self) -> dict:
         raise ConnectError(501, "not_implemented")             # 로그아웃 하위 명령이 없다(대화형 `/logout` 뿐)

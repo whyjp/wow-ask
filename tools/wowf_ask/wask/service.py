@@ -4050,6 +4050,7 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
     svc.salvage_enabled = not a.no_salvage
     if not a.fake:
         connect_rt.start_background_checks()   # 경로 상태 확인 한 번(모델 호출 없음, agy 제외, docs/36e A-21)
+        connect_rt.start_status_keeper(svc.stop_event)   # 이어서 TTL 보다 짧은 간격으로 상태를 다시 확인한다(서비스가 도는 동안, 모델 호출 없음, docs/36e 2.2)
     signal.signal(signal.SIGINT, lambda *_: svc.stop_event.set())
     if started is not None:      # FE 가 읽는 상태 파일: 락을 쥔 동안만 유효하고 정상 종료하면 지운다
         svc.control = service_control.Receiver(service_control.control_path(paths), started)   # 트레이의 제어 파일(같은 실행의 started 만 받는다)

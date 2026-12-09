@@ -34,6 +34,9 @@ SIG_NO_MODEL = "~default"       # 답 캐시 서명의 모델 자리: 모델을 
 FAKE_CACHE_ID = "fake"          # --fake 가짜 runner 의 경로 id(서비스의 FAKE_ROUTE_ID 와 같은 값)
 POLL_S = 5.0          # 터미널 로그인·로그아웃 뒤 상태 명령을 다시 돌리는 간격(36e 5.5)
 POLL_MAX_S = 300.0    # 그 상한(5분)
+KEEPER_INTERVAL_S = 240.0     # 주기 상태 확인 간격(36e 2.2). 상태 캐시 TTL(`status.TTL_S`)보다 짧아야 로그인된 경로가 알 수 없음으로 바뀌지 않는다
+KEEPER_SKIP_FRESH_S = 30.0    # 이 안에 확인한 경로는 이번 차례를 건너뛴다(방금 사용자가 확인한 경로를 곧바로 다시 부르지 않는다). 간격과 합쳐 TTL 보다 작아야 한다
+RENEWABLE_STATES = ("logged_in", "expiring")      # `auto_check=False` 공급자(agy)를 주기로 이어 두는 상태: 이미 연결 확인된 경로만
 NO_STATUS_COMMAND = ("gemini.agy",)    # 상태 명령이 없는 Route(폴링하지 않는다)
 # 준비 판정의 이유 순서(docs/36e 2.2). 상태 값 → setup.reason
 _SETUP_STATES = ("not_installed", "version_unsupported", "policy_blocked", "logged_out", "expired")
@@ -170,6 +173,7 @@ class ConnectRuntime:
         self._poll_gen: dict = {}                                  # Route → 세대 번호(새 폴링이 이전 폴링을 끝낸다)
         self._poll_lock = threading.Lock()
         self._auth_lock = threading.Lock()
+        self._refresh_lock = threading.Lock()                      # 주기·확인 전 갱신 한 번에 하나(단일 비행)
         self._sig: dict = {}
         from wask import usage as _usage       # 구독 사용량(docs/36h): 저장소·수집 조정. 연결 계층이 질의 경로의 popen 과 질의 끝을 알려 준다
         self.usage = _usage.attach(self)
@@ -678,18 +682,117 @@ class ConnectRuntime:
         return st
 
     def start_background_checks(self) -> threading.Thread:
-        """서비스 시작 때 상태 확인 한 번(모델 호출 없음, agy 제외, A-21)."""
+        """서비스 시작 때 상태 확인 한 번(모델 호출 없음, `auto_check=False` 공급자(agy) 제외, A-21)."""
         def run():
             for r in routes.ROUTES:
-                if r.id == "gemini.agy" or routes.adapter_missing(r.id):
+                if routes.adapter_missing(r.id):
                     continue
                 try:
-                    self.status.check(r.id, self.auth(r.id), force=True)
+                    a = self.auth(r.id)
+                    if getattr(a, "auto_check", True):
+                        self.status.check(r.id, a, force=True)
                 except Exception:
                     pass
         t = threading.Thread(target=run, name="wask-connect-status", daemon=True)
         t.start()
         self.model_dir.start([r.id for r in routes.ROUTES if r.id not in self.disabled() and not routes.adapter_missing(r.id)])   # 모델 목록도 백그라운드로(질의를 막지 않는다)
+        return t
+
+    # ---------- 주기 상태 확인(36e 2.2) ----------
+    def _refreshable(self, route_id: str, disabled: frozenset) -> bool:
+        """주기·확인 전 갱신의 대상인가: 어댑터가 있고 사용자가 끄지 않은 경로."""
+        return routes.get(route_id) is not None and not routes.adapter_missing(route_id) and route_id not in disabled
+
+    def status_pending(self, route_id: str) -> bool:
+        """카드의 `unknown` 이 아직 확인하지 못한 것인가(게임 `SEL` 이 "확인 중" 으로 알린다). 참이려면 ① 어댑터가 있고 끄지 않았고
+        ② 캐시 값이 알 수 없음이고 ③ 확인한 적이 없거나 TTL 이 지났고 ④ 서비스가 스스로 확인할 경로다(`auto_check`, 또는 `renew()` 로 이어 두던 연결).
+        방금 확인했는데 알 수 없음이 나온 경로는 확정이다(참이 아님): 그래야 어디도 로그인하지 않은 사용자가 안내를 영영 못 받는 일이 없다."""
+        try:
+            if self.fake_ask is not None or not self._refreshable(route_id, self.disabled()):
+                return False
+            st = self.status.get(route_id)
+            if st.state != "unknown":
+                return False
+            if st.checked_at is not None and self.clock() - st.checked_at <= self.status.ttl:
+                return False
+            if getattr(self.auth(route_id), "auto_check", True):
+                return True
+            raw = self.status.peek(route_id)
+            return raw is not None and raw.state in RENEWABLE_STATES
+        except Exception:
+            return False
+
+    def refresh_statuses(self, pending_only: bool = False) -> list:
+        """경로 상태를 한 번 다시 확인한다(모델 호출 없음). 확인한 경로 id 목록을 돌려준다. 한 번에 하나만 돈다(이미 돌고 있으면 빈 목록).
+        대상: `_refreshable` 이고 로그인 진행 중이 아니며 한도 상태(`rate_limited`)가 아닌 경로. 방금(`KEEPER_SKIP_FRESH_S`) 확인한 연결은 건너뛴다.
+        `auto_check` 공급자는 `status.check`(경로당 최소 간격 적용)로, 아닌 공급자(agy)는 이미 연결 확인돼 있던 경우만 `renew()` 로 이어 둔다.
+        `check()`(사용자의 연결 확인)와 달리 한도 차단을 풀지 않고 모델 목록도 받지 않는다. pending_only 면 `status_pending` 인 경로만."""
+        if self.fake_ask is not None or not self._refresh_lock.acquire(blocking=False):
+            return []
+        done: list = []
+        try:
+            disabled = self.disabled()
+            for r in routes.ROUTES:
+                rid = r.id
+                try:
+                    if not self._refreshable(rid, disabled):
+                        continue
+                    if pending_only and not self.status_pending(rid):
+                        continue
+                    cur = self.status.get(rid)
+                    if cur.state in ("logging_in", "rate_limited"):
+                        continue
+                    a = self.auth(rid)
+                    if a.in_progress():
+                        continue
+                    raw = self.status.peek(rid)
+                    if cur.state != "unknown" and raw is not None and raw.checked_at is not None \
+                            and self.clock() - raw.checked_at < KEEPER_SKIP_FRESH_S:
+                        continue
+                    if getattr(a, "auto_check", True):
+                        self.status.check(rid, a)
+                    elif raw is not None and raw.state in RENEWABLE_STATES:
+                        st = a.renew()
+                        if st is None:
+                            continue
+                        self.status.set(rid, st)
+                    else:
+                        continue
+                    done.append(rid)
+                except Exception:
+                    continue
+        finally:
+            self._refresh_lock.release()
+        return done
+
+    def start_status_keeper(self, stop: threading.Event | None = None, interval: float | None = None) -> threading.Thread:
+        """서비스가 도는 동안 `interval`(기본 `KEEPER_INTERVAL_S`)마다 `refresh_statuses` 를 부르는 데몬 스레드. `stop` 이 세워지면 끝난다.
+        서비스 시작 때의 한 번(`start_background_checks`)은 따로 있고 이 스레드는 한 간격을 기다린 뒤 시작한다."""
+        stop = stop if stop is not None else threading.Event()
+        every = KEEPER_INTERVAL_S if interval is None else interval
+
+        def run():
+            while not stop.wait(every):
+                try:
+                    self.refresh_statuses()
+                except Exception:
+                    pass
+        t = threading.Thread(target=run, name="wask-connect-status-keeper", daemon=True)
+        t.stop_event = stop
+        t.start()
+        return t
+
+    def kick_pending(self) -> threading.Thread | None:
+        """확인 전인 경로가 있으면 백그라운드로 그 경로만 한 번 확인한다(기다리지 않는다, 단일 비행, 경로당 최소 간격 적용).
+        게임 `SEL get` 이 확인 전 경로를 보았을 때 부른다. 없으면 스레드를 만들지 않는다."""
+        try:
+            disabled = self.disabled()
+            if not any(self._refreshable(r.id, disabled) and self.status_pending(r.id) for r in routes.ROUTES):
+                return None
+        except Exception:
+            return None
+        t = threading.Thread(target=self.refresh_statuses, kwargs={"pending_only": True}, name="wask-connect-status-kick", daemon=True)
+        t.start()
         return t
 
     def _refresh_models(self, route_id: str, only_if_missing: bool = False) -> None:

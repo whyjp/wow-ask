@@ -92,6 +92,7 @@ function A.SelClean(rec)
   local tier = str(rec, "tier")
   if tier and TIERS[tier] then out.tier = tier end
   out.tooNew = out.v > K.V_MAX
+  out.chk = int(rec, "chk", 0, K.ROUTES_MAX) or 0   -- 서비스가 아직 상태를 확인하지 못한 구독 수(없으면 0: 옛 서비스도 같다)
   local rs = A.Field(rec, "routes")
   if type(rs) == "table" then
     local seen = {}
@@ -134,7 +135,7 @@ function A.NoteSel(rec)
   local db = A.DB()
   if type(db) == "table" then
     -- 저장본은 정리된 표 + 시각(원본 레코드를 그대로 두지 않는다)
-    db.selLast = { status = "sel", v = clean.v, route = clean.route, tier = clean.tier, rev = clean.rev, routes = clean.routes, at = S.selEpoch }
+    db.selLast = { status = "sel", v = clean.v, route = clean.route, tier = clean.tier, rev = clean.rev, routes = clean.routes, chk = clean.chk, at = S.selEpoch }
   end
   local usage = A.Field(rec, "usage")
   if usage ~= nil and type(A.NoteUsage) == "function" then pcall(A.NoteUsage, usage) end
@@ -142,13 +143,25 @@ function A.NoteSel(rec)
   return clean
 end
 
--- 연결이 확인된 구독의 수(로그인된 모델 수). 연결이 풀렸거나(unlinked) 이 빌드에 어댑터가 없는(missing) 줄은 세지 않는다.
+-- 연결이 확인된 구독의 수(로그인된 모델 수). 연결이 풀렸거나(unlinked) 이 빌드에 어댑터가 없거나(missing) 아직 확인하지 못한(checking) 줄은 세지 않는다.
 -- 구독·모델 메뉴의 `연결된 구독이 없습니다` 배너와 시작 안내(Core/Onboard.lua)가 같은 판정을 쓴다.
 function A.SelLinkedCount(sel)
   local n = 0
   if type(sel) == "table" and type(sel.routes) == "table" then
     for _, r in ipairs(sel.routes) do
-      if r.why ~= "unlinked" and r.why ~= "missing" then n = n + 1 end
+      if r.why ~= "unlinked" and r.why ~= "missing" and r.why ~= "checking" then n = n + 1 end
+    end
+  end
+  return n
+end
+
+-- 서비스가 아직 상태를 확인하지 못한 구독의 수(확인 중). 0 이 아니면 "연결된 구독 없음" 은 확정이 아니다(로그아웃과 알 수 없음은 다르다).
+function A.SelCheckingCount(sel)
+  if type(sel) ~= "table" then return 0 end
+  local n = tonumber(sel.chk) or 0
+  if n < 1 and type(sel.routes) == "table" then   -- 옛 응답 호환: 줄에 확인 중 사유만 있어도 하나로 센다
+    for _, r in ipairs(sel.routes) do
+      if r.why == "checking" then return 1 end
     end
   end
   return n
@@ -263,6 +276,7 @@ local WHY_TEXT = {
   model_unresolved = A.N("모델 목록을 받지 못했습니다"),
   unresolved = A.N("모델 목록을 받지 못했습니다"),
   unlinked = A.N("연결이 풀렸습니다. 서비스 창에서 다시 로그인해 주세요"),
+  checking = A.N("연결 상태를 확인하는 중입니다"),
   rate = A.N("지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도해 주세요"),
   busy = A.N("지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도해 주세요"),
   save_failed = A.N("지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도해 주세요"),

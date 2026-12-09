@@ -136,6 +136,14 @@ class Route:
 
 CLI 경로(`cli_web`)의 상태는 저장하지 않는다(36b 4절). 메모리 캐시 TTL 300초이고, 서비스 시작 때 설치된 CLI 마다 상태 명령을 한 번 백그라운드로 돌린다(모델 호출 없음, `agy` 제외, A-21).
 
+**캐시는 알 수 없음으로 방치되지 않는다**(`ConnectRuntime.start_status_keeper`, 서비스 `main` 이 `svc.stop_event` 와 함께 시작). `GET /api/providers` 와 질의는 캐시만 읽는다는 계약은 그대로이고, 갱신은 서비스가 도는 동안 도는 데몬 스레드 하나가 맡는다.
+
+- **주기**: `KEEPER_INTERVAL_S`(240초)마다 `refresh_statuses()` 한 번. 첫 확인은 한 간격을 기다린 뒤(시작 때의 한 번은 `start_background_checks`). 이 간격과 `KEEPER_SKIP_FRESH_S`(30초)를 더한 값이 TTL(300초)보다 작다(시험이 고정). 그래서 연결 확인된 경로는 TTL 로 `unknown` 이 되기 전에 다시 확인된다.
+- **대상**: 어댑터가 있고 사용자가 끄지 않은 경로(`routes.ROUTES`). 건너뛰는 경우: 로그인 진행 중(`logging_in` 이거나 `in_progress()`), 한도 상태(`rate_limited`: 리셋 시각 전에는 질의 결과가 정한 값을 덮지 않고, 지나 `unknown` 이 되면 다시 확인), 30초 안에 확인된 연결, `--fake` 실행. `status.check`(경로당 최소 간격 `CHECK_MIN_INTERVAL_S` 10초)를 `force` 없이 부른다. 사용자의 `연결 확인`(`check`)과 달리 한도 차단(`limit_hold`)을 풀지 않고 모델 목록을 받지 않는다. 한 번에 한 패스만 돈다(단일 비행). 스레드는 `svc.stop_event` 가 세워지면 끝난다.
+- **agy**: 공급자가 `auto_check=False` 를 밝힌다(`BaseAuth.auto_check`, 기본 True). `status()` 는 모델 호출 1회라 시작·주기로 부르지 않는다. 대신 마지막 값이 연결 확인(`logged_in`·`expiring`)이었던 경로만 `renew()`(`agy usage --json` 한 번, 모델 호출 아님)로 이어 둔다. `renew()` 가 실패하거나 확인되지 않으면 값을 쓰지 않아 TTL 로 사라진다. 한 번도 연결 확인된 적 없는 agy 는 주기에서도 확인하지 않는다(서비스를 다시 시작한 뒤에는 `연결 확인`·로그인·질의 결과가 연결을 알려 줄 때까지 `unknown` 이다).
+- **확인 중(`status_pending`)**: 카드 상태가 `unknown` 이고, 확인한 적이 없거나 TTL 이 지났고, 서비스가 스스로 확인할 경로(`auto_check` 이거나 이어 두던 agy)일 때. 방금 확인했는데 `unknown` 이 나온 경로는 확정으로 본다(확인 중이 아니다). 게임 `SEL` 이 이 수를 `chk` 로 알린다(계약 11 47·49절). `SEL get` 이 확인 중인 경로를 보면 `kick_pending()` 이 그 경로만 백그라운드로 한 번 확인한다(기다리지 않는다, 단일 비행, 최소 간격 적용).
+- 비용: 경로당 240초에 상태 명령 1회(claude `auth status`, codex 상태 명령, siwc 는 vault 읽기), agy 는 연결돼 있을 때만 `agy usage --json` 1회. 자식 프로세스는 기존과 같이 창 없이(`CREATE_NO_WINDOW`) 돌아 콘솔이 깜빡이지 않는다. 사용량 줄(`UsageHub.ready` 가 연결 상태를 본다)과 대시보드 카드의 `알 수 없음` 도 같은 원인이라 이 갱신으로 함께 풀린다.
+
 ### 2.3 오류 분류
 
 36b 8절의 분류를 그대로 쓰고 OAuth 로그인 쪽 셋을 더한다.
@@ -499,7 +507,7 @@ C18b("한다")는 별도 묶음 B7 이다. 읽기 전 동의(`ack.research.read_
 
 - 질의 경로는 `claude.cli` 를 암묵 기본으로 쓴다(지금 동작과 같고 답 캐시 서명도 같다, A-04). CLI 가 없으면 지금처럼 `claude CLI not found` 로 끝난다.
 - `GET /api/providers` 는 `setup={needed:true, reason:"no_selection"}` 를 준다.
-- 서비스 시작 때 설치된 CLI 의 상태 명령을 한 번 돌려 행이 바로 상태를 보이게 한다(A-21).
+- 서비스 시작 때 설치된 CLI 의 상태 명령을 한 번 돌려 행이 바로 상태를 보이게 하고, 이어서 주기 확인(2.2절 `start_status_keeper`)이 상태를 `알 수 없음` 으로 두지 않는다(A-21).
 
 ### 5.2 FE 가드
 
@@ -862,7 +870,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-18 | `agy` 의 사용 범위 | CLI 가 루프를 소유하는 실행만, salvage 끔(실행기가 `salvage`·`verify`·`judge` 등급을 프로세스 전에 거절한다) | salvage 를 켜면 runtime 의 `agy` ask 함수 한 곳 | B6 | 닫힘 | Q3(C14) |
 | A-19 | 기본 제공자 | 기본 제공자를 자동으로 정하지 않는다. 사용자가 고르고, 없으면 A-04 | 자동 추천을 넣으면 FE 문구 | B4 | 열림 | |
 | A-20 | 도구 호스트 방식 | 프로세스 안 디스패치, 생성이 확인되지 않은 서버만 stdio | 전부 stdio 로 하면 기동 시간 증가 | B3b | 열림 | 36a 5 |
-| A-21 | 시작 때 상태 확인 | 설치된 CLI 상태 명령 1회(모델 호출 없음, `agy` 제외) | 끄면 행이 처음엔 `확인 안 됨` | B2 | 열림 | |
+| A-21 | 시작 때 상태 확인과 주기 확인 | 설치된 CLI 상태 명령 1회(모델 호출 없음, `agy` 제외)와 240초 주기 확인(`start_status_keeper`). `agy` 는 연결 확인된 경우만 `renew()`(`agy usage --json`) | 끄면 행이 처음엔 `확인 안 됨` 이고 5분 뒤 연결된 경로도 `알 수 없음` | B2 | 열림 | |
 | A-22 | FE 보기 분리 방식 | 36f 4절의 등록부 `WaskDash.registerView` 하나를 36e·36f 가 같이 쓴다. 보기 파일 `providers.js`·`playground.js` 와 `index.html` 한 줄씩. 등록부는 B4·G3 중 먼저 통합되는 쪽이 넣는다 | 동적 로딩으로 바꾸면 `index.html` 불변이지만 36f G3 설계를 고쳐야 한다 | B4·G3 착수 전 | 열림 | U7, 36f 4절 |
 | A-23 | 트레이 | 메뉴 항목 `모델 선택…`, 상태 줄에 준비 안 됨 표시 | 36c 11.2, `test_tray.py` | B4 | 열림 | U4 |
 | A-24 | 문서 개정 주체 | B8 한 묶음 | 묶음마다 하면 문서 충돌 | B8 | 확정(1.3절의 문서에 반영됨) | U7 |

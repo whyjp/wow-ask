@@ -5,7 +5,8 @@ B2(claude.cli), B3a(claude.oauth), B5(codex.cli), B6(gemini.agy)가 자기 모�
 "아직 준비되지 않음"(`not_implemented`)으로 거부하고, 상태는 `unknown` 이다(질의를 막지 않는다).
 
 상태 캐시: CLI 경로의 로그인 상태는 파일에 저장하지 않는다(36b 4절). 메모리에만 두고 TTL 300초, 확인은 Route 당 10초에 1회.
-`GET /api/providers` 는 캐시만 읽고 서브프로세스를 띄우지 않는다.
+`GET /api/providers` 는 캐시만 읽고 서브프로세스를 띄우지 않는다. 캐시가 알 수 없음으로 방치되지 않게 서비스가 도는 동안
+`ConnectRuntime.start_status_keeper` 가 TTL 보다 짧은 간격으로 상태를 다시 확인한다(docs/36e 2.2절).
 """
 from __future__ import annotations
 
@@ -72,12 +73,18 @@ class BaseAuth:
       (모델 id·표시명·출시 시각만 `model_cache.json` 에 저장된다). 기본은 None(조회하지 않는다).
     """
     route_id: str = ""
+    auto_check: bool = True       # 서비스가 주기·시작 때 `status()` 를 불러도 되는가. 모델 호출이 드는 공급자(gemini.agy)는 False 로 두고 `renew()` 를 쓴다
 
     def __init__(self, ctx: AuthContext):
         self.ctx = ctx
 
     def status(self) -> RouteStatus:
         return RouteStatus("unknown", checked_at=self.ctx.clock() if callable(self.ctx.clock) else None)
+
+    def renew(self) -> RouteStatus | None:
+        """`auto_check` 가 False 인 공급자의 비용 없는 갱신(모델 호출 없음). 이미 연결 확인된 경로의 상태를 TTL 이 지나기 전에 다시 쓴다.
+        갱신할 수 없으면 None(상태를 건드리지 않는다). 기본은 None."""
+        return None
 
     def login(self) -> dict:
         raise ConnectError(501, "not_implemented")
@@ -123,6 +130,11 @@ class StatusCache:
         if st.checked_at is not None and now - st.checked_at > self.ttl and st.state != "logging_in":
             return replace(st, state="unknown")
         return st
+
+    def peek(self, route_id: str) -> RouteStatus | None:
+        """TTL·리셋 변환 없이 마지막으로 쓴 값(없으면 None). 주기 확인이 "원래 연결돼 있던 경로인가" 를 볼 때 쓴다."""
+        with self.lock:
+            return self._st.get(route_id)
 
     def set(self, route_id: str, st: RouteStatus) -> None:
         with self.lock:

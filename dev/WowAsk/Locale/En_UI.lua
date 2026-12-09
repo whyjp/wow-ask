@@ -189,6 +189,8 @@ E["연결이 확인되지 않은 구독입니다"] = "This subscription isn't co
 E["이 구독은 지금 고를 수 없습니다"] = "This subscription can't be chosen now"
 E["이 버전에서 지원하지 않는 구독입니다"] = "This subscription isn't supported in this version"
 E["연결이 풀렸습니다. 서비스 창에서 다시 로그인해 주세요"] = "Disconnected. Log in again in the service window"
+E["연결 상태를 확인하는 중입니다"] = "Checking the connection"
+E["잠시 뒤 다시 열어 주세요"] = "Reopen in a moment"
 E["지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도해 주세요"] = "Can't change right now. Try again shortly"
 E["지금은 고를 수 없습니다"] = "Can't choose right now"
 -- 시작 안내 (Core/Onboard.lua, UI/OnboardDialog.lua)

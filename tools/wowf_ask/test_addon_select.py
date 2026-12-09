@@ -535,7 +535,7 @@ class SecretTest(unittest.TestCase):
     def test_record_keys_are_an_allowlist(self):
         rt, h = make()
         rec = put(h, "codex.cli", "light")
-        self.assertLessEqual(set(rec), {"status", "qid", "v", "t", "op", "res", "why", "rev", "route", "tier", "routes", "usage"})
+        self.assertLessEqual(set(rec), {"status", "qid", "v", "t", "op", "res", "why", "rev", "route", "tier", "routes", "usage", "chk"})
         for r in rec["routes"]:
             self.assertLessEqual(set(r), {"id", "name", "tier", "tiers", "ok", "why", "pct", "level", "lim", "lr"})
 

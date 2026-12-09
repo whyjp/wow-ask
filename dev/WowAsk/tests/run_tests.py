@@ -10184,7 +10184,7 @@ def sc_sel():
     be.sel = svc
     sv = sv_source(m)
     db = m.to_py(m.g.WowAskDB)
-    check("sel(save): WowAskDB.selLast 에는 허용 필드만(상태·경로·단계·rev·목록·시각), 사용량 원문이나 개인정보 없음", set(db["selLast"]) <= {"status", "v", "route", "tier", "rev", "routes", "at"} and db["selLast"]["status"] == "sel", str(list(db["selLast"])))
+    check("sel(save): WowAskDB.selLast 에는 허용 필드만(상태·경로·단계·rev·목록·시각), 사용량 원문이나 개인정보 없음", set(db["selLast"]) <= {"status", "v", "route", "tier", "rev", "routes", "chk", "at"} and db["selLast"]["status"] == "sel", str(list(db["selLast"])))
     m3 = new_mock("sel_restore", Backend(default={"delay": 0.5}))
     boot(m3, sv)
     m3.slash("")
@@ -10815,6 +10815,7 @@ def onb_sel(routes=None, **over):
 
 ONB_ROW_OK = {"id": "claude.cli", "name": "Claude", "ok": True, "pct": 10, "level": "ok", "tiers": [{"id": "default"}]}
 ONB_ROW_UNLINKED = {"id": "claude.cli", "name": "Claude", "why": "unlinked", "tiers": [{"id": "default"}]}
+ONB_ROW_CHECKING = {"id": "claude.cli", "name": "Claude", "why": "checking", "tiers": [{"id": "default"}]}
 ONB_ROW_NOTICE = {"id": "gemini.agy", "name": "Gemini", "why": "notice", "tiers": [{"id": "default"}]}
 
 
@@ -10907,6 +10908,58 @@ def sc_onboard():
         m.advance(200)
         check(f"onboard(login, {tag}): 확인으로 닫히고 다시 뜨지 않는다, SEL 은 1번뿐", not onb_open(m) and len(frames(m, "SEL")) == 1)
         common("onboard_login", m)
+
+    # ---- (3b) 서비스가 아직 상태를 확인하지 못했다(`chk`, 로그아웃이 아니라 알 수 없음): 안내하지 않고 다시 묻고, 끝내 확인 중이면 조용히 보류
+    for tag, rows in (("행 없음", []), ("활성 구독 줄이 checking", [ONB_ROW_CHECKING])):
+        m, be = onb_mock("onb_chk", onb_sel(rows, chk=1))
+        a = A(m)
+        m.advance(30)
+        check(f"onboard(확인 중, {tag}): 연결된 구독은 0개지만 확인 중이라 로그인 안내를 띄우지 않는다(SEL 1번)", len(frames(m, "SEL")) == 1 and not onb_open(m) and not a.onboard.shown.login and a.ui.onboard.frame is None, str(a.onboard.shown))
+        check(f"onboard(확인 중, {tag}): 판정은 checking, 연결된 구독 수 0, 확인 중 수 1", a.SelLinkedCount(a.SelCurrent()[0]) == 0 and a.SelCheckingCount(a.SelCurrent()[0]) == 1, str(a.SelCurrent()[0]))
+        m.advance(21 * a.ONBOARD.CHECK_MAX)
+        n_sel = len(frames(m, "SEL"))
+        check(f"onboard(확인 중, {tag}): 재조회는 CHECK_SEC(20초) 간격으로 CHECK_MAX(4)번까지만, 그래도 확인 중이면 안내 없이 보류", n_sel == 1 + a.ONBOARD.CHECK_MAX and not onb_open(m) and not a.onboard.shown.login, str(n_sel))
+        m.advance(300)
+        check(f"onboard(확인 중, {tag}): 보류한 뒤에는 더 묻지도 안내하지도 않는다", len(frames(m, "SEL")) == n_sel and not onb_open(m) and a.onboard.checkTries == a.ONBOARD.CHECK_MAX)
+        check(f"onboard(확인 중, {tag}): 확인 중 재조회는 미룸 횟수(O.tries)를 쓰지 않는다", a.onboard.tries == 0, str(a.onboard.tries))
+        common("onboard_chk", m)
+    # 재조회에서 확정되면: 연결 있음 -> 안내 없음 / 끝내 로그아웃(chk 없음, 0개) -> 로그인 안내
+    m, be = onb_mock("onb_chk_ok", onb_sel([], chk=1))
+    m.advance(25)
+    be.sel = onb_sel([ONB_ROW_OK])
+    m.advance(25)
+    check("onboard(확인 중 -> 연결됨): 재조회에서 구독이 확인되면 안내하지 않는다", len(frames(m, "SEL")) == 2 and not onb_open(m) and not A(m).onboard.shown.login)
+    m, be = onb_mock("onb_chk_out", onb_sel([], chk=1))
+    m.advance(25)
+    check("onboard(확인 중 -> 로그아웃): 첫 응답은 확인 중이라 안내 없음", not onb_open(m))
+    be.sel = onb_sel([])
+    m.advance(25)
+    D = onb_dialog(m)
+    check("onboard(확인 중 -> 로그아웃): 재조회에서 모두 확정적으로 미연결이면 그때 로그인 안내", D is not None and text(D.title) == "연결된 모델이 없습니다" and A(m).onboard.shown.login is True and len(frames(m, "SEL")) == 2)
+    # 판정 함수와 옛 서비스(chk 없음) 호환
+    a = A(m)
+    V = lambda res: a.OnboardVerdict(to_lua(m, res))
+    check("onboard(판정): 연결 0개 + chk>0 은 checking, chk 없음(옛 서비스)·0 은 login, 연결이 있으면 chk 가 있어도 안내 없음",
+          U(V({"ok": True, "rec": {"routes": [], "chk": 2}})) == "checking" and U(V({"ok": True, "rec": {"routes": []}})) == "login" and U(V({"ok": True, "rec": {"routes": [], "chk": 0}})) == "login"
+          and V({"ok": True, "rec": {"routes": [{"id": "claude.cli", "ok": True}], "chk": 1}}) is None and U(V({"ok": True, "rec": {"routes": [{"id": "claude.cli", "why": "checking"}]}})) == "checking")
+    check("onboard(판정): checking 줄은 연결된 구독으로 세지 않고, 확인 중 수는 chk 와 줄 중 큰 쪽", a.SelLinkedCount(to_lua(m, {"routes": [{"id": "a.b", "why": "checking"}, {"id": "c.d", "ok": True}]})) == 1
+          and a.SelCheckingCount(to_lua(m, {"routes": [], "chk": 3})) == 3 and a.SelCheckingCount(to_lua(m, {"routes": [{"id": "a.b", "why": "checking"}]})) == 1 and a.SelCheckingCount(to_lua(m, {"routes": []})) == 0)
+    # 구독·모델 메뉴: 확인 중이면 `연결된 구독이 없습니다` 배너 대신 확인 중 안내 + 행의 사유 문구
+    m, be = onb_mock("onb_chk_menu", None)
+    a = A(m)
+    a.NoteSel(to_lua(m, onb_sel([ONB_ROW_CHECKING], chk=1)))
+    mod = sel_model(m)
+    check("sel(확인 중): 연결 0개 + 확인 중이면 `연결 상태를 확인하는 중입니다` 배너(로그인 안내 아님), 행 사유 문구도 확인 중", mod["banner"]["msg"] == "연결 상태를 확인하는 중입니다" and mod["banner"]["hint"] == "잠시 뒤 다시 열어 주세요"
+          and mod["rows"][0]["tip"] == "연결 상태를 확인하는 중입니다" and mod["rows"][0]["enabled"] is False, str(mod.get("banner")))
+    check("sel(확인 중): 저장본(WowAskDB.selLast)에 chk 가 정리된 값으로 남는다", m.to_py(m.g.WowAskDB)["selLast"].get("chk") == 1, str(m.to_py(m.g.WowAskDB)["selLast"]))
+    a.NoteSel(to_lua(m, onb_sel([])))
+    check("sel(확인 중): 확인 중이 끝나 연결 0개로 확정되면 기존 `연결된 구독이 없습니다` 배너", sel_model(m)["banner"]["msg"] == "연결된 구독이 없습니다")
+    m, be = onb_mock("onb_chk_en", None, 'WowAskDB = { lang = "en" }')
+    a = A(m)
+    a.NoteSel(to_lua(m, onb_sel([ONB_ROW_CHECKING], chk=1)))
+    mod = sel_model(m)
+    check("sel(확인 중, en): 영어 배너·힌트·행 사유, 한글 없음", mod["banner"]["msg"] == "Checking the connection" and mod["banner"]["hint"] == "Reopen in a moment" and mod["rows"][0]["tip"] == "Checking the connection"
+          and not [t for t in (mod["banner"]["msg"], mod["banner"]["hint"], mod["rows"][0]["tip"]) if re.search(r"[가-힣]", t)], str(mod.get("banner")))
 
     # ---- (4) 연결된 구독이 하나라도 있으면 안내 없음(고지 확인 전 구독도 연결된 것으로 센다)
     for tag, rows in (("로그인됨", [ONB_ROW_OK]), ("고지 확인 전(notice)", [ONB_ROW_NOTICE]), ("하나는 풀림, 하나는 연결", [ONB_ROW_UNLINKED, ONB_ROW_NOTICE])):
