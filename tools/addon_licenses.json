@@ -254,11 +254,11 @@
     {
       "id": "vendor-logos",
       "name": "공급사 로고",
-      "use": "모델 선택 화면의 경로 표시",
+      "use": "게임 사용량 줄·모델 선택 팝업·대시보드의 공급사 표시",
       "license": "MIT, 상표는 각 사",
       "cond": "경로 표시용, 제휴 아님",
       "src": "https://github.com/lobehub/lobe-icons",
-      "tip": "모델 선택 화면의 연결 경로 행은 Claude, OpenAI, Gemini 로고로 공급사를 알려 줍니다. 그림 파일은 lobe-icons 의 정적 SVG(MIT)이고, 각 로고는 해당 공급사의 상표이며 와스크는 그 공급사와 제휴하지 않았습니다.",
+      "tip": "게임 안 사용량 줄과 모델 선택 팝업, 대시보드의 연결 경로 행은 Claude, OpenAI, Gemini 로고로 공급사를 알려 줍니다. 그림 파일은 lobe-icons 의 정적 SVG(MIT)이고 게임용은 이를 흰 실루엣 텍스처로 바꾼 것입니다. 각 로고는 해당 공급사의 상표이며 와스크는 그 공급사와 제휴하지 않았습니다.",
       "files": [],
       "section": "공급사 로고 (Claude·OpenAI·Gemini)",
       "terms": [
