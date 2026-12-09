@@ -485,6 +485,7 @@ function A.BuildWindow()
     if type(A.PopupHide) == "function" then A.PopupHide() end   -- 메인 창이 열리면 답변 팝업은 닫는다(중복 방지, UI/Popup.lua)
     if type(A.EnsureOnScreen) == "function" then A.EnsureOnScreen(f) end   -- 엔진 클램프를 쓰지 않으므로 화면이 바뀌었으면 안으로
     A.ReapplyZ(); A.Layout(); A.RefreshSafe()
+    if type(A.BadgeCheckSeen) == "function" then A.BadgeCheckSeen() end   -- 열었을 때 최신 답이 보이면 미확인 배지 해소 (Core/Notify.lua)
   end)
   call(f, "SetScript", "OnHide", function() A.DragStop(); qpCall("CloseQuestPicker"); qpCall("CloseSelectMenu"); if U.ghost then A.SetGhost(false, true) end end)   -- 닫으면(ESC 등) 고스트도 해제
   A.Layout()

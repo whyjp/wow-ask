@@ -129,6 +129,7 @@ confirm	CheckButton	FULLSCREEN_DIALOG	22
 confirm	CheckButton	FULLSCREEN_DIALOG	22
 confirm	CheckButton	FULLSCREEN_DIALOG	22
 confirm	CheckButton	FULLSCREEN_DIALOG	22
+confirm	CheckButton	FULLSCREEN_DIALOG	22
 confirm	EditBox	DIALOG	30
 confirm	EditBox	DIALOG	31
 confirm	EditBox	FULLSCREEN_DIALOG	22
@@ -202,6 +203,7 @@ confirm	Frame	FULLSCREEN_DIALOG	22
 confirm	Frame	FULLSCREEN_DIALOG	22
 confirm	Frame	FULLSCREEN_DIALOG	22
 confirm	Frame	FULLSCREEN_DIALOG	22
+confirm	Frame	FULLSCREEN_DIALOG	23
 confirm	Frame	FULLSCREEN_DIALOG	23
 confirm	Frame	FULLSCREEN_DIALOG	23
 confirm	Frame	FULLSCREEN_DIALOG	23
@@ -392,6 +394,7 @@ picker	CheckButton	FULLSCREEN_DIALOG	22
 picker	CheckButton	FULLSCREEN_DIALOG	22
 picker	CheckButton	FULLSCREEN_DIALOG	22
 picker	CheckButton	FULLSCREEN_DIALOG	22
+picker	CheckButton	FULLSCREEN_DIALOG	22
 picker	EditBox	DIALOG	30
 picker	EditBox	DIALOG	31
 picker	EditBox	FULLSCREEN_DIALOG	22
@@ -465,6 +468,7 @@ picker	Frame	FULLSCREEN_DIALOG	22
 picker	Frame	FULLSCREEN_DIALOG	22
 picker	Frame	FULLSCREEN_DIALOG	22
 picker	Frame	FULLSCREEN_DIALOG	22
+picker	Frame	FULLSCREEN_DIALOG	23
 picker	Frame	FULLSCREEN_DIALOG	23
 picker	Frame	FULLSCREEN_DIALOG	23
 picker	Frame	FULLSCREEN_DIALOG	23
@@ -660,6 +664,7 @@ settings	CheckButton	FULLSCREEN_DIALOG	22
 settings	CheckButton	FULLSCREEN_DIALOG	22
 settings	CheckButton	FULLSCREEN_DIALOG	22
 settings	CheckButton	FULLSCREEN_DIALOG	22
+settings	CheckButton	FULLSCREEN_DIALOG	22
 settings	EditBox	DIALOG	30
 settings	EditBox	DIALOG	31
 settings	EditBox	FULLSCREEN_DIALOG	22
@@ -732,6 +737,7 @@ settings	Frame	FULLSCREEN_DIALOG	22
 settings	Frame	FULLSCREEN_DIALOG	22
 settings	Frame	FULLSCREEN_DIALOG	22
 settings	Frame	FULLSCREEN_DIALOG	22
+settings	Frame	FULLSCREEN_DIALOG	23
 settings	Frame	FULLSCREEN_DIALOG	23
 settings	Frame	FULLSCREEN_DIALOG	23
 settings	Frame	FULLSCREEN_DIALOG	23

@@ -2,7 +2,7 @@
 --   기본: 구역 목록(A.SettingsBasicSections)을 위에서 아래로 쌓는다. 지금은 '테마'(종족 색), '글꼴', '서비스 연결'(연결 상태와 설치 방법 버튼). 새 구역은 목록에 { build, refresh } 를 하나 더하면 붙는다.
 --   페르소나: 연결 구멍 U.buildPersonaTab(parent) 하나. 함수가 없으면 안내 한 줄만 보인다.
 --   연동: 갓존슨, Questie, Leatrix Maps 체크박스. 켜기/끄기는 슬래시(/wask gj|questie|leatrix on|off)와 같은 저장소·함수(A.Integrations.SetEnabled/Enabled)를 쓴다(단일 진실).
---   알림: 답변 완료 알림음(켜기/끄기, 미리 듣기)과 창을 닫았을 때 답변 팝업(켜기/끄기). 저장은 A.SetNotifySound/A.SetNotifyPopup(Core/Notify.lua) 한 곳. 팝업 크기·배율 기본으로 버튼(A.PopupResetSize, UI/Popup.lua). 게임 소리가 꺼져 있으면 안내 한 줄.
+--   알림: 답변 완료 알림음(켜기/끄기, 미리 듣기), 창을 닫았을 때 답변 팝업(켜기/끄기), 실행 아이콘 새 답변 배지(켜기/끄기). 저장은 A.SetNotifySound/A.SetNotifyPopup/A.SetNotifyBadge(Core/Notify.lua) 한 곳. 팝업 크기·배율 기본으로 버튼(A.PopupResetSize, UI/Popup.lua). 게임 소리가 꺼져 있으면 안내 한 줄.
 --   기억: UI/Memory.lua 가 본문을 채운다. 기억 탭은 이 창의 탭으로만 열린다(`/wask 설정 기억`).
 --   라이선스: UI/License.lua 가 본문(읽기 전용 목록)을 채운다. 항목은 Core/LicenseData.lua(생성 파일).
 --   정보: U.buildInfoTab(parent) (UI/InfoTab.lua). 이름, 버전, 개발자, 저장소, CurseForge. 값은 Core/Info.lua. 함수가 없거나 오류면 안내 한 줄.
@@ -424,12 +424,12 @@ local function refreshIntegrations()
 end
 
 ---------------------------------------------------------------------------
--- 알림 탭: 답변 완료 알림음(켜기/끄기 + 미리 듣기)과 창을 닫았을 때 답변 팝업(켜기/끄기). 기본은 둘 다 켬.
+-- 알림 탭: 답변 완료 알림음(켜기/끄기 + 미리 듣기), 창을 닫았을 때 답변 팝업(켜기/끄기), 실행 아이콘의 새 답변 개수 배지(켜기/끄기). 기본은 모두 켬.
 -- 게임 소리 CVar 는 읽기만 한다(몰래 바꾸지 않는다): 전체 소리가 꺼져 있거나 창이 비활성일 때 소리가 안 난다는 안내 줄을 보인다.
 ---------------------------------------------------------------------------
 local NOTE_PREVIEW_W = 110
-local NOTE_ROW1, NOTE_ROW2, NOTE_RESET, NOTE_WARN = 40, 112, 192, 272   -- 행 y: 알림음, 팝업, 팝업 크기 기본으로, 소리 안내 줄(둘)
-local NOTE_RESET_W = 210
+local NOTE_ROW1, NOTE_ROW2, NOTE_ROW3, NOTE_WARN = 40, 112, 184, 262   -- 행 y: 알림음, 팝업, 실행 아이콘 배지, 소리 안내 줄(둘)
+local NOTE_RESET_W = 150   -- 팝업 행 오른쪽 `크기·배율 기본으로` 버튼 폭(미리 듣기 버튼과 같은 자리 규칙)
 
 local function buildNotify(body)
   local t = makeText(body, FONT)
@@ -466,17 +466,25 @@ local function buildNotify(body)
   U.notifyPopupCheck = row(NOTE_ROW2, "NotifyPopupCheck", N("창을 닫았을 때 답변 팝업 표시"),
     N("질문한 뒤 와스크 창을 닫은 상태에서 답이 끝나면, 답변만 보이는 작은 창을 띄웁니다. 팝업의 `투명 모드` 버튼을 누르면 반투명이 되고 클릭이 게임으로 통과합니다."),
     function(on) A.SetNotifyPopup(on) end)
-  U.notifyPopupReset = makeButton(body, A.GName("NotifyPopupReset"), L("팝업 크기·배율 기본으로"), NOTE_RESET_W, 24)
-  call(U.notifyPopupReset, "SetPoint", "TOPLEFT", body, "TOPLEFT", 40, -NOTE_RESET)
+  U.notifyPopupReset = makeButton(body, A.GName("NotifyPopupReset"), L("크기·배율 기본으로"), NOTE_RESET_W, 24)
+  call(U.notifyPopupReset, "SetPoint", "TOPLEFT", body, "TOPLEFT", PW - 12 - NOTE_RESET_W, -(NOTE_ROW2 - 1))
   call(U.notifyPopupReset, "SetScript", "OnClick", function()
     if type(A.PopupResetSize) == "function" then A.PopupResetSize() end
     A.RefreshSettings()
   end)
-  local rd = makeText(body, FONT_SMALL, "dim")
-  call(rd, "SetPoint", "TOPLEFT", body, "TOPLEFT", 40, -(NOTE_RESET + 30))
-  call(rd, "SetWidth", PW - 52)
-  call(rd, "SetWordWrap", true)
-  call(rd, "SetText", L("팝업 크기는 오른쪽 아래 손잡이를 끌어, 배율은 제목 줄의 배율 버튼으로 바꿉니다. 이 버튼은 바꾼 크기와 배율을 지우고 기본(폭 480, 100%, 높이는 내용에 맞춤)으로 되돌립니다."))
+  call(U.notifyPopupReset, "SetScript", "OnEnter", function(self)
+    local tt = A.G("GameTooltip")
+    if tt then
+      call(tt, "SetOwner", self, "ANCHOR_BOTTOM")
+      call(tt, "SetText", L("팝업 크기·배율 기본으로"))
+      call(tt, "AddLine", L("팝업 크기는 오른쪽 아래 손잡이를 끌어, 배율은 제목 줄의 배율 버튼으로 바꿉니다. 이 버튼은 바꾼 크기와 배율을 지우고 기본(폭 480, 100%, 높이는 내용에 맞춤)으로 되돌립니다."), 0.5, 0.8, 1, true)
+      call(tt, "Show")
+    end
+  end)
+  call(U.notifyPopupReset, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
+  U.notifyBadgeCheck = row(NOTE_ROW3, "NotifyBadgeCheck", N("실행 아이콘에 새 답변 개수 표시"),
+    N("보지 못한 새 답이 있으면 실행 아이콘 오른쪽 위에 +숫자를 붙입니다. 창을 닫았거나, 창이 열려 있어도 위로 스크롤해 새 답이 안 보일 때 셉니다. 새 답이 보이는 위치가 되면 사라집니다. 오류나 취소로 끝난 질문은 세지 않습니다."),
+    function(on) A.SetNotifyBadge(on) end)
   U.notifyMuted = makeText(body, FONT_SMALL, "warn")
   call(U.notifyMuted, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -NOTE_WARN)
   call(U.notifyMuted, "SetWidth", PW - 24)
@@ -492,6 +500,7 @@ local function refreshNotify()
   if not U.notifySoundCheck then return end
   call(U.notifySoundCheck, "SetChecked", A.NotifySoundOn())
   call(U.notifyPopupCheck, "SetChecked", A.NotifyPopupOn())
+  call(U.notifyBadgeCheck, "SetChecked", A.NotifyBadgeOn())
   local muted, bg = A.SoundAllOff(), A.SoundBackgroundOff()
   call(U.notifyMuted, "SetText", muted and L("게임 소리가 꺼져 있어 알림음이 들리지 않습니다(Sound_EnableAllSound=0). 게임 옵션의 소리 설정에서 켜세요.") or "")
   call(U.notifyBg, "SetText", (bg and not muted) and L("게임 창이 활성 상태가 아니면(다른 창을 보고 있으면) 소리가 나지 않습니다(Sound_EnableSoundWhenGameIsInBackground=0). 게임 옵션의 소리 설정에서 배경 소리 재생을 켜면 들립니다.") or "")
@@ -609,7 +618,10 @@ function A.BuildSettings()
     A.SelectSettingsTab("basic")   -- 닫았다 열면 기본 탭(ToggleSettings 가 탭을 지정하면 바로 뒤에 그 탭으로 옮긴다)
     A.ReapplyZ()
   end)
-  call(p, "SetScript", "OnHide", function() show(U.memShield, false) end)
+  call(p, "SetScript", "OnHide", function()
+    show(U.memShield, false)
+    if type(A.BadgeCheckSeen) == "function" then A.BadgeCheckSeen() end   -- 설정 창이 가렸던 대화가 다시 보임 (Core/Notify.lua)
+  end)
   local usf = A.G("UISpecialFrames")
   if type(usf) == "table" then pcall(table.insert, usf, A.GName("SettingsPanel")) end   -- ESC 로 닫힘
   U.setW = PW
