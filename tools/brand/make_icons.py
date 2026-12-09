@@ -2,6 +2,7 @@
 
 사용: python -X utf8 tools/brand/make_icons.py
 - SVG 는 표준 라이브러리만으로 쓴다(항상 생성).
+- 실행 아이콘 배지 원(dev/WowAsk/Media/wask-badge.tga, 32x32 흰 원 + 알파)도 표준 라이브러리만으로 쓴다(항상 생성). 게임에서 SetVertexColor 로 붉게 칠한다.
 - PNG/TGA/ICO 는 Pillow 가 있을 때만 만든다(4배 슈퍼샘플링 후 축소).
 출력: docs/brand/*.svg, docs/brand/*.png, dev/WowAsk/Media/*.tga, docs/brand/wask.ico(16~256 의 7크기, PNG 내장),
       tools/wowf_ask/dashboard/wask-icon.svg, wask-icon-horde.svg, wask.ico (대시보드 정적 서빙용 사본. wheel 에 실려 `wask install` 의 바로가기 아이콘 원본이 된다),
@@ -243,6 +244,25 @@ def write_tga(img, path):
     Path(path).write_bytes(bytes(out))
 
 
+BADGE_PX, BADGE_R = 32, 15   # 배지 원 텍스처: 한 변, 반지름(가장자리 1px 여백)
+
+
+def badge_tga_bytes():
+    """실행 아이콘 배지용 흰 원(알파 가장자리 4x4 슈퍼샘플링) 32비트 비압축 TGA 바이트. 표준 라이브러리만 쓰고 결과는 항상 같다."""
+    n = BADGE_PX
+    out = bytearray(struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, n, n, 32, 0x08))
+    for y in range(n):   # 하단 원점
+        for x in range(n):
+            cov = 0
+            for sy in range(4):
+                for sx in range(4):
+                    px, py = x + (sx + 0.5) / 4 - n / 2, y + (sy + 0.5) / 4 - n / 2
+                    if px * px + py * py <= BADGE_R * BADGE_R:
+                        cov += 1
+            out += bytes((255, 255, 255, round(255 * cov / 16)))
+    return bytes(out)
+
+
 ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 
@@ -282,6 +302,9 @@ def main():
     shutil.copyfile(BRAND / "wask-icon.svg", SITE_BRAND / "wask-icon.svg")
     shutil.copyfile(BRAND / "wask-icon-horde.svg", SITE_BRAND / "wask-icon-horde.svg")
     print("svg: ok")
+    MEDIA.mkdir(parents=True, exist_ok=True)
+    (MEDIA / "wask-badge.tga").write_bytes(badge_tga_bytes())
+    print("badge tga: ok")
     try:
         from PIL import Image, ImageDraw
     except ImportError:

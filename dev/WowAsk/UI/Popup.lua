@@ -150,7 +150,11 @@ local function buildTitleBar(f)
   P.closeX = makeFrame("Button", A.GName("PopupCloseX"), bar, { "UIPanelCloseButton" }, "popup", 21)
   call(P.closeX, "SetSize", 26, 26)
   call(P.closeX, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -1, -1)
-  call(P.closeX, "SetScript", "OnClick", function() A.PopupHide() end)
+  call(P.closeX, "SetScript", "OnClick", function()
+    local msg = P.msg
+    A.PopupHide()
+    if type(A.BadgeSeenMsg) == "function" then A.BadgeSeenMsg(msg) end   -- 사용자가 닫았다: 팝업이 보인 그 답은 확인 (Core/Notify.lua)
+  end)
   -- 제목 줄 버튼은 투명 모드에서도 마우스가 켜져 있어 같은 버튼으로 해제한다
   P.ghostBtn = makeButton(bar, A.GName("PopupGhostButton"), L("투명 모드"), 84, 22, "popup", 21)
   call(P.ghostBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -30, -4)

@@ -23,6 +23,7 @@ GitHub 저장소 설명 문구 초안(제안만, 실제 변경은 하지 않았�
 | `wask-logo.svg`, `wask-logo.png` | 가로 워드마크: 아이콘 + `Wask`(글자는 직접 그린 path, 글꼴 의존 없음) |
 | `wask-icon-512.png` | 래스터 마스터 |
 | `../../dev/WowAsk/Media/wask-icon.tga` (64x64), `wask-icon-128.tga` | 게임 텍스처(32비트 비압축 TGA, 알파, 하단 원점) |
+| `../../dev/WowAsk/Media/wask-badge.tga` (32x32) | 실행 아이콘 미확인 답변 배지의 흰 원(32비트 비압축 TGA, 알파 가장자리). 게임에서 `SetVertexColor` 로 붉게 칠한다. 색 없는 도형이라 진영·종족 변형이 없다. `make_icons.py` 의 `badge_tga_bytes()`(표준 라이브러리만) 가 만든다 |
 | `wask-icon-horde.svg` | 호드 변형 마스터(같은 도형, 색만 다름. 아래 "호드 변형") |
 | `../../tools/wowf_ask/dashboard/wask-icon.svg`, `wask-icon-horde.svg` | 대시보드 파비콘/헤더(마스터 사본, 진영 색에 따라 바뀜) |
 

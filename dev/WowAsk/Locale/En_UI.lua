@@ -80,6 +80,7 @@ E["launcher 폴백(StartMoving)"] = "launcher fallback(StartMoving)"
 E["와스크 Wow Ask (/wask)"] = "Wask Wow Ask (/wask)"
 E["클릭: 투명 모드 해제"] = "Click: turn off transparent mode"
 E["오른쪽 클릭: 투명 모드 (반투명, 클릭 통과)"] = "Right-click: transparent mode (see-through, click-through)"
+E["새 답변 %s개"] = "New answers: %s"
 
 -- UI/Refs.lua: 참조 버튼, 툴팁, 퀘스트 상태, 지도 바로가기
 E["착용 중"] = "Equipped"

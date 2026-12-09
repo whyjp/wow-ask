@@ -96,6 +96,7 @@ function A.ScrollTo(v)
   call(U.scroll, "SetVerticalScroll", v)
   A.UpdateScrollBar()
   if v >= (U.maxScroll or 0) - 4 then show(U.newBtn, false) end
+  if type(A.BadgeCheckSeen) == "function" then A.BadgeCheckSeen() end   -- 맨 아래가 보이면 실행 아이콘의 미확인 답 배지 해소 (Core/Notify.lua)
 end
 
 function A.ScrollBy(d) A.ScrollTo((U.scrollPos or 0) + d) end

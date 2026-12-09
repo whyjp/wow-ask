@@ -531,7 +531,7 @@
  "window.60": "Copy the name, version, developer (email), and the GitHub and CurseForge addresses from read-only boxes, and read the data notice. Links cannot be opened inside the game, so you copy them and paste them into a browser.",
  "window.61": "Section 9",
  "window.62": "Alerts (알림)",
- "window.63": "Turn on or off the sound that plays when an answer is done, and the small popup that shows only the answer when you asked a question and then closed the Wask window. You can preview the sound, and a one-line hint appears if the game sound is off. Turn on the popup's transparent mode with the button in its title bar.",
+ "window.63": "Turn on or off the sound that plays when an answer is done, the small popup that shows only the answer when you asked a question and then closed the Wask window, and the +number on the launcher icon that counts answers you have not seen yet. You can preview the sound, and a one-line hint appears if the game sound is off. Turn on the popup's transparent mode with the button in its title bar.",
  "window.64": "This section",
  "window.65": "The Basic tab of the settings window. The settings tabs are on one row with the Basic tab selected. Of the theme and race color buttons (auto, common Alliance, Human, Dwarf, Night Elf, Gnome, Skyborn), the common Alliance one is selected, and of the font buttons (common game font, Wask font), the Wask font is selected.",
  "window.66": "<b>Settings &gt; Basic tab.</b> The tabs are in the top row, and the current tab is marked with brackets and an underline, like <code>[기본]</code>. The upper part is Theme / Race color and the lower part is Font. The value you chose is shown on the <code>지금: …</code> (now: …) line.",
