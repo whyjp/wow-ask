@@ -5252,7 +5252,7 @@ def sc_threads_limits():
           and all(tga_ok(os.path.join(ADDON, "Media", n), w) for n, w in (("wask-icon.tga", 64), ("wask-icon-128.tga", 128))))
     check("brand: 텍스처 경로 상수 A.BRAND_ICON", U(A(m).BRAND_ICON) == BRAND_TEX)
     u_ = A(m).ui
-    check("brand: 제목 줄 원형 로고의 브랜드 아이콘 44px(방패 말풍선은 마스크 없이 원 안에) + 제목은 로고 오른쪽", u_.logo is not None and u_.logo._w == 44 and u_.logo._h == 44
+    check("brand: 제목 줄 원형 로고의 브랜드 아이콘 50px(원형 마스크로 잘라 원에 꽉 차게) + 제목은 로고 오른쪽", u_.logo is not None and u_.logo._w == 50 and u_.logo._h == 50
           and U(u_.logo._texture) == BRAND_TEX and text(u_.title) == "와스크" and u_.title._points[4] == A(m).TITLE_X)
     check("brand: 런처 아이콘 텍스처", u_.launcher.waIcon is not None and U(u_.launcher.waIcon._texture) == BRAND_TEX)
     check("brand: 슬래시 /wask, /wfa 유지 + /와스크", U(m.g.SLASH_WOWASK2) == "/wask" and U(m.g.SLASH_WOWASK3) == "/wfa"
@@ -7127,7 +7127,7 @@ def sc_race_theme():
 
     check("race_theme: Human 창 - 제목 글자·제목 줄 선·본인 말풍선 테두리·크기 손잡이 = 강조색, 창 테두리는 진영 기본",
           rgbh(u.title._tc) == pj["accent"] and rgbh(u.titleLine._vc) == pj["accent"] and u.titleLine._shown is not False and rgbh(users[0].frame._bdborder) == pj["accent"]
-          and rgbh(u.frame._bdborder) == pj["border"] and rgbh(u.grip._bdcolor) == pj["accent"], str((rgbh(u.title._tc), rgbh(users[0].frame._bdborder))))
+          and rgbh(u.frame._bdborder) == pj["border"] and rgbh(u.grip.waGripTex._vc) == pj["accent"], str((rgbh(u.title._tc), rgbh(users[0].frame._bdborder))))
     t0 = tinted(u.send)
     check("race_theme: 버튼 틴트(흑백 + 버튼 색), 눌림은 아래 색, 라벨 글자색 밝은 금색",
           t0[0] is True and [round(x, 3) for x in (t0[1] or [])[:3]] == [round(min(1, int(pj["btnHi"][i:i + 2], 16) / 255 * 2), 3) for i in (1, 3, 5)]
@@ -8333,6 +8333,47 @@ def logo_box(t):
     return (x - t._w / 2, -y - t._h / 2, x + t._w / 2, -y + t._h / 2)
 
 
+def tree_max_level(fr):
+    """프레임과 모든 하위 프레임의 최대 frame level."""
+    best = fr.GetFrameLevel(fr)
+    for c in lua_list(fr._children):
+        best = max(best, tree_max_level(c))
+    return best
+
+
+def sc_grip_close():
+    print("[grip_close] 크기 조절 손잡이 그림(채팅 창 크기 조절 그림, 색은 grip 토큰), 그림이 없을 때의 폴백, 설정 닫기 버튼이 모든 탭에서 본문 위젯 위")
+    m = new_mock("grip_close", Backend())
+    boot(m)
+    m.slash("")
+    a, u = A(m), A(m).ui
+    GRIP_UP = "Interface" + chr(92) + "ChatFrame" + chr(92) + "UI-ChatIM-SizeGrabber-Up"
+    g = u.grip
+    check("grip_close: 메인 창 손잡이 = 내장 크기 조절 그림 텍스처 + 누름·올림 그림, 색 판(backdrop)은 없다",
+          g is not None and g.waGripTex is not None and U(g.waGripTex._texture) == GRIP_UP and (g.waGripTex._shown is not False)
+          and U(g._pushedPath).endswith("SizeGrabber-Down") and U(g._highlightPath).endswith("SizeGrabber-Highlight") and g._backdrop is None, str((g.waGripTex is not None and U(g.waGripTex._texture), U(g._pushedPath), U(g._highlightPath), g._backdrop)))
+    check("grip_close: 그림 색 = grip 토큰(테마), 크기·위치 16x16 오른쪽 아래 그대로", tuple(round(g.waGripTex._vc[i], 2) for i in (1, 2, 3)) == tuple(round(u.kit.C["grip"][i], 2) for i in (1, 2, 3)) and (g._w, g._h) == (16, 16), "")
+    m.slash("")
+    # 설정 닫기 버튼: 모든 탭에서 그 탭 본문의 어떤 자식보다 위
+    a.ToggleSettings("basic")
+    cl = u.setClose
+    lv = cl.GetFrameLevel(cl)
+    check("grip_close: 닫기 버튼 층 = overlay + SETTINGS_CLOSE_OFFSET", lv == a.Z.overlay.level + a.SETTINGS_CLOSE_OFFSET, str(lv))
+    for tab in lua_list(u.setTabs):
+        a.SelectSettingsTab(tab.id)
+        body_max = tree_max_level(tab.body)
+        check(f"grip_close: 탭 {U(tab.id)} - 닫기 버튼이 본문 하위 프레임 전부보다 위(눌림)", lv >= body_max and cl._shown is not False, str((lv, body_max)))
+    u.setClose._scripts.OnClick(u.setClose)
+    check("grip_close: 닫기 버튼 클릭 -> 설정 창 닫힘", u.settings._shown is False)
+    # 그림이 없는 클라이언트: 예전 색 판으로 손잡이가 남는다
+    m2 = new_mock("grip_close_notex", Backend())
+    boot(m2)
+    m2.lua.execute(L('MOCK.missingTextures["Interface' + chr(92) * 2 + 'ChatFrame' + chr(92) * 2 + 'UI-ChatIM-SizeGrabber-Up"] = true'))
+    m2.slash("")
+    u2 = A(m2).ui
+    check("grip_close(폴백): 그림을 못 읽으면 색 판 손잡이(backdrop 색 = grip)로 남는다", u2.grip.waGripTex is None and u2.grip._backdrop is not None, "")
+
+
 def sc_logo():
     print("[logo] 제목 줄 원형 로고(메달리온): 왼쪽 위 모서리에 걸침, 내장 원형 마스크, 겹침 없음, 폴백, 테마, 투명 모드, 층, 크기 단계")
     m = new_mock("logo", Backend())
@@ -8343,17 +8384,22 @@ def sc_logo():
     f = u.frame
     ring, field, icon = logo_parts(u)
     D, OUT, RING, ICON = a.LOGO_D, a.LOGO_OUT, a.LOGO_RING, a.LOGO_ICON
-    check("logo: 상수 = 지름 60, 밖으로 14, 테두리 3, 아이콘 44, 제목 x = 54", (D, OUT, RING, ICON, a.TITLE_X) == (60, 14, 3, 44, 54), str((D, OUT, RING, ICON, a.TITLE_X)))
-    check("logo: 세 조각(금색 테두리 원 60, 바탕 원 54, 브랜드 아이콘 44)이 모두 있다", ring is not None and field is not None and icon is not None
-          and (ring._w, field._w, icon._w) == (60, 54, 44) and (ring._h, field._h, icon._h) == (60, 54, 44), str([(t._w, t._h) if t is not None else None for t in logo_parts(u)]))
-    check("logo: 모두 제목 줄(header 층)의 ARTWORK 텍스처, 그리는 순서 테두리 < 바탕 < 아이콘(하위 1, 2, 3)",
-          all(m.g.rawequal(t._parent, u.titleBar) and U(t._layer) == "ARTWORK" for t in (ring, field, icon)) and U(u.titleBar.waZ.layer) == "header"
-          and [t._sub for t in (ring, field, icon)] == [1, 2, 3], str([(U(t._layer), t._sub) for t in (ring, field, icon)]))
+    check("logo: 상수 = 지름 60, 밖으로 14, 테두리 5, 아이콘 44, 제목 x = 54", (D, OUT, RING, ICON, a.TITLE_X) == (60, 14, 5, 44, 54), str((D, OUT, RING, ICON, a.TITLE_X)))
+    check("logo: 조각(금색 테두리 원 60, 바탕 원 50, 마스크 걸린 브랜드 아이콘 50)이 모두 있다", ring is not None and field is not None and icon is not None
+          and (ring._w, field._w, icon._w) == (60, 50, 50) and (ring._h, field._h, icon._h) == (60, 50, 50), str([(t._w, t._h) if t is not None else None for t in logo_parts(u)]))
+    discs = lua_list(u.logoDiscs)
+    check("logo: 원판 넷(바깥 테두리 60, 어두운 홈 55, 안쪽 선 53, 바탕 50), 첫째가 테두리 원·마지막이 바탕 원", len(discs) == 4 and [d._w for d in discs] == [60, 55, 53, 50]
+          and m.g.rawequal(discs[0], ring) and m.g.rawequal(discs[3], field), str([d._w for d in discs]))
+    line = u.titleLine
+    check("logo: 모두 제목 줄(header 층)의 OVERLAY 텍스처, 그리는 순서 원판 넷 < 아이콘(하위 1~5), 제목 줄 밑줄(OVERLAY 하위 0)보다 모두 위",
+          all(m.g.rawequal(t._parent, u.titleBar) and U(t._layer) == "OVERLAY" for t in discs + [icon]) and U(u.titleBar.waZ.layer) == "header"
+          and [t._sub for t in discs + [icon]] == [1, 2, 3, 4, 5] and U(line._layer) == "OVERLAY" and (line._sub or 0) < 1 and m.g.rawequal(line._parent, u.titleBar),
+          str([(U(t._layer), t._sub) for t in discs + [icon]]) + str((U(line._layer), line._sub)))
     check("logo: 세 조각 모두 창 왼쪽 위 모서리(TOPLEFT)에서 같은 중심(16, -16)", all(U(t._points[1]) == "CENTER" and m.g.rawequal(t._points[2], f) and U(t._points[3]) == "TOPLEFT"
           and t._points[4] == D / 2 - OUT and t._points[5] == -(D / 2 - OUT) for t in (ring, field, icon)), str([tuple(t._points.values()) for t in (ring, field, icon)][:1]))
     box = logo_box(ring)
     check("logo: 테두리 원이 창 왼쪽·위 가장자리 밖으로 14 나온다(걸침) + 창 안으로 46 까지 들어온다", box == (-14, -14, 46, 46) and box[0] < 0 and box[1] < 0 and box[2] > 0 and box[3] > 0, str(box))
-    check("logo: 바탕 원·아이콘은 테두리 원 안(같은 중심, 테두리 3px)", logo_box(field) == (-11, -11, 43, 43) and logo_box(icon) == (-6, -6, 38, 38), str((logo_box(field), logo_box(icon))))
+    check("logo: 바탕 원·아이콘은 테두리 원 안(같은 중심, 테두리 3px)", logo_box(field) == (-9, -9, 41, 41) and logo_box(icon) == (-9, -9, 41, 41), str((logo_box(field), logo_box(icon))))
     check("logo: 아이콘 텍스처 = BRAND_ICON, 테두리·바탕은 흰 판(WHITE8X8)", U(icon._texture) == BRAND_TEX and U(ring._texture) == "Interface\\Buttons\\WHITE8X8" and U(field._texture) == "Interface\\Buttons\\WHITE8X8")
     # 원형 마스크: 테두리 원과 바탕 원에만, 조각마다 마스크 하나(크기가 달라 공유하지 않는다), 내장 마스크 그림, 아이콘은 마스크 없음
     rm, fm = (ring._masks, field._masks)
@@ -8361,7 +8407,8 @@ def sc_logo():
     check("logo: 마스크 그림 = 내장 Interface\\CharacterFrame\\TempPortraitAlphaMask(새 그림 파일 없음), 각자 자기 원판에 SetAllPoints",
           U(a.LOGO_MASK) == "Interface\\CharacterFrame\\TempPortraitAlphaMask" and U(rm[1]._texture) == U(a.LOGO_MASK) and U(fm[1]._texture) == U(a.LOGO_MASK)
           and m.g.rawequal(rm[1]._allPoints, ring) and m.g.rawequal(fm[1]._allPoints, field))
-    check("logo: 아이콘에는 마스크를 걸지 않는다(방패 말풍선의 모서리·꼬리가 잘리지 않게)", icon._masks is None)
+    check("logo: 아이콘도 같은 원형 마스크로 잘라 원에 꽉 차게 보인다(말풍선 안쪽만, 모서리·꼬리는 원 밖)", icon._masks is not None and len(lua_list(icon._masks)) == 1 and U(icon._masks[1]._texture) == U(a.LOGO_MASK) and m.g.rawequal(icon._masks[1]._allPoints, icon)
+          and not m.g.rawequal(icon._masks[1], rm[1]) and not m.g.rawequal(icon._masks[1], fm[1]))
     # 겹침 없음: 제목, 부제, 캐릭터 줄, 대화 목록, 접기 탭, 제목 줄 버튼은 로고 상자 밖
     ob = logo_box(ring)
     check("logo: 제목 글은 로고 오른쪽 끝(46) 오른쪽 8px 에서 시작", u.title._points[4] == 54 and u.title._points[4] - ob[2] == 8 and m.g.rawequal(u.subtitle._points[2], u.title))
@@ -8410,8 +8457,8 @@ def sc_logo():
         a.SetScaleStep(sid)
         pts = [tuple(t._points.values()) for t in (ring, field, icon)]
         check(f"logo: 크기 단계 {sid} -> 앵커·크기 그대로(프레임 단위), 부모 제목 줄이 창과 같은 유효 스케일",
-              len(pts) == 3 and all(p[0] == "CENTER" or True for p in pts) and [(t._w, t._h) for t in (ring, field, icon)] == [(60, 60), (54, 54), (44, 44)]
-              and [logo_box(t) for t in (ring, field, icon)] == [(-14, -14, 46, 46), (-11, -11, 43, 43), (-6, -6, 38, 38)]
+              len(pts) == 3 and all(p[0] == "CENTER" or True for p in pts) and [(t._w, t._h) for t in (ring, field, icon)] == [(60, 60), (50, 50), (50, 50)]
+              and [logo_box(t) for t in (ring, field, icon)] == [(-14, -14, 46, 46), (-9, -9, 41, 41), (-9, -9, 41, 41)]
               and near(u.titleBar.GetEffectiveScale(u.titleBar), f.GetEffectiveScale(f)) and all(t._shown is not False for t in (ring, field, icon)))
     check("logo: 정식·dev 이름 변형 모두 같은 제목 위치(dev 는 '와스크 (dev)')", text(u.title) in ("와스크", "와스크 (dev)") and u.title._points[4] == 54, text(u.title))
     common("logo", m)
@@ -12583,7 +12630,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("logo", sc_logo), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("popup_size", sc_popup_size), ("notify_settings", sc_notify_settings), ("badge", sc_badge), ("badge_dual", sc_badge_dual), ("onboard", sc_onboard), ("vendor_icon", sc_vendor_icon)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("logo", sc_logo), ("grip_close", sc_grip_close), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("popup_size", sc_popup_size), ("notify_settings", sc_notify_settings), ("badge", sc_badge), ("badge_dual", sc_badge_dual), ("onboard", sc_onboard), ("vendor_icon", sc_vendor_icon)]
 
 
 def main():

@@ -24,9 +24,9 @@ local FONT, FONT_TITLE, FONT_SMALL = 16, 18, 13
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- 브랜드 아이콘 텍스처(경로 상수는 이 한 곳, 확장자 없음). 64x64 wask-icon.tga, 큰 것은 wask-icon-128.tga
 A.BRAND_ICON = A.ADDON_PATH .. "Media\\wask-icon"
--- 제목 줄 원형 로고(메달리온): 창 왼쪽 위 모서리에 걸친다. 바깥 지름, 창 가장자리 밖으로 나오는 길이(왼쪽·위 같음), 금색 테두리 두께, 안쪽 아이콘 지름.
+-- 제목 줄 원형 로고(메달리온): 창 왼쪽 위 모서리에 걸친다. 바깥 지름, 창 가장자리 밖으로 나오는 길이(왼쪽·위 같음), 원판 테두리 전체 두께(금색 바깥 테두리 + 홈 + 안쪽 선), 아이콘이 작게 남을 때의 지름.
 -- 제목·캐릭터 줄은 로고 오른쪽 끝(LOGO_D - LOGO_OUT)에서 8px 띄워 시작한다(A.TITLE_X). 원은 게임 내장 원형 마스크로 만든다(새 그림 파일 없음).
-A.LOGO_D, A.LOGO_OUT, A.LOGO_RING, A.LOGO_ICON = 60, 14, 3, 44
+A.LOGO_D, A.LOGO_OUT, A.LOGO_RING, A.LOGO_ICON = 60, 14, 5, 44
 A.TITLE_X = A.LOGO_D - A.LOGO_OUT + 8
 A.LOGO_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local HEADER_H = 64
@@ -325,6 +325,31 @@ local function setLocked(eb, s)
   call(eb, "SetCursorPosition", 0)
 end
 
+-- 크기 조절 손잡이 그림: 게임 내장 채팅 창 크기 조절 그림(대각선 줄 세 개)을 쓴다. 이 클라이언트의 다른 애드온이 같은 그림을 쓰는 것을 확인했다
+-- [관찰: GodJohnsonGoldBorder/QuestTrackerSettings248.lua]. 누름·마우스 올림 그림도 같은 폴더의 내장 그림. 색은 테마 토큰 grip 이라 종족색을 따른다.
+-- 그림을 못 읽으면 예전의 색 판(backdrop)으로 돌아가 손잡이가 사라지지 않는다. 반환: 그림을 썼는가
+local GRIP_UP = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up"
+local GRIP_DOWN = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down"
+local GRIP_HI = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight"
+local function gripArt(btn)
+  local ok, tex = call(btn, "CreateTexture", nil, "ARTWORK")
+  if ok and tex then
+    call(tex, "SetAllPoints", btn)
+    local okt, res = call(tex, "SetTexture", GRIP_UP)
+    if okt and res ~= false then
+      skin(tex, function(o) local c = C.grip; if c then call(o, "SetVertexColor", c[1], c[2], c[3], 1) end end)
+      call(btn, "SetPushedTexture", GRIP_DOWN)
+      call(btn, "SetHighlightTexture", GRIP_HI)
+      btn.waGripTex = tex
+      return true
+    end
+    call(tex, "Hide")
+  end
+  call(btn, "SetBackdrop", { bgFile = WHITE })
+  skinBg(btn, "grip")
+  return false
+end
+
 -- 다른 UI 파일이 가져다 쓰는 공용 도구와 상수
 U.kit = {
   call = call,
@@ -346,6 +371,7 @@ U.kit = {
   dot = dot,
   setBtnText = setBtnText,
   lockEdit = lockEdit,
+  gripArt = gripArt,
   setLocked = setLocked,
   FONT = FONT,
   FONT_TITLE = FONT_TITLE,

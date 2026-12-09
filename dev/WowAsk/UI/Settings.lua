@@ -21,6 +21,7 @@ local PW = 540                  -- 창 폭
 local TAB_TOP, TAB_BTN_W, TAB_BTN_H, TAB_GAP = 6, 70, 24, 4
 local TAB_H = 36                -- 탭 줄이 차지하는 높이(본문은 이 아래). 선택 표시 줄(3px)이 버튼 바로 아래에 들어간다
 local FOOT_H = 36               -- 본문 맨 아래 닫기 버튼 줄
+A.SETTINGS_CLOSE_OFFSET = 4    -- 닫기 버튼의 층 offset(overlay 기준). 본문 위젯의 깊이(+1~+3)보다 크고 그 위의 팝업(확인·시작 안내)보다는 아래다
 local SET_ROW_H = 62            -- 연동 행: 이름 줄 + 설명 최대 2줄(y-26 부터 32px)
 local SET_TOP = 78              -- 안내문 2줄(약 28px) 아래 첫 행 시작(실제 높이가 더 크면 동적으로 내린다)
 local THEME_COLS, THEME_BTN_W = 4, 120   -- 종족 색 선택 버튼 격자(4열)
@@ -638,7 +639,8 @@ function A.BuildSettings()
   U.setTabMark = makeFrame("Frame", nil, p, { "BackdropTemplate" })   -- 선택한 탭 아래 강조색 줄
   call(U.setTabMark, "SetSize", TAB_BTN_W, 3)
   backdrop(U.setTabMark, "accent", "accent")
-  U.setClose = makeButton(p, A.GName("SettingsClose"), L("닫기"), 70, 24)
+  -- 닫기 버튼은 탭 본문의 어떤 자식(층 +2 이상)보다도 위에 둔다: 본문 위젯이 닫기 줄 자리를 덮어도 눌리게(탭마다 위젯이 달라 같은 층이면 가려질 수 있다)
+  U.setClose = makeButton(p, A.GName("SettingsClose"), L("닫기"), 70, 24, "overlay", A.SETTINGS_CLOSE_OFFSET)
   call(U.setClose, "SetPoint", "BOTTOMRIGHT", p, "BOTTOMRIGHT", -12, 10)
   call(U.setClose, "SetScript", "OnClick", function() call(U.settings, "Hide") end)
   call(p, "SetPoint", "TOPRIGHT", U.frame, "TOPRIGHT", -PAD, -HEADER_H)

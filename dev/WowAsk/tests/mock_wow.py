@@ -297,6 +297,8 @@ function F:GetFontString()
 end
 function F:GetNormalTexture() return self._tx and self._tx.normal end
 function F:GetPushedTexture() return self._tx and self._tx.pushed end
+function F:SetPushedTexture(path) self._pushedPath = path end
+function F:SetHighlightTexture(path) self._highlightPath = path end
 function F:GetDisabledTexture() return self._tx and self._tx.disabled end
 function F:Enable() self._enabled = true end
 function F:RegisterForClicks(...) self._clicks = { ... } end
@@ -375,7 +377,7 @@ local ALLOWED = {
             "SetHyperlinksEnabled","GetEffectiveScale","GetTop","SetToplevel","Raise","GetLeft","GetBottom","SetScale","GetScale","IsClampedToScreen","GetClampRectInsets","GetName","GetObjectType" },
   ScrollFrame = { "SetScrollChild","SetVerticalScroll","GetVerticalScroll" },
   GameTooltip = { "SetOwner","ClearLines","SetHyperlink" },
-  Button = { "Enable","Disable","IsEnabled","SetText","GetText","Click","RegisterForClicks","GetNormalTexture","GetPushedTexture","GetDisabledTexture","GetFontString","SetMotionScriptsWhileDisabled" },
+  Button = { "Enable","Disable","IsEnabled","SetText","GetText","Click","RegisterForClicks","GetNormalTexture","GetPushedTexture","SetPushedTexture","SetHighlightTexture","GetDisabledTexture","GetFontString","SetMotionScriptsWhileDisabled" },
   EditBox = { "SetText","GetText","SetAutoFocus","SetMaxLetters","SetFont","SetFontObject","ClearFocus","SetFocus","Enable","Disable","HighlightText","SetCursorPosition","GetCursorPosition","GetUTF8CursorPosition" },
   CheckButton = { "SetChecked","GetChecked","Click","Enable","Disable" },
 }

@@ -269,9 +269,9 @@ local function restorePos(f, parent)
 end
 
 -- 원판 하나: 흰 원판에 게임 내장 원형 마스크(CreateMaskTexture + AddMaskTexture)를 걸고 테마 색을 칠한다.
--- 마스크 API 가 없거나 마스크 그림을 못 읽으면 네모 판이 되므로 숨기고 nil 을 돌려준다(아이콘만 남는다). sub = ARTWORK 안의 그리는 순서
+-- 마스크 API 가 없거나 마스크 그림을 못 읽으면 네모 판이 되므로 숨기고 nil 을 돌려준다(아이콘만 남는다). sub = OVERLAY 안의 그리는 순서
 local function logoDisc(parent, anchor, sub, d, token)
-  local ok, tex = call(parent, "CreateTexture", nil, "ARTWORK", nil, sub)
+  local ok, tex = call(parent, "CreateTexture", nil, "OVERLAY", nil, sub)
   if not (ok and tex) then return nil end
   call(tex, "SetSize", d, d)
   call(tex, "SetPoint", "CENTER", anchor, "TOPLEFT", A.LOGO_D / 2 - A.LOGO_OUT, -(A.LOGO_D / 2 - A.LOGO_OUT))
@@ -288,20 +288,49 @@ local function logoDisc(parent, anchor, sub, d, token)
   return tex
 end
 
--- 제목 줄 왼쪽 위 원형 로고(메달리온): 금색 테두리 원 > 어두운 바탕 원 > 브랜드 아이콘(방패 말풍선은 모서리와 꼬리가 원 밖으로 나가므로 마스크를 걸지 않는다).
--- 창 왼쪽 위 모서리에 걸쳐 일부가 창 밖으로 나온다. 텍스처가 없으면 전체(테두리 포함)를 숨긴다. 마우스를 받는 프레임이 없어 제목 줄 이동에 영향이 없다.
--- 전부 제목 줄 텍스처(header 층)라 새 층이나 프레임이 없다. U.logo = 아이콘, U.logoRing / U.logoField = 두 원판(마스크를 쓸 수 없으면 nil)
+-- 제목 줄 왼쪽 위 원형 로고(메달리온): 동전처럼 겹친 원판 넷(금색 바깥 테두리 > 어두운 홈 > 어두운 금색 안쪽 선 > 바탕) 위에 브랜드 아이콘.
+-- 아이콘도 같은 원형 마스크로 자르고 방패 말풍선의 안쪽(파란 바탕과 W)만 원에 꽉 차게 보인다(모서리와 꼬리는 원 밖이라 잘린다).
+-- 마스크를 쓸 수 없으면 원판 없이 작은 아이콘(A.LOGO_ICON, 마스크 없음)만 같은 자리에 남는다. 아이콘 그림이 없으면 전체(테두리 포함)를 숨긴다.
+-- 창 왼쪽 위 모서리에 걸쳐 일부가 창 밖으로 나온다. 마우스를 받는 프레임이 없어 제목 줄 이동에 영향이 없다.
+-- 전부 제목 줄(header 층) 안의 OVERLAY 텍스처다: 제목 줄 밑줄(OVERLAY 하위 0)보다 위에 그려 밑줄이 원을 가로지르지 않는다. 새 층이나 프레임이 없다.
+-- U.logo = 아이콘, U.logoRing = 바깥 테두리, U.logoField = 바탕(맨 안쪽 원판), U.logoDiscs = 원판 전부(마스크를 쓸 수 없으면 비어 있다)
+A.LOGO_ART = A.LOGO_D - 2 * A.LOGO_RING                      -- 마스크가 걸린 아이콘의 지름(바탕 원과 같다)
+A.LOGO_ART_COORD = { 0.16, 0.84, 0.11, 0.79 }                 -- 아이콘 그림에서 잘라 쓰는 범위(좌, 우, 위, 아래): 말풍선 안쪽의 W 가 원 중앙에 오도록
+A.LOGO_DISCS = { { A.LOGO_D, "frameHi" }, { A.LOGO_D - 5, "bg" }, { A.LOGO_D - 7, "border" }, { A.LOGO_ART, "bar" } }   -- 지름, 색 토큰(바깥 -> 안)
 local function buildLogo(parent, f)
-  U.logoRing = logoDisc(parent, f, 1, A.LOGO_D, "frameHi")
-  U.logoField = logoDisc(parent, f, 2, A.LOGO_D - 2 * A.LOGO_RING, "bar")
-  local okl, logo = call(parent, "CreateTexture", nil, "ARTWORK", nil, 3)
+  U.logoDiscs = {}
+  for i, d in ipairs(A.LOGO_DISCS) do
+    local disc = logoDisc(parent, f, i, d[1], d[2])
+    if not disc then                                          -- 이 클라이언트에서 마스크가 안 된다: 만든 원판은 모두 숨기고 아이콘만
+      for _, x in ipairs(U.logoDiscs) do call(x, "Hide") end
+      U.logoDiscs = {}
+      break
+    end
+    U.logoDiscs[i] = disc
+  end
+  U.logoRing, U.logoField = U.logoDiscs[1], U.logoDiscs[#A.LOGO_DISCS]
+  local okl, logo = call(parent, "CreateTexture", nil, "OVERLAY", nil, #A.LOGO_DISCS + 1)
   if not (okl and logo) then return end
-  call(logo, "SetSize", A.LOGO_ICON, A.LOGO_ICON)
-  call(logo, "SetPoint", "CENTER", f, "TOPLEFT", A.LOGO_D / 2 - A.LOGO_OUT, -(A.LOGO_D / 2 - A.LOGO_OUT))
   local okt, res = call(logo, "SetTexture", A.BRAND_ICON)
   if okt and res == false then
-    call(logo, "Hide"); call(U.logoRing, "Hide"); call(U.logoField, "Hide")
+    call(logo, "Hide")
+    for _, x in ipairs(U.logoDiscs) do call(x, "Hide") end
+    U.logo = logo
+    return
   end
+  local masked = false
+  if U.logoField then                                          -- 원판이 만들어졌다 = 이 클라이언트에서 마스크가 된다
+    local okm, mask = call(parent, "CreateMaskTexture", nil, "ARTWORK")
+    if okm and mask then
+      call(mask, "SetAllPoints", logo)
+      local okk, r2 = call(mask, "SetTexture", A.LOGO_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+      if okk and r2 ~= false then masked = call(logo, "AddMaskTexture", mask) and true or false end
+    end
+  end
+  local size = masked and A.LOGO_ART or A.LOGO_ICON
+  call(logo, "SetSize", size, size)
+  if masked then local c = A.LOGO_ART_COORD; call(logo, "SetTexCoord", c[1], c[2], c[3], c[4]) end
+  call(logo, "SetPoint", "CENTER", f, "TOPLEFT", A.LOGO_D / 2 - A.LOGO_OUT, -(A.LOGO_D / 2 - A.LOGO_OUT))
   U.logo = logo
 end
 
@@ -508,8 +537,7 @@ local function buildStatusRow(f)
   if U.grip then
     call(U.grip, "SetSize", 16, 16)
     call(U.grip, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
-    call(U.grip, "SetBackdrop", { bgFile = WHITE })
-    K.skinBg(U.grip, "grip")
+    K.gripArt(U.grip)
     call(U.grip, "EnableMouse", true)
     call(U.grip, "SetScript", "OnMouseDown", function(_, button) A.ZRaise(); if button == nil or button == "LeftButton" then A.SizeStart() end end)
     call(U.grip, "SetScript", "OnMouseUp", function() A.SizeStop() end)
