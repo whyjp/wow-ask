@@ -1006,7 +1006,7 @@ AddOns 폴더가 없을 때(게임을 지웠거나 옮김): 기록에 바로가�
 | 슬래시 명령 | `/wask`, `/wowfask`, `/wfa`, `/와스크`(키 `WOWASK`) | `/waskdev`, `/wfd`(키 `WOWASKDEV`) | `Core.lua` 의 변형 표. 두 변형이 함께 켜져도 명령과 키가 겹치지 않는다. 안내 문구 속 명령은 `A.L` 이 보일 때 변형의 명령으로 바꾼다(`A.SlashText`, 번역 키는 정식 명령 그대로) |
 | 아이콘·글꼴 경로 | `Interface\AddOns\WowAsk\Media\…`, `…\WowAsk\Fonts\…` | `Interface\AddOns\WowAsk-dev\Media\…` | `"Interface\\AddOns\\" .. ADDON .. …`. TOC 의 `## IconTexture` 는 배포 스크립트가 폴더 이름으로 쓴다 |
 | 로케일 | `Locale/En_*.lua` | 같은 파일 | 변형과 무관하다 |
-| 창 층 순서 등록부 | 전역 `WowAskZ`(두 변형이 공유) | 같은 전역 | `Core/ZOrder.lua`. 함께 로드되면 애드온 단위 묶음으로 쌓이고 가장 최근에 누르거나 연 애드온이 위다. 하나만 로드되면 층 값은 바뀌지 않는다(`dev/WowAsk/README.md` "UI 층 순서") |
+| 창 층 순서 등록부 | 전역 `WaskZOrder`(두 변형이 공유) | 같은 전역 | `Core/ZOrder.lua`. 함께 로드되면 애드온 단위 묶음으로 쌓이고 가장 최근에 누르거나 연 애드온이 위다. 하나만 로드되면 층 값은 바뀌지 않는다(`dev/WowAsk/README.md` "UI 층 순서") |
 | 슬롯 애드온(256개) | `WowAskSlot001`~`256`, 전역 `WowAskSlotData` | `WowAskDevSlot001`~`256`, 전역 `WowAskDevSlotData` | 애드온은 `A.SLOT_PREFIX`, `A.SLOT_DATA` 로 읽는다. 슬롯 폴더는 `python -X utf8 -m wask.slots init [--variant dev]`(`tools/wowf_ask` 폴더에서) 와 `tools/addon_deploy.py`(배포 때 그 변형의 슬롯을 만들고 연결한다)가 만든다. 이름 표는 `wask.slots.VARIANTS` 와 `tools/addon_deploy.VARIANTS` 에 있고 `tools/test_addon_deploy.py` 가 `Core.lua` 의 값과 대조한다 |
 | 로그 프레임 표지 | `WFA\|1\|` | `WFD\|1\|` | `A.MARKER`. 두 변형이 같은 `Logs\General.log` 에 쓰므로 표지로 갈라 읽는다 |
 | `## X-Curse-Project-ID` | 있다 | 없다(배포 스크립트가 지운다) | CurseForge 앱이 dev 폴더를 자기 프로젝트로 여기지 않게 한다 |

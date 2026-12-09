@@ -179,7 +179,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 |---|---|
 | `WowAsk.toc` | Interface 16001, `SavedVariables: WowAskDB`, 모든 파일 선언 |
 | `Core/Core.lua` | 안전 접근, 시계, 이스케이프, `Emit`(WFA 프레임), `Pump`(14×3900), 타이머(C_Timer, 없으면 OnUpdate) |
-| `Core/ZOrder.lua` | UI 층 순서(strata/level)의 유일한 출처: 층 표 `A.Z`, `A.ApplyZ`/`A.ReapplyZ`, 정식·dev 가 함께 로드될 때의 묶음 순서(전역 등록부 `WowAskZ`, `A.ZRaise`). 새 TOC 파일이라 `/reload` 만으로는 로드되지 않는다 |
+| `Core/ZOrder.lua` | UI 층 순서(strata/level)의 유일한 출처: 층 표 `A.Z`, `A.ApplyZ`/`A.ReapplyZ`, 정식·dev 가 함께 로드될 때의 묶음 순서(전역 등록부 `WaskZOrder`, `A.ZRaise`). 새 TOC 파일이라 `/reload` 만으로는 로드되지 않는다 |
 | `Core/BuildInfo.lua` | **생성 파일**(`python -X utf8 tools/gen_build_info.py`, 검사 `--check`). `A.BUILD` = TOC 와 적재 파일 내용 해시 앞 7자. 설정 > 정보 탭 버전 줄(`0.0.1 · 빌드 a1b2c3d`)과 HELLO `bld` 필드. 애드온 코드를 바꾸면 다시 만든다 |
 | `Core/Theme.lua` | 색 표 한 곳(진영 기본 2 + 종족 강조 + 의미 색), 종족·진영 선택 규칙, 변경 알림(`A.Theme`) |
 | `Core/Meta.lua` | 질의 수집(`CollectQuery`), Q 필드 생성, 3500바이트 맞추기(`FitQuery`), 한국어 미리보기 |
@@ -528,7 +528,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 
 ### 두 애드온이 함께 로드될 때 (정식 + dev)
 두 애드온은 같은 층 표를 쓰므로 그대로 두면 같은 strata/level 에 겹쳐 한 애드온의 설정 창 위에 다른 애드온의 본문이 올라오는 식으로 섞인다. `Core/ZOrder.lua`가 애드온 단위로 묶고 묶음 안의 층 순서는 그대로 둔다.
-- **등록부**: 두 애드온이 전역 `WowAskZ`(`A.Z_GLOBAL`, 변형과 무관한 한 이름)에 자신을 등록한다. `order` = 애드온 이름(뒤 -> 앞, 마지막이 맨 위 묶음), `inst[이름].reapply` = 그 애드온이 자기 프레임에 층을 다시 적용하는 함수. 나중에 로드된 애드온이 맨 위로 시작한다. 등록부 판(`v`)이 다르면 덮어쓰지 않고 각자 혼자인 것처럼 동작한다.
+- **등록부**: 두 애드온이 전역 `WaskZOrder`(`A.Z_GLOBAL`, 변형과 무관한 한 이름)에 자신을 등록한다. `order` = 애드온 이름(뒤 -> 앞, 마지막이 맨 위 묶음), `inst[이름].reapply` = 그 애드온이 자기 프레임에 층을 다시 적용하는 함수. 나중에 로드된 애드온이 맨 위로 시작한다. 등록부 판(`v`)이 다르면 덮어쓰지 않고 각자 혼자인 것처럼 동작한다.
 - **묶음 기준**: 맨 뒤 묶음의 순위는 0, 한 칸 앞마다 1 증가한다. 프레임 level = 순위 x `A.Z_SPAN`(200) + 층 level + offset. 한 묶음의 모든 프레임(말풍선, 팝업, 설정 창, 가림막, 확인 팝업 포함)이 연속 구간에 모이므로 다른 애드온의 패널이 사이에 끼지 않는다.
 - **strata 통일**: 두 묶음은 모두 DIALOG 와 FULLSCREEN_DIALOG 를 쓰므로 strata 로는 묶음을 가를 수 없다. 둘 이상이 로드된 동안에는 창 층(DIALOG, FULLSCREEN_DIALOG)을 FULLSCREEN_DIALOG 한 strata 로 모으고, 원래 FULLSCREEN_DIALOG 였던 층(`modal`, `overlay`)에 `A.Z_BIAS`(100)를 더해 안쪽 순서(설정 창 > 대화·팝업)를 그대로 둔다. 실행 아이콘(MEDIUM)과 GameTooltip(TOOLTIP)의 strata 는 그대로이고 실행 아이콘은 level 만 묶음을 따른다. 하나만 로드되면 이 규칙은 아무 일도 하지 않고 위 표의 값 그대로다.
 - **맨 위로 올리기** (`A.ZRaise`): 이 애드온의 프레임을 마우스로 누를 때(처음 층을 받을 때 `OnMouseDown` 후크를 한 번 건다), 창·설정 창·퀘스트 고르기·구독·모델 선택 팝업·확인 팝업이 열릴 때(`A.ReapplyZ`), 답변 팝업을 띄울 때(`A.PopupShow`), 끌기·크기 조절을 시작할 때(`A.DragBegin`). 이미 맨 위이거나 하나뿐이면 아무것도 다시 쓰지 않는다. 순서가 바뀌면 모든 애드온이 자기 프레임에 층을 다시 적용한다. 모든 `SetFrameStrata`/`SetFrameLevel` 호출은 `pcall` 로 감싼다. 애드온 프레임은 보호 프레임이 아니라서 전투 중에도 허용될 것으로 보지만 실제 클라이언트에서는 `[미검증]`이다.

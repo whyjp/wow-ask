@@ -15,7 +15,7 @@ A.SLOT_DATA = A.GLOBAL .. "SlotData"               -- 슬롯 Data.lua 가 채우
 A.MARKER = DEV and "WFD|1|" or "WFA|1|"            -- General.log 프레임 표지: 두 변형이 같은 로그에 쓰므로 갈라 읽는다
 A.NAME_TAG = DEV and " (dev)" or ""                -- 화면에 보이는 이름 "와스크" 옆의 변형 표시. dev(WowAsk-dev)에서만 붙고 정식은 빈 글이다(애드온 목록 제목의 꼬리는 배포 도구가 TOC 에 쓴다)
 A.SLASH_KEY = string.upper(A.GLOBAL)
-A.Z_GLOBAL = "WowAskZ"                             -- 두 변형이 함께 쓰는 창 순서 등록부 전역(변형과 무관한 한 이름, Core/ZOrder.lua)
+A.Z_GLOBAL = "WaskZOrder"   -- 두 변형이 함께 쓰는 창 순서 등록부 전역(Core/ZOrder.lua). 변형이 만드는 전역(A.GLOBAL 접두)과 이름 규칙이 섞이지 않게 WowAsk 로 시작하지 않는다
 A.SLASH_CMDS = DEV and { "/waskdev", "/wfd" } or { "/wowfask", "/wask", "/wfa", "/와스크" }   -- 한글 별칭은 지원되는 클라이언트에서만
 A.ADDON_PATH = "Interface\\AddOns\\" .. ADDON .. "\\"
 function A.GName(suffix) return A.GLOBAL .. suffix end   -- 이름 붙은 프레임 등 전역 이름

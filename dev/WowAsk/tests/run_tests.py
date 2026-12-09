@@ -10921,7 +10921,7 @@ def z_span_of(m, a):
 
 def z_ranked(m):
     """뒤 -> 앞 순서의 애드온 이름."""
-    return [U(x) for x in lua_list(m.g.WowAskZ.order)]
+    return [U(x) for x in lua_list(m.g.WaskZOrder.order)]
 
 
 def z_bundles_ok(m):
@@ -11066,8 +11066,8 @@ def sc_zorder_dual():
     common("zorder_dual", m)
     check("zorder_dual: dev 쪽 Lua 오류도 없다", not list(d.errors.values()), str(list(d.errors.values())[:3]))
     # (e) 등록부 판이 다르면 덮어쓰지 않고 각자 혼자처럼 동작
-    m2 = dual_mock("zorder_dual_ver", preload="WowAskZ = { v = 99, keep = true }")
-    check("zorder_dual(e): 판이 다른 등록부는 덮어쓰지 않는다", m2.g.WowAskZ.v == 99 and m2.g.WowAskZ.keep is True and m2.g.WowAskZ.order is None)
+    m2 = dual_mock("zorder_dual_ver", preload="WaskZOrder = { v = 99, keep = true }")
+    check("zorder_dual(e): 판이 다른 등록부는 덮어쓰지 않는다", m2.g.WaskZOrder.v == 99 and m2.g.WaskZOrder.keep is True and m2.g.WaskZOrder.order is None)
     check("zorder_dual(e): 이때 두 애드온은 각자 혼자인 것으로 동작(오류 없음, 층 = 하나만 로드와 같다)",
           A(m2).ZInfo()[0] is False and zd(m2).ZInfo()[0] is False and not m2.lua_errors)
     m2.slash("")
