@@ -1959,7 +1959,7 @@ WowAskSlotData["005"] = {
 - 선택은 **다음 질문부터** 적용된다. 이미 접수된 질의는 접수 때 잡은 경로로 끝난다. 답 캐시는 서명(`경로|모델|…`)이 다르면 적중하지 않으며(36a 8절) 지문(epoch)·`CACHE_SCHEMA` 는 바뀌지 않는다.
 
 ### 47.4 애드온 규칙 (A)
-- 보내기 전 확인(하나라도 어기면 보내지 않는다): 질문 중(`S.busy`)이 아님, 제목 수집 CP 가 진행 중이 아님(`A.collect.state == "idle"`), 이미 진행 중인 `SEL` 이 없음, 남은 슬롯이 `A.SLOT_WARN`(24) 이상. 투명 모드에서는 열지 않는다.
+- 보내기 전 확인(하나라도 어기면 보내지 않는다): 질문 중(`S.busy`)이 아님, 제목 수집 CP 가 진행 중이 아님(`A.collect.state ~= "cp"`; 슬롯을 쓰지 않고 도는 제목 수집 `running` 은 막지 않는다), 이미 진행 중인 `SEL` 이 없음, 남은 슬롯이 `A.SLOT_WARN`(24) 이상. 투명 모드에서는 열지 않는다. 반대로 `SEL` 이 진행 중이면 `A.CollectPoll`(제목 수집 확인)도 보내지 않는다(예약 슬롯을 서로 읽는 동안 끼어들지 않는다).
 - 보낸 뒤: 현재 `S.nextSlot` 을 예약 칸으로 쓰고 `S.nextSlot` 을 1 올린다. 2초 뒤 그 칸을 읽어 `qid` 가 `sq` 와 같고 `status="sel"` 이면 끝. 아니면 `S.nextSlot` 이 아직 예약 칸+1 일 때만(질문이 슬롯을 쓰지 않았을 때만) 다음 칸을 3초 뒤 한 번 더 읽는다. 그래도 없으면 응답 없음(구버전 서비스 또는 서비스 꺼짐)이고 60초 동안 다시 보내지 않는다.
 - 목록은 60초 캐시한다(메뉴를 열 때 마지막 응답이 60초 안이면 다시 묻지 않는다). `set` 응답은 캐시를 갱신하고 응답의 `usage` 를 `A.NoteUsage` 로 줄에 반영한다.
 - 받은 레코드는 허용 필드만 이름으로 읽고(`A.SelClean`) 문자열은 40자·`|`·제어 문자를 뺀다. 마지막 정리본을 `WowAskDB.selLast` 에 두고, `/reload` 뒤에는 메뉴를 열면 그 목록을 흐리게(확인 전) 보이며 새 응답이 오기 전에는 고르기가 꺼진다.
@@ -1970,4 +1970,4 @@ WowAskSlotData["005"] = {
 메뉴를 열 때 `get` 1~2칸(60초 캐시), 고를 때 `set` 1~2칸. 한 세션에 메뉴를 5번 열어 두 번 바꾸면 보통 7~10칸(256칸의 3~4%)이다.
 
 ### 47.6 시험과 골든
-`tools/wowf_ask/test_addon_select.py`(서비스), `dev/WowAsk/tests/run_tests.py` 의 `sel`(애드온). 두 시험이 `dev/WowAsk/tests/golden/` 의 같은 파일을 쓴다: `sel_frames.txt`(`SEL` 줄 모양), `sel_get.Data.lua`·`sel_set_rejected.Data.lua`(응답 레코드를 `slots.render_data` 로 렌더한 결과를 서비스 시험이 대조하고 애드온 시험이 그 파일을 모의 환경에 로드해 `A.NoteSel` 이 받는다). 골든 갱신: `WASK_REGEN_GOLDEN=1 python -X utf8 -m unittest test_addon_select`.
+`tools/wowf_ask/test_addon_select.py`(서비스), `dev/WowAsk/tests/run_tests.py` 의 `sel`(애드온). 두 시험이 `dev/WowAsk/tests/golden/` 의 같은 파일을 쓴다: `sel_frames.txt`(`SEL` 줄 모양), `sel_get.slot.txt`·`sel_set_rejected.slot.txt`(응답 레코드를 `slots.render_data` 로 렌더한 결과를 서비스 시험이 대조하고 애드온 시험이 그 파일을 모의 환경에 로드해 `A.NoteSel` 이 받는다). 골든 갱신: `WASK_REGEN_GOLDEN=1 python -X utf8 -m unittest test_addon_select`.

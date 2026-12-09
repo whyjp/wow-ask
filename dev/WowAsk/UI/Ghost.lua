@@ -84,6 +84,7 @@ function A.SetGhost(on, quiet)
     if not shown then call(f, "Show") end   -- 숨김(닫힘)과 구분: 고스트는 보이는 창에서만 켠다
     A.EndRename()
     if type(A.CloseQuestPicker) == "function" then A.CloseQuestPicker() end
+    if type(A.CloseSelectMenu) == "function" then A.CloseSelectMenu() end
     call(U.input, "ClearFocus")   -- 이동 키가 입력줄에 먹히지 않게
     call(U.settings, "Hide")
     call(U.confirm, "Hide")

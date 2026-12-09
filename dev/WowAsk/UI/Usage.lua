@@ -105,6 +105,7 @@ local function current()
   end
   return S.usage
 end
+A.UsageCurrent = current
 
 ---------------------------------------------------------------------------
 -- 보기 계산 (순수: 화면 요소 없음)
@@ -135,6 +136,8 @@ local function remain(sec)
   if h > 0 then return L("%s시간 %s분", h, m % 60) end
   return L("%s분", m)
 end
+
+A.UsageRemain = remain
 
 local function windowPassed(w, now)
   return w.passed == true or (type(w.resets) == "number" and now >= w.resets)
@@ -349,6 +352,7 @@ function A.RefreshUsage()
   call(row, "SetSize", avail, ROW_USAGE)
   local v = A.UsageView(current(), A.Epoch())
   local geom = { w = avail }
+  local reserve = (type(A.SelectArrowReserve) == "function") and A.SelectArrowReserve() or 0   -- 선택 트리거 화살표 칸(UI/SelectMenu.lua 가 있을 때만)
   local alpha = v.dim and 0.55 or 1
   call(U.usageText, "SetAlpha", alpha)
   call(U.usagePct, "SetAlpha", alpha)
@@ -367,7 +371,7 @@ function A.RefreshUsage()
     end
     local noteW = math.ceil(textWidth(U.usageNote)) + 1
     local noteX = avail - noteW
-    local text = fitIdentity(U.usageText, v, math.max(0, noteX - 10), "")
+    local text = fitIdentity(U.usageText, v, math.max(0, noteX - 10 - reserve), "")
     call(U.usageText, "SetText", text)
     geom.textX, geom.textW, geom.text = 0, math.max(1, noteX - 10), text
     place(U.usageText, 0, 0, geom.textW)
@@ -381,7 +385,7 @@ function A.RefreshUsage()
     local warnW = v.warn and WARN_W or 0
     local rightW = BAR_W + GAP + PCT_W + warnW
     local rightX = avail - rightW
-    local text = fitIdentity(U.usageText, v, math.max(0, rightX - 10), "")
+    local text = fitIdentity(U.usageText, v, math.max(0, rightX - 10 - reserve), "")
     geom.textX, geom.textW = 0, math.max(1, rightX - 10)
     place(U.usageText, 0, 0, geom.textW)
     call(U.usageText, "SetText", text)
@@ -421,7 +425,7 @@ function A.RefreshUsage()
     local text, textW = "", 0
     call(U.usageText, "SetText", "")
     if hasId then
-      text = fitIdentity(U.usageText, v, math.max(0, avail - noteW - 10), " /")
+      text = fitIdentity(U.usageText, v, math.max(0, avail - noteW - 10 - reserve), " /")
       call(U.usageText, "SetText", text .. " /")
       textW = textWidth(U.usageText)
     end
@@ -437,6 +441,12 @@ function A.RefreshUsage()
   end
   U.usageGeom, U.usageView = geom, v
   show(row, true)
+  -- 구독·모델 선택 트리거: 이름 글(막대 없는 줄은 안내 문구까지) 위에 투명 버튼과 오른쪽 화살표. 막대·퍼센트 쪽 툴팁은 줄이 그대로 맡는다
+  if reserve > 0 and type(A.PlaceSelectTrigger) == "function" then
+    local cluster = geom.noteW and not geom.limit and not v.hasBar and (geom.noteX + geom.noteW) or math.ceil(textWidth(U.usageText))
+    local okp, err = pcall(A.PlaceSelectTrigger, row, 0, math.min(cluster, math.max(1, avail - reserve - (v.hasBar and (BAR_W + GAP + PCT_W) or 0))))
+    if not okp then A.ReportError(err) end
+  end
 end
 
 A.LayoutUsage = A.RefreshUsage

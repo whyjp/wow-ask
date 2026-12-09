@@ -28,13 +28,13 @@ WowAsk/                  폴더 이름은 그대로(게임이 읽는 애드온 �
 ├── State/                상태 수집과 STATE 프레임(`State.lua`)
 ├── UI/                   창과 화면(공용 도구는 `Kit.lua` 가 `A.ui.kit` 으로 내놓는다)
 │                         `Kit.lua` 도구·상수 · `Drag.lua` 창 이동·크기조절·dragdebug · `Window.lua` 창 골격·레이아웃·갱신 · `Bubbles.lua` 말풍선 · `Refs.lua` 참조 버튼·링크·툴팁
-│                         `Scroll.lua` 스크롤바 · `Launcher.lua` 실행 아이콘 · `Memory.lua` 기억 탭 본문(설정 창 안) · `License.lua` 라이선스 탭 본문(설정 창 안) · `Ghost.lua` 투명 모드 · `Usage.lua` 구독 사용량 줄 · `Threads.lua` 스레드 패널·삭제 확인 · `QuestPicker.lua` 퀘스트 고르기(입력줄 옆 버튼·팝업)
+│                         `Scroll.lua` 스크롤바 · `Launcher.lua` 실행 아이콘 · `Memory.lua` 기억 탭 본문(설정 창 안) · `License.lua` 라이선스 탭 본문(설정 창 안) · `Ghost.lua` 투명 모드 · `Usage.lua` 구독 사용량 줄 · `Threads.lua` 스레드 패널·삭제 확인 · `QuestPicker.lua` 퀘스트 고르기(입력줄 옆 버튼·팝업) · `SelectMenu.lua` 구독·모델 선택 팝업(사용량 줄 이름 글이 트리거)
 ├── Media/                아이콘 TGA
 ├── Fonts/                Wanted Sans Regular TTF, OFL.txt, NOTICE.txt (`tools/gen_addon_fonts.py` 로 생성, TOC 에는 없다)
 └── tests/                lupa mock, 가짜 백엔드, 시나리오 테스트
 ```
 
-TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collect, UI(Kit, Window, Usage, Bubbles, Refs, Scroll, Launcher, Memory, Persona, License, Settings, Ghost, Threads, QuestPicker), Main` 이다(앞 파일이 만든 `WowAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
+TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collect, Select, UI(Kit, Window, Usage, Bubbles, Refs, Scroll, Launcher, Memory, Persona, License, Settings, Ghost, Threads, QuestPicker, SelectMenu), Main` 이다(앞 파일이 만든 `WowAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
 **파일 위치를 바꾸면 TOC 의 파일 목록이 달라지므로 게임에서 `/reload` 만으로는 반영되지 않는다. 클라이언트를 다시 시작해야 한다.**
 
 ## v10.0 대화 스레드와 메모리 분리 (계약 24절, 26.2, 9.7) — 새 Lua 파일 없음
@@ -205,6 +205,8 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 | `UI/Ghost.lua` | 투명 모드(읽기 전용) |
 | `UI/Threads.lua` | 좌측 스레드 패널, 접기 탭, 삭제 확인 팝업, 이름 바꾸기 |
 | `UI/QuestPicker.lua` | 입력 칸 왼쪽 `퀘스트` 버튼과 보유 퀘스트 팝업(지역 헤더별), 선택하면 입력줄 커서 위치에 퀘스트 링크 삽입(`A.QuestPickerName/Groups/Compose/Insert/Label`, `A.QuestDiffKey/QuestDiffColor/QuestLinkMake`, `A.OpenQuestPicker`) |
+| `Query/Select.lua` | 구독·모델 선택의 프로토콜 쪽: `SEL` 프레임 보내기(`A.SelRequest`), 예약 슬롯 읽기(2초, 다음 칸 +3초), 응답 레코드 `status="sel"` 검증(`A.SelClean`·`A.NoteSel`), 보내기 전 확인(`A.SelCanSend`), 60초 캐시·60초 쉼, `WowAskDB.selLast`. 계약 docs/11 47절 |
+| `UI/SelectMenu.lua` | 사용량 줄 이름 글 위의 투명 트리거(`▼`)와 선택 팝업(왼쪽 구독 열·오른쪽 모델 단계 열·아래 안내 한 줄). 보기 모델 `A.SelMenuModel`, 고르기 `A.SelPick`. 블리자드 메뉴 API 를 쓰지 않는 자체 프레임 |
 | `Core/Main.lua` | 이벤트, 슬래시 명령 |
 | `tests/` | lupa mock + 가짜 백엔드 + 시나리오 테스트 |
 
@@ -573,3 +575,10 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 - **툴팁**: 창은 1~6개이고 라벨은 서비스가 준 문자열 그대로다(모르는 종류는 원문, 24자 상한). 창마다 `라벨  NN%  리셋까지 N시간 M분`(지났으면 `리셋됨(확인 전)`, 막대의 창에는 `기준`), `warn` 이면 `다른 창이 거의 찼습니다`, `N분 전 값`, 오래됨 안내, 이벤트 값이면 `다른 곳에서 쓴 사용량은 반영되지 않을 수 있습니다`.
 - **번역**: 서비스가 한국어로 보내는 창·단계·추론 라벨은 `L(라벨)` 로 번역하고(`Locale/En_UI.lua`) 모르는 라벨은 그대로 통과한다. 단계·추론의 `기본` 은 설정 탭 `기본`(General)과 뜻이 달라 `기본 모델`·`기본 추론` 키로 보인다.
 - `UI/Usage.lua` 가 로드되지 않아도 창은 만들어지고 이 줄만 빠진다(`Window.lua` 의 `usageCall`). 새 TOC 파일이라 /reload 만으로는 로드되지 않는다(클라이언트 재시작).
+
+## 구독·모델 선택 (계약 47절, 설계 docs/36i) — 새 파일 `Query/Select.lua`, `UI/SelectMenu.lua`
+- **트리거**: 사용량 줄의 이름 글(`제공자 / 모델 / 추론`)이 눌리는 투명 버튼이고 오른쪽에 `▼`(게임 글꼴 칸). 막대·퍼센트 쪽은 줄의 기존 툴팁 그대로다. 이름 글은 화살표 칸(14)만큼 좁혀 맞춘다.
+- **묻기**: 팝업을 열 때 `SEL op=get`(마지막 응답이 60초 안이면 건너뜀), 고를 때 `SEL op=set rt=<경로 id> tr=<단계 id>`. 프레임 1개 + 예약 슬롯 1~2칸(제목 수집 CP 와 같은 방식). 질문 중, 제목 수집 CP 진행 중, 진행 중 SEL, 남은 슬롯 24 미만이면 보내지 않는다. 응답이 없으면 60초 쉰다.
+- **보이기**: 연결이 확인된 구독만 오고(서비스가 거른다), 애드온은 구독 이름·퍼센트(한도 도달·—)·모델 단계 4개(기본/라이트/미디엄/하이)와 해석된 모델 이름만 보인다. 로그인·안내 확인·차단·추론 깊이는 하지 않는다. 응답의 `usage` 로 사용량 줄이 바로 바뀐다. 마지막 응답은 `WowAskDB.selLast` 에 두고 재접속 뒤 흐리게(확인 전) 보인다.
+- 새 TOC 파일이라 /reload 만으로는 로드되지 않는다(클라이언트 재시작). 없으면 창은 그대로 만들어지고 트리거만 빠진다(`Window.lua` 의 `usageCall`, `Usage.lua` 의 `A.SelectArrowReserve` 확인).
+- 시험: `--only sel`(프레임·슬롯 읽기·보내기 전 확인·팝업 상태·고르기·툴팁·ESC/받이·투명 모드·최소 폭 640·영어·복원·모듈 없음·서비스 골든 `tests/golden/sel_*`).

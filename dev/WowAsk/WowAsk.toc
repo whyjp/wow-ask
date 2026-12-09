@@ -31,6 +31,7 @@ State\State.lua
 Query\RpcDeny.lua
 Query\Rpc.lua
 Query\Collect.lua
+Query\Select.lua
 UI\Kit.lua
 UI\Drag.lua
 UI\Window.lua
@@ -48,4 +49,5 @@ UI\Settings.lua
 UI\Ghost.lua
 UI\Threads.lua
 UI\QuestPicker.lua
+UI\SelectMenu.lua
 Core\Main.lua

@@ -141,7 +141,7 @@ def common(tag, m):
     seqs = [f["seq"] for f in fr]
     check(f"{tag}: seq 1부터 연속(PUMP 포함), sid 하나", len(sids) <= 1 and seqs == list(range(1, len(seqs) + 1)))
     kinds = {f["kind"] for f in fr}
-    check(f"{tag}: 프레임 종류 HELLO/Q/GIVEUP/RESET/NAMES/STATE/RPC/THREAD/CP/QT/QS/PERSONA/PUMP 뿐", kinds <= {"HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS", "PERSONA"}, str(kinds))
+    check(f"{tag}: 프레임 종류 HELLO/Q/GIVEUP/RESET/NAMES/STATE/RPC/THREAD/CP/SEL/QT/QS/PERSONA/PUMP 뿐", kinds <= {"HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "SEL", "QT", "QS", "PERSONA"}, str(kinds))
     # Q/HELLO 직후 PUMP 14줄, payload 3900 바이트. GIVEUP 뒤에는 pump 없음
     ok = True
     for i, f in enumerate(fr):
@@ -9849,6 +9849,510 @@ def sc_usage():
     common("usage", m)
 
 
+# ---------------------------------------------------------------------------- 구독·모델 선택 (사용량 줄 이름 글 -> 팝업, 프레임 SEL, 계약 47절)
+SEL_GOLD = os.path.join(HERE, "golden")
+
+
+class SelSvc:
+    """서비스의 SEL 응답을 흉내 낸다(계약 47). 목록은 연결된 구독 3개, set 은 행의 ok 일 때만 받는다."""
+
+    def __init__(self, now):
+        self.now = now
+        self.route, self.tier = "claude.cli", "light"
+        self.tiers = {"claude.cli": "light", "codex.cli": "default", "gemini.agy": "default"}
+        self.notice_gemini = True
+        self.codex_lim = True
+        self.linked = True
+        self.v = 1
+        self.rev = 17
+        self.unlinked_active = False
+        self.unresolved_codex = False
+
+    def row(self, rid):
+        T = {
+            "claude.cli": ("Claude", [("default", "Claude Sonnet 5.5"), ("light", "Claude Haiku 5.5"), ("medium", "Claude Sonnet 5.5"), ("high", "Claude Opus 5.5")], 42),
+            "codex.cli": ("Codex", [("default", "GPT-5.5"), ("light", None), ("medium", None), ("high", "GPT-5.5 Pro")], 100),
+            "gemini.agy": ("Antigravity", [("default", None), ("light", "Gemini Flash"), ("medium", None), ("high", None)], 10),
+        }[rid]
+        name, tiers, pct = T
+        r = {"id": rid, "name": name, "tier": self.tiers[rid], "tiers": [({"id": i, "m": mm} if mm else {"id": i}) for i, mm in tiers]}
+        if rid == "gemini.agy" and self.notice_gemini:
+            r["why"] = "notice"
+        elif rid == "codex.cli" and self.unresolved_codex:
+            r["why"] = "unresolved"
+        elif rid == self.route and self.unlinked_active:
+            r["why"] = "unlinked"
+        else:
+            r["ok"] = True
+            if rid == "codex.cli" and self.codex_lim:
+                r.update({"lim": True, "lr": self.now + 3600, "level": "danger", "pct": 100})
+            else:
+                r.update({"pct": pct, "level": "ok"})
+        return r
+
+    def usage(self):
+        rid, tier = self.route, self.tiers[self.route]
+        row = self.row(rid)
+        mm = next((t.get("m") for t in row["tiers"] if t["id"] == tier), None)
+        lbl = {"default": "기본", "light": "라이트", "medium": "미디엄", "high": "하이"}[tier]
+        over = dict(route=rid, provider=row["name"], model=mm, tier=tier, tier_label=lbl, source="command" if rid != "claude.cli" else "event")
+        if row.get("lim"):
+            over.update(pct=100, level="danger", windows=[{"id": "5h", "label": "5시간", "pct": 100, "status": "full", "resets": self.now + 3600}])
+        else:
+            over.update(pct=row.get("pct", 0))
+        return usage_rec(self.now, **over)
+
+    def __call__(self, fl):
+        res = None
+        if fl.get("op") == "set":
+            rid, tr = fl.get("rt"), fl.get("tr")
+            row = self.row(rid) if rid in self.tiers else None
+            if row is None or tr not in ("default", "light", "medium", "high"):
+                res, why = "rejected", "invalid"
+            elif not row.get("ok"):
+                res, why = "rejected", {"notice": "notice_required", "unresolved": "model_unresolved"}.get(row.get("why"), "not_linked")
+            else:
+                self.route, self.tiers[rid] = rid, tr
+                self.rev += 1
+                res = "ok"
+        rows = [self.row(r) for r in ("claude.cli", "gemini.agy", "codex.cli")] if self.linked else []
+        rec = {"status": "sel", "v": self.v, "t": self.now, "op": fl.get("op"), "rev": self.rev, "route": self.route, "tier": self.tiers[self.route], "routes": rows}
+        if res:
+            rec["res"] = res
+            if res == "rejected":
+                rec["why"] = why
+        if self.linked:
+            rec["usage"] = self.usage()
+        return rec
+
+
+def tup(r):
+    return r if isinstance(r, tuple) else (r, None)
+
+
+def sel_state(m):
+    a = A(m)
+    sel, stale, epoch = a.SelCurrent()
+    return sel, stale
+
+
+def sel_model(m):
+    py = m.to_py(A(m).SelMenuModel())
+    for k in ("rows", "tiers"):
+        d = py.get(k, {})
+        py[k] = [d[i] for i in sorted(d)] if isinstance(d, dict) else d
+    return py
+
+
+def sel_open(m, wait=2.6):
+    u = A(m).ui
+    u.selTrigger.Click(u.selTrigger)
+    if wait:
+        m.advance(wait)
+
+
+def sel_tip(m):
+    return [U(x) for x in lua_list(m.mock.tt)]
+
+
+def sc_sel():
+    print("[sel] 구독·모델 선택: SEL 프레임·슬롯 읽기, 보내기 전 확인, 팝업 상태, 고르기, 사용량 갱신, ESC·받이, 투명 모드, 영어, 복원, 모듈 없음, 골든")
+    now0 = None
+    svc = None
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("sel", be)
+    boot(m)
+    m.slash("")
+    a, u = A(m), A(m).ui
+    now = int(a.Epoch())
+    svc = SelSvc(now)
+    be.sel = svc
+    K = u.kit
+
+    # --- 트리거: 사용량 줄 이름 글 위의 투명 버튼 + 오른쪽 ▼ (symbol 글꼴)
+    check("sel: 트리거와 `▼` 가 사용량 줄에 만들어지고(게임 글꼴 칸), 팝업은 아직 없다", u.selTrigger is not None and u.selArrow is not None and U(u.selArrow._text) == "▼" and u.selPop is None and not a.SelectMenuOpen(),
+          str((u.selTrigger, u.selArrow and u.selArrow._text)))
+    a.NoteUsage(to_lua(m, usage_rec(now)))
+    a.RefreshUsage()
+    g = u.usageGeom
+    tr = u.selTrigger
+    check("sel: 값이 있으면 트리거 오른쪽 끝이 막대 왼쪽 안(막대·퍼센트 툴팁은 줄이 그대로 맡는다), 높이는 사용량 줄", tr._point[4] == 0 and tr._w <= g.barX and tr._h == K.ROW_USAGE, str((tr._w, g.barX, tr._h)))
+    check("sel: 화살표는 이름 글 오른쪽(트리거 안, 글 폭 + 2)", u.selArrow._points[4] >= 2 and u.selArrow._points[4] < tr._w, str(u.selArrow._points and u.selArrow._points[4]))
+    check("sel: 사용량 줄의 이름 글은 화살표 칸(14)만큼 좁혀 맞춘다", u.usageText._w is not None and u.usageText._w <= g.barX - 10, str((u.usageText._w, g.barX)))
+
+    # --- 열기: SEL get 한 줄, 확인 중, 응답 뒤 목록
+    n0 = len(frames(m, "SEL"))
+    slot0 = S(m).nextSlot
+    sel_open(m, 0)
+    f = frames(m, "SEL")
+    check("sel(get): 트리거 -> SEL 프레임 1개(sq, 예약 슬롯, op=get), 그 뒤 PUMP", len(f) == n0 + 1 and f[-1]["fields"]["op"] == "get" and f[-1]["fields"]["slot"] == str(slot0) and re.fullmatch(r"[A-Za-z0-9]{8}-s1", f[-1]["fields"]["sq"]) and "rt" not in f[-1]["fields"] and "tr" not in f[-1]["fields"], str(f[-1:]))
+    check("sel(get): 예약 슬롯을 하나 썼다(S.nextSlot + 1)", S(m).nextSlot == slot0 + 1)
+    check("sel(get): 팝업이 열리고 바깥 클릭 받이가 같이 보인다, 응답 전에는 `확인 중…`", a.SelectMenuOpen() and u.selCatch._shown is True and text(u.selStamp) == "확인 중…", text(u.selStamp))
+    check("sel(get): 응답 전에는 고르기가 꺼져 있고 줄이 없다", not a.SelMenuModel().canPick and len(lua_list(u.selRows)) == 0)
+    m.advance(2.6)
+    sel, stale = sel_state(m)
+    mod = sel_model(m)
+    check("sel(get): 2초 뒤 슬롯을 읽어 목록을 받는다(확인 전 아님), 구독 3개", sel is not None and not stale and len(mod["rows"]) == 3 and mod["canPick"] is True, str(mod))
+    check("sel(get): 응답 레코드를 한 칸으로 받았다(두 번째 읽기 없음, 슬롯 1칸)", S(m).nextSlot == slot0 + 1)
+    names = [(r["name"], r["active"], r["enabled"]) for r in mod["rows"]]
+    check("sel(rows): 구독 순서·활성 표시·켜짐 — Claude 활성/켜짐, Antigravity(안내 미확인) 꺼짐, Codex 켜짐(한도 도달도 고를 수 있다)", names == [("Claude", True, True), ("Antigravity", False, False), ("Codex", False, True)], str(names))
+    rr = [(text(u.selRows[i].text), text(u.selRows[i].right)) for i in range(1, 4)]
+    check("sel(rows): 줄 글자 — 이름과 퍼센트/—(값 없음)/한도 도달", rr == [("Claude", "42%"), ("Antigravity", "—"), ("Codex", "한도 도달")], str(rr))
+    cxr = [r for r in mod["rows"] if r["name"] == "Codex"][0]
+    check("sel(rows): 한도 도달 행에 리셋 안내가 행 툴팁 문구로(`한도 도달, 1시간 0분 뒤 리셋` 꼴)", cxr["tip"].startswith("한도 도달, ") and cxr["tip"].endswith(" 뒤 리셋"), str(cxr.get("tip")))
+    dots = [u.selRows[i].dot._shown is not False for i in range(1, 4)]
+    check("sel(rows): 활성 구독에만 ● 표시", dots == [True, False, False], str(dots))
+    tt = [(t["id"], t["label"], t.get("model"), t["active"], t["enabled"]) for t in mod["tiers"]]
+    check("sel(tiers): 활성 구독의 단계 4개(기본/라이트/미디엄/하이) + 해석된 모델 이름, 라이트가 활성", tt == [("default", "기본 모델", "Claude Sonnet 5.5", False, True), ("light", "라이트", "Claude Haiku 5.5", True, True),
+                                                                                                  ("medium", "미디엄", "Claude Sonnet 5.5", False, True), ("high", "하이", "Claude Opus 5.5", False, True)], str(tt))
+    tr_txt = [(text(u.selTiers[i].text), text(u.selTiers[i].right)) for i in range(1, 5)]
+    check("sel(tiers): 단계 줄 글자", tr_txt == [("기본 모델", "Claude Sonnet 5.5"), ("라이트", "Claude Haiku 5.5"), ("미디엄", "Claude Sonnet 5.5"), ("하이", "Claude Opus 5.5")], str(tr_txt))
+    check("sel(stamp): 받은 직후 `방금 확인`, 제목 `구독·모델 선택`, 안내 한 줄은 기본 안내", text(u.selStamp) == "방금 확인" and text(u.selTitle) == "구독·모델 선택" and "서비스 창의 '모델 선택' 탭" in text(u.selFootText), str((text(u.selStamp), text(u.selFootText))))
+    check("sel(layout): 추론 깊이 표시·변경은 없다(추론 글자 없음)", not any("추론" in text(u.selTiers[i].text) or "추론" in text(u.selTiers[i].right) for i in range(1, 5)))
+    check("sel(usage): 응답의 usage 로 사용량 줄이 갱신된다(Claude / Claude Haiku 5.5, 42%)", text(u.usageText).startswith("Claude / Claude Haiku 5.5") and text(u.usagePct) == "42%", str((text(u.usageText), text(u.usagePct))))
+    check("sel(layer): 층 표 일치(받이 picker+0, 팝업 +1, 줄 +2)", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    sp = [U(x) for x in lua_list(m.g.UISpecialFrames)]
+    check("sel(esc): 열리면 UISpecialFrames 에서 메인 창을 빼고 팝업을 넣는다", "WowAskFrame" not in sp and sp.count("WowAskSelectMenu") == 1, str(sp))
+
+    # --- 60초 안에 다시 열면 묻지 않는다
+    n1 = len(frames(m, "SEL"))
+    a.CloseSelectMenu()
+    m.advance(0.1)
+    sel_open(m, 0)
+    check("sel(cache): 60초 안에 다시 열면 SEL 을 보내지 않고 같은 목록, `방금 확인`", len(frames(m, "SEL")) == n1 and len(sel_model(m)["rows"]) == 3 and text(u.selStamp) == "방금 확인")
+
+    # --- 고르기: 구독 행(그 구독의 기억된 단계) -> SEL set
+    rr1 = u.selRows[3]
+    rr1.frame.Click(rr1.frame)
+    f = frames(m, "SEL")
+    check("sel(set): Codex 행 -> SEL set rt=codex.cli tr=default(그 구독의 기억된 단계), 슬롯 예약", f[-1]["fields"]["op"] == "set" and f[-1]["fields"]["rt"] == "codex.cli" and f[-1]["fields"]["tr"] == "default" and f[-1]["fields"]["slot"] == str(S(m).nextSlot - 1), str(f[-1]))
+    shown_applying = text(u.selRows[3].right)
+    u.selRows[3].frame.Click(u.selRows[3].frame)
+    check("sel(set): 보낸 직후 `적용 중…` 표시, 그 사이 다시 누르면 새 프레임 없음", shown_applying == "적용 중…" and len(frames(m, "SEL")) == len(f), str(shown_applying))
+    m.advance(2.6)
+    sel, stale = sel_state(m)
+    mod = sel_model(m)
+    check("sel(set): 응답 뒤 활성이 Codex 로, 단계 목록이 Codex 것(기본 GPT-5.5 활성)", [r["name"] for r in mod["rows"] if r["active"]] == ["Codex"] and [t["id"] for t in mod["tiers"] if t["active"]] == ["default"] and mod["tiers"][0]["model"] == "GPT-5.5", str(mod))
+    check("sel(set): 안내 한 줄 `다음 질문부터 Codex / GPT-5.5 을(를) 씁니다`(성공)", text(u.selFootText) == "다음 질문부터 Codex / GPT-5.5 을(를) 씁니다", text(u.selFootText))
+    check("sel(set): 사용량 줄이 선택된 구독의 값으로 바뀐다(한도 도달 문구, 위험 색)", "Codex" in text(u.usageText) and text(u.usageNote).startswith("한도 도달"), str((text(u.usageText), text(u.usageNote))))
+    check("sel(set): 단계 목록의 비어 있는 모델 이름(라이트·미디엄)도 줄은 있고 단계는 고를 수 있다", [(t["id"], t["enabled"]) for t in mod["tiers"]] == [("default", True), ("light", True), ("medium", True), ("high", True)] and text(u.selTiers[2].right) == "")
+    # 단계 고르기
+    u.selTiers[4].frame.Click(u.selTiers[4].frame)
+    f = frames(m, "SEL")
+    check("sel(set): 단계 `하이` -> SEL set rt=codex.cli tr=high", f[-1]["fields"]["rt"] == "codex.cli" and f[-1]["fields"]["tr"] == "high", str(f[-1]["fields"]))
+    m.advance(2.6)
+    check("sel(set): 단계 선택 뒤 활성 단계 하이, 안내에 모델 이름 GPT-5.5 Pro", [t["id"] for t in sel_model(m)["tiers"] if t["active"]] == ["high"] and "Codex / GPT-5.5 Pro" in text(u.selFootText), text(u.selFootText))
+    n2 = len(frames(m, "SEL"))
+    u.selTiers[4].frame.Click(u.selTiers[4].frame)
+    check("sel(set): 이미 활성인 선택을 누르면 아무것도 보내지 않는다", len(frames(m, "SEL")) == n2)
+    # 꺼진 행: 안내만, 프레임 없음
+    u.selRows[2].frame.Click(u.selRows[2].frame)
+    check("sel(set): 꺼진 행(안내 미확인)을 누르면 프레임 없이 이유 한 줄 `서비스 창에서 안내를 확인한 뒤 고를 수 있습니다`", len(frames(m, "SEL")) == n2 and text(u.selFootText) == "서비스 창에서 안내를 확인한 뒤 고를 수 있습니다", text(u.selFootText))
+    # 서비스가 거절(목록은 켜졌다고 믿는데 서비스는 거절): 경합
+    rec_ok = svc({"op": "get"})
+    for r in rec_ok["routes"]:
+        if r["id"] == "gemini.agy":
+            r.pop("why", None); r["ok"] = True   # 애드온이 가진 목록은 켜짐(오래된 값)
+    a.NoteSel(to_lua(m, rec_ok))
+    u.selRows[2].frame.Click(u.selRows[2].frame)
+    m.advance(2.6)
+    check("sel(set): 서비스가 거절하면(notice_required) 그 문구를 안내 한 줄에 보이고 활성은 그대로(Codex), 목록은 서비스 값으로 다시 그려진다",
+          text(u.selFootText) == "서비스 창에서 안내를 확인한 뒤 고를 수 있습니다" and [r["name"] for r in sel_model(m)["rows"] if r["active"]] == ["Codex"] and not [r for r in sel_model(m)["rows"] if r["name"] == "Antigravity"][0]["enabled"], text(u.selFootText))
+    check("sel: 층·Lua 오류 없음(여기까지)", not m.lua_errors and not list(a.errors.values()), str(m.lua_errors[:2]))
+
+    # --- 툴팁: 트리거(다음 질문에 쓰일 구독·모델 + 사용량 줄) / 줄(막대·퍼센트 쪽은 기존 사용량 툴팁)
+    a.CloseSelectMenu()
+    tr = u.selTrigger
+    tr._scripts.OnEnter(tr)
+    tt = sel_tip(m)
+    check("sel(tip): 트리거 툴팁 — `다음 질문에 쓰일 구독·모델입니다. 눌러서 바꿉니다` + 사용량 줄(구독 사용량 제목, 제공자/모델/추론)", tt[0] == "text:다음 질문에 쓰일 구독·모델입니다. 눌러서 바꿉니다" and any(x.startswith("line:구독 사용량") for x in tt) and any("Codex" in x for x in tt), str(tt))
+    tr._scripts.OnLeave(tr)
+    u.usageRow._scripts.OnEnter(u.usageRow)
+    tt = sel_tip(m)
+    check("sel(tip): 줄(막대·퍼센트 쪽) 툴팁은 기존 그대로(`구독 사용량` 제목)", tt[0] == "text:구독 사용량", str(tt[:2]))
+
+    # --- 보내기 전 확인
+    S(m).busy = True
+    ok, why = tup(a.SelCanSend("get"))
+    S(m).busy = False
+    check("sel(guard): 질문 중에는 보내지 않는다(busy)", ok is False and why == "busy", str((ok, why)))
+    S(m).busy = True
+    n3 = len(frames(m, "SEL"))
+    a.OpenSelectMenu()
+    check("sel(guard): 질문 중에 메뉴를 열면 프레임을 보내지 않고 열린다", len(frames(m, "SEL")) == n3 and a.SelectMenuOpen())
+    a.RefreshSelectMenu()
+    md = sel_model(m)
+    S(m).busy = False
+    check("sel(guard): 질문 중에는 목록은 보이되 고르기는 꺼지고 `답을 기다리는 중에는 바꿀 수 없습니다`", md["canPick"] is False and md["foot"] == "답을 기다리는 중에는 바꿀 수 없습니다" and not any(r["enabled"] for r in md["rows"]), str((md["canPick"], md["foot"])))
+    a.CloseSelectMenu()
+    a.collect.state = "cp"
+    ok, why = tup(a.SelCanSend("get"))
+    a.collect.state = "idle"
+    check("sel(guard): 제목 수집 CP 가 진행 중이면 보내지 않는다(cp)", ok is False and why == "cp", str((ok, why)))
+    a.collect.state = "running"
+    ok, why = tup(a.SelCanSend("get"))
+    a.collect.state = "idle"
+    check("sel(guard): 제목 수집이 돌고만 있을 때(running)는 슬롯을 쓰지 않으므로 막지 않는다", ok is True, str((ok, why)))
+    keep = S(m).nextSlot
+    S(m).nextSlot = 256 - a.SLOT_WARN + 2
+    ok, why = tup(a.SelCanSend("get"))
+    S(m).nextSlot = 256 - a.SLOT_WARN + 1
+    ok2, why2 = tup(a.SelCanSend("get"))
+    S(m).nextSlot = keep
+    check("sel(guard): 남은 슬롯 24 미만이면 보내지 않고(slots) 24 이면 보낸다", ok is False and why == "slots" and ok2 is True, str((ok, why, ok2, why2)))
+    check("sel(guard): 슬롯 부족 안내 문구", U(a.SelWhyText("slots")) == "슬롯이 부족합니다. /reload 뒤에 고를 수 있습니다")
+    ok, why = tup(a.SelRequest("set", "bogus", "light"))
+    ok2, why2 = tup(a.SelRequest("set", "codex.cli", "turbo"))
+    ok3, why3 = tup(a.SelRequest("get2"))
+    check("sel(guard): set 에 모르는 경로/단계, 모르는 op 는 보내지 않는다(invalid)", ok is False and why == "invalid" and ok2 is False and ok3 is False and why3 == "invalid")
+    # 진행 중 SEL 이 있으면 collect 도 끼어들지 않는다, SEL 도 두 번 안 간다
+    n4 = len(frames(m, "SEL"))
+    n5 = len(frames(m, "SEL"))
+    r1 = tup(a.SelRequest("get"))[0]
+    r2, w2 = tup(a.SelRequest("get"))
+    check("sel(guard): 진행 중 SEL 이 있으면 두 번째 요청은 pending 으로 거절", r1 is True and r2 is False and w2 == "pending" and len(frames(m, "SEL")) == n5 + 1, str((r1, r2, w2)))
+    cp_n = len(frames(m, "CP"))
+    check("sel(guard): SEL 이 진행 중이면 제목 수집 CP 도 끼어들지 않는다", a.CollectPoll("test") is False and len(frames(m, "CP")) == cp_n)
+    m.advance(2.6)
+
+    # --- 읽기 규칙: 2초에 응답이 없고 다음 칸이 비어 있으면 +3초에 한 번 더, 질문이 끼면 포기, 끝내 없으면 60초 쉼
+    be.sel = None
+    m.lua.execute(L("WowAsk.sel.deadUntil = nil"))
+    m.advance(70)   # 캐시 만료
+    slot_a = S(m).nextSlot
+    n6 = len(frames(m, "SEL"))
+    a.OpenSelectMenu()
+    check("sel(noresp): 응답 없는 서비스에 SEL 1개를 보내고 확인 중", len(frames(m, "SEL")) == n6 + 1 and text(u.selStamp) == "확인 중…")
+    m.advance(2.2)
+    check("sel(noresp): 2초에 응답이 없으면 아직 판정하지 않고 다음 칸을 예약(다음 읽기 +3초)", a.SelPending() is True and S(m).nextSlot == slot_a + 1)
+    m.advance(3.2)
+    check("sel(noresp): 두 번째 칸(질문이 끼지 않았을 때만)을 읽고도 없으면 응답 없음 — 보류 해제, 슬롯 2칸 사용", a.SelPending() is False and S(m).nextSlot == slot_a + 2 and a.SelDead() is True, str((a.SelPending(), S(m).nextSlot - slot_a, a.SelDead())))
+    mod = sel_model(m)
+    check("sel(noresp): 팝업 — 마지막 목록을 흐리게, 고르기 꺼짐, `와스크 서비스가 응답하지 않습니다` + 확인 안내", mod["dim"] is True and mod["canPick"] is False and mod["banner"]["msg"] == "와스크 서비스가 응답하지 않습니다" and "서비스가 실행 중인지" in mod["banner"]["hint"], str(mod.get("banner")))
+    check("sel(noresp): 화살표는 흐리게(0.4)", abs(float(u.selArrow._alpha) - 0.4) < 0.01, str(u.selArrow._alpha))
+    a.CloseSelectMenu()
+    n7 = len(frames(m, "SEL"))
+    m.advance(30)
+    a.OpenSelectMenu()
+    check("sel(noresp): 60초 쉬는 동안 다시 열어도 SEL 을 보내지 않는다(같은 안내)", len(frames(m, "SEL")) == n7 and a.SelectMenuOpen())
+    a.CloseSelectMenu()
+    m.advance(40)
+    a.OpenSelectMenu()
+    check("sel(noresp): 60초가 지나면 다시 보낸다", len(frames(m, "SEL")) == n7 + 1)
+    m.advance(0.5)
+    S(m).busy = True   # 질문이 끼어든 모델: 두 번째 읽기를 포기
+    m.advance(5.0)
+    S(m).busy = False
+    check("sel(noresp): 첫 읽기 뒤 질문이 끼면 두 번째 칸을 읽지 않고 포기(lost)", a.SelPending() is False)
+    a.CloseSelectMenu()
+
+    # --- 복원: 재접속하면 마지막 목록을 흐리게(확인 전), 고르기 꺼짐
+    be.sel = svc
+    sv = sv_source(m)
+    db = m.to_py(m.g.WowAskDB)
+    check("sel(save): WowAskDB.selLast 에는 허용 필드만(상태·경로·단계·rev·목록·시각), 사용량 원문이나 개인정보 없음", set(db["selLast"]) <= {"status", "v", "route", "tier", "rev", "routes", "at"} and db["selLast"]["status"] == "sel", str(list(db["selLast"])))
+    m3 = new_mock("sel_restore", Backend(default={"delay": 0.5}))
+    boot(m3, sv)
+    m3.slash("")
+    a3, u3 = A(m3), A(m3).ui
+    sel3, stale3, ep3 = a3.SelCurrent()
+    check("sel(restore): 재접속하면 마지막 목록이 복원되고 확인 전(stale)", sel3 is not None and stale3 is True and ep3 is not None)
+    # 서비스가 없다: Backend.sel = None -> 열면 SEL 을 보내도 응답이 없다. 열자마자 흐리게 + 확인 전
+    sel_open(m3, 0)
+    mod3 = sel_model(m3)
+    check("sel(restore): 열자마자 목록을 흐리게(dim) 보이고 확인 전이라 고르기는 꺼짐, 스탬프 `확인 중…`", mod3["dim"] is True and mod3["canPick"] is False and len(mod3["rows"]) == 3 and text(u3.selStamp) == "확인 중…", str((mod3["dim"], mod3["canPick"], text(u3.selStamp))))
+    m3.advance(6)
+    check("sel(restore): 응답이 끝내 없으면 `확인 전` 과 응답 없음 안내", text(u3.selStamp) == "확인 전" and sel_model(m3)["banner"]["msg"] == "와스크 서비스가 응답하지 않습니다", text(u3.selStamp))
+    m3.slash("reset")
+    common("sel(복원)", m3)
+
+    # --- 상태: 연결된 구독 없음 / v 가 더 큼 / 활성 구독 연결 풀림 / 모델 목록 없음
+    be.sel = svc
+    a.CloseSelectMenu()
+    m.advance(70)
+    svc.linked = False
+    sel_open(m)
+    mod = sel_model(m)
+    check("sel(state): 연결된 구독이 없으면 `연결된 구독이 없습니다` + 서비스 창 `모델 선택` 탭 안내, 행 없음", mod["banner"]["msg"] == "연결된 구독이 없습니다" and "'모델 선택' 탭" in mod["banner"]["hint"] and mod["rows"] == [], str(mod.get("banner")))
+    a.CloseSelectMenu()
+    svc.linked = True
+    svc.v = 2
+    m.advance(70)
+    sel_open(m)
+    mod = sel_model(m)
+    check("sel(state): 응답 v 가 더 크면 알려진 필드만 읽고 고르기를 끄고 `애드온을 업데이트해 주세요`", mod["banner"]["msg"] == "애드온을 업데이트해 주세요" and mod["canPick"] is False, str(mod.get("banner")))
+    n8 = len(frames(m, "SEL"))
+    if u.selRows[1] and u.selRows[1].frame._shown is not False:
+        u.selRows[1].frame.Click(u.selRows[1].frame)
+    check("sel(state): v 가 더 큰 응답에서는 행을 눌러도 아무것도 보내지 않는다", len(frames(m, "SEL")) == n8)
+    a.CloseSelectMenu()
+    svc.v = 1
+    svc.unlinked_active = True
+    m.advance(70)
+    sel_open(m)
+    mod = sel_model(m)
+    act = [r for r in mod["rows"] if r["active"]]
+    check("sel(state): 활성 구독의 연결이 풀리면 ● 은 그대로, 그 행은 꺼지고 이유(연결이 풀렸습니다…)가 행 툴팁에, 다른 연결된 구독은 고를 수 있다",
+          len(act) == 1 and act[0]["enabled"] is False and act[0]["tip"] == "연결이 풀렸습니다. 서비스 창에서 다시 로그인해 주세요" and [r["enabled"] for r in mod["rows"] if not r["active"]] == [True, False], str(mod["rows"]))
+    a.CloseSelectMenu()
+    svc.unlinked_active = False
+    svc.unresolved_codex = True
+    m.advance(70)
+    sel_open(m)
+    mod = sel_model(m)
+    cx = [r for r in mod["rows"] if r["name"] == "Codex"][0]
+    check("sel(state): 모델 목록이 없는 구독은 꺼지고 `모델 목록을 받지 못했습니다`", cx["enabled"] is False and cx["tip"] == "모델 목록을 받지 못했습니다", str(cx))
+    a.CloseSelectMenu()
+    svc.unresolved_codex = False
+
+    # --- ESC · 받이 · 토글 · 설정 창 · 창 닫기 · 투명 모드
+    m.advance(70)
+    sel_open(m)
+    u.input._scripts.OnEscapePressed(u.input)
+    check("sel(esc): 입력줄 포커스 중 ESC -> 팝업만 닫힘(창은 그대로)", not a.SelectMenuOpen() and u.frame._shown is True and u.selCatch._shown is False)
+    m.advance(0.1)
+    check("sel(esc): 닫힌 다음 프레임에 메인 창이 UISpecialFrames 로 돌아옴(중복 없음)", [U(x) for x in lua_list(m.g.UISpecialFrames)].count("WowAskFrame") == 1)
+    sel_open(m, 0)
+    esc(m)
+    check("sel(esc): ESC(UISpecialFrames) 한 번 -> 팝업만 닫히고 창은 그대로", not a.SelectMenuOpen() and u.frame._shown is True)
+    m.advance(0.1)
+    sel_open(m, 0)
+    u.selCatch.Click(u.selCatch)
+    check("sel(close): 바깥 클릭(받이) -> 닫힘", not a.SelectMenuOpen() and u.selCatch._shown is False)
+    u.selTrigger.Click(u.selTrigger)
+    u.selTrigger.Click(u.selTrigger)
+    check("sel(close): 트리거를 다시 누르면(토글) 닫힘", not a.SelectMenuOpen())
+    u.selTrigger.Click(u.selTrigger)
+    u.closeX.Click(u.closeX)
+    check("sel(close): 창을 닫으면(X) 팝업도 닫힘", not a.SelectMenuOpen() and u.selPop._shown is False)
+    m.advance(0.1)
+    check("sel(close): 창을 닫은 뒤에도 UISpecialFrames 에 메인 창이 한 번만", [U(x) for x in lua_list(m.g.UISpecialFrames)].count("WowAskFrame") == 1)
+    m.slash("")
+    u.selTrigger.Click(u.selTrigger)
+    m.slash("설정")
+    check("sel(close): 설정 창이 열리면 팝업이 닫힘", u.settings._shown is True and not a.SelectMenuOpen())
+    esc(m)
+    m.slash("")
+    sel_open(m, 0)
+    u.questBtn.Click(u.questBtn)
+    check("sel(close): 퀘스트 고르기를 열면 선택 팝업이 닫힘(동시에 열리지 않는다)", a.QuestPickerOpen() and not a.SelectMenuOpen())
+    sel_open(m, 0)
+    check("sel(close): 선택 팝업을 열면 퀘스트 팝업이 닫힘", a.SelectMenuOpen() and not a.QuestPickerOpen())
+    m.advance(0.2)
+    sp = [U(x) for x in lua_list(m.g.UISpecialFrames)]
+    check("sel(close): 팝업 하나만 열려 있는 동안 UISpecialFrames 에 메인 창이 없다", "WowAskFrame" not in sp, str(sp))
+    u.ghostBtn.Click(u.ghostBtn)
+    check("sel(ghost): 투명 모드를 켜면 팝업이 닫히고 트리거도 숨고, 투명 중에는 열리지 않는다", not a.SelectMenuOpen() and u.usageRow._shown is False and a.OpenSelectMenu() is False)
+    u.ghostBtn.Click(u.ghostBtn)
+    m.advance(0.3)
+    check("sel(ghost): 투명 모드를 끄면 트리거가 다시 보임", u.selTrigger._shown is not False and u.usageRow._shown is True)
+
+    # --- 최소 폭 640: 줄·팝업이 창 안에서 겹치지 않는다
+    u.frame.SetSize(u.frame, a.MIN_W, a.MIN_H)
+    a.Layout()
+    a.NoteUsage(to_lua(m, usage_rec(int(a.Epoch()), model="아주아주아주 긴 모델 이름이 붙은 이름 " * 2)))
+    a.RefreshUsage()
+    g = u.usageGeom
+    check("sel(min): 최소 폭에서 이름 글 + 화살표가 막대 왼쪽 안(겹침 없음)", u.selTrigger._w <= g.barX and u.selTrigger._w >= 1, str((u.selTrigger._w, g.barX)))
+    sel_open(m, 0)
+    m.advance(2.6)
+    rr = rect_of(m, u.selPop, u.h)
+    check("sel(min): 팝업이 창 안(좌우), 제목 줄 아래, 사용량 줄 위", rr is not None and rr[0] >= 0 and rr[2] <= u.w and rr[3] <= u.h - 33 and rr[1] >= K.Y_USAGE + K.ROW_USAGE, str((rr, u.w, u.h)))
+    ph, pw = u.selPop._h, u.selPop._w
+    rows_r = [rect_of(m, u.selRows[i].frame, ph) for i in range(1, 4)]
+    tiers_r = [rect_of(m, u.selTiers[i].frame, ph) for i in range(1, 5)]
+    bad = [(i, j) for i, r in enumerate(rows_r) for j, t in enumerate(tiers_r) if overlap(r, t)]
+    check("sel(min): 구독 줄과 단계 줄이 서로 겹치지 않고 팝업 안에 든다", not bad and all(r[0] >= 0 and r[2] <= pw + 0.5 and r[1] >= 0 and r[3] <= ph + 0.5 for r in rows_r + tiers_r), str((bad, rows_r, tiers_r, ph, pw)))
+    a.CloseSelectMenu()
+
+    # --- 영어
+    m.slash("lang en")
+    m.advance(70)
+    sel_open(m)
+    en = [(text(u.selTitle), text(u.selStamp)), text(u.selHeadL), text(u.selHeadR), text(u.selTiers[1].text)]
+    check("sel(en): 제목·스탬프·열 머리·단계 이름이 영어", en == [("Subscription & model", "Checked just now"), "Subscription", "Model tier", "Default model"], str(en))
+    u.selRows[2].frame.Click(u.selRows[2].frame)
+    check("sel(en): 꺼진 행 이유 문구가 영어(`Confirm the notice in the service window first`)", text(u.selFootText) == "Confirm the notice in the service window first", text(u.selFootText))
+    mine_fs = [u.selTitle, u.selStamp, u.selHeadL, u.selHeadR, u.selFootText, u.selMsg1, u.selMsg2, u.selArrow]
+    for i in range(1, len(lua_list(u.selRows)) + 1):
+        mine_fs += [u.selRows[i].text, u.selRows[i].right]
+    for i in range(1, len(lua_list(u.selTiers)) + 1):
+        mine_fs += [u.selTiers[i].text, u.selTiers[i].right]
+    leaks = [text(f) for f in mine_fs if f.GetText is not None and HANGUL_RE.search(text(f))]
+    check("sel(en): 팝업의 모든 글자 칸에 한글이 남지 않는다(구독 이름 제외)", not leaks, str(leaks))
+    a.CloseSelectMenu()
+    m.slash("lang ko")
+
+    # --- 흐름: 선택한 구독이 다음 질문의 경로. (애드온은 질의 프레임에 경로를 싣지 않는다: Q 필드에 rt/tr 없음)
+    qn = len(frames(m, "Q"))
+    ask_click(m, "growth")
+    wait_idle(m)
+    qf = frames(m, "Q")[qn:]
+    check("sel(flow): 선택 뒤의 질문 프레임에는 구독·단계 필드가 없다(선택은 서비스 설정 하나)", qf and "rt" not in qf[0]["fields"] and "tr" not in qf[0]["fields"] and "route" not in qf[0]["fields"], str(qf[0]["fields"] if qf else None))
+    check("sel(flow): 질문 끝난 뒤에도 Lua 오류 0, 슬롯 흐름 정상(busy 해제)", not S(m).busy and not m.lua_errors)
+    common("sel", m)
+    # 블리자드 메뉴 API 를 쓰지 않는다(문자열 검사)
+    src = ""
+    for rel in ("Query/Select.lua", "UI/SelectMenu.lua"):
+        with open(os.path.join(ADDON, *rel.split("/")), encoding="utf-8") as fh:
+            src += fh.read()
+    bad = [w for w in ("EasyMenu", "UIDropDownMenu", "ToggleDropDownMenu", "MenuUtil", "CreateContextMenu", "Menu.GetManager") if w in src]
+    check("sel(api): 블리자드 드롭다운/메뉴 API 를 쓰지 않는다(자체 프레임)", not bad, str(bad))
+    check("sel(api): 로그인·고지·차단·추론 깊이를 보내는 프레임 필드가 없다(SEL 필드는 sq, slot, op, rt, tr 뿐)", set().union(*[set(f["fields"]) for f in frames(m, "SEL")]) <= {"sq", "slot", "op", "rt", "tr"}, str({k for f in frames(m, "SEL") for k in f["fields"]}))
+
+    # --- 모듈 없음: 창은 그대로, 트리거만 빠진다
+    m4 = new_mock("sel_absent", Backend(default={"delay": 0.5}))
+    boot(m4)
+    for k in ("PlaceSelectTrigger", "SelectArrowReserve", "LayoutSelectMenu", "OpenSelectMenu", "CloseSelectMenu", "SelectMenuOpen"):
+        m4.lua.execute(L(f"WowAsk.{k} = nil"))
+    m4.slash("")
+    a4, u4 = A(m4), A(m4).ui
+    ask_click(m4, "growth")
+    wait_idle(m4)
+    u4.frame.SetSize(u4.frame, a4.MIN_W, a4.MIN_H)
+    u4.input._scripts.OnEscapePressed(u4.input)
+    check("sel(모듈 없음): 창은 그대로 만들어지고 트리거만 빠진다(오류 없음)", u4.selTrigger is None and u4.input is not None and S(m4).busy is False)
+    common("sel(모듈 없음)", m4)
+
+    # --- 골든: 서비스 시험(test_addon_select)과 같은 파일을 양쪽이 읽는다
+    gl = open(os.path.join(SEL_GOLD, "sel_frames.txt"), encoding="utf-8").read().split("\n")
+    mg = new_mock("sel_gold", None)
+    boot(mg)
+    mg.slash("")
+    ag = A(mg)
+    ag.sid = L("S1")
+    ag.seq = 2
+    mg.lua.execute(L("WowAsk.state.nextSlot = 5"))
+    n_line0 = len(mg.lines)
+    ag.SelRequest("get")
+    ag.sel.pending = None
+    mg.lua.execute(L("WowAsk.state.selPending = nil"))
+    mg.lua.execute(L("WowAsk.state.nextSlot = 6"))
+    ag.seq = 3
+    ag.SelRequest("set", L("codex.cli"), L("light"))
+    new_lines = [ln for ln in mg.lines[n_line0:] if "|SEL|" in ln]
+    check("sel(golden): 애드온이 보내는 SEL 줄이 골든(sel_frames.txt)의 첫 두 줄과 같다(sid S1, seq 3·4)", [x[x.find("WFA|1|"):] for x in new_lines] == gl[:2], str((new_lines, gl[:2])))
+    # 응답 골든: 슬롯 5·9 에 서비스 출력을 그대로 놓고 읽는다
+    mr = new_mock("sel_gold2", None)
+    boot(mr)
+    mr.slash("")
+    ar = A(mr)
+    ar.sid = L("AbCd1234")
+    mr.lua.execute(L("WowAsk.state.nextSlot = 5"))
+    shutil.copyfile(os.path.join(SEL_GOLD, "sel_get.slot.txt"), os.path.join(mr.slots_dir, "WowAskSlot005", "Data.lua"))
+    ar.SelRequest("get")
+    mr.advance(2.5)
+    sg, stg = sel_state(mr)
+    check("sel(golden): 서비스 골든(get 응답)을 애드온이 받아 목록 3개·활성 claude.cli/light·usage 로 줄 갱신", sg is not None and not stg and U(sg.route) == "claude.cli" and U(sg.tier) == "light" and len(lua_list(sg.routes)) == 3 and text(A(mr).ui.usageText).startswith("Claude / Claude Haiku 5.5"), str(sg and sg.route))
+    mr.lua.execute(L("WowAsk.state.nextSlot = 9"))
+    shutil.copyfile(os.path.join(SEL_GOLD, "sel_set_rejected.slot.txt"), os.path.join(mr.slots_dir, "WowAskSlot009", "Data.lua"))
+    got = []
+    ar.SelRequest("set", L("gemini.agy"), L("default"), None)
+    mr.advance(2.5)
+    check("sel(golden): 서비스 골든(set 거절 응답)도 받아 읽는다(목록 유지, pending 해제)", ar.SelPending() is False)
+    check("sel(golden): Lua 오류 없음", not mr.lua_errors and not list(ar.errors.values()) and not mg.lua_errors and not list(ag.errors.values()), str(mr.lua_errors[:2]))
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_always", sc_meta_always),
@@ -9869,7 +10373,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel)]
 
 
 def main():

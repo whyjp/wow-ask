@@ -404,6 +404,7 @@ local function buildInputRow(f)
     call(U.input, "SetScript", "OnEnterPressed", function() A.OnSendClick() end)
     call(U.input, "SetScript", "OnEscapePressed", function(self)
       if qpCall("QuestPickerOpen") then qpCall("CloseQuestPicker"); return end   -- 퀘스트 팝업이 열려 있으면 ESC 한 번에 팝업만 닫는다
+      if qpCall("SelectMenuOpen") then qpCall("CloseSelectMenu"); return end    -- 구독·모델 선택 팝업도 같다
       call(self, "ClearFocus")
     end)
     call(U.input, "SetScript", "OnTextChanged", function() A.OnInputTextChanged() end)
@@ -484,7 +485,7 @@ function A.BuildWindow()
     if type(A.EnsureOnScreen) == "function" then A.EnsureOnScreen(f) end   -- 엔진 클램프를 쓰지 않으므로 화면이 바뀌었으면 안으로
     A.ReapplyZ(); A.Layout(); A.RefreshSafe()
   end)
-  call(f, "SetScript", "OnHide", function() A.DragStop(); qpCall("CloseQuestPicker"); if U.ghost then A.SetGhost(false, true) end end)   -- 닫으면(ESC 등) 고스트도 해제
+  call(f, "SetScript", "OnHide", function() A.DragStop(); qpCall("CloseQuestPicker"); qpCall("CloseSelectMenu"); if U.ghost then A.SetGhost(false, true) end end)   -- 닫으면(ESC 등) 고스트도 해제
   A.Layout()
   A.ScrollToBottom()   -- 복원된 대화는 맨 아래부터
   return f
@@ -605,6 +606,7 @@ function A.Layout()
   usageCall("LayoutUsage")
   A.LayoutThreadPanel()
   qpCall("LayoutQuestPicker")
+  usageCall("LayoutSelectMenu")
   A.LayoutChat()
 end
 

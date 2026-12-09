@@ -112,6 +112,8 @@ class Backend:
         self.rpc = []          # RPC 프레임 필드
         self.collect = None    # CP 응답 레코드(계약 27): dict 또는 callable(cp_fields) -> dict|None(응답 없음). qid 는 자동으로 cpid
         self.cp = []           # 받은 CP 필드
+        self.sel = None        # SEL 응답 레코드(계약 47): dict 또는 callable(sel_fields) -> dict|None(응답 없음). qid 는 자동으로 sq
+        self.sel_seen = []     # 받은 SEL 필드
 
     def attach(self, m):
         m.on_line.append(self.on_line)
@@ -155,6 +157,16 @@ class Backend:
             if rec is not None:
                 rec = dict(rec)
                 rec.setdefault("qid", fl["cpid"])
+                self.pending.append((m.now_s + 0.3, m.slots_dir, int(fl["slot"]), rec, True))
+            return
+        if f["kind"] == "SEL":
+            fl = f["fields"]
+            self.sel_seen.append(fl)
+            rec = self.sel(fl) if callable(self.sel) else self.sel
+            if rec is not None:
+                rec = dict(rec)
+                rec.setdefault("status", "sel")
+                rec.setdefault("qid", fl["sq"])
                 self.pending.append((m.now_s + 0.3, m.slots_dir, int(fl["slot"]), rec, True))
             return
         if f["kind"] == "HELLO":

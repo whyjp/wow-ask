@@ -404,7 +404,7 @@ local function build()
   call(p, "SetScript", "OnHide", function()
     call(U.qpCatch, "Hide")
     -- 열고 닫기를 타이머 전에 되풀이해도 마지막 닫힘이 복구를 예약하도록 항상 예약한다(specialAdd 는 중복을 막는다)
-    A.After(0, function() if not A.QuestPickerOpen() then specialAdd(SPECIAL_MAIN) end end)
+    A.After(0, function() if not A.QuestPickerOpen() and not (type(A.SelectMenuOpen) == "function" and A.SelectMenuOpen()) then specialAdd(SPECIAL_MAIN) end end)
   end)
   call(p, "Hide")
   A.LayoutQuestPicker()
@@ -418,6 +418,7 @@ function A.OpenQuestPicker()
   if not f then return false end
   local p = build()
   if not p then return false end
+  if type(A.CloseSelectMenu) == "function" then A.CloseSelectMenu() end   -- 다른 팝업(구독·모델 선택)과 동시에 열리지 않는다
   local recs, collapsed = A.QuestLogRecords()
   U.qpCollapsed = collapsed == true
   local zok, cur = A.CallG("GetRealZoneText")

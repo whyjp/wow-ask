@@ -30,7 +30,10 @@ function A.EnsureShield()
     call(sh, "EnableMouse", true)
     call(sh, "EnableMouseWheel", true)
     call(sh, "SetScript", "OnMouseWheel", function() end)
-    call(sh, "SetScript", "OnShow", function() if type(A.CloseQuestPicker) == "function" then A.CloseQuestPicker() end end)   -- 설정 창·확인 팝업이 열리면 퀘스트 팝업을 닫는다
+    call(sh, "SetScript", "OnShow", function()   -- 설정 창·확인 팝업이 열리면 퀘스트·구독 선택 팝업을 닫는다
+      if type(A.CloseQuestPicker) == "function" then A.CloseQuestPicker() end
+      if type(A.CloseSelectMenu) == "function" then A.CloseSelectMenu() end
+    end)
     call(sh, "Hide")
     U.memShield = sh
   end

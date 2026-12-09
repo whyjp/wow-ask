@@ -31,8 +31,8 @@ import test_service as ts_  # noqa: E402
 
 SID = "AbCd1234"
 GOLDEN_DIR = wask_paths.DEV_REPO / "dev" / "WowAsk" / "tests" / "golden"
-GOLDEN_GET = GOLDEN_DIR / "sel_get.Data.lua"
-GOLDEN_SET = GOLDEN_DIR / "sel_set_rejected.Data.lua"
+GOLDEN_GET = GOLDEN_DIR / "sel_get.slot.txt"
+GOLDEN_SET = GOLDEN_DIR / "sel_set_rejected.slot.txt"
 GOLDEN_FRAME = GOLDEN_DIR / "sel_frames.txt"
 TIER_IDS = [m.id for m in models.models_for("codex.cli")]
 

@@ -519,6 +519,7 @@ function A.CollectPoll(reason)
   if not A.CollectEnabled() or not A.CanSend() or not A.CanLoad() then return false end
   local s = S()
   if s.busy or A.SlotsLeft() < K.SLOT_RESERVE then return false end
+  if type(A.SelPending) == "function" and A.SelPending() then return false end   -- 선택 목록(SEL)이 예약 슬롯을 읽는 중이면 끼어들지 않는다
   A.EnsureSid()
   local n = s.nextSlot
   s.nextSlot = n + 1

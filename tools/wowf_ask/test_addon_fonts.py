@@ -16,7 +16,7 @@ SCRIPT = ROOT / "tools" / "gen_addon_fonts.py"
 ADDON = ROOT / "dev" / "WowAsk"
 FONTS = ADDON / "Fonts"
 MAX_BYTES = 3 * 1024 * 1024
-SYMBOL_ONLY = {"◀", "▶"}   # Wanted Sans 에 없는 기호. Kit.makeText 의 symbol=true(게임 글꼴) 칸에서만 쓴다
+SYMBOL_ONLY = {"◀", "▶", "▼"}   # Wanted Sans 에 없는 기호. Kit.makeText 의 symbol=true(게임 글꼴) 칸에서만 쓴다
 
 
 @unittest.skipUnless(HAVE_FONTTOOLS, "fonttools 가 없다 (python -m pip install fonttools)")
