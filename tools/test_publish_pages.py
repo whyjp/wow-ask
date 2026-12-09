@@ -681,14 +681,14 @@ class RealSiteCase(unittest.TestCase):
         self.assertIn("views-prev", js)
         for rel in ("index.html", "en/index.html"):
             page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
-            self.assertEqual(page.count('class="view-link"'), 13, rel)
+            self.assertEqual(page.count('class="view-link"'), 14, rel)
             self.assertEqual(len(re.findall(r'<button type="button" class="views-btn views-(?:prev|next)" aria-label="[^"]+" hidden>', page)), 2, rel)
 
     def test_install_steps_shape(self):
-        """정식 설치 안내: 4단계 묶음(1 준비물, 2 애드온, 3 서비스, 4 실행)과 제거(5). 서비스 단계는 설치 두 줄뿐이고 `wask serve` 단계는 없다(`wask install` 이 서비스를 한 번 시작하고 평소에는 와스크 아이콘으로 켠다). 저장소 받기·Python·gh 같은 개발자 절차는 사용자 안내에 없다."""
+        """정식 설치 안내: 4단계 묶음(1 준비물 uv, 2 애드온, 3 서비스, 4 실행과 모델 로그인)과 제거(5). claude 설치·로그인 단계는 없다(Claude Code 는 모델 선택 화면에서 동의 뒤 받는다). 서비스 단계는 설치 두 줄뿐이고 `wask serve` 단계는 없다(`wask install` 이 서비스를 한 번 시작하고 평소에는 와스크 아이콘으로 켠다). 저장소 받기·Python·gh 같은 개발자 절차는 사용자 안내에 없다."""
         steps = pp.load_install_steps(pp.STEPS_JSON)
         self.assertEqual([s["id"] for s in steps],
-                         ["uv", "claude", "claude-login", "addon", "uv-tool", "wask-install", "wask-run", "service-stop", "wask-uninstall", "uv-uninstall", "addon-remove"])
+                         ["uv", "addon", "uv-tool", "wask-install", "wask-run", "service-stop", "wask-uninstall", "uv-uninstall", "addon-remove"])
         self.assertEqual(sorted({s["group"] for s in steps}), [1, 2, 3, 4, 5])
         self.assertNotIn("wask-serve", [s["id"] for s in steps], "서비스 실행 단계는 없다(wask serve 는 문제 해결 문서에만 있다)")
         self.assertFalse([s["id"] for s in steps if s.get("cmd") == "wask serve"])
@@ -709,13 +709,14 @@ class RealSiteCase(unittest.TestCase):
         """설치 명령은 공식 문서 원문과 README·CONTRIBUTING 의 명령을 따른다(개발 체크아웃 명령은 실제 스크립트로 확인한다)."""
         by = {s["id"]: s for s in pp.load_install_steps(pp.STEPS_JSON)}
         cmd = {k: s.get("cmd") for k, s in by.items()}
-        # uv 공식 설치 문서(docs.astral.sh/uv/getting-started/installation)와 Claude Code 설치 문서(code.claude.com/docs/en/setup)의 원문
+        # uv 공식 설치 문서(docs.astral.sh/uv/getting-started/installation)의 원문
         self.assertEqual(cmd["uv"], 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"')
-        self.assertEqual((cmd["claude"], cmd["claude-login"]), ("irm https://claude.ai/install.ps1 | iex", "claude"))
+        self.assertNotIn("claude", cmd, "claude 설치·로그인 단계는 없다(모델 선택 화면이 맡는다)")
+        self.assertNotIn("claude-login", cmd)
         # 정식 설치(PyPI): uv tool install wow-ask -> wask install -> 와스크 아이콘 실행(명령 없음), 제거는 wask uninstall -> uv tool uninstall wow-ask -> CurseForge 에서 애드온 제거
         self.assertEqual([cmd[k] for k in ("uv-tool", "wask-install", "wask-uninstall", "uv-uninstall")],
                          ["uv tool install wow-ask", "wask install", "wask uninstall", "uv tool uninstall wow-ask"])
-        self.assertEqual([by[k]["group"] for k in ("uv", "claude", "claude-login")], [1, 1, 1])
+        self.assertEqual(by["uv"]["group"], 1)
         self.assertEqual(by["addon"]["group"], 2)
         self.assertEqual([by[k]["group"] for k in ("uv-tool", "wask-install")], [3, 3])
         self.assertEqual(by["wask-run"]["group"], 4)
@@ -729,7 +730,7 @@ class RealSiteCase(unittest.TestCase):
         readme = (pp.REPO_ROOT / "README.md").read_text(encoding="utf-8")
         readme_en = (pp.REPO_ROOT / "README.en.md").read_text(encoding="utf-8")
         for r in (readme, readme_en):
-            for k in ("uv", "claude", "uv-tool", "wask-install", "wask-uninstall", "uv-uninstall"):
+            for k in ("uv", "uv-tool", "wask-install", "wask-uninstall", "uv-uninstall"):
                 self.assertIn(cmd[k], r, k)
         # README 의 설치 절도 같은 단계다: 서비스를 따로 실행하는 단계가 없고 와스크 아이콘 실행이 있다
         for r, a, b, icon in ((readme, "## 설치", "## 사용법", "와스크` 아이콘"), (readme_en, "## Install", "## Usage", "`와스크` (Wask) icon")):
@@ -878,8 +879,8 @@ class RealSiteCase(unittest.TestCase):
         for page in (ko, en):
             self.assertIn("https://github.com/whyjp/wow-ask", page)
             self.assertIn("NOTICE.md", page)
-        self.assertIn("영문 지원은 아직 준비되지 않았습니다", ko)
-        self.assertIn("English support in the addon and the service is not ready yet", en)
+        self.assertIn("서비스의 답과 대시보드는 한국어이고", ko)
+        self.assertIn("The service's answers and the dashboard are in Korean", en)
 
     def test_hreflang_and_canonical_both_pages(self):
         ko = (pp.SITE_DIR / "index.html").read_text(encoding="utf-8")
@@ -914,7 +915,7 @@ class RealSiteCase(unittest.TestCase):
     def test_copy_buttons_are_icon_only(self):
         for rel in ("index.html", "en/index.html"):
             page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
-            self.assertEqual(len(re.findall(r'<button type="button" class="cmd-copy" data-for="cmd-[a-z-]+" aria-label="[^"]+"></button>', page)), 7, rel)
+            self.assertEqual(len(re.findall(r'<button type="button" class="cmd-copy" data-for="cmd-[a-z-]+" aria-label="[^"]+"></button>', page)), 5, rel)
         self.assertTrue((pp.SITE_DIR / "css" / "assets" / "ic-copy.svg").is_file())
 
     def test_notice_and_privacy_links(self):

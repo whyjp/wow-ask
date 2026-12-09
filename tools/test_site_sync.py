@@ -138,8 +138,8 @@ class PagesCase(unittest.TestCase):
 
     def test_same_structure(self):
         self.assertEqual(self.attrs(self.ko, "id"), self.attrs(self.en, "id"), "id 목록과 순서")
-        self.assertEqual(len(re.findall(r'class="view-link"', self.ko)), 13)
-        self.assertEqual(len(re.findall(r'class="view-link"', self.en)), 13)
+        self.assertEqual(len(re.findall(r'class="view-link"', self.ko)), 14)
+        self.assertEqual(len(re.findall(r'class="view-link"', self.en)), 14)
         self.assertEqual(re.findall(r"<(h[1-4]|section|table|figure|figcaption|li|tr|td|th)\b", self.ko),
                          re.findall(r"<(h[1-4]|section|table|figure|figcaption|li|tr|td|th)\b", self.en), "요소 순서와 개수")
 
@@ -147,7 +147,7 @@ class PagesCase(unittest.TestCase):
         self.assertEqual([self.norm_path(p) for p in self.attrs(self.ko, "src")], [self.norm_path(p) for p in self.attrs(self.en, "src")], "이미지와 스크립트 경로")
         cmds = lambda page: re.findall(r'<code id="cmd-[^"]+">(.*?)</code>', page, flags=re.S)
         self.assertEqual(cmds(self.ko), cmds(self.en), "설치 명령")
-        self.assertEqual(len(cmds(self.ko)), 7)   # uv, claude, claude 로그인, uv tool install, wask install, wask uninstall, uv tool uninstall
+        self.assertEqual(len(cmds(self.ko)), 5)   # uv, uv tool install, wask install, wask uninstall, uv tool uninstall
         skip = {"./", "../", "en/"}
         links = lambda page: [self.norm_path(h) for h in re.findall(r"<a [^>]*?href=\"([^\"]*)\"", page) if h not in skip]
         self.assertEqual(links(self.ko), links(self.en), "링크 목록")

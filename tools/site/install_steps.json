@@ -1,5 +1,5 @@
 {
- "_comment": "랜딩 설치 절의 단계(원천). 순서 = 화면 순서. group 은 i18n 의 inst.g<번호>(1 준비물, 2 애드온, 3 서비스, 4 실행, 5 제거). cmd 가 있으면 복사 버튼이 붙는다. 확인하지 못한 명령은 cmd 에 쓰지 않는다. 명령 원문의 근거: uv = https://docs.astral.sh/uv/getting-started/installation/ , claude = https://code.claude.com/docs/en/setup , 와스크 = README.md 의 설치. 개발 체크아웃 설치는 CONTRIBUTING.md, 요구 사항과 문제 해결은 docs/install-troubleshooting.md. link 는 선택 필드({url, ko, en}): 단계 아래에 새 탭으로 여는 버튼이 붙는다. url 은 CurseForge 프로젝트 주소(https://www.curseforge.com/wow/addons/<슬러그>) 한 곳이고 README·문제 해결 문서의 같은 주소는 시험이 이 값과 맞는지 본다",
+ "_comment": "랜딩 설치 절의 단계(원천). 순서 = 화면 순서. group 은 i18n 의 inst.g<번호>(1 준비물, 2 애드온, 3 서비스, 4 실행, 5 제거). cmd 가 있으면 복사 버튼이 붙는다. 확인하지 못한 명령은 cmd 에 쓰지 않는다. 명령 원문의 근거: uv = https://docs.astral.sh/uv/getting-started/installation/  , 와스크 = README.md 의 설치. 개발 체크아웃 설치는 CONTRIBUTING.md, 요구 사항과 문제 해결은 docs/install-troubleshooting.md. link 는 선택 필드({url, ko, en}): 단계 아래에 새 탭으로 여는 버튼이 붙는다. url 은 CurseForge 프로젝트 주소(https://www.curseforge.com/wow/addons/<슬러그>) 한 곳이고 README·문제 해결 문서의 같은 주소는 시험이 이 값과 맞는지 본다",
  "steps": [
   {
    "id": "uv",
@@ -13,34 +13,6 @@
    "en": {
     "title": "Install uv (Windows PowerShell)",
     "desc": "The tool that installs the service. The command is from the official uv installation docs."
-   }
-  },
-  {
-   "id": "claude",
-   "group": 1,
-   "state": "now",
-   "cmd": "irm https://claude.ai/install.ps1 | iex",
-   "ko": {
-    "title": "claude 설치",
-    "desc": "와스크는 Claude Code 구독 로그인을 씁니다(API 키는 쓰지 않습니다). PowerShell 에 한 줄입니다."
-   },
-   "en": {
-    "title": "Install claude",
-    "desc": "Wask uses a Claude Code subscription login (no API key). One line in PowerShell."
-   }
-  },
-  {
-   "id": "claude-login",
-   "group": 1,
-   "state": "now",
-   "cmd": "claude",
-   "ko": {
-    "title": "claude 구독 로그인",
-    "desc": "설치 뒤 새 PowerShell 에서 아래를 실행하고 브라우저 안내대로 로그인합니다."
-   },
-   "en": {
-    "title": "Log in to claude with your subscription",
-    "desc": "After installing, run this in a new PowerShell and log in as the browser prompts."
    }
   },
   {
@@ -94,12 +66,12 @@
    "group": 4,
    "state": "now",
    "ko": {
-    "title": "와스크 아이콘 실행",
-    "desc": "바탕화면의 와스크 아이콘을 실행하면 트레이 아이콘이 생기고 대시보드 창이 한 번 열리며 서비스가 켜져 있습니다. 창을 닫은 뒤에는 트레이 메뉴의 열기로 다시 엽니다. 컴퓨터를 다시 켠 뒤에도 이 아이콘을 실행합니다."
+    "title": "실행과 모델 로그인",
+    "desc": "바탕화면의 와스크 아이콘을 실행하면 트레이 아이콘이 생기고 대시보드 창이 열리며 서비스가 켜져 있습니다. 처음에는 모델 선택 화면이 먼저 보입니다. 쓸 경로(Claude, OpenAI Codex, Gemini Antigravity)를 고르고 브라우저에서 로그인한 뒤 게임에서 /wask 를 입력합니다. Codex나 Antigravity를 고르면 해당 CLI(codex, agy)를 먼저 설치해 둡니다. 창을 닫은 뒤에는 트레이 메뉴의 열기로 다시 엽니다. 컴퓨터를 다시 켠 뒤에도 이 아이콘을 실행합니다."
    },
    "en": {
-    "title": "Run the Wask icon",
-    "desc": "Run the Wask icon on your desktop: a tray icon appears, the dashboard window opens once, and the service stays running. After you close the window, open it again with Open in the tray menu. Run this icon again after you restart your computer."
+    "title": "Run and log in to a model",
+    "desc": "Run the Wask icon on your desktop: a tray icon appears, the dashboard window opens, and the service stays running. The model selection screen is shown first. Pick the route you want (Claude, OpenAI Codex or Gemini Antigravity), log in in your browser, and then type /wask in the game. If you pick Codex or Antigravity, install its CLI (codex, agy) first. After you close the window, open it again with Open in the tray menu. Run this icon again after you restart your computer."
    }
   },
   {

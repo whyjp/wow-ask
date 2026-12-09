@@ -26,7 +26,7 @@
   <div class="brand"><img class="brand-logo" src="brand/wask-icon.svg" width="28" height="28" alt="Wask"><span class="brand-name">{{head.01}}</span><span class="brand-sub">{{head.02}}</span></div>
   <div class="topright"><span class="topbadge">{{head.03}}</span><div class="langbox" role="group" aria-label="{{@head.04}}"><span class="themelbl">{{head.05}}</span><span class="seg"><a class="btn btn-ghost btn-sm toggle" href="{{HREF_KO}}" lang="ko" hreflang="ko" aria-current="{{CUR_KO}}">한국어</a><a class="btn btn-ghost btn-sm toggle" href="{{HREF_EN}}" lang="en" hreflang="en" aria-current="{{CUR_EN}}">English</a></span></div><div class="themebox" role="group" aria-label="{{@head.07}}"><span class="themelbl" id="themelbl">{{head.08}}</span><span class="seg"><button type="button" class="btn btn-ghost btn-sm toggle" data-f="alliance" aria-pressed="true">{{head.09}}</button><button type="button" class="btn btn-ghost btn-sm toggle" data-f="horde" aria-pressed="false">{{head.10}}</button></span></div><button type="button" class="btn icon-btn icon-only" id="theme" aria-label="{{@head.11}}"></button></div>
 </header>
-<div class="views-wrap"><button type="button" class="views-btn views-prev" aria-label="{{@head.40}}" hidden></button><nav class="views" id="views" aria-label="{{@head.12}}"><a class="view-link" href="#what">{{head.13}}</a><a class="view-link" href="#start">{{head.14}}</a><a class="view-link" href="#first">{{head.15}}</a><a class="view-link" href="#read">{{head.16}}</a><a class="view-link" href="#cases">{{head.17}}</a><a class="view-link" href="#window">{{head.18}}</a><a class="view-link" href="#nav">{{head.19}}</a><a class="view-link" href="#cmd">{{head.20}}</a><a class="view-link" href="#privacy">{{head.21}}</a><a class="view-link" href="#limits">{{head.22}}</a><a class="view-link" href="#faq">11 FAQ</a><a class="view-link" href="#words">{{head.23}}</a><a class="view-link" href="#license">{{head.24}}</a></nav><button type="button" class="views-btn views-next" aria-label="{{@head.41}}" hidden></button></div>
+<div class="views-wrap"><button type="button" class="views-btn views-prev" aria-label="{{@head.40}}" hidden></button><nav class="views" id="views" aria-label="{{@head.12}}"><a class="view-link" href="#what">{{head.13}}</a><a class="view-link" href="#start">{{head.14}}</a><a class="view-link" href="#models">{{head.42}}</a><a class="view-link" href="#first">{{head.15}}</a><a class="view-link" href="#read">{{head.16}}</a><a class="view-link" href="#cases">{{head.17}}</a><a class="view-link" href="#window">{{head.18}}</a><a class="view-link" href="#nav">{{head.19}}</a><a class="view-link" href="#cmd">{{head.20}}</a><a class="view-link" href="#privacy">{{head.21}}</a><a class="view-link" href="#limits">{{head.22}}</a><a class="view-link" href="#faq">12 FAQ</a><a class="view-link" href="#words">{{head.23}}</a><a class="view-link" href="#license">{{head.24}}</a></nav><button type="button" class="views-btn views-next" aria-label="{{@head.41}}" hidden></button></div>
 </div>
 <main class="main">
 <header class="hero">
@@ -35,7 +35,7 @@
     <h1>{{head.26}}</h1>
     <p class="lead">{{head.27}}</p>
     <p class="lead2">{{head.28}}</p>
-    <div class="chips"><span class="chip">{{head.29}}</span><span class="chip">{{head.30}}</span><span class="chip">{{head.31}}</span><span class="chip">{{head.32}}</span><span class="chip">{{head.33}}</span><span class="chip">{{head.34}}</span><span class="chip">{{head.35}}</span></div>
+    <div class="chips"><span class="chip">{{head.29}}</span><span class="chip">{{head.30}}</span><span class="chip">{{head.43}}</span><span class="chip">{{head.31}}</span><span class="chip">{{head.32}}</span><span class="chip">{{head.33}}</span><span class="chip">{{head.34}}</span><span class="chip">{{head.35}}</span></div>
     <div class="btnrow"><a class="btn" href="#start">{{head.36}}</a><a class="btn btn-ghost" href="#first">{{head.37}}</a></div>
   </div>
   <figure><div class="frame"><img src="img/hero-answer.png" width="1373" height="945" alt="{{@head.38}}"></div>
@@ -85,6 +85,58 @@
   <p class="note">{{start.18}}</p>
 </section>
 
+<section id="models">
+  <h2>{{models.01}}</h2>
+  <p class="sub">{{models.02}}</p>
+  <div class="tw"><table>
+    <thead><tr><th>{{models.03}}</th><th>{{models.04}}</th><th>{{models.05}}</th><th>{{models.06}}</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Claude</td><td>{{models.07}}</td><td>{{models.08}}</td><td>{{models.09}}</td></tr>
+      <tr><td class="k">OpenAI Codex</td><td>{{models.10}}</td><td>{{models.11}}</td><td>{{models.12}}</td></tr>
+      <tr><td class="k">Gemini Antigravity</td><td>{{models.13}}</td><td>{{models.14}}</td><td>{{models.15}}</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">{{models.16}}</p>
+
+  <h3 class="h" id="model-select">{{models.17}}</h3>
+  <p class="sub" style="margin-top:0">{{models.18}}</p>
+  <ol>
+    <li>{{models.19}}</li>
+    <li>{{models.20}}</li>
+    <li>{{models.21}}</li>
+    <li>{{models.22}}</li>
+  </ol>
+  <figure class="shot u" id="ph-prov">
+    <img src="img/dash-providers.png" loading="lazy" width="1280" height="885" alt="{{@models.23}}">
+    <figcaption>{{models.24}}</figcaption>
+  </figure>
+
+  <h3 class="h" id="model-popup">{{models.25}}</h3>
+  <p>{{models.26}}</p>
+  <div class="shots">
+  <figure class="shot u narrow" id="ph-27">
+    <img src="img/user/27-model-select-popup.png" loading="lazy" width="514" height="262" alt="{{@models.27}}">
+    <figcaption>{{models.28}}</figcaption>
+  </figure>
+  <figure class="shot u narrow" id="ph-31">
+    <img src="img/user/31-model-switch.png" loading="lazy" width="517" height="256" alt="{{@models.32}}">
+    <figcaption>{{models.33}}</figcaption>
+  </figure>
+  </div>
+
+  <h3 class="h">{{models.29}}</h3>
+  <p>{{models.30}}</p>
+  <figure class="shot u narrow" id="ph-30">
+    <img src="img/user/30-usage-tooltip.png" loading="lazy" width="465" height="216" alt="{{@models.34}}">
+    <figcaption>{{models.35}}</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-29">
+    <img src="img/user/29-window-answer.png" loading="lazy" width="1402" height="1070" alt="{{@models.36}}">
+    <figcaption>{{models.37}}</figcaption>
+  </figure>
+  <p class="note">{{models.31}}</p>
+</section>
+
 <section id="first">
   <h2>{{first.01}}</h2>
   <p class="sub">{{first.02}}</p>
@@ -99,7 +151,7 @@
   </table></div>
   <p class="note">{{first.18}}</p>
   <figure class="shot u" id="ph-02">
-    <img src="img/user/02-window-first.png" loading="lazy" width="1646" height="1186" alt="{{@first.19}}">
+    <img src="img/user/32-window-first.png" loading="lazy" width="1421" height="1077" alt="{{@first.19}}">
     <figcaption>{{first.20}}</figcaption>
   </figure>
   <figure class="shot u" id="ph-03">
@@ -357,6 +409,18 @@
     <figcaption>{{window.19}}</figcaption>
   </figure>
 
+  <h3 class="h" id="notify">{{window.67}}</h3>
+  <p>{{window.68}}</p>
+  <ul>
+    <li>{{window.69}}</li>
+    <li>{{window.70}}</li>
+    <li>{{window.71}}</li>
+  </ul>
+  <figure class="shot u" id="ph-28">
+    <img src="img/user/28-answer-popup.png" loading="lazy" width="1004" height="866" alt="{{@window.72}}">
+    <figcaption>{{window.73}}</figcaption>
+  </figure>
+
   <h3 class="h">{{window.20}}</h3>
   <div class="tw"><table>
     <thead><tr><th>{{window.21}}</th><th>{{window.22}}</th><th>{{window.23}}</th></tr></thead>
@@ -389,6 +453,10 @@
   <figure class="shot u" id="ph-set1">
     <img src="img/user/24-settings-basic.png" loading="lazy" width="1646" height="1186" alt="{{@window.65}}">
     <figcaption>{{window.66}}</figcaption>
+  </figure>
+  <figure class="shot u narrow" id="ph-33">
+    <img src="img/user/33-settings-notify.png" loading="lazy" width="722" height="533" alt="{{@window.74}}">
+    <figcaption>{{window.75}}</figcaption>
   </figure>
 </section>
 
@@ -432,6 +500,7 @@
       <tr><td class="k"><code>/wask 설정 [탭]</code></td><td>{{cmd.17}}</td></tr>
       <tr><td class="k"><code>/wask theme</code> · <code>테마</code></td><td>{{cmd.18}}</td></tr>
       <tr><td class="k"><code>/wask font</code> · <code>글꼴</code></td><td>{{cmd.19}}</td></tr>
+      <tr><td class="k"><code>/wask lang</code> · <code>언어</code></td><td>{{cmd.21}}</td></tr>
       <tr><td class="k"><code>/wask scale</code> · <code>크기</code></td><td>{{cmd.20}}</td></tr>
     </tbody>
   </table></div>
@@ -445,8 +514,9 @@
   <div class="tw"><table>
     <thead><tr><th>{{privacy.04}}</th><th>{{privacy.05}}</th><th>{{privacy.06}}</th><th>{{privacy.07}}</th></tr></thead>
     <tbody>
-      <tr><td class="k">Anthropic (Claude)</td><td>{{privacy.08}}</td><td>{{privacy.09}}</td><td>{{privacy.10}}</td></tr>
+      <tr><td class="k">{{privacy.39}}</td><td>{{privacy.08}}</td><td>{{privacy.09}}</td><td>{{privacy.10}}</td></tr>
       <tr><td class="k">{{privacy.11}}</td><td>{{privacy.12}}</td><td>{{privacy.13}}</td><td>{{privacy.14}}</td></tr>
+      <tr><td class="k">downloads.claude.ai</td><td>{{privacy.40}}</td><td>{{privacy.41}}</td><td>{{privacy.42}}</td></tr>
       <tr><td class="k">azeroth.wiki</td><td>{{privacy.15}}</td><td>{{privacy.16}}</td><td>{{privacy.17}}</td></tr>
       <tr><td class="k">wowf.io</td><td>{{privacy.18}}</td><td>{{privacy.19}}</td><td>{{privacy.20}}</td></tr>
       <tr><td class="k">wago.tools</td><td>{{privacy.21}}</td><td>{{privacy.22}}</td><td><code>--no-icon-fetch</code></td></tr>
