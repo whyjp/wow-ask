@@ -30,7 +30,7 @@ ALLOWED_FILE = re.compile(r"(?:[a-z-]+\.css|LICENSE|NOTICE\.md|README\.md|assets
                           r"|assets/fonts/WantedSans-[A-Za-z]+\.subset\.woff2|assets/fonts/OFL\.txt)")
 # font-family 에 올 수 있는 이름: Wanted Sans 서브셋(WantedWow)과 운영체제 기본 글꼴, 일반 이름만
 ALLOWED_FONTS = {"WantedWow", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Consolas", "D2Coding",
-                 "sans-serif", "monospace", "-apple-system", "BlinkMacSystemFont", "inherit"}
+                 "sans-serif", "monospace", "ui-monospace", "-apple-system", "BlinkMacSystemFont", "inherit"}
 # 게임 클라이언트의 글꼴·자산 이름(어떤 형태로든 CSS 와 SVG 에 나오면 안 된다)
 BLIZZARD_WORDS = re.compile(r"friz|frizqt|morpheus|skurri|arialn|blizzard|interface[\\/]|\.blp\b|\.tga\b|wowicon|zamimg|wowhead", re.I)
 
@@ -62,6 +62,7 @@ def check_css_urls(name, text, root=CSS):
             errs.append(f"{name}: url() 대상이 없다: {url}")
     for fam in re.findall(r"font-family\s*:\s*([^;}]+)", strip_comments(text)) + \
             [m.group(1) for m in re.finditer(r"--font[a-z-]*\s*:\s*([^;}]+)", strip_comments(text))]:
+        fam = re.sub(r"var\(\s*--[a-z-]+\s*,?", "", fam).replace(")", "")      # var(--x, 대체 글꼴 목록) 은 대체 목록만 검사한다
         for part in fam.split(","):
             n = part.strip().strip('"').strip("'")
             if n and not n.startswith("var(") and n not in ALLOWED_FONTS:
