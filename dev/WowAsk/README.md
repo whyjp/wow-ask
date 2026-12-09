@@ -515,6 +515,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 | `header` | DIALOG | 50 | 제목 줄(+0), `설정`·`투명 모드`·X(+1) |
 | `modal` | FULLSCREEN_DIALOG | 10 | 설정 창(기억 탭 포함) 가림막 (반투명, 제목 줄 아래 창 전체, 마우스·휠 흡수) |
 | `overlay` | FULLSCREEN_DIALOG | 20 | 설정 창(+0, 불투명, 탭 본문과 기억 탭 포함)과 모든 자식(+1~) |
+| `onboard` | FULLSCREEN_DIALOG | 40 | 시작 안내 창(+0)과 그 자식(+1~). `UI/OnboardDialog.lua` 가 로드될 때 층 표에 스스로 등록한다. 설정 창(overlay) 위 |
 | `tooltip` | TOOLTIP | - | GameTooltip (클라이언트 기본값, 애드온이 바꾸지 않는다) |
 
 규칙:
