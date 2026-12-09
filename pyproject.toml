@@ -10,7 +10,7 @@ build-backend = "hatchling.build"
 [project]
 name = "wow-ask"
 dynamic = ["version"]                       # 값은 tools/wowf_ask/wask/__init__.py 의 __version__ 한 곳이다
-description = "와스크(Wask, Wow Ask): WoW Forever 인게임 질문 도우미(애드온 + 로컬 claude -p 백엔드 + 로컬 DB/위키)"
+description = "와스크(Wask, Wow Ask): WoW Forever 인게임 질문 도우미(애드온 + 로컬 서비스 + 로컬 DB/위키, Claude·Codex·Antigravity 구독 로그인)"
 readme = "README.md"
 # 코드는 GPL-3.0-only, 데이터는 원천이 섞여 있어 LicenseRef 로 적고 조건은 licenses/ 의 원천별 사본으로 밝힌다(docs/36d 3.2).
 # 이 서식은 후보이고 법률 검토 전에는 게시하지 않는다(docs/36 Q14).
