@@ -71,7 +71,8 @@ def parse_claude_extra(ev):
 
 
 def parse_claude_event(ev) -> list:
-    """`rate_limit_event` 줄(dict) → 창 목록. 이벤트 하나는 보통 창 하나(`rateLimitType`)다. 창별 맵(`windows`)이 오면 그것도 읽는다(같은 id 는 맵이 이긴다)."""
+    """`rate_limit_event` 줄(dict) → 창 목록. 이벤트 하나는 보통 창 하나(`rateLimitType`)다. 창별 맵은 `unifiedWindows`(Claude Code 2.1.340 의 실제 모양: 퍼센트는 여기 창 안에만 온다)와
+    `windows` 두 이름을 읽는다. 맵의 창이 최상위와 같은 id 면 맵의 값이 이기되, 맵에 없는 항목(예: 상태)은 최상위 값으로 채운다."""
     info = ev.get("rate_limit_info") if isinstance(ev, dict) and ev.get("type") == "rate_limit_event" else None
     if not isinstance(info, dict):
         return []
@@ -79,16 +80,21 @@ def parse_claude_event(ev) -> list:
     top = _claude_kind(info.get("rateLimitType"))
     if top and any(k in info for k in ("utilization", "status")):
         out[top[0]] = _claude_window(top[0], top[1], info, top[2])
-    wm = info.get("windows")
     items = []
-    if isinstance(wm, dict):
-        items = [(k, v) for k, v in wm.items() if isinstance(v, dict)]
-    elif isinstance(wm, list):
-        items = [(v.get("rateLimitType") or v.get("type") or v.get("window"), v) for v in wm if isinstance(v, dict)]
+    for name in ("windows", "unifiedWindows"):
+        wm = info.get(name)
+        if isinstance(wm, dict):
+            items += [(k, v) for k, v in wm.items() if isinstance(v, dict)]
+        elif isinstance(wm, list):
+            items += [(v.get("rateLimitType") or v.get("type") or v.get("window"), v) for v in wm if isinstance(v, dict)]
     for key, d in items:
         k = _claude_kind(key)
         if k:
-            out[k[0]] = _claude_window(k[0], k[1], d, k[2])
+            w = _claude_window(k[0], k[1], d, k[2])
+            prev = out.get(k[0])
+            if prev:
+                w = {**w, **{f: prev[f] for f in ("used_pct", "resets_at", "status") if w[f] is None and prev[f] is not None}}
+            out[k[0]] = w
     return list(out.values())
 
 

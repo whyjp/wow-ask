@@ -88,6 +88,54 @@ class ClaudeParserTest(unittest.TestCase):
                                                                        "seven_day": {"utilization": 0.5, "resetsAt": 9, "status": "allowed"}}}}
         self.assertEqual([w["id"] for w in S.parse_claude_event(ev)], ["5h", "week"])
 
+    def test_golden_unified_windows_event(self):
+        """Claude Code 2.1.340 의 실제 줄(값 마스킹): 최상위에는 utilization 이 없고 퍼센트는 unifiedWindows 안에 있다."""
+        line = (HERE / "testdata" / "claude_rate_limit_event_2_1_340.jsonl").read_text(encoding="utf-8").strip()
+        ev = json.loads(line)
+        self.assertNotIn("utilization", ev["rate_limit_info"])
+        self.assertEqual(S.parse_claude_event(ev), [{"id": "week", "used_pct": 25, "resets_at": 1797303600, "status": "ok", "scope": None}])
+        self.assertIs(S.parse_claude_extra(ev), False)
+
+    def test_unified_windows_map_and_list_shapes(self):
+        uw = {"five_hour": {"utilization": 0.1, "resetsAt": 5, "status": "allowed"}, "seven_day": {"utilization": 0.5, "resetsAt": 9, "status": "allowed_warning"}}
+        ws = S.parse_claude_event({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": uw}})
+        self.assertEqual([(w["id"], w["used_pct"], w["status"]) for w in ws], [("5h", 10, "ok"), ("week", 50, "warn")])
+        lst = [dict(v, rateLimitType=k) for k, v in uw.items()]
+        ws = S.parse_claude_event({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": lst}})
+        self.assertEqual([(w["id"], w["used_pct"]) for w in ws], [("5h", 10), ("week", 50)])
+
+    def test_unified_window_fills_top_level_gaps_and_wins_on_overlap(self):
+        info = {"status": "allowed_warning", "rateLimitType": "seven_day", "resetsAt": 777,
+                "unifiedWindows": {"seven_day": {"utilization": 0.9}}}
+        w = S.parse_claude_event({"type": "rate_limit_event", "rate_limit_info": info})[0]
+        self.assertEqual((w["used_pct"], w["status"], w["resets_at"]), (90, "warn", 777))      # 맵에 없는 상태·리셋은 최상위 값
+        info["unifiedWindows"]["seven_day"].update(status="rejected", resetsAt=888)
+        w = S.parse_claude_event({"type": "rate_limit_event", "rate_limit_info": info})[0]
+        self.assertEqual((w["used_pct"], w["status"], w["resets_at"]), (90, "full", 888))      # 겹치면 맵이 이긴다
+
+    def test_unified_windows_bad_entries_do_not_raise(self):
+        for uw in ("x", 5, None, ["a", 1], {"seven_day": "x", "five_hour": None, "": {"utilization": 0.5}}, {"seven_day": {"utilization": "x"}}):
+            ws = S.parse_claude_event({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": uw}})
+            self.assertTrue(all(w["used_pct"] is None for w in ws), uw)
+
+    def test_unified_window_rejected_without_utilization_is_full(self):
+        info = {"status": "rejected", "rateLimitType": "five_hour", "unifiedWindows": {"five_hour": {"status": "rejected", "resetsAt": 5}}}
+        w = S.parse_claude_event({"type": "rate_limit_event", "rate_limit_info": info})[0]
+        self.assertEqual((w["id"], w["used_pct"], w["status"]), ("5h", 100, "full"))
+
+    def test_unified_window_utilization_is_fraction_not_percent(self):
+        for u, pct in ((0.25, 25), (1.0, 100), (3.0, 100), (0.004, 0)):
+            ws = S.parse_claude_event({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {"seven_day": {"utilization": u}}}})
+            self.assertEqual(ws[0]["used_pct"], pct, u)
+
+    def test_golden_event_through_tee_reaches_view(self):
+        line = (HERE / "testdata" / "claude_rate_limit_event_2_1_340.jsonl").read_text(encoding="utf-8").strip()
+        got = []
+        for _ in S.TeeLines(io.StringIO(line + chr(10)), SINK(got)):
+            pass
+        v = U.view("claude.cli", {"as_of": NOW - 10, "source": "event", "windows": got[0]}, now=1797000000)
+        self.assertEqual((v["state"], v["binding"], v["pct"], v["level"]), ("ok", "week", 25, "ok"))
+
     def test_unknown_shapes_are_empty(self):
         for ev in (None, [], {}, {"type": "x"}, {"type": "rate_limit_event"}, {"type": "rate_limit_event", "rate_limit_info": "s"},
                    {"type": "rate_limit_event", "rate_limit_info": {"rateLimitType": "five_hour"}}):
