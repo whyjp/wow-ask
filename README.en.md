@@ -10,7 +10,7 @@
 
 **Ask an AI that knows your character, right inside WoW Forever, and get checked answers as clickable links.**
 
-`License GPL-3.0` · `Status public beta (v0.1.0)` · `Platform Windows` · `Client WoW Forever, Korean (koKR)`
+`License GPL-3.0` · `Status public beta (v0.1.1)` · `Platform Windows` · `Client WoW Forever, Korean (koKR)`
 
 Wask (Wow Ask) is an in-game AI chat for players of the WoW Forever Korean client.  
 It reads your class, level, location and active quests, and answers questions such as "what should I do next?" or "where is this NPC?" for your character as it is right now.  
