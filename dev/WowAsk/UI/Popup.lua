@@ -195,7 +195,7 @@ local function onSizeEnd(_, changed) sizeCommit(changed) end
 
 local function sizeStart()
   local f = P.frame
-  if not f or P.ghost then return end   -- 투명 모드에서는 크기 조절 불가(손잡이도 숨는다)
+  if not f then return end
   P.dragH0 = P.h
   if hasDrag() and A.DragBegin(f, "size", onSizeEnd, nil, nil, "popupgrip",
       { minW = A.POPUP_MIN_W, minH = A.POPUP_MIN_H, maxW = maxWidth(), maxH = maxHeight(f), apply = sizeApply }) then return end
@@ -369,7 +369,7 @@ local function buildGrip(f)
   call(P.grip, "EnableMouse", true)
   call(P.grip, "SetScript", "OnMouseDown", function(_, button)
     A.ZRaise()
-    if P.ghost then return end
+    if P.ghost then return end   -- 투명 모드에서는 크기 조절·기본으로 불가(손잡이도 숨고 마우스가 꺼진다)
     if button == "RightButton" then A.PopupResetSize()
     elseif button == nil or button == "LeftButton" then sizeStart() end
   end)
@@ -488,7 +488,6 @@ function A.PopupShow(msg)
     if type(A.EnsureOnScreen) == "function" then A.EnsureOnScreen(f) end
   end
   ghostLabel()
-  K.setBtnText(P.scaleBtn, A.PopupScalePct() .. "%")
   return true
 end
 

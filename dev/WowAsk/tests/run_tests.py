@@ -10895,8 +10895,11 @@ def sc_popup_size():
     check("popup_size: 투명 모드 -> 손잡이 숨김·마우스 꺼짐(클릭이 게임으로 통과), 제목 줄 배율 버튼은 마우스 켜짐", P.ghost is True and P.grip._shown is False and not P.grip._mouse and P.scaleBtn._mouse is not False, str((P.grip._shown, P.grip._mouse)))
     w_g = f._w
     popup_grip_drag(m, P, 120, 2)
+    check("popup_size: 투명 모드에서는 손잡이 핸들러가 불려도 크기가 안 바뀌고 저장되지 않는다", f._w == w_g and u.drag is None and ph() is None, str((f._w, ph())))
+    m.lua.execute("WowAskDB.popupSize = { w = 500 }")
     P.grip._scripts.OnMouseDown(P.grip, "RightButton")
-    check("popup_size: 투명 모드에서는 손잡이 핸들러가 불려도 크기가 안 바뀌고 저장도 기본으로 지우기도 안 된다", f._w == w_g and u.drag is None and ph() is None, str((f._w, ph())))
+    check("popup_size: 투명 모드에서는 손잡이 오른쪽 클릭으로 기본으로 지우지도 못한다", ph() is not None and ph()["w"] == 500, str(ph()))
+    m.lua.execute("WowAskDB.popupSize = nil")
     P.scaleBtn.Click(P.scaleBtn)
     check("popup_size: 투명 모드에서도 제목 줄 배율 버튼은 동작한다(115%), 투명은 유지", text(P.scaleBtn) == "115%" and abs(f._scale - 1.15) < 1e-9 and P.ghost is True and P.grip._shown is False)
     be.default = {"delay": 0.5, "lines": ["투명 중 새 답"]}
