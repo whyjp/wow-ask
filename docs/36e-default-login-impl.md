@@ -134,7 +134,7 @@ class Route:
 - 어댑터 유무는 `wask/connect/routes.py` 의 `ADAPTERS`(Route id → 있음 여부) 한 곳에서 정한다. `False` 인 Route 는 선택·로그인·추론 세 시점의 Gate 가 모두 `adapter_missing` 으로 거부하고, `ack` 를 뺀 `select`·`login`·`check`·`logout`·`login/{id}/code`·`login/{id}/cancel` 은 409 `adapter_missing` 이다(로그인 상태 조회 GET 은 흐름이 없어 404 `not_found`) `[관찰]`.
 - `ready = not setup.needed`.
 
-CLI 경로(`cli_web`)의 상태는 저장하지 않는다(36b 4절). 메모리 캐시 TTL 300초이고, 서비스 시작 때 설치된 CLI 마다 상태 명령을 한 번 백그라운드로 돌린다(모델 호출 없음, `agy` 제외, A-21).
+CLI 경로(`cli_web`)의 상태는 저장하지 않는다(36b 4절). 메모리 캐시 TTL 300초이고, 서비스 시작 때 설치된 CLI 마다 상태 명령을 한 번 백그라운드로 돌린다(모델 호출 없음, `agy` 는 무료 읽기 `renew()`, A-21).
 
 **캐시는 알 수 없음으로 방치되지 않는다**(`ConnectRuntime.start_status_keeper`, 서비스 `main` 이 `svc.stop_event` 와 함께 시작). `GET /api/providers` 와 질의는 캐시만 읽는다는 계약은 그대로이고, 갱신은 서비스가 도는 동안 도는 데몬 스레드 하나가 맡는다.
 
@@ -871,7 +871,7 @@ ID 규칙: `A-<두 자리 번호>`(설계 판단으로 정한 기본값과 열�
 | A-18 | `agy` 의 사용 범위 | CLI 가 루프를 소유하는 실행만, salvage 끔(실행기가 `salvage`·`verify`·`judge` 등급을 프로세스 전에 거절한다) | salvage 를 켜면 runtime 의 `agy` ask 함수 한 곳 | B6 | 닫힘 | Q3(C14) |
 | A-19 | 기본 제공자 | 기본 제공자를 자동으로 정하지 않는다. 사용자가 고르고, 없으면 A-04 | 자동 추천을 넣으면 FE 문구 | B4 | 열림 | |
 | A-20 | 도구 호스트 방식 | 프로세스 안 디스패치, 생성이 확인되지 않은 서버만 stdio | 전부 stdio 로 하면 기동 시간 증가 | B3b | 열림 | 36a 5 |
-| A-21 | 시작 때 상태 확인과 주기 확인 | 설치된 CLI 상태 명령 1회(모델 호출 없음, `agy` 제외)와 240초 주기 확인(`start_status_keeper`). `agy` 는 연결 확인된 경우만 `renew()`(`agy usage --json`) | 끄면 행이 처음엔 `확인 안 됨` 이고 5분 뒤 연결된 경로도 `알 수 없음` | B2 | 열림 | |
+| A-21 | 시작 때 상태 확인과 주기 확인 | 설치된 CLI 상태 명령 1회(모델 호출 없음)와 240초 주기 확인(`start_status_keeper`). `agy` 는 상태 명령 대신 `renew()`(`agy usage --json`, 모델 호출 아님)를 시작 때와 주기로 읽는다(연결 확인됐던 경로와 알 수 없음 경로 대상, 로그아웃·미설치·차단은 제외) | 끄면 행이 처음엔 `확인 안 됨` 이고 5분 뒤 연결된 경로도 `알 수 없음` | B2 | 열림 | |
 | A-22 | FE 보기 분리 방식 | 36f 4절의 등록부 `WaskDash.registerView` 하나를 36e·36f 가 같이 쓴다. 보기 파일 `providers.js`·`playground.js` 와 `index.html` 한 줄씩. 등록부는 B4·G3 중 먼저 통합되는 쪽이 넣는다 | 동적 로딩으로 바꾸면 `index.html` 불변이지만 36f G3 설계를 고쳐야 한다 | B4·G3 착수 전 | 열림 | U7, 36f 4절 |
 | A-23 | 트레이 | 메뉴 항목 `모델 선택…`, 상태 줄에 준비 안 됨 표시 | 36c 11.2, `test_tray.py` | B4 | 열림 | U4 |
 | A-24 | 문서 개정 주체 | B8 한 묶음 | 묶음마다 하면 문서 충돌 | B8 | 확정(1.3절의 문서에 반영됨) | U7 |

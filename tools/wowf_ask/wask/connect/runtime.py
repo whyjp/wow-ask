@@ -36,7 +36,8 @@ POLL_S = 5.0          # 터미널 로그인·로그아웃 뒤 상태 명령을 �
 POLL_MAX_S = 300.0    # 그 상한(5분)
 KEEPER_INTERVAL_S = 240.0     # 주기 상태 확인 간격(36e 2.2). 상태 캐시 TTL(`status.TTL_S`)보다 짧아야 로그인된 경로가 알 수 없음으로 바뀌지 않는다
 KEEPER_SKIP_FRESH_S = 30.0    # 이 안에 확인한 경로는 이번 차례를 건너뛴다(방금 사용자가 확인한 경로를 곧바로 다시 부르지 않는다). 간격과 합쳐 TTL 보다 작아야 한다
-RENEWABLE_STATES = ("logged_in", "expiring")      # `auto_check=False` 공급자(agy)를 주기로 이어 두는 상태: 이미 연결 확인된 경로만
+RENEWABLE_STATES = ("logged_in", "expiring")      # `auto_check=False` 공급자(agy)를 주기로 이어 두는 상태: 이미 연결 확인된 경로
+PROBE_STATES = RENEWABLE_STATES + ("unknown",)    # `renew()`(모델 호출 없는 무료 읽기)를 해 볼 상태: 연결 확인됐던 경로와 아직 확인 못 한 경로(서비스를 다시 켠 직후). 로그아웃·미설치·차단은 제외
 NO_STATUS_COMMAND = ("gemini.agy",)    # 상태 명령이 없는 Route(폴링하지 않는다)
 # 준비 판정의 이유 순서(docs/36e 2.2). 상태 값 → setup.reason
 _SETUP_STATES = ("not_installed", "version_unsupported", "policy_blocked", "logged_out", "expired")
@@ -682,7 +683,7 @@ class ConnectRuntime:
         return st
 
     def start_background_checks(self) -> threading.Thread:
-        """서비스 시작 때 상태 확인 한 번(모델 호출 없음, `auto_check=False` 공급자(agy) 제외, A-21)."""
+        """서비스 시작 때 상태 확인 한 번(모델 호출 없음, `auto_check=False` 공급자(agy)는 무료 읽기 `renew()`, A-21)."""
         def run():
             for r in routes.ROUTES:
                 if routes.adapter_missing(r.id):
@@ -691,6 +692,10 @@ class ConnectRuntime:
                     a = self.auth(r.id)
                     if getattr(a, "auto_check", True):
                         self.status.check(r.id, a, force=True)
+                    elif self.status.peek(r.id) is None:          # agy: 모델 호출 없는 무료 읽기로 연결을 되살린다(연결이 아니면 알 수 없음 그대로)
+                        st = a.renew()
+                        if st is not None:
+                            self.status.set(r.id, st)
                 except Exception:
                     pass
         t = threading.Thread(target=run, name="wask-connect-status", daemon=True)
@@ -718,7 +723,7 @@ class ConnectRuntime:
             if getattr(self.auth(route_id), "auto_check", True):
                 return True
             raw = self.status.peek(route_id)
-            return raw is not None and raw.state in RENEWABLE_STATES
+            return raw is None or raw.state in PROBE_STATES
         except Exception:
             return False
 
@@ -752,9 +757,11 @@ class ConnectRuntime:
                         continue
                     if getattr(a, "auto_check", True):
                         self.status.check(rid, a)
-                    elif raw is not None and raw.state in RENEWABLE_STATES:
+                    elif raw is None or raw.state in PROBE_STATES:
                         st = a.renew()
                         if st is None:
+                            if raw is None or raw.state == "unknown":     # 읽어 봤지만 연결이 아님: 확인한 것으로 적어 "확인 중"이 영영 남지 않게 한다
+                                self.status.set(rid, RouteStatus("unknown", raw.version if raw else None, None, self.clock(), (), ()))
                             continue
                         self.status.set(rid, st)
                     else:
