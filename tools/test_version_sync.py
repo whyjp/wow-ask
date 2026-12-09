@@ -83,12 +83,12 @@ class BumpToolTest(unittest.TestCase):
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(t.path, dst)
             self.targets.append(dataclasses.replace(t, path=dst))
-        self._saved = (bv.TARGETS, bv.REPO)
-        bv.TARGETS, bv.REPO = tuple(self.targets), self.tmp
+        self._saved = (bv.TARGETS, bv.REPO, bv.FOLLOW)
+        bv.TARGETS, bv.REPO, bv.FOLLOW = tuple(self.targets), self.tmp, ()    # 원천을 따르는 곳의 검사는 VersionSyncTest 가 저장소 파일로 본다
         self.addCleanup(self._restore)
 
     def _restore(self):
-        bv.TARGETS, bv.REPO = self._saved
+        bv.TARGETS, bv.REPO, bv.FOLLOW = self._saved
 
     def test_plan_touches_every_holder_and_only_the_number(self):
         ch = bv.plan("9.8.7")
