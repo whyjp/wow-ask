@@ -38,11 +38,18 @@
     <div class="chips"><span class="chip">{{head.29}}</span><span class="chip">{{head.30}}</span><span class="chip">{{head.43}}</span><span class="chip">{{head.31}}</span><span class="chip">{{head.32}}</span><span class="chip">{{head.33}}</span><span class="chip">{{head.34}}</span><span class="chip">{{head.35}}</span></div>
     <div class="btnrow"><a class="btn" href="#start">{{head.36}}</a><a class="btn btn-ghost" href="#first">{{head.37}}</a></div>
   </div>
-  <figure class="promo"><div class="promo-grid">
-    <div class="frame"><img src="{{@head.44}}card-1.png" width="720" height="900" alt="{{@head.45}}"></div>
-    <div class="frame"><img src="{{@head.44}}card-2.png" loading="lazy" width="720" height="900" alt="{{@head.46}}"></div>
-    <div class="frame"><img src="{{@head.44}}card-3.png" loading="lazy" width="720" height="900" alt="{{@head.47}}"></div>
-    <div class="frame"><img src="{{@head.44}}card-4.png" loading="lazy" width="720" height="900" alt="{{@head.48}}"></div>
+  <figure class="promo"><div class="slider" role="group" aria-roledescription="carousel" aria-label="{{@head.52}}">
+    <div class="slides">
+      <div class="slide cur"><div class="frame"><img src="{{@head.44}}card-1.png" width="720" height="900" alt="{{@head.45}}"></div></div>
+      <div class="slide"><div class="frame"><img src="{{@head.44}}card-2.png" width="720" height="900" alt="{{@head.46}}"></div></div>
+      <div class="slide"><div class="frame"><img src="{{@head.44}}card-3.png" width="720" height="900" alt="{{@head.47}}"></div></div>
+      <div class="slide"><div class="frame"><img src="{{@head.44}}card-4.png" width="720" height="900" alt="{{@head.48}}"></div></div>
+    </div>
+    <div class="slider-ctl" hidden>
+      <button type="button" class="slider-btn slider-prev" aria-label="{{@head.50}}"></button>
+      <span class="slider-dots"></span>
+      <button type="button" class="slider-btn slider-next" aria-label="{{@head.51}}"></button>
+    </div>
   </div>
   <figcaption>{{head.49}}</figcaption></figure>
 </header>

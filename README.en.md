@@ -22,12 +22,7 @@ As an experimental route, you can also log in with a ChatGPT account without any
 When you ask how to reach a quest objective, quest and place names come back as links.  
 A line under the bubble shows confidence, sources, elapsed time and the query ID.
 
-<p align="center">
-<a href="docs/promo/en/card-1.png"><img src="site/img/promo/en/card-1.png" width="24%" alt="Stop alt-tabbing, ask right inside WoW"></a>
-<a href="docs/promo/en/card-2.png"><img src="site/img/promo/en/card-2.png" width="24%" alt="It already knows your character"></a>
-<a href="docs/promo/en/card-3.png"><img src="site/img/promo/en/card-3.png" width="24%" alt="From tooltip to navigation in one click"></a>
-<a href="docs/promo/en/card-4.png"><img src="site/img/promo/en/card-4.png" width="24%" alt="Start with the AI you already use, no API key"></a>
-</p>
+<p align="center"><a href="https://whyjp.github.io/wow-ask/en/"><img src="docs/promo/wask-cards-en.gif" width="480" alt="Four Wask intro cards (ask inside WoW, answers that know your character, click-to-navigate links, subscription login without an API key)"></a></p>
 
 ## Features at a glance
 

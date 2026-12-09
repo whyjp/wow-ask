@@ -21,8 +21,23 @@ header.hero .chips{margin:16px 0 20px}
 .frame img{display:block;width:100%;height:auto;border:2px solid #000;border-radius:2px}
 header.hero figcaption{margin-top:10px;font-size:13px;color:var(--muted)}
 header.hero figure{margin:0;min-width:0}
-.promo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.promo-grid .frame{padding:4px}
+/* 소개 카드 슬라이드: 스크립트가 .on 을 붙이면 한 장씩 겹쳐 놓고 넘긴다. 스크립트가 없으면 4장이 세로로 이어진다 */
+.slider .slide{margin-bottom:14px}
+.slider .frame{width:min(100%,500px);margin:0 auto}
+.slider.on .slides{display:grid}
+.slider.on .slide{grid-area:1/1;margin:0;opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s}
+.slider.on .slide.cur{opacity:1;visibility:visible}
+@media (prefers-reduced-motion:reduce){.slider.on .slide{transition:none}}
+.slider-ctl{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:12px}
+.slider-ctl[hidden]{display:none}
+.slider-btn{width:30px;height:34px;padding:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;background:var(--surface-2);color:var(--head-ink);border:1px solid var(--gold-lo);border-radius:var(--radius-s)}
+.slider-btn::before{content:"";width:14px;height:14px;background:currentColor;--ic:url("assets/ic-chev.svg");-webkit-mask:var(--ic) center/14px 14px no-repeat;mask:var(--ic) center/14px 14px no-repeat}
+.slider-prev::before{transform:scaleX(-1)}
+.slider-btn:hover{background:var(--surface);color:var(--gold-hi)}
+.slider-btn:focus-visible,.slider-dot:focus-visible{outline:2px dotted var(--focus);outline-offset:2px}
+.slider-dots{display:inline-flex;gap:10px}
+.slider-dot{width:12px;height:12px;padding:0;cursor:pointer;border-radius:50%;background:transparent;border:2px solid var(--gold-lo)}
+.slider-dot[aria-current="true"]{background:var(--gold-hi);border-color:var(--gold-hi)}
 /* 절 = 대시보드 패널 */
 section{position:relative;margin:0 0 20px;padding:0 0 18px;background:
  url("assets/corner-tl.svg") left 2px top 2px/18px 18px no-repeat,url("assets/corner-tr.svg") right 2px top 2px/18px 18px no-repeat,

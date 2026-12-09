@@ -131,6 +131,36 @@
     });
   });
 
+  // 소개 카드 슬라이드: 버튼, 점, 좌우 방향키로 넘기고, 5초마다 자동으로 넘어간다. 마우스를 올리거나 초점이 있으면 멈추고, 한 번 직접 넘기면 자동 넘김을 끈다.
+  // 움직임 줄이기 설정이면 자동 넘김을 켜지 않는다. 스크립트가 꺼져 있으면 4장이 세로로 이어진다.
+  var slider = document.querySelector('.slider');
+  if (slider) {
+    var slides = [].slice.call(slider.querySelectorAll('.slide')), ctl = slider.querySelector('.slider-ctl'),
+        dotBox = slider.querySelector('.slider-dots'), cur = 0, timer = 0, auto = !matchMedia('(prefers-reduced-motion: reduce)').matches, hold = false;
+    var dots = slides.map(function (_, i) {
+      var d = document.createElement('button');
+      d.type = 'button'; d.className = 'slider-dot'; d.setAttribute('aria-label', (i + 1) + '/' + slides.length);
+      d.addEventListener('click', function () { auto = false; show(i); });
+      dotBox.appendChild(d);
+      return d;
+    });
+    var show = function (i) {
+      cur = (i + slides.length) % slides.length;
+      slides.forEach(function (s, k) { s.classList.toggle('cur', k === cur); s.setAttribute('aria-hidden', k === cur ? 'false' : 'true'); });
+      dots.forEach(function (d, k) { d.setAttribute('aria-current', k === cur ? 'true' : 'false'); });
+    };
+    var tick = function () { if (auto && !hold && !document.hidden) { show(cur + 1); } };
+    slider.classList.add('on'); ctl.hidden = false; show(0);
+    slider.querySelector('.slider-prev').addEventListener('click', function () { auto = false; show(cur - 1); });
+    slider.querySelector('.slider-next').addEventListener('click', function () { auto = false; show(cur + 1); });
+    slider.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowLeft') { auto = false; show(cur - 1); } else if (e.key === 'ArrowRight') { auto = false; show(cur + 1); }
+    });
+    ['mouseenter', 'focusin'].forEach(function (n) { slider.addEventListener(n, function () { hold = true; }); });
+    ['mouseleave', 'focusout'].forEach(function (n) { slider.addEventListener(n, function () { hold = false; }); });
+    timer = setInterval(tick, 5000);
+  }
+
   // 개발자 이메일은 스팸 수집을 피하려고 페이지 원문에 통째로 두지 않고 여기서 조립한다(스크립트가 꺼져 있으면 noscript 의 GitHub Issues 링크).
   var mail = document.getElementById('mail');
   if (mail) {

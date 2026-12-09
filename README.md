@@ -22,12 +22,7 @@
 퀘스트 목표까지 가는 방법을 물으면 퀘스트와 장소 이름이 링크로 나옵니다.  
 말풍선 아래에는 신뢰도, 출처, 걸린 시간, 질의 ID가 붙습니다.
 
-<p align="center">
-<a href="docs/promo/card-1.png"><img src="site/img/promo/ko/card-1.png" width="24%" alt="알트탭은 그만, 게임 안에서 바로 묻자"></a>
-<a href="docs/promo/card-2.png"><img src="site/img/promo/ko/card-2.png" width="24%" alt="내 캐릭터를 이미 다 알고 답합니다"></a>
-<a href="docs/promo/card-3.png"><img src="site/img/promo/ko/card-3.png" width="24%" alt="클릭 한 번으로 툴팁부터 길안내까지"></a>
-<a href="docs/promo/card-4.png"><img src="site/img/promo/ko/card-4.png" width="24%" alt="API 키 없이 쓰던 AI로 바로 시작"></a>
-</p>
+<p align="center"><a href="https://whyjp.github.io/wow-ask/"><img src="docs/promo/wask-cards-ko.gif" width="480" alt="와스크 소개 카드 4장(알트탭은 그만, 내 캐릭터를 아는 답, 클릭으로 길안내, API 키 없이 구독 로그인)"></a></p>
 
 ## 특징
 
