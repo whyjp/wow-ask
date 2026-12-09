@@ -178,7 +178,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 | 파일 | 역할 |
 |---|---|
 | `WowAsk.toc` | Interface 16001, `SavedVariables: WowAskDB`, 모든 파일 선언 |
-| `Core/Core.lua` | 안전 접근, 시계, 이스케이프, `Emit`(WFA 프레임), `Pump`(14×3900), 타이머(C_Timer, 없으면 OnUpdate) |
+| `Core/Core.lua` | 안전 접근, 시계, 이스케이프, `Emit`(WFA 프레임), `Pump`(14×3900), 타이머(C_Timer, 없으면 OnUpdate), UI 층 순서(층 표 `A.Z`, `A.ApplyZ`/`A.ReapplyZ`, 정식·dev 가 함께 로드될 때의 묶음 순서: 전역 등록부 `WaskZOrder`, `A.ZRaise`) |
 | `Core/BuildInfo.lua` | **생성 파일**(`python -X utf8 tools/gen_build_info.py`, 검사 `--check`). `A.BUILD` = TOC 와 적재 파일 내용 해시 앞 7자. 설정 > 정보 탭 버전 줄(`0.0.1 · 빌드 a1b2c3d`)과 HELLO `bld` 필드. 애드온 코드를 바꾸면 다시 만든다 |
 | `Core/Theme.lua` | 색 표 한 곳(진영 기본 2 + 종족 강조 + 의미 색), 종족·진영 선택 규칙, 변경 알림(`A.Theme`) |
 | `Core/Meta.lua` | 질의 수집(`CollectQuery`), Q 필드 생성, 3500바이트 맞추기(`FitQuery`), 한국어 미리보기 |
@@ -500,7 +500,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 - `WowAskDB.reloadProbe = {before=<이 세션의 로드된 슬롯 수>, t}`를 슬롯을 로드할 때마다 갱신한다. 다음 시작 때 그 값과 현재 `slots_loaded`를 `reload_before`/`reload_after`로 보낸다. 리로드 뒤 로드 상태가 초기화되는지 측정하기 위해서다.
 
 ## UI 층 순서
-모든 UI 프레임의 strata/level 기준은 `Core/Core.lua`의 표 `A.Z` 한 곳에서 정한다. 프레임 level = 층 level + offset이다.
+모든 UI 프레임의 strata/level 기준은 `Core/Core.lua`의 표 `A.Z` 한 곳에서 정한다. 프레임 level = 층 level + offset이다. 정식(`WowAsk`)과 dev(`WowAsk-dev`)가 함께 로드되면 이 값에 애드온 묶음 기준이 더해진다(아래 "두 애드온이 함께 로드될 때").
 
 | 층 (`A.Z` 키) | strata | level | 대상 |
 |---|---|---|---|
@@ -521,9 +521,18 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 - **새 프레임은 반드시 층을 거친다.** UI/ 아래 파일에서는(`UI/Kit.lua`의 `A.ui.kit`) `makeFrame(ftype, name, parent, templates, layer, offset)`/`makeButton(..., layer, offset)`으로 만든다. `layer`를 주면 그 층에 두고, 생략하면 부모 층의 offset+1을 물려받는다(말풍선·참조 버튼·링크·패널 자식). 다른 경로로 만든 프레임은 생성 직후 `A.ApplyZ(frame, layer, offset)`을 호출한다. `SetFrameStrata`/`SetFrameLevel`을 직접 부르지 않는다.
 - `A.ApplyZ`는 층이 없는 하위 프레임(템플릿이 만든 것 포함)을 `GetChildren` 재귀로 부모 level+1에 맞춘다. 부모의 `SetFrameLevel`은 자식에게 전파되지 않으므로 이 재귀가 필요하다. 자기 층이 있는 자식은 건너뛴다.
 - `SetScrollChild`는 내용 프레임 level을 바꿀 수 있어서, 그 뒤에 `A.ApplyZ(U.content, "chat", 1)`로 다시 고정한다.
-- 창과 설정 창(기억 탭 포함)이 열릴 때 `A.ReapplyZ()`가 등록된 모든 프레임에 같은 순서로 다시 적용한다.
+- 창, 설정 창(기억 탭 포함), 퀘스트 고르기, 구독·모델 선택 팝업, 확인 팝업이 열릴 때 `A.ReapplyZ()`가 이 애드온 묶음을 맨 위로 올리고 등록된 모든 프레임에 같은 순서로 다시 적용한다.
 - 한 층의 최대 깊이(chat 층은 +3)는 같은 strata의 다음 층까지 간격(10)보다 작아야 한다. zorder 테스트가 이를 검사한다.
 - 설정 창(기억 탭 포함)과 가림막은 strata를 FULLSCREEN_DIALOG로 한 단계 올렸다. 대화 영역의 level이 클라이언트 사정으로 바뀌어도 패널이 위에 남는다. 가림막은 제목 줄을 덮지 않아서 `기억` 재클릭과 X가 동작한다. 패널은 닫기 버튼, `기억` 재클릭, ESC(`UISpecialFrames`에 `WowAskSettingsPanel` 등록)로 닫히고, 닫히면 가림막도 함께 숨는다.
+
+### 두 애드온이 함께 로드될 때 (정식 + dev)
+두 애드온은 같은 층 표를 쓰므로 그대로 두면 같은 strata/level 에 겹쳐 한 애드온의 설정 창 위에 다른 애드온의 본문이 올라오는 식으로 섞인다. `Core/Core.lua`의 같은 구역이 애드온 단위로 묶고 묶음 안의 층 순서는 그대로 둔다.
+- **등록부**: 두 애드온이 전역 `WaskZOrder`(`A.Z_GLOBAL`, 변형과 무관한 한 이름)에 자신을 등록한다. `order` = 애드온 이름(뒤 -> 앞, 마지막이 맨 위 묶음), `inst[이름].reapply` = 그 애드온이 자기 프레임에 층을 다시 적용하는 함수. 나중에 로드된 애드온이 맨 위로 시작한다. 등록부 판(`v`)이 다르면 덮어쓰지 않고 각자 혼자인 것처럼 동작한다.
+- **묶음 기준**: 맨 뒤 묶음의 순위는 0, 한 칸 앞마다 1 증가한다. 프레임 level = 순위 x `A.Z_SPAN`(200) + 층 level + offset. 한 묶음의 모든 프레임(말풍선, 팝업, 설정 창, 가림막, 확인 팝업 포함)이 연속 구간에 모이므로 다른 애드온의 패널이 사이에 끼지 않는다.
+- **strata 통일**: 두 묶음은 모두 DIALOG 와 FULLSCREEN_DIALOG 를 쓰므로 strata 로는 묶음을 가를 수 없다. 둘 이상이 로드된 동안에는 창 층(DIALOG, FULLSCREEN_DIALOG)을 FULLSCREEN_DIALOG 한 strata 로 모으고, 원래 FULLSCREEN_DIALOG 였던 층(`modal`, `overlay`)에 `A.Z_BIAS`(100)를 더해 안쪽 순서(설정 창 > 대화·팝업)를 그대로 둔다. 실행 아이콘(MEDIUM)과 GameTooltip(TOOLTIP)의 strata 는 그대로이고 실행 아이콘은 level 만 묶음을 따른다. 하나만 로드되면 이 규칙은 아무 일도 하지 않고 위 표의 값 그대로다.
+- **맨 위로 올리기** (`A.ZRaise`): 이 애드온의 프레임을 마우스로 누를 때(처음 층을 받을 때 `HookScript("OnMouseDown")` 를 한 번 건다. 이미 `SetScript("OnMouseDown")` 를 쓰는 곳(제목 줄, 창 본체, 크기 손잡이, 팝업 제목 줄, 실행 아이콘, 스크롤바 트랙·썸)은 그 핸들러가 `A.ZRaise()` 를 직접 부른다), 창·설정 창·퀘스트 고르기·구독·모델 선택 팝업·확인 팝업이 열릴 때(`A.ReapplyZ`), 답변 팝업을 띄울 때(`A.PopupShow`), 끌기·크기 조절을 시작할 때(`A.DragBegin`). 이미 맨 위이거나 하나뿐이면 아무것도 다시 쓰지 않는다. 순서가 바뀌면 모든 애드온이 자기 프레임에 층을 다시 적용한다. 모든 `SetFrameStrata`/`SetFrameLevel` 호출은 `pcall` 로 감싼다. 애드온 프레임은 보호 프레임이 아니라서 전투 중에도 허용될 것으로 보지만 실제 클라이언트에서는 `[미검증]`이다.
+- **설계 선택과 이유**: 더 단순한 안은 애드온마다 고정 오프셋(dev 가 항상 위)을 주는 것이다. 이 안은 "가장 최근에 만진 애드온이 위"를 만들 수 없고(정식을 누르는데 dev 창이 계속 위), strata 통일 없이는 한 애드온의 FULLSCREEN_DIALOG 설정 창이 다른 애드온의 DIALOG 본문 위에 남는 문제도 그대로다. 등록부와 올리기는 `Core/Core.lua` 의 한 구역에 모여 있고, 하나만 로드되면 동작이 같으므로 후자를 골랐다.
+- **한계**: 묶음은 (10000 / 200 =) 50개까지 구별된다. 등록부가 없는 옛 판(이 구역이 없는 빌드)의 애드온과 함께 로드되면 그 애드온은 묶음에 들지 못해 예전처럼 섞이므로 두 애드온이 모두 이 빌드여야 한다. 새 TOC 파일이 없어 `/reload` 로 적재된다.
 
 ## SavedVariables `WowAskDB`
 `pos`(런처 위치), `medianMs`, `history`(최근 20건 `{intent, ms, slotsUsed, ok}`), `last`(최근 결과 1건), `reloadProbe`, `lastError`, `raceTheme`(테마 선택: 진영 키 `Alliance`/`Horde`(진영 공통), 종족 키. 자동이면 없음, 예전 값 `"off"` 는 읽을 때 진영 공통), `font`(글꼴 선택: `"wask"`, 전체 공통 글꼴이면 없음), `scaleStep`(창 크기 단계: `"s"` 소, `"l"` 대, 중이면 없음). 질문 텍스트는 저장하지 않는다.
@@ -561,6 +570,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
   - meta_always(체크박스 없음, 저장값 `includeMeta=false` 를 무시하고 지움, 미리보기와 Q 에 메타 포함), size(3500바이트 상한 줄이기), cancel
   - fallback(모던 API가 없을 때 폴백 경로), secret(감춘 값을 버리고 필드 생략, 감춘 값을 연결·비교하면 mock이 에러를 낸다)
   - widgets(BackdropTemplate, WHITE8X8, UIPanelCloseButton, 위젯 템플릿)
+  - zorder_dual(정식+dev 동시 로드: 하나만 로드할 때 층 값 골든(`golden/zorder_single.txt`), 두 묶음이 연속 구간에 모여 끼어들지 않음, 묶음 안쪽 순서 유지, 누르기·열기·끌기·팝업 표시로 맨 위, 퀘스트 고르기·SEL 팝업·확인 팝업·답변 팝업의 층, 등록부 판 불일치)
   - zorder(UI 층 순서: 모든 프레임의 strata/level이 `A.Z`와 일치, 설정 창 > 말풍선·대화 영역, 패널 자식 > 패널, 패널이 열린 동안 늦게 생긴 말풍선도 아래, 가림막의 마우스·휠 흡수와 덮는 범위, 닫기 3경로, 창 크기·UIParent 크기 무관). mock은 strata 상속, 생성 시 부모 level+1, 부모 level 비전파, `SetScrollChild`의 level 상승, 템플릿 하위 프레임(`MOCK.templateSub`)을 흉내 낸다.
   - info_guide(v13.17 설정 > 정보 탭과 기본 탭의 서비스 연결: 탭 7개와 폭, 슬래시(`설치` 는 알 수 없는 탭), 정보 값과 읽기 전용 입력칸, 연결 확인 중/연결됨/연결 안 됨과 저절로 다시 그리기, 설치 방법 버튼과 주소 입력칸(선택, 읽기 전용, 상태가 바뀌어도 유지), 경로가 화면·메모리·저장값에 없음, 설치 탭 코드가 남지 않음, 연결 함수 오류). 서비스 쪽은 `python -X utf8 -m unittest tools.wowf_ask.test_info_paths`
   - license_tab(v13.14 설정 > 라이선스 탭: 항목 수와 생성 데이터 일치, 필수 항목 사실, 읽기 전용 출처 칸, 이전/다음과 휠 넘기기, 높이와 겹침, 두 글꼴 선택의 글자 폭, 확인 필요 표기, 툴팁, 슬래시와 별칭)

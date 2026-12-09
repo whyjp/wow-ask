@@ -78,6 +78,13 @@ end
 function MOCK.Script(f, name, ...)
   local s = f._scripts[name]
   if s then local ok, err = _pcall(s, f, ...) if not ok then PY.lua_error(name .. ": " .. tostring(err)) end end
+  local hooks = f._hooks and f._hooks[name]   -- HookScript: 본 핸들러 뒤에 차례로 부른다(비관 모델: SetScript 를 나중에 부르면 후크는 지워진다)
+  if hooks then
+    for i = 1, #hooks do
+      local ok, err = _pcall(hooks[i], f, ...)
+      if not ok then PY.lua_error(name .. " hook: " .. tostring(err)) end
+    end
+  end
 end
 
 -- 위젯 메서드 (명시적). 없는 메서드 접근은 MOCK.missing 에 기록
@@ -145,9 +152,14 @@ function F:RegisterEvent(e)
   self._events[e] = true
 end
 function F:UnregisterEvent(e) self._events[e] = nil end
-function F:SetScript(n, fn) self._scripts[n] = fn end
+function F:SetScript(n, fn) self._scripts[n] = fn; if self._hooks then self._hooks[n] = nil end end   -- 비관 모델: SetScript 가 같은 이름의 HookScript 후크를 지운다([미검증] 실제 클라이언트 동작은 확인하지 못했다)
 function F:GetScript(n) return self._scripts[n] end
-function F:HookScript(n, fn) self._scripts[n] = fn end
+function F:HookScript(n, fn)
+  if type(fn) ~= "function" then error("HookScript") end
+  self._hooks = self._hooks or {}
+  self._hooks[n] = self._hooks[n] or {}
+  table.insert(self._hooks[n], fn)
+end
 function F:Show() local was = self._shown; self._shown = true if not was then MOCK.Script(self, "OnShow") end end
 function F:Hide() local was = self._shown; self._shown = false if was then MOCK.Script(self, "OnHide") end end
 function F:IsShown() return self._shown end
