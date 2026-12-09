@@ -466,6 +466,8 @@ def sc_reload_confirm():
     layout_check("reload_confirm(25)", m)
     S(m).nextSlot = 231   # 남음 26
     a.RefreshSafe()
+    a.OnSlotReloadClick()
+    check("reload_confirm: 슬롯이 충분하면(26) 클릭 처리를 직접 불러도 팝업이 열리지 않는다", u.confirm is None or u.confirm._shown is False)
     check("reload_confirm: 남음 26 으로 돌아가면 다시 숨김, 알림 자리 원위치", u.slotReload._shown is False and rect_of(m, u.notice, u.h)[0] == 12 + 268, str(rect_of(m, u.notice, u.h)))
     # (b) 클릭 -> 팝업만, 취소 -> 호출 없음, 확인 -> 1회(SaveReloadProbe 포함)
     S(m).nextSlot = 232
@@ -482,6 +484,7 @@ def sc_reload_confirm():
     u.confirmCancel.Click(u.confirmCancel)
     check("reload_confirm: 취소 -> 팝업 닫힘, ReloadUI 호출 없음", u.confirm._shown is False and m.mock.reloads == r0)
     ask_click(m, "slotReload")
+    m.lua.execute(L("WowAskDB.reloadProbe = nil"))   # 확인이 직접 남기는지 보려고 지운다
     db0 = m.to_py(m.g.WowAskDB).get("reloadProbe")
     u.confirmOk.Click(u.confirmOk)
     db1 = m.to_py(m.g.WowAskDB).get("reloadProbe")
@@ -503,6 +506,7 @@ def sc_reload_confirm():
     check("reload_confirm: 팝업이 열린 채 전투가 시작되면 확인이 꺼지고 `전투 중에는 리로드할 수 없습니다`", u.confirmOk._enabled is False and "전투 중에는 리로드할 수 없습니다" in text(u.confirmText), text(u.confirmText))
     u.confirmOk.Click(u.confirmOk)
     check("reload_confirm: 전투 중 확인을 눌러도(비활성/재검사) 리로드 없음, 팝업 유지", m.mock.reloads == r0 + 1 and u.confirm._shown is True)
+    check("reload_confirm: 비활성 버튼을 거치지 않고 확인 처리를 직접 불러도 전투 중에는 거부(재검사), 팝업 유지", a.ConfirmReloadAccept() is False and m.mock.reloads == r0 + 1 and u.confirm._shown is True)
     a.ReloadForLang()
     check("reload_confirm: 전투 중에는 ConfirmReload 가 직접 호출돼도 확인이 꺼져 있다", u.confirmOk._enabled is False)
     m.mock.combat = False
@@ -516,7 +520,7 @@ def sc_reload_confirm():
     check("reload_confirm: 질문 조회 중 -> 팝업은 열리되 확인 꺼짐 + 안내 문구", u.confirm._shown is True and u.confirmOk._enabled is False
           and "질문을 조회 중입니다" in text(u.confirmText), text(u.confirmText))
     u.confirmOk.Click(u.confirmOk)
-    check("reload_confirm: 질문 중 확인을 눌러도 리로드 없음", m.mock.reloads == r0 + 1)
+    check("reload_confirm: 질문 중 확인을 눌러도 리로드 없음(직접 불러도 거부)", m.mock.reloads == r0 + 1 and a.ConfirmReloadAccept() is False and m.mock.reloads == r0 + 1)
     S(m).busy = False
     a.RefreshSafe()
     check("reload_confirm: 질문이 끝나면 확인이 켜진다", u.confirmOk._enabled is True and "질문을 조회" not in text(u.confirmText))
@@ -563,7 +567,8 @@ def sc_reload_confirm():
     u.confirmCancel.Click(u.confirmCancel)
     # (i) 투명 모드: 버튼 숨김, 팝업 안 열림, 해제하면 복원
     u.ghostBtn.Click(u.ghostBtn)
-    check("reload_confirm: 투명 모드에서는 버튼이 숨고 ConfirmReload 는 열지 않는다", u.slotReload._shown is False and a.ConfirmReload(L("시험")) is False and u.confirm._shown is False)
+    a.RefreshSafe()
+    check("reload_confirm: 투명 모드에서는 다시 그려도 버튼이 숨어 있고 ConfirmReload 는 열지 않는다", u.slotReload._shown is False and a.ConfirmReload(L("시험")) is False and u.confirm._shown is False)
     u.ghostBtn.Click(u.ghostBtn)
     check("reload_confirm: 투명 모드를 풀면 버튼이 돌아온다", u.slotReload._shown is True)
     # (j) 설정 > 언어 탭 경유: 같은 팝업, 설정 창 위
