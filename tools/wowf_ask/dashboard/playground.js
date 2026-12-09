@@ -34,13 +34,16 @@
   // @pure-start pgreq  (요청 본문과 키 동작)
   // 질문 본문 외의 값(캐릭터, 지역, 레벨 등)은 보내지 않는다. 기본 경로는 options 에 route·model 키를 넣지 않는다.
   // 사용자 정보는 서버가 profile.available 을 준 경우에만, 고른 프로필 id(소문자 16진 8자리) 하나만 보낸다.
-  // 경로를 지정하면 route 와 model(모델 id 또는 null)을 함께 보내고, 추론 깊이(effort)는 그 경로가 깊이를 고를 수 있을 때만 더한다. local_data 는 서버가 toggle 을 켜 준 경우에만 보낸다.
+  // 경로를 지정하면 route 를 보낸다. 개발 모드(o.devMode === true)일 때만 model(모델 id 또는 null)과 추론 깊이(effort, 그 경로가 깊이를 고를 수 있을 때만)를 더한다.
+  // 개발 모드가 꺼져 있으면 화면에 남은 모델·깊이 선택은 무시하고 보내지 않는다(서비스가 그 경로에 기억한 값으로 돈다). local_data 는 서버가 toggle 을 켜 준 경우에만 보낸다.
   function askOptions(o) {
     const out = {};
     if (typeof o.route === 'string' && o.route !== '') {
       out.route = o.route;
-      out.model = typeof o.model === 'string' && o.model !== '' ? o.model : null;
-      if (typeof o.effort === 'string' && o.effort !== '') out.effort = o.effort;
+      if (o.devMode === true) {
+        out.model = typeof o.model === 'string' && o.model !== '' ? o.model : null;
+        if (typeof o.effort === 'string' && o.effort !== '') out.effort = o.effort;
+      }
     }
     if (o.localToggle === true) out.local_data = o.localOn !== false;
     if (o.profileOk === true && typeof o.profile === 'string' && PROFILE_RE.test(o.profile)) out.profile = o.profile;
@@ -122,6 +125,7 @@
     if (rows.length) {
       return rows.map((r) => ({
         id: r.id, label: str(r.label) || r.id, enabled: r.selectable === true, reason: routeReason(r, crs[r.id]), warn: routeWarn(r, crs[r.id]), models: modelList(r.models, r.efforts), efforts: effortList(r.efforts),
+        model: typeof r.model === 'string' ? r.model : null, effort: typeof r.effort === 'string' ? r.effort : null,   // 서비스가 그 경로에 기억한 단계·깊이(개발 모드가 꺼진 화면이 읽기 전용으로 보인다)
         web: crs[r.id] && typeof crs[r.id].web === 'boolean' ? crs[r.id].web : null,
       }));
     }
@@ -149,17 +153,34 @@
   }
   const DEFAULT_ROUTE_LABEL = '기본 경로(설정에서 고른 경로)';
   // 기본 경로가 지금 가리키는 곳(설정에서 고른 경로와 모델)
-  function defaultRouteDetail(prov) {
+  // 지금 적용되는 모델·깊이 문구(예: '예시 모델 (light) · 낮음'): 단계가 가리키는 모델(서버가 푼 이름, 없으면 단계 이름)에 기본이 아닌 깊이 이름을 덧붙인다.
+  function appliedText(models, efforts, modelId, effortId) {
+    const m = arr(models).find((x) => x && x.id === modelId) || arr(models).find((x) => x && x.def) || arr(models)[0];
+    let txt = m ? (str(m.res) || str(m.label)) : '';
+    const e = arr(efforts).length > 1 ? arr(efforts).find((x) => x && x.id === effortId) : null;
+    if (e && !e.def && str(e.label) && !txt.includes(str(e.label))) txt = txt ? `${txt} · ${str(e.label)}` : str(e.label);
+    return txt;
+  }
+  // dev === false(개발 모드 꺼짐)이면 고른 단계 이름 대신 지금 적용되는 모델·깊이를 보인다.
+  function defaultRouteDetail(prov, dev) {
     const sel = prov && prov.selection;
     if (!sel || !sel.route) return '설정에서 고른 경로가 없습니다';
     const r = arr(prov.routes).find((x) => x && x.id === sel.route);
     const m = r ? arr(r.models).find((x) => x && x.id === sel.model) : null;
+    if (dev === false && r) {
+      const txt = appliedText(modelList(r.models, r.efforts), effortList(r.efforts), sel.model, typeof sel.effort === 'string' ? sel.effort : r.effort);
+      return `${str(r.label)}${txt ? ` · ${txt}` : ''}`;
+    }
     return `${r ? str(r.label) : sel.route}${m ? ` · ${str(m.label)}` : ''}`;
   }
   // 경로·모델 선택 아래의 한 줄(고른 곳)
-  function routeNote(choices, route, model, prov, effort) {
-    if (!route) return prov ? `기본 경로로 보냅니다: ${defaultRouteDetail(prov)}.` : '기본 경로로 보냅니다.';
+  function routeNote(choices, route, model, prov, effort, dev) {
+    if (!route) return prov ? `기본 경로로 보냅니다: ${defaultRouteDetail(prov, dev)}.` : '기본 경로로 보냅니다.';
     const c = choices.find((x) => x.id === route);
+    if (dev === false) {   // 개발 모드 꺼짐: 질문마다 모델·깊이를 지정하지 않는다. 그 경로가 지금 쓰는 값만 알린다
+      const txt = c ? appliedText(c.models, c.efforts, c.model, c.effort) : '';
+      return `이 질문은 ${c ? c.label : route}${txt ? ` · ${txt}` : ''} 경로로 보냅니다.`;
+    }
     const m = c ? c.models.find((x) => x.id === model) : null;
     const e = c && effort ? c.efforts.find((x) => x.id === effort) : null;
     return `이 질문은 ${c ? c.label : route}${m ? ` · ${m.label}` : ''}${e && !e.def ? ` · 추론 ${e.label}` : ''} 경로로 보냅니다.`;
@@ -520,6 +541,9 @@
     renderAll();
   }
 
+  // 개발 모드(대시보드 하단 줄의 UI 스위치, app.js 의 WaskDash.dev). 꺼짐(기본)이면 모델·추론 깊이 선택을 보이지도 보내지도 않는다. 화면 한정이며 서비스 API 는 그대로다.
+  const devOn = () => !!(window.WaskDash.dev && window.WaskDash.dev.isOn());
+
   // ------------------------------------------------------------------ 보내기·중지
   function currentBlock() {
     const c = S.route ? S.choices.find((x) => x.id === S.route) : null;
@@ -546,7 +570,7 @@
     const text = str(S.els.text.value).trim();
     S.items = S.items.filter((i) => i.kind !== 'error');
     const local = localState();
-    const body = askBody({ text, session: S.session, route: S.route, model: S.model, effort: S.effort, localToggle: local.toggle && local.present, localOn: S.localOn,
+    const body = askBody({ text, session: S.session, route: S.route, model: S.model, effort: S.effort, devMode: devOn(), localToggle: local.toggle && local.present, localOn: S.localOn,
       profileOk: profileAvailable(S.caps), profile: S.profile });
     S.sending = true;
     renderAll();
@@ -666,7 +690,7 @@
     e.sessVal = null;
     e.sess = h('p', { class: 'pg-sess', hidden: true });
     return h('header', { class: 'pg-bar' },
-      h('div', { class: 'pg-bar-row' }, selectLabeled('경로', 'pg-route', e.route), selectLabeled('모델', 'pg-model', e.model), e.effortPick = selectLabeled('추론 깊이', 'pg-effort', e.effort),
+      h('div', { class: 'pg-bar-row' }, selectLabeled('경로', 'pg-route', e.route), e.modelPick = selectLabeled('모델', 'pg-model', e.model), e.effortPick = selectLabeled('추론 깊이', 'pg-effort', e.effort),
         e.profPick = selectLabeled('사용자 정보', 'pg-profile', e.profile), e.usage, e.fresh), e.note, e.profNote, e.sess);
   }
   // 선택한 경로(없으면 지금 쓰는 경로)의 구독 사용량 작은 막대. 값을 모르는 서비스·경로면 숨긴다
@@ -695,8 +719,10 @@
       e.model.replaceChildren(h('option', { value: '', text: c ? '모델 기본' : '설정에서 고른 모델' }));
       e.model.disabled = true;
     }
+    const dev = devOn();
+    e.modelPick.hidden = !dev;                                                                 // 개발 모드가 꺼지면 모델·깊이 선택은 화면에 두지 않는다(경로 선택은 그대로)
     const hasEffort = !!(c && c.efforts.length > 1);                                           // 깊이를 고를 수 없는 경로(claude.oauth)는 화면에 두지 않는다
-    e.effortPick.hidden = !hasEffort;
+    e.effortPick.hidden = !(dev && hasEffort);
     if (hasEffort) {
       e.effort.replaceChildren(...c.efforts.map((x) => h('option', { value: x.id, text: `${x.label}${x.res ? ` · ${x.res}` : ''}` })));
       e.effort.value = S.effort === null ? defaultEffort(c) : S.effort;
@@ -714,7 +740,7 @@
     const pnote = profOk ? profileNote(S.profile, S.route, S.prov) : '';
     e.profNote.textContent = pnote;
     e.profNote.hidden = !pnote;
-    const parts = [routeNote(S.choices, S.route, S.model, S.prov, S.effort)];
+    const parts = [routeNote(S.choices, S.route, S.model, S.prov, S.effort, devOn())];
     if (c && c.warn) parts.push(c.warn);
     const U = window.WaskUsage;      // 사용량 조회가 한도 도달을 알려 주면 질의 전에도 한 줄 경고(보내기는 막지 않는다)
     const uw = U && U.sendWarning ? U.sendWarning(U.pick(S.route || U.activeId()), U.nowSec()) : '';
@@ -877,6 +903,7 @@
     build(body);
     renderAll();
     if (window.WaskUsage) window.WaskUsage.subscribe(() => renderUsage());
+    if (window.WaskDash.dev) window.WaskDash.dev.subscribe(() => renderBar());   // 하단 줄의 개발 모드 전환
     for (const name of ['query', 'stage', 'progress', 'part', 'answer']) window.WaskDash.onSse(name, onEvent(name));
     refreshAll();
     S.els.text.focus();

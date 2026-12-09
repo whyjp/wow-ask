@@ -50,6 +50,23 @@
     return COLOR_CHOICES.map(([key, label]) => ({ key, text: key === 'auto' ? `${label} (${FACTION_NAME[autoFaction]})` : label, checked: key === choice }));
   }
   // @pure-end color
+
+  // ------------------------------------------------------------------ 개발 모드(UI 스위치)와 하단 줄
+  // 브라우저별 스위치(localStorage `wask.devmode`, 기본 꺼짐). 켜짐일 때만 모델 단계·추론 깊이를 고르는 컨트롤이 보인다(모델 선택 화면, playground).
+  // 꺼짐이면 경로 선택·로그인은 그대로이고 지금 적용되는 모델·깊이가 읽기 전용 문구로만 보인다. 서비스 API 는 바뀌지 않는다: 이 스위치는 화면 한정이며 보안 경계가 아니다.
+  // 서비스 쪽 NPC 이름 수집용 환경 변수 스위치(wask/npc_names.py 의 dev_mode)와 별개다.
+  // @pure-start devmode  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM 을 쓰지 않는다. localStorage 는 lsGet/lsSet 만 거친다)
+  const DEV_KEY = 'wask.devmode';              // '1' 이면 켜짐, 그 밖은 꺼짐
+  function devOn() { return lsGet(DEV_KEY) === '1'; }
+  // @pure-end devmode
+  const devListeners = new Set();
+  function devNotify() { for (const fn of [...devListeners]) { try { fn(devOn()); } catch (_) { /* 한 구독자의 오류가 나머지를 막지 않는다 */ } } }
+  const DEV = Object.freeze({
+    isOn: devOn,
+    set(on) { lsSet(DEV_KEY, on ? '1' : '0'); devNotify(); },
+    toggle() { DEV.set(!devOn()); },
+    subscribe(fn) { devListeners.add(fn); return () => devListeners.delete(fn); },
+  });
   function applyColor(choice) {
     const { faction, race } = resolveColor(choice);
     const root = document.documentElement;
@@ -3376,6 +3393,6 @@
       setInterval(() => { loadProfiles(); if (VIEW === 'memory' && T.tab === 'threads') loadThreads(); }, 15000);   // 프로필 변화는 SSE 이벤트가 없으므로 15초마다 다시 읽는다
     }
   }
-  window.WaskDash = Object.freeze({ registerView, writeFetch, onSse });
+  window.WaskDash = Object.freeze({ registerView, writeFetch, onSse, dev: DEV });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

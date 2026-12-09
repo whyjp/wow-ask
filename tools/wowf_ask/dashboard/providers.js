@@ -320,14 +320,14 @@
   // ------------------------------------------------------------------ 동작
   function pickedModel(r) {
     const models = arr(r.models);
-    const want = Object.prototype.hasOwnProperty.call(P.pick, r.id) ? P.pick[r.id] : r.model;
+    const want = devOn() && Object.prototype.hasOwnProperty.call(P.pick, r.id) ? P.pick[r.id] : r.model;   // 개발 모드가 꺼지면 화면에서 고른 값은 무시하고 서비스가 기억한 값을 쓴다
     return models.some((m) => m.id === want) ? want : ((models.find((m) => m.default) || models[0] || {}).id ?? null);
   }
   // 추론 깊이: 그 경로가 내는 깊이 목록이 있을 때만 의미가 있다(없으면 null). 고른 값이 목록에 없으면 기본.
   function pickedEffort(r) {
     const efforts = arr(r.efforts);
     if (!efforts.length) return null;
-    const want = Object.prototype.hasOwnProperty.call(P.pickEffort, r.id) ? P.pickEffort[r.id] : r.effort;
+    const want = devOn() && Object.prototype.hasOwnProperty.call(P.pickEffort, r.id) ? P.pickEffort[r.id] : r.effort;
     return efforts.some((e) => e.id === want) ? want : ((efforts.find((e) => e.default) || efforts[0] || {}).id ?? null);
   }
   async function act(r, name, fn) {
@@ -711,7 +711,26 @@
     if (x.stale && x.source !== 'default') parts.push('모델 목록을 새로 받지 못했습니다.');
     return parts.join(' ');
   }
+  // 개발 모드(대시보드 하단 줄의 UI 스위치, app.js 의 WaskDash.dev). 꺼짐(기본)이면 모델 단계·추론 깊이 선택 컨트롤을 그리지 않고 지금 적용되는 값만 읽기 전용으로 보인다.
+  // 서비스 API 는 그대로다(화면 한정, 보안 경계가 아님).
+  const devOn = () => !!(window.WaskDash.dev && window.WaskDash.dev.isOn());
+  // 지금 적용되는 모델·깊이 한 줄(예: '예시 모델 (light) · 낮음'). 단계가 가리키는 모델 이름과 깊이는 서버가 푼 값(resolved)을 쓰고, 없으면 단계 이름과 고른 깊이 이름.
+  function appliedText(r) {
+    const m = arr(r.models).find((x) => x && x.id === pickedModel(r));
+    let txt = m ? (resText(m, r.efforts) || str(m.label)) : '';
+    const efforts = arr(r.efforts);
+    const e = efforts.length > 1 ? efforts.find((x) => x && x.id === pickedEffort(r)) : null;
+    if (e && !e.default && str(e.label) && !txt.includes(str(e.label))) txt = txt ? `${txt} · ${str(e.label)}` : str(e.label);
+    return txt;
+  }
+  function appliedRow(r) {
+    const txt = appliedText(r);
+    if (!txt) return null;
+    return h('span', { class: 'pv-models pv-model-one pv-applied', title: '현재 적용되는 모델과 추론 깊이입니다. 고르려면 하단의 개발 모드를 켜세요.', 'data-applied': r.id },
+      h('span', { class: 'pv-model-cap', text: '적용' }), h('span', { text: txt }));
+  }
   function effortRow(r) {
+    if (!devOn()) return null;
     const efforts = arr(r.efforts);
     if (efforts.length < 2) return null;
     const cur = pickedEffort(r);
@@ -730,6 +749,7 @@
   function modelRow(r) {
     const models = arr(r.models);
     if (!models.length) return null;
+    if (!devOn()) return appliedRow(r);
     const cur = pickedModel(r);
     if (models.length === 1) return h('span', { class: 'pv-models pv-model-one', title: '모델' }, models[0].label);
     const name = `pv-model-${r.id}`;
@@ -1097,7 +1117,7 @@
   // ------------------------------------------------------------------ 그리기
   function render(quiet) {
     if (!P.root) return;
-    const sig = JSON.stringify([P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.pick, P.pickEffort, P.last, P.install, P.fromSetup, P.fetch.info, P.fetch.job, P.usage && [P.usage.routes, Math.floor((P.usage.now || 0) / 60)]]);
+    const sig = JSON.stringify([devOn(), P.data, P.loadErr, P.loading, P.notes, P.flow, P.busy, P.menu, P.pick, P.pickEffort, P.last, P.install, P.fromSetup, P.fetch.info, P.fetch.job, P.usage && [P.usage.routes, Math.floor((P.usage.now || 0) / 60)]]);
     if (quiet && sig === P.sig) return;
     P.sig = sig;
     const ae = document.activeElement;
@@ -1156,6 +1176,7 @@
     render();
     load();
     if (window.WaskUsage) window.WaskUsage.subscribe((data) => { P.usage = data; if (document.body.contains(P.root)) render(true); });
+    if (window.WaskDash.dev) window.WaskDash.dev.subscribe(() => { if (document.body.contains(P.root)) render(true); });   // 하단 줄의 개발 모드 전환
     // 서비스가 알려 주는 준비 상태가 바뀌면(다른 창에서 선택·로그인) 다시 읽는다
     let lastConnect = null;
     window.WaskDash.onSse('state', (st) => {

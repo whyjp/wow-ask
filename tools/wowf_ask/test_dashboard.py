@@ -510,8 +510,35 @@ class ProvidersViewTest(unittest.TestCase):
         self.assertNotIn("<style", self.pjs)
         self.assertNotIn("칩", self.app.split("ERRORS", 1)[1][:2500])
 
+    def test_model_and_depth_controls_only_in_dev_mode(self):
+        """개발 모드가 꺼지면 모델 단계·추론 깊이 컨트롤은 그리지 않고 지금 적용되는 값만 읽기 전용으로 보인다. 경로 선택·로그인 컨트롤은 그대로다."""
+        js = self.pjs
+        self.assertIn("const devOn = () => !!(window.WaskDash.dev && window.WaskDash.dev.isOn());", js)
+        effort = js.split("function effortRow(r) {", 1)[1].split("function modelRow(r)", 1)[0]
+        self.assertTrue(effort.lstrip().startswith("if (!devOn()) return null;"))
+        model = js.split("function modelRow(r) {", 1)[1].split("function gateLine(r)", 1)[0]
+        self.assertLess(model.index("if (!devOn()) return appliedRow(r);"), model.index("type: 'radio'"))             # 라디오를 만들기 전에 끝난다
+        self.assertNotIn("type: 'radio'", js.split("function appliedRow(r)", 1)[1].split("function effortRow(r)", 1)[0])
+        self.assertIn("'data-applied': r.id", js)
+        # 꺼짐에서는 화면에서 고른 값(P.pick, P.pickEffort)을 무시하고 서비스가 기억한 값을 쓴다
+        self.assertIn("devOn() && Object.prototype.hasOwnProperty.call(P.pick, r.id)", js)
+        self.assertIn("devOn() && Object.prototype.hasOwnProperty.call(P.pickEffort, r.id)", js)
+        self.assertIn("window.WaskDash.dev.subscribe(", js)
+        self.assertIn("const sig = JSON.stringify([devOn(), P.data,", js)                 # 전환하면 조용한 다시 그리기도 서명이 달라 실제로 다시 그린다
+        # 경로 선택(라디오)과 로그인 버튼은 개발 모드와 무관하다
+        self.assertNotIn("devOn", js.split("function useRadio(r, active)", 1)[1].split("function loginButton(r)", 1)[0])
+        pg = (ds.STATIC_DIR / "playground.js").read_text(encoding="utf-8")
+        self.assertIn("e.modelPick.hidden = !dev;", pg)
+        self.assertIn("e.effortPick.hidden = !(dev && hasEffort);", pg)
+        self.assertIn("devMode: devOn()", pg)
+        self.assertNotIn("pg-route", pg.split("e.modelPick.hidden", 1)[1].split("e.effortPick.hidden", 1)[0])
+
+    def test_mock_providers_carry_resolved_values_for_the_read_only_line(self):
+        r = self.mock._mock_resolve("codex.cli", "light")
+        self.assertEqual(r.label, "예시 모델 (light)")
+
     def test_registry_guard_and_wiring(self):
-        self.assertIn("window.WaskDash = Object.freeze({ registerView, writeFetch, onSse })", self.app)
+        self.assertIn("window.WaskDash = Object.freeze({ registerView, writeFetch, onSse, dev: DEV })", self.app)
         self.assertIn("window.WaskDash.registerView('providers'", self.pjs)
         self.assertIn("['providers', '모델 선택']", self.app)
         self.assertIn("providers: '모델 선택'", self.app)
@@ -878,7 +905,7 @@ class ViewRegistryNodeTests(unittest.TestCase):
         self.assertRegex(self.app, r"guardTarget\(\{ view: VIEW, opener: !!window\.opener, ok: r\.ok, data, later \}\)")
         self.assertIn("needsAck(r, 'select') && !(await ensureAck(r))", self.pjs)
         self.assertIn("needsAck(r, 'login') && !(await ensureAck(r))", self.pjs)
-        self.assertIn("window.WaskDash = Object.freeze({ registerView, writeFetch, onSse });", self.app)
+        self.assertIn("window.WaskDash = Object.freeze({ registerView, writeFetch, onSse, dev: DEV });", self.app)
         # 행 그리기: 질문에 쓸 경로는 모든 행이 한 묶음인 라디오다. 연동 전·선택 불가 경로는 pickState 판정으로 꺼지고, 이미 고른 경로를 다시 누르는 것도 받는다(click)
         use = self.pjs.split("function useRadio(r, active)", 1)[1].split("function loginButton(r)", 1)[0]
         for frag in ("const ps = pickState(r);", "type: 'radio'", "name: 'pv-route'", "checked: active", "disabled: !!P.busy[r.id] || !ps.enabled",
@@ -1209,7 +1236,7 @@ class ThemeLogicNodeTests(unittest.TestCase):
         import subprocess
         if not self.node:
             self.skipTest("node 없음")
-        self.assertEqual(set(self.blocks), {"color", "mode", "question", "detail", "write", "registry", "guard"})
+        self.assertEqual(set(self.blocks), {"color", "devmode", "mode", "question", "detail", "write", "registry", "guard"})
         script = (
             "const store = %s;\n"
             "const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };\n"
@@ -1380,6 +1407,30 @@ class ThemeLogicNodeTests(unittest.TestCase):
         self.assertEqual(self._q("[sameQuestion('추천 사냥터', '추천사냥터'), sameQuestion('장의사의 신부 완료 여부', '장의사의 신부 퀘는 내가 했어?'), "
                                  "sameQuestion('', ''), sameQuestion('어디야?', '어디야')]"), [True, False, False, True])
 
+    def _run_dev(self, store, expr):
+        """devmode 구간(color 구간의 lsGet/lsSet 를 쓴다)을 가짜 localStorage 로 실행한다."""
+        import subprocess
+        if not self.node:
+            self.skipTest("node 없음")
+        script = ("const store = %s;\n"
+                  "const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };\n"
+                  "%s\n%s\nprocess.stdout.write(JSON.stringify(%s));\n") % (json.dumps(store), self.blocks["color"], self.blocks["devmode"], expr)
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "case.js"
+            f.write_text(script, encoding="utf-8")
+            r = subprocess.run([self.node, str(f)], cwd=d, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_devmode_switch_defaults_off(self):
+        """개발 모드는 브라우저별 localStorage `wask.devmode` 가 '1' 일 때만 켜짐(기본·알 수 없는 값은 꺼짐)."""
+        self.assertEqual(self._run_dev({}, "devOn()"), False)
+        self.assertEqual(self._run_dev({"wask.devmode": "1"}, "devOn()"), True)
+        for bad in ("0", "true", "", "on"):
+            self.assertEqual(self._run_dev({"wask.devmode": bad}, "devOn()"), False, bad)
+        self.assertEqual(self._run_dev({}, "(lsSet(DEV_KEY, '1'), devOn())"), True)
+        self.assertEqual(self._run_dev({}, "DEV_KEY"), "wask.devmode")
+
     def test_mode_transitions(self):
         """아이콘 버튼 누름 결과: 보이는 모드의 반대로 가되, 시스템 설정과 같은 쪽이면 auto 로 돌아간다."""
         for t, system, want_mode, want_next in [
@@ -1472,7 +1523,7 @@ class FactionThemeTests(unittest.TestCase):
         self.assertGreaterEqual(len(wrappers), 5)   # 테마 읽기/쓰기, 색 읽기/쓰기/지우기
         self.assertEqual(len(direct), len(wrappers))
         # 저장하는 키는 선택값, 마지막에 본 진영, 종족 토큰뿐(캐릭터명, 질문 내용 없음)
-        self.assertEqual(sorted(set(re.findall(r"lsSet\((\w+_KEY)", self.js))), ["COLOR_KEY", "FACTION_SEEN_KEY", "RACE_SEEN_KEY"])
+        self.assertEqual(sorted(set(re.findall(r"lsSet\((\w+_KEY)", self.js))), ["COLOR_KEY", "DEV_KEY", "FACTION_SEEN_KEY", "RACE_SEEN_KEY"])   # DEV_KEY: 개발 모드 UI 스위치(진영 색과 별개)
         # 종족 판별은 한 함수, 자동 판별은 질문 상세(detail)만 본다
         self.assertEqual(self.js.count("function resolveRaceTheme("), 1)
         self.assertIn("noteColor(d)", self.js)
@@ -2296,7 +2347,7 @@ class PlaygroundNodeTests(unittest.TestCase):
     def test_ask_body_sends_only_the_question_and_chosen_options(self):
         """기본 경로는 options 에 route·model 키가 없다. 캐릭터(ctx)와 옛 옵션 키는 보내지 않는다. local_data 는 toggle 이 켜진 때만 보낸다."""
         r = self._run("""
-          const base = { text: '  경매장?  ', session: null, route: '', model: null, localToggle: false, localOn: true };
+          const base = { text: '  경매장?  ', session: null, route: '', model: null, localToggle: false, localOn: true, devMode: true };
           const d = askBody(base);
           const s = askBody(Object.assign({}, base, { session: 'PL0K7Q', route: 'claude.cli', model: 'sonnet' }));
           const n = askBody(Object.assign({}, base, { route: 'codex.cli', model: null })).options;
@@ -2306,7 +2357,9 @@ class PlaygroundNodeTests(unittest.TestCase):
           const lo = askBody(Object.assign({}, base, { localToggle: false, localOn: false })).options;
           const lu = askBody(Object.assign({}, base, { localToggle: undefined, localOn: false })).options;
           const both = askBody(Object.assign({}, base, { route: 'claude.cli', model: 'haiku', localToggle: true, localOn: false })).options;
-          return { d, dkeys: Object.keys(d).sort(), s, n, e, lt, lf, lo, lu, both };""")
+          const off = askBody(Object.assign({}, base, { devMode: false, route: 'claude.cli', model: 'sonnet', effort: 'high' })).options;
+          const unset = askBody(Object.assign({}, base, { devMode: undefined, route: 'claude.cli', model: 'sonnet', effort: 'high' })).options;
+          return { d, dkeys: Object.keys(d).sort(), s, n, e, lt, lf, lo, lu, both, off, unset };""")
         self.assertEqual(r["d"], {"intent": "ask", "text": "경매장?", "options": {}})
         self.assertEqual(r["dkeys"], ["intent", "options", "text"])
         self.assertEqual(r["s"], {"intent": "ask", "text": "경매장?", "options": {"route": "claude.cli", "model": "sonnet"}, "session": "PL0K7Q"})
@@ -2315,6 +2368,8 @@ class PlaygroundNodeTests(unittest.TestCase):
         self.assertEqual((r["lt"], r["lf"]), ({"local_data": True}, {"local_data": False}))
         self.assertEqual((r["lo"], r["lu"]), ({}, {}))
         self.assertEqual(r["both"], {"route": "claude.cli", "model": "haiku", "local_data": False})
+        self.assertEqual(r["off"], {"route": "claude.cli"})        # 개발 모드가 꺼지면 화면에 남은 모델·깊이 선택은 보내지 않는다(서비스가 그 경로에 기억한 값)
+        self.assertEqual(r["unset"], {"route": "claude.cli"})      # 스위치 값을 모르면 꺼짐으로 본다
 
     def test_web_off_note_follows_the_route_flag_from_the_server(self):
         """connect.routes[].web 가 false 인 경로(지정한 경로, 없으면 기본 경로)에서만 웹 검색 불가 한 줄을 보인다. 서버가 안 알려 주면(null) 말하지 않는다."""
@@ -2421,8 +2476,8 @@ class PlaygroundNodeTests(unittest.TestCase):
     def test_effort_choices_selection_body_and_note(self):
         r = self._run("""
           const prov = { selection: { route: 'codex.cli', model: 'light', effort: 'high' }, routes: [
-            { id: 'codex.cli', label: 'OpenAI · Codex', selectable: true, status: { state: 'logged_in' }, gate: { passed: true, reason: null },
-              models: [{ id: 'default', label: '기본', default: true }, { id: 'light', label: '라이트', default: false }],
+            { id: 'codex.cli', label: 'OpenAI · Codex', model: 'light', effort: 'high', selectable: true, status: { state: 'logged_in' }, gate: { passed: true, reason: null },
+              models: [{ id: 'default', label: '기본', default: true }, { id: 'light', label: '라이트', default: false, resolved: { model: 'm-9', label: '예시 모델 (light)', source: 'live', effort: 'high', stale: false } }],
               efforts: [{ id: 'default', label: '기본', default: true, resolved: { value: null, source: 'default', stale: false } },
                         { id: 'high', label: '높음', default: false, resolved: { value: 'high', source: 'live', stale: false } },
                         { id: 'xhigh', label: '최고', default: false, resolved: { value: null, source: 'fallback', stale: false } }] },
@@ -2436,9 +2491,12 @@ class PlaygroundNodeTests(unittest.TestCase):
             list: by('codex.cli').efforts, none: by('claude.oauth').efforts, bad: by('bad').efforts.map((e) => e.id), noField: routeChoices({ routes: [{ id: 'a.b', selectable: true }] }, null)[0].efforts,
             keep: routeSelection(ch, 'codex.cli', 'light', 'xhigh'), badEff: routeSelection(ch, 'codex.cli', 'light', 'nope'), noEff: routeSelection(ch, 'codex.cli', 'light', null),
             oauth: routeSelection(ch, 'claude.oauth', 'default', 'high'),
-            body: askBody({ text: 'q', route: 'codex.cli', model: 'light', effort: 'high' }).options, bodyNull: askBody({ text: 'q', route: 'codex.cli', model: 'light', effort: null }).options,
-            bodyDefaultRoute: askBody({ text: 'q', route: '', model: null, effort: 'high' }).options,
+            body: askBody({ text: 'q', route: 'codex.cli', model: 'light', effort: 'high', devMode: true }).options, bodyNull: askBody({ text: 'q', route: 'codex.cli', model: 'light', effort: null, devMode: true }).options,
+            bodyOff: askBody({ text: 'q', route: 'codex.cli', model: 'light', effort: 'high' }).options,
+            bodyDefaultRoute: askBody({ text: 'q', route: '', model: null, effort: 'high', devMode: true }).options,
             note: routeNote(ch, 'codex.cli', 'light', prov, 'high'), noteDef: routeNote(ch, 'codex.cli', 'light', prov, 'default'), noteNone: routeNote(ch, 'codex.cli', 'light', prov),
+            noteOff: routeNote(ch, 'codex.cli', 'ignored', prov, 'low', false), noteOffDefault: routeNote(ch, '', null, prov, null, false), noteOffOauth: routeNote(ch, 'claude.oauth', 'high', prov, null, false),
+            dfltOff: defaultRouteDetail(prov, false), dfltOn: defaultRouteDetail(prov, true), applied: appliedText(by('codex.cli').models, by('codex.cli').efforts, 'light', 'high'),
           };""")
         self.assertEqual(r["list"], [{"id": "default", "label": "기본", "def": True, "res": ""}, {"id": "high", "label": "높음", "def": False, "res": ""},
                                      {"id": "xhigh", "label": "최고", "def": False, "res": "적용 안 됨"}])
@@ -2449,9 +2507,15 @@ class PlaygroundNodeTests(unittest.TestCase):
         self.assertEqual(r["oauth"], {"route": "claude.oauth", "model": "default", "effort": None})
         self.assertEqual(r["body"], {"route": "codex.cli", "model": "light", "effort": "high"})
         self.assertEqual(r["bodyNull"], {"route": "codex.cli", "model": "light"})              # 깊이가 없으면 키를 넣지 않는다
+        self.assertEqual(r["bodyOff"], {"route": "codex.cli"})
         self.assertEqual(r["bodyDefaultRoute"], {})                                            # 기본 경로는 route·model·effort 키가 없다
         self.assertEqual(r["note"], "이 질문은 OpenAI · Codex · 라이트 · 추론 높음 경로로 보냅니다.")
         self.assertEqual((r["noteDef"], r["noteNone"]), ("이 질문은 OpenAI · Codex · 라이트 경로로 보냅니다.",) * 2)
+        # 개발 모드 꺼짐: 질문마다 고른 단계·깊이(인자)는 무시하고 그 경로에 기억된 값이 서버가 푼 이름으로 읽기 전용으로 보인다
+        self.assertEqual(r["noteOff"], "이 질문은 OpenAI · Codex · 예시 모델 (light) · 높음 경로로 보냅니다.")
+        self.assertEqual(r["noteOffDefault"], "기본 경로로 보냅니다: OpenAI · Codex · 예시 모델 (light) · 높음.")
+        self.assertEqual(r["noteOffOauth"], "이 질문은 Claude · 구독 로그인(OAuth) · 기본 경로로 보냅니다.")
+        self.assertEqual((r["dfltOff"], r["dfltOn"], r["applied"]), ("OpenAI · Codex · 예시 모델 (light) · 높음", "OpenAI · Codex · 라이트", "예시 모델 (light) · 높음"))
 
     def test_route_selection_note_and_readiness(self):
         r = self._run(self.PROV + """
