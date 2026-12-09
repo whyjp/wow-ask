@@ -10,6 +10,7 @@ SavedVariables/
 # 이미지는 docs/img 만 커밋(개인 캡처 방지)
 *.png
 !docs/img/*.png
+!docs/brand/*.png
 # 랜딩 페이지(site/)의 사용 가이드 이미지: 커밋 전에 캐릭터명, 길드, 계정·서버 식별자, 파일 경로의 사용자 이름이 없음을 눈으로 확인한 것만 둔다
 !site/img/*.png
 !site/img/user/*.png

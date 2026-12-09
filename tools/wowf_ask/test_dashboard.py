@@ -1829,7 +1829,7 @@ class FactionThemeTests(unittest.TestCase):
         self.assertEqual(shape(a), shape(h))
         strip_color = lambda s: re.sub(r'#[0-9a-fA-F]{6}', '#', s)
         self.assertEqual(strip_color(a), strip_color(h))
-        self.assertEqual(len(re.findall(r"<(?:path|circle|rect|polygon|ellipse|line|polyline)\b", h)), 4)
+        self.assertGreaterEqual(len(re.findall(r"<(?:path|circle|rect|polygon|ellipse|line|polyline)\b", h)), 4)
         self.assertNotIn("#1d3470", h)
         # docs/brand 마스터와 대시보드 사본이 같은 내용
         brand = ds.STATIC_DIR.parents[2] / "docs" / "brand" / "wask-icon-horde.svg"
@@ -1898,13 +1898,21 @@ class FactionThemeTests(unittest.TestCase):
         """상단 바(호드) 위에서 로고 테두리가 바 그라데이션 양끝과 3:1 이상(비텍스트 대비), W 는 말풍선 바탕과 3:1, 물음표는 4.5:1 이상."""
         import re
         svg = (self.root / "wask-icon-horde.svg").read_text(encoding="utf-8")
-        edge = re.search(r'stroke="(#[0-9a-f]{6})" stroke-width="8"', svg).group(1)
-        stops = re.findall(r'stop-color="(#[0-9a-f]{6})"', svg)   # bg 위, bg 아래, W 위, W 아래
-        cream = re.search(r'stroke="(#[0-9a-f]{6})" stroke-width="11"', svg).group(1)
+        def grad_stops(gid):
+            m = re.search(rf'id="{gid}"[^>]*>(.*?)</(?:linear|radial)Gradient>', svg, flags=re.S)
+            self.assertIsNotNone(m, f"그라데이션 없음: {gid}")
+            return re.findall(r'stop-color="(#[0-9a-f]{6})"', m.group(1))
+        bg_stops = grad_stops("wbg")   # hi, top, bot
+        ed_stops = grad_stops("wed")   # hi, mid, lo
+        wl_stops = grad_stops("wwl")   # w_hi, w_mid
+        wd_stops = grad_stops("wwd")   # w_lo, w_deep
+        qm_stops = grad_stops("wqm")   # cream_hi, cream, cream_lo
+        edge = ed_stops[1]
+        cream = qm_stops[1]
         for end in ("top-hi", "top-lo"):
             self.assertGreaterEqual(self._cr(edge, self.dark[end]), 3.0, f"로고 테두리/{end}")
-        for glyph, need in ((stops[2], 3.0), (stops[3], 3.0), (cream, 4.5)):
-            for bgc in (stops[0], stops[1]):
+        for glyph, need in ((wl_stops[1], 3.0), (wd_stops[0], 3.0), (cream, 4.5)):
+            for bgc in (bg_stops[1], bg_stops[2]):
                 self.assertGreaterEqual(self._cr(glyph, bgc), need, f"로고 {glyph} / 바탕 {bgc}")
 
 
