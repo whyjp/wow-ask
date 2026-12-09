@@ -388,6 +388,7 @@ local function finish(status, text, giveupReason, rec)
     A.Emit("GIVEUP", { { "qid", q.qid }, { "reason", giveupReason } })
   end
   if q then
+    local pendingId = (not q.resolved) and q.pendingId or nil   -- 이 끝에서 오류·답으로 바뀌는 진행 말풍선(resolveBubble 이 비운다)
     -- 다음 시작 슬롯 = 실제로 읽은 가장 큰 슬롯 + 1 (S.nextSlot 이 이미 그 값). 질의가 끝나면 백엔드는
     -- 그 윈도우에 더 쓰지 않으므로(GIVEUP 시 kill, 최종 뒤 쓰기 없음) 읽지 않은 잔여 칸을 다음 질의가 재사용한다.
     -- 질의는 한 번에 하나뿐이라(S.busy) 윈도우 겹침 예약(+20)은 필요 없다. 남은 이전 레코드는 qid 검사로 무시된다.
@@ -395,6 +396,12 @@ local function finish(status, text, giveupReason, rec)
     A.Record(q.intent, ms, q.used, status == "done")
     resolveBubble(q, status, rec, text)
     if q.partial and type(A.Notice) == "function" then pcall(A.Notice, "") end   -- '자세한 답 확인 중…' 제거
+    -- 답변 완료 알림(Core/Notify.lua): 질문 한 건의 끝에서 한 번. 답이면 알림음, 창이 닫혀 있으면 팝업(답 또는 오류 한 줄)
+    if type(A.NotifyQueryEnd) == "function" then
+      local msg = A.ChatFind(pendingId or (q.botIds and q.botIds[#q.botIds]))
+      local okn, err = pcall(A.NotifyQueryEnd, q, status, msg)
+      if not okn then A.ReportError(err) end
+    end
   end
   refresh()
 end

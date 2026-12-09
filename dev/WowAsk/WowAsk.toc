@@ -32,6 +32,7 @@ Query\RpcDeny.lua
 Query\Rpc.lua
 Query\Collect.lua
 Query\Select.lua
+Core\Notify.lua
 UI\Kit.lua
 UI\Drag.lua
 UI\Window.lua
@@ -47,6 +48,7 @@ UI\License.lua
 UI\InfoTab.lua
 UI\Settings.lua
 UI\Ghost.lua
+UI\Popup.lua
 UI\Threads.lua
 UI\QuestPicker.lua
 UI\SelectMenu.lua

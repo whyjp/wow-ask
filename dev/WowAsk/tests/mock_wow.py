@@ -177,7 +177,12 @@ function GetCursorPosition() return MOCK.cursorX, MOCK.cursorY end
 MOCK.mouseDown = true
 -- 마우스 포커스/화면 정보 (dragdebug 시험용). MOCK.focus = 프레임 또는 nil
 function GetMouseFoci() if MOCK.focus then return { MOCK.focus } end return {} end
-function GetCVar(n) if n == "uiScale" then return MOCK.uiScaleCVar or "0.7" end return nil end
+MOCK.cvars = {}   -- 시험이 게임 CVar 를 정한다(예: Sound_EnableAllSound = "0")
+function GetCVar(n) if n == "uiScale" then return MOCK.uiScaleCVar or "0.7" end return MOCK.cvars[n] end
+-- 소리: 호출 기록 { 종류("file"|"kit"), 번호, 채널 }. MOCK.soundFileResult = false 이면 PlaySoundFile 이 재생 실패(false)를 돌려준다(폴백 시험)
+MOCK.sounds, MOCK.soundFileResult, MOCK.soundKitResult = {}, true, true
+function PlaySoundFile(id, channel) MOCK.sounds[#MOCK.sounds + 1] = { "file", id, channel }; return MOCK.soundFileResult end
+function PlaySound(id, channel) MOCK.sounds[#MOCK.sounds + 1] = { "kit", id, channel }; return MOCK.soundKitResult end
 function GetScreenWidth() return UIParent._w end
 function GetScreenHeight() return UIParent._h end
 function GetPhysicalScreenSize() return 1920, 1080 end

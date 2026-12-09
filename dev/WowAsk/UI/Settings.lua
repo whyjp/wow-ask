@@ -1,7 +1,8 @@
--- WowAsk UI/Settings: 설정 창. 탭 6개: 기본 / 페르소나 / 연동 / 기억 / 라이선스 / 정보. 창 하나(U.settings)에 탭 버튼 줄과 탭별 본문 프레임이 들어 있고, 한 번에 한 탭만 보인다.
+-- WowAsk UI/Settings: 설정 창. 탭 7개: 기본 / 페르소나 / 연동 / 알림 / 기억 / 라이선스 / 정보. 창 하나(U.settings)에 탭 버튼 줄과 탭별 본문 프레임이 들어 있고, 한 번에 한 탭만 보인다.
 --   기본: 구역 목록(A.SettingsBasicSections)을 위에서 아래로 쌓는다. 지금은 '테마'(종족 색), '글꼴', '서비스 연결'(연결 상태와 설치 방법 버튼). 새 구역은 목록에 { build, refresh } 를 하나 더하면 붙는다.
 --   페르소나: 연결 구멍 U.buildPersonaTab(parent) 하나. 함수가 없으면 안내 한 줄만 보인다.
 --   연동: 갓존슨, Questie, Leatrix Maps 체크박스. 켜기/끄기는 슬래시(/wask gj|questie|leatrix on|off)와 같은 저장소·함수(A.Integrations.SetEnabled/Enabled)를 쓴다(단일 진실).
+--   알림: 답변 완료 알림음(켜기/끄기, 미리 듣기)과 창을 닫았을 때 답변 팝업(켜기/끄기). 저장은 A.SetNotifySound/A.SetNotifyPopup(Core/Notify.lua) 한 곳. 게임 소리가 꺼져 있으면 안내 한 줄.
 --   기억: UI/Memory.lua 가 본문을 채운다. 기억 탭은 이 창의 탭으로만 열린다(`/wask 설정 기억`).
 --   라이선스: UI/License.lua 가 본문(읽기 전용 목록)을 채운다. 항목은 Core/LicenseData.lua(생성 파일).
 --   정보: U.buildInfoTab(parent) (UI/InfoTab.lua). 이름, 버전, 개발자, 저장소, CurseForge. 값은 Core/Info.lua. 함수가 없거나 오류면 안내 한 줄.
@@ -16,7 +17,7 @@ local PAD, C = K.PAD, K.C
 local L, N = A.L, A.N
 
 local PW = 540                  -- 창 폭
--- 탭 버튼 줄: 위 여백, 버튼 크기, 간격. 탭 6개가 한 줄에 들어가야 한다: 12 + 6 x 70 + 5 x 4 = 452 <= 창 폭 540 - 12(오른쪽 여백)
+-- 탭 버튼 줄: 위 여백, 버튼 크기, 간격. 탭 7개가 한 줄에 들어가야 한다: 12 + 7 x 70 + 6 x 4 = 526 <= 창 폭 540 - 12(오른쪽 여백)
 local TAB_TOP, TAB_BTN_W, TAB_BTN_H, TAB_GAP = 6, 70, 24, 4
 local TAB_H = 36                -- 탭 줄이 차지하는 높이(본문은 이 아래). 선택 표시 줄(3px)이 버튼 바로 아래에 들어간다
 local FOOT_H = 36               -- 본문 맨 아래 닫기 버튼 줄
@@ -423,6 +424,68 @@ local function refreshIntegrations()
 end
 
 ---------------------------------------------------------------------------
+-- 알림 탭: 답변 완료 알림음(켜기/끄기 + 미리 듣기)과 창을 닫았을 때 답변 팝업(켜기/끄기). 기본은 둘 다 켬.
+-- 게임 소리 CVar 는 읽기만 한다(몰래 바꾸지 않는다): 전체 소리가 꺼져 있거나 창이 비활성일 때 소리가 안 난다는 안내 줄을 보인다.
+---------------------------------------------------------------------------
+local NOTE_PREVIEW_W = 110
+local NOTE_ROW1, NOTE_ROW2, NOTE_WARN = 40, 112, 190   -- 행 y: 알림음, 팝업, 소리 안내 줄(둘)
+
+local function buildNotify(body)
+  local t = makeText(body, FONT)
+  call(t, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -10)
+  call(t, "SetText", L("알림"))
+  local function row(y, name, label, desc, onClick)
+    local cb = makeFrame("CheckButton", A.GName(name), body, { "UICheckButtonTemplate" })
+    call(cb, "SetSize", 22, 22)
+    call(cb, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -y)
+    call(cb, "SetScript", "OnClick", function(self)
+      local ok, v = call(self, "GetChecked")
+      onClick((ok and v) and true or false)
+      A.RefreshSettings()
+    end)
+    local nm = makeText(body, FONT)
+    call(nm, "SetPoint", "TOPLEFT", body, "TOPLEFT", 40, -(y + 3))
+    call(nm, "SetText", L(label))
+    local d = makeText(body, FONT_SMALL, "dim")
+    call(d, "SetPoint", "TOPLEFT", body, "TOPLEFT", 40, -(y + 28))
+    call(d, "SetWidth", PW - 52)
+    call(d, "SetWordWrap", true)
+    call(d, "SetText", L(desc))
+    return cb
+  end
+  U.notifySoundCheck = row(NOTE_ROW1, "NotifySoundCheck", N("답변 완료 알림음"),
+    N("질문의 답이 끝나면 소리를 한 번 냅니다. 와스크 창이 열려 있든 닫혀 있든 납니다. 오류나 취소로 끝나면 나지 않습니다."),
+    function(on) A.SetNotifySound(on) end)
+  U.notifyPreview = makeButton(body, A.GName("NotifyPreview"), L("미리 듣기"), NOTE_PREVIEW_W, 24)
+  call(U.notifyPreview, "SetPoint", "TOPLEFT", body, "TOPLEFT", PW - 12 - NOTE_PREVIEW_W, -(NOTE_ROW1 - 1))
+  call(U.notifyPreview, "SetScript", "OnClick", function()
+    A.PlayAnswerSound()
+    A.RefreshSettings()
+  end)
+  U.notifyPopupCheck = row(NOTE_ROW2, "NotifyPopupCheck", N("창을 닫았을 때 답변 팝업 표시"),
+    N("질문한 뒤 와스크 창을 닫은 상태에서 답이 끝나면, 답변만 보이는 작은 창을 띄웁니다. 팝업의 `투명 모드` 버튼을 누르면 반투명이 되고 클릭이 게임으로 통과합니다."),
+    function(on) A.SetNotifyPopup(on) end)
+  U.notifyMuted = makeText(body, FONT_SMALL, "warn")
+  call(U.notifyMuted, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -NOTE_WARN)
+  call(U.notifyMuted, "SetWidth", PW - 24)
+  call(U.notifyMuted, "SetWordWrap", true)
+  U.notifyBg = makeText(body, FONT_SMALL, "warn")
+  call(U.notifyBg, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -(NOTE_WARN + 34))
+  call(U.notifyBg, "SetWidth", PW - 24)
+  call(U.notifyBg, "SetWordWrap", true)
+  return NOTE_WARN + 68 + FOOT_H
+end
+
+local function refreshNotify()
+  if not U.notifySoundCheck then return end
+  call(U.notifySoundCheck, "SetChecked", A.NotifySoundOn())
+  call(U.notifyPopupCheck, "SetChecked", A.NotifyPopupOn())
+  local muted, bg = A.SoundAllOff(), A.SoundBackgroundOff()
+  call(U.notifyMuted, "SetText", muted and L("게임 소리가 꺼져 있어 알림음이 들리지 않습니다(Sound_EnableAllSound=0). 게임 옵션의 소리 설정에서 켜세요.") or "")
+  call(U.notifyBg, "SetText", (bg and not muted) and L("게임 창이 활성 상태가 아니면(다른 창을 보고 있으면) 소리가 나지 않습니다(Sound_EnableSoundWhenGameIsInBackground=0). 게임 옵션의 소리 설정에서 배경 소리 재생을 켜면 들립니다.") or "")
+end
+
+---------------------------------------------------------------------------
 local TAB_FALLBACK_H = 120
 
 -- 라이선스 탭: 연결 함수가 오류를 내도 설정 창 전체를 못 만들지 않게 전용 상자(host)에 만들고, 오류면 상자를 숨기고 보고한 뒤 안내 한 줄만 보인다
@@ -476,6 +539,7 @@ local TAB_SPECS = {
   { id = "basic", label = N("기본"), build = buildBasic, refresh = refreshBasic },
   { id = "persona", label = N("페르소나"), build = buildPersona, refresh = refreshPersona },
   { id = "integrations", label = N("연동"), build = buildIntegrations, refresh = refreshIntegrations },
+  { id = "notify", label = N("알림"), build = buildNotify, refresh = refreshNotify },
   { id = "memory", label = N("기억"), build = function(body) return A.BuildMemoryTab(body) end, refresh = function() A.RefreshMemory() end },
   { id = "license", label = N("라이선스"), build = buildLicense, refresh = function() A.RefreshLicense() end },
   { id = "info", label = N("정보"), build = buildInfo, refresh = function() if type(U.refreshInfoTab) == "function" then U.refreshInfoTab() end end },
@@ -486,6 +550,7 @@ local TAB_ALIAS = { ["기본"] = "basic", basic = "basic", ["페르소나"] = "p
   ["연동"] = "integrations", integrations = "integrations", ["기억"] = "memory", memory = "memory",
   ["라이선스"] = "license", ["라이센스"] = "license", license = "license", licenses = "license",
   ["정보"] = "info", info = "info",
+  ["알림"] = "notify", notify = "notify", alerts = "notify", sound = "notify",
   general = "basic", addons = "integrations", about = "info" }   -- 영어 탭 이름(General, Addons, About)도 받는다
 function A.SettingsTabId(s)
   return TAB_ALIAS[string.lower(tostring(s or ""))]

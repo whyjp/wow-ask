@@ -6,8 +6,8 @@ local L = A.L
 local call, makeText, makeFrame, backdrop, show, FONT_SMALL, C, CHIP = K.call, K.makeText, K.makeFrame, K.backdrop, K.show, K.FONT_SMALL, K.C, K.CHIP
 
 -- 참조 칩 (24x24 아이콘 버튼 + 툴팁, 13.3)
-function A.MakeRefChip(r)
-  local c = makeFrame("Button", nil, U.content, { "BackdropTemplate" })
+function A.MakeRefChip(r, parent)   -- parent: 칩을 놓을 프레임(기본은 메인 창 대화 내용, 답변 팝업은 자기 내용)
+  local c = makeFrame("Button", nil, parent or U.content, { "BackdropTemplate" })
   if not c then return nil end
   c.waRef = r
   call(c, "SetSize", CHIP, CHIP)
@@ -394,6 +394,7 @@ end
 
 -- 비동기 이름 도착: 다시 그린다(맨 아래였으면 유지)
 function A.OnChatRefsChanged()
+  if type(A.PopupRefsChanged) == "function" then pcall(A.PopupRefsChanged) end   -- 답변 팝업(UI/Popup.lua)의 칩도 같이
   if not U.frame then return end
   local wasBottom = A.AtBottom()
   for _, b in pairs(U.bubbles) do

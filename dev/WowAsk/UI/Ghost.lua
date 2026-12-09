@@ -6,7 +6,7 @@ local L = A.L
 local call, show, C = K.call, K.show, K.C
 
 ---------------------------------------------------------------------------
--- 고스트 모드: 이동하면서 글을 읽을 때 창을 반투명 + 마우스 통과로 둔다. 해제는 창 밖 수단만(/wfa ghost, 실행 아이콘).
+-- 고스트 모드(투명 모드): 이동하면서 글을 읽을 때 창을 반투명 + 마우스 통과로 둔다. 답변 팝업(UI/Popup.lua)도 아래 MouseThrough/MouseRestore/FadeFrame 와 같은 알파를 쓴다. 해제는 창 밖 수단만(/wfa ghost, 실행 아이콘).
 -- 상태(U.ghost)는 저장하지 않는다: 로그인/리로드는 항상 해제 상태. 알파만 WowAskDB.ghostAlpha 에 저장(0.2~0.8).
 ---------------------------------------------------------------------------
 A.GHOST_ALPHA_DEFAULT, A.GHOST_ALPHA_MIN, A.GHOST_ALPHA_MAX = 0.45, 0.2, 0.8
@@ -19,21 +19,41 @@ end
 
 function A.GhostAlpha() return A.ClampGhostAlpha(A.DB().ghostAlpha) end
 
--- 제목 줄(U.titleBar)과 그 하위(고스트 해제, 닫기 X, 이동)는 원래대로 둔다. 나머지 본문의 마우스/휠/하이퍼링크를 끈다
--- (템플릿 하위 포함). 이미 처리한 프레임은 건너뛴다(고스트 중 새로 생긴 말풍선/칩/링크는 A.LayoutChat 끝에서 다시 훑는다).
-local function ghostWalk(f)
-  if f == U.titleBar then return end
-  if not U.ghostSaved[f] then
+-- 마우스 통과(메인 창과 답변 팝업이 같이 쓴다): f 와 그 하위(템플릿 하위 포함)의 마우스/휠/하이퍼링크를 끄고 원래 값을 saved[프레임] 에 기억한다.
+-- skip 프레임과 그 하위(제목 줄: 해제·닫기·이동)는 건드리지 않는다. 이미 처리한 프레임은 건너뛴다(투명 중 새로 생긴 말풍선/칩/링크는 다시 훑어 처리한다).
+function A.MouseThrough(f, saved, skip)
+  if f == skip then return end
+  if not saved[f] then
     local _, m = call(f, "IsMouseEnabled")
     local _, w = call(f, "IsMouseWheelEnabled")
     local _, h = call(f, "IsHyperlinksEnabled")
-    U.ghostSaved[f] = { mouse = m == true, wheel = w == true, hyper = h == true }
+    saved[f] = { mouse = m == true, wheel = w == true, hyper = h == true }
     call(f, "EnableMouse", false)
     call(f, "EnableMouseWheel", false)
     if h == true then call(f, "SetHyperlinksEnabled", false) end
   end
   local ok, kids = pcall(function() return { f:GetChildren() } end)
-  if ok and type(kids) == "table" then for _, c in ipairs(kids) do ghostWalk(c) end end
+  if ok and type(kids) == "table" then for _, c in ipairs(kids) do A.MouseThrough(c, saved, skip) end end
+end
+
+-- 기억해 둔 마우스/휠/하이퍼링크 값을 되돌린다
+function A.MouseRestore(saved)
+  for fr, st in pairs(saved or {}) do
+    call(fr, "EnableMouse", st.mouse)
+    call(fr, "EnableMouseWheel", st.wheel)
+    if st.hyper then call(fr, "SetHyperlinksEnabled", true) end
+  end
+end
+
+-- 루트 프레임의 배경·테두리와 (keep 을 뺀) 하위 프레임 알파를 ga 배로 낮춘다. ga 가 nil 이면 원래대로(하위 전부 알파 1, 배경 원래 값).
+-- keep(제목 줄)은 낮출 때 건드리지 않는다.
+function A.FadeFrame(root, keep, ga)
+  call(root, "SetBackdropColor", C.bg[1], C.bg[2], C.bg[3], (C.bg[4] or 1) * (ga or 1))
+  call(root, "SetBackdropBorderColor", C.border[1], C.border[2], C.border[3], (C.border[4] or 1) * (ga or 1))
+  local ok, kids = pcall(function() return { root:GetChildren() } end)
+  if ok and type(kids) == "table" then
+    for _, c in ipairs(kids) do if not ga or c ~= keep then call(c, "SetAlpha", ga or 1) end end
+  end
 end
 
 -- 루트 프레임 알파는 1 그대로(제목 줄이 같이 흐려지지 않게). 본문 최상위 프레임들의 알파와 루트 배경 알파를 낮춘다.
@@ -42,12 +62,7 @@ function A.GhostApplyAlpha()
   local f = U.frame
   if not (U.ghost and f) then return end
   local ga = A.GhostAlpha()
-  call(f, "SetBackdropColor", C.bg[1], C.bg[2], C.bg[3], (C.bg[4] or 1) * ga)
-  call(f, "SetBackdropBorderColor", C.border[1], C.border[2], C.border[3], (C.border[4] or 1) * ga)
-  local ok, kids = pcall(function() return { f:GetChildren() } end)
-  if ok and type(kids) == "table" then
-    for _, c in ipairs(kids) do if c ~= U.titleBar then call(c, "SetAlpha", ga) end end
-  end
+  A.FadeFrame(f, U.titleBar, ga)
   for _, k in ipairs(BODY_TEXTS) do call(U[k], "SetAlpha", ga) end
 end
 
@@ -62,7 +77,7 @@ end
 
 function A.GhostSweep()
   if not (U.ghost and U.frame) then return end
-  ghostWalk(U.frame)
+  A.MouseThrough(U.frame, U.ghostSaved, U.titleBar)
   A.GhostApplyAlpha()
 end
 
@@ -102,16 +117,9 @@ function A.SetGhost(on, quiet)
   else
     local wasBottom = A.AtBottom()
     U.ghost = false
-    for fr, st in pairs(U.ghostSaved or {}) do
-      call(fr, "EnableMouse", st.mouse)
-      call(fr, "EnableMouseWheel", st.wheel)
-      if st.hyper then call(fr, "SetHyperlinksEnabled", true) end
-    end
+    A.MouseRestore(U.ghostSaved)
     U.ghostSaved = nil
-    call(U.frame, "SetBackdropColor", C.bg[1], C.bg[2], C.bg[3], C.bg[4] or 1)
-    call(U.frame, "SetBackdropBorderColor", C.border[1], C.border[2], C.border[3], C.border[4] or 1)
-    local ok, kids = pcall(function() return { U.frame:GetChildren() } end)
-    if ok and type(kids) == "table" then for _, c in ipairs(kids) do call(c, "SetAlpha", 1) end end
+    A.FadeFrame(U.frame, U.titleBar, nil)
     for _, k in ipairs(BODY_TEXTS) do call(U[k], "SetAlpha", 1) end
     ghostLabel()
     A.GhostChrome(false)

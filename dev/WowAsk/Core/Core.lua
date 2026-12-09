@@ -29,6 +29,12 @@ A.WINDOW_MULTI = 48    -- ask 질의 (25.4: 백엔드 slot..slot+47, 256에서 �
 A.WINDOW = A.WINDOW_SINGLE
 A.PUMP_LINES = 14
 A.PUMP_LEN = 3900          -- PUMP payload("n=<i>;pad=...") 바이트 수
+-- 소리 번호(이 표 한 곳). 음원 파일은 저장소와 애드온에 넣지 않고 번호로만 재생한다(블리자드 자산 비동봉).
+A.SOUND = {
+  answerDone = 558127,   -- 답변 완료 알림음: fileDataID, sound/creature/peasant/ 계열 12개 중 11번째. 진영과 무관한 단일 음원(진영별 분기 없음)
+  channel = "Master",    -- 재생 채널
+  fallbackKit = 878,     -- PlaySoundFile 이 재생하지 못할 때(false): SOUNDKIT.IG_QUEST_LIST_COMPLETE (퀘스트 완료음)
+}
 -- 폴링 시각은 적응형: Query/Query.lua 의 A.PollTimes()
 
 ---------------------------------------------------------------------------
@@ -270,6 +276,7 @@ A.Z = {
   grip     = { strata = "DIALOG", level = 44 },            -- 크기 조절 손잡이
   picker   = { strata = "DIALOG", level = 46 },            -- 퀘스트 고르기: 바깥 클릭 받이(+0), 목록 팝업(+1), 목록 항목(+2)
   header   = { strata = "DIALOG", level = 50 },            -- 제목 줄(+0), 설정/투명 모드/X(+1)
+  popup    = { strata = "DIALOG", level = 60 },            -- 답변 팝업(창을 닫았을 때): 바탕(+0), 스크롤(+1), 내용(+2), 말풍선(+3~), 제목 줄(+20), 제목 줄 버튼(+21)
   modal    = { strata = "FULLSCREEN_DIALOG", level = 10 }, -- 설정 창 가림막 (헤더 아래 창 전체, 마우스·휠 흡수)
   overlay  = { strata = "FULLSCREEN_DIALOG", level = 20 }, -- 설정 창(기억 탭 포함, +0)과 그 자식(+1~)
   tooltip  = { strata = "TOOLTIP" },                       -- GameTooltip (클라이언트 기본값, 건드리지 않음)

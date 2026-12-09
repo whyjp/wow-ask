@@ -482,6 +482,7 @@ function A.BuildWindow()
   buildStatusRow(f)
   usageCall("BuildUsage", f)   -- 입력 줄 아래 구독 사용량 줄 (UI/Usage.lua)
   call(f, "SetScript", "OnShow", function()
+    if type(A.PopupHide) == "function" then A.PopupHide() end   -- 메인 창이 열리면 답변 팝업은 닫는다(중복 방지, UI/Popup.lua)
     if type(A.EnsureOnScreen) == "function" then A.EnsureOnScreen(f) end   -- 엔진 클램프를 쓰지 않으므로 화면이 바뀌었으면 안으로
     A.ReapplyZ(); A.Layout(); A.RefreshSafe()
   end)
@@ -612,6 +613,7 @@ end
 
 -- 테마가 바뀐 뒤(Kit 의 retheme 가 위젯을 다시 칠한 다음) 색이 값에서 오는 곳을 다시 그린다: 투명 모드 알파, 설정 화면, 선택 항목·슬롯 글자 색
 function A.OnThemeChanged()
+  if type(A.PopupSweep) == "function" then A.PopupSweep() end   -- 답변 팝업이 투명 모드면 알파를 다시(UI/Popup.lua)
   if U.ghost and type(A.GhostApplyAlpha) == "function" then A.GhostApplyAlpha() end
   if type(A.RefreshSettings) == "function" then A.RefreshSettings() end
   if U.frame then A.RefreshSafe() end

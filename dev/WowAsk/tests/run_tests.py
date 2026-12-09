@@ -7177,7 +7177,7 @@ def sc_persona_tab():
     # 설정을 닫았다 열어도 칸이 거울과 같다
     m.slash("설정")
     m.slash("설정 페르소나")
-    check("persona_tab: 다시 열어도 같은 입력 화면(위젯 중복 없음)", m.g.rawequal(u.personaName, nm) and len(lua_list(u.setTabs)) == 6)
+    check("persona_tab: 다시 열어도 같은 입력 화면(위젯 중복 없음)", m.g.rawequal(u.personaName, nm) and len(lua_list(u.setTabs)) == 7)
     # 질문 없이 60초가 지나도 '서버에 저장됨'이 되지 않는다(확인은 서버 답 레코드로만)
     nm.SetText(nm, L("동료"))
     st.SetText(st, L("밝게"))
@@ -7287,7 +7287,7 @@ def tab_visible(u):
 
 
 def sc_settings_tabs():
-    print("[settings_tabs] 설정 창 탭 6개: 생성, 전환(표시/숨김), 연동 내용 보존, 페르소나 연결 구멍, 기억 탭과 기억 버튼, 라이선스 탭 연결, 슬래시 탭 지정, 높이, 재칠, 기본 탭 구역 목록")
+    print("[settings_tabs] 설정 창 탭 7개: 생성, 전환(표시/숨김), 연동 내용 보존, 페르소나 연결 구멍, 기억 탭과 기억 버튼, 라이선스 탭 연결, 슬래시 탭 지정, 높이, 재칠, 기본 탭 구역 목록")
     data = json.load(open(RACE_JSON, encoding="utf-8"))
     m = theme_mock("set_tabs", "Human", "Alliance")
     m.slash("")
@@ -7297,10 +7297,10 @@ def sc_settings_tabs():
           and m.g.WowAskMemoryButton is None and not [f for f in lua_list(m.mock.frames) if f._type == "Button" and f._text == "기억"], str([f._name for f in lua_list(m.mock.frames) if f._type == "Button" and f._text == "기억"]))
     m.slash("설정")
     tabs = lua_list(u.setTabs)
-    check("settings_tabs: 탭 6개 기본, 페르소나, 연동, 기억, 라이선스, 정보 (id basic, persona, integrations, memory, license, info)",
-          [U(t.label) for t in tabs] == ["기본", "페르소나", "연동", "기억", "라이선스", "정보"] and tab_ids(u) == ["basic", "persona", "integrations", "memory", "license", "info"])
+    check("settings_tabs: 탭 7개 기본, 페르소나, 연동, 알림, 기억, 라이선스, 정보 (id basic, persona, integrations, notify, memory, license, info)",
+          [U(t.label) for t in tabs] == ["기본", "페르소나", "연동", "알림", "기억", "라이선스", "정보"] and tab_ids(u) == ["basic", "persona", "integrations", "notify", "memory", "license", "info"])
     check("settings_tabs: 처음엔 기본 탭만 보인다, 선택한 탭 버튼은 대괄호", u.setTab == "basic" and tab_visible(u) == ["basic"]
-          and [text(t.btn) for t in tabs] == ["[기본]", "페르소나", "연동", "기억", "라이선스", "정보"], str([text(t.btn) for t in tabs]))
+          and [text(t.btn) for t in tabs] == ["[기본]", "페르소나", "연동", "알림", "기억", "라이선스", "정보"], str([text(t.btn) for t in tabs]))
     # 설정 창 안의 문구: "설정 >" 접두와 "화면" 표기가 없고 구역 제목은 테마 / 글꼴 / 연동 / 페르소나
     def under_settings(o):
         while o is not None:
@@ -7338,7 +7338,7 @@ def sc_settings_tabs():
     tabs[1].btn.Click(tabs[1].btn)
     check("settings_tabs: 페르소나 탭 - 연결 함수 없음 -> '페르소나 설정은 준비 중입니다' 한 줄", u.buildPersonaTab is None and text(u.personaNote) == "페르소나 설정은 준비 중입니다")
     # 기억 탭: 본문(체크박스 22줄, 지금 모두 보내기, 대화 기억). 바깥 버튼은 없고 설정 창 탭과 슬래시로만 연다
-    tabs[3].btn.Click(tabs[3].btn)
+    tabs[4].btn.Click(tabs[4].btn)
     check("settings_tabs: 기억 탭 - 카테고리 22줄, 지금 모두 보내기, 게임 API 호출 허용, 대화 기억/구분 전송 체크",
           u.mem._shown is True and len(u.memRows) == 22 and text(u.memSend) == "지금 모두 보내기" and u.rpcCheck is not None and u.threadMemCheck._checked is True and u.sendTidCheck._checked is True)
     row = u.memRows[1]
@@ -8275,17 +8275,17 @@ def sc_build_info():
 
 
 def sc_info_guide():
-    print("[info_guide] 설정 > 정보 탭과 기본 탭의 서비스 연결: 탭 6개와 폭, 슬래시, 정보 값과 복사용 입력칸, 연결 상태(경로는 보이지 않음), 설치 방법 버튼과 주소 입력칸, 오류 대체")
+    print("[info_guide] 설정 > 정보 탭과 기본 탭의 서비스 연결: 탭 7개와 폭, 슬래시, 정보 값과 복사용 입력칸, 연결 상태(경로는 보이지 않음), 설치 방법 버튼과 주소 입력칸, 오류 대체")
     m = theme_mock("info_guide", "Human", "Alliance")
     m.slash("")
     u, a = A(m).ui, A(m)
     m.slash("설정")
     tabs = lua_list(u.setTabs)
-    # (a) 탭 6개와 폭
-    check("info_guide: 탭 6개, 마지막 탭은 정보(info), 설치 탭 없음", len(tabs) == 6 and [U(t.label) for t in tabs][5:] == ["정보"] and tab_ids(u)[5:] == ["info"] and "guide" not in tab_ids(u), str(tab_ids(u)))
+    # (a) 탭 7개와 폭
+    check("info_guide: 탭 7개, 마지막 탭은 정보(info), 설치 탭 없음", len(tabs) == 7 and [U(t.label) for t in tabs][6:] == ["정보"] and tab_ids(u)[6:] == ["info"] and "guide" not in tab_ids(u), str(tab_ids(u)))
     edges = [(t.btn._point[4], t.btn._point[4] + t.btn._w) for t in tabs]
-    check("info_guide: 탭 버튼 6개가 한 줄, 창 폭 540 안(오른쪽 여백 12)에 겹침 없이 들어간다", len(set(t.btn._point[5] for t in tabs)) == 1 and edges[0][0] >= 0 and edges[-1][1] <= u.setW - 12
-          and all(edges[i][1] <= edges[i + 1][0] for i in range(5)) and u.setTabMark._w == tabs[0].btn._w, str(edges))
+    check("info_guide: 탭 버튼 7개가 한 줄, 창 폭 540 안(오른쪽 여백 12)에 겹침 없이 들어간다", len(set(t.btn._point[5] for t in tabs)) == 1 and edges[0][0] >= 0 and edges[-1][1] <= u.setW - 12
+          and all(edges[i][1] <= edges[i + 1][0] for i in range(6)) and u.setTabMark._w == tabs[0].btn._w, str(edges))
     wide = []
     for font in ("game", "wask"):
         m.slash("font " + font)
@@ -8297,19 +8297,19 @@ def sc_info_guide():
     m.slash("font game")
     mark_x = lambda: u.setTabMark._point[4]
     a.SelectSettingsTab("info")
-    check("info_guide: 선택 표시 줄이 정보(여섯째) 탭 버튼 아래", mark_x() == tabs[5].btn._point[4] and u.setTab == "info" and tab_visible(u) == ["info"], str((mark_x(), tabs[5].btn._point)))
+    check("info_guide: 선택 표시 줄이 정보(일곱째) 탭 버튼 아래", mark_x() == tabs[6].btn._point[4] and u.setTab == "info" and tab_visible(u) == ["info"], str((mark_x(), tabs[6].btn._point)))
     a.SelectSettingsTab("basic")
     # (b) 슬래시: 정보, 별칭, 같은 탭이면 닫음, 설치는 알 수 없는 탭
     u.settings.Hide(u.settings)
     m.slash("설정 정보")
-    c1 = u.setTab == "info" and u.settings._shown is True and tab_visible(u) == ["info"] and text(tabs[5].btn) == "[정보]"
+    c1 = u.setTab == "info" and u.settings._shown is True and tab_visible(u) == ["info"] and text(tabs[6].btn) == "[정보]"
     m.slash("설정 정보")
     c2 = u.settings._shown is False
     m.slash("설정 info")
     c3 = u.setTab == "info" and u.settings._shown is True
     m.slash("설정 설치")
-    c4 = "알 수 없는 탭입니다: 설치" in m.chat[-1] and "(기본, 페르소나, 연동, 기억, 라이선스, 정보)" in m.chat[-1]
-    check("info_guide: /wfa 설정 정보(별칭 info)로 열리고 같은 탭이면 닫음, '설치'는 알 수 없는 탭 안내(탭 6개 이름)",
+    c4 = "알 수 없는 탭입니다: 설치" in m.chat[-1] and "(기본, 페르소나, 연동, 알림, 기억, 라이선스, 정보)" in m.chat[-1]
+    check("info_guide: /wfa 설정 정보(별칭 info)로 열리고 같은 탭이면 닫음, '설치'는 알 수 없는 탭 안내(탭 7개 이름)",
           c1 and c2 and c3 and c4 and a.SettingsTabId("install") is None and a.SettingsTabId("guide") is None, str((c1, c2, c3, c4, m.chat[-1])))
     # (c) 정보 탭 값
     m.slash("설정 정보")
@@ -8471,8 +8471,8 @@ def sc_info_guide():
     uf, af = A(mf).ui, A(mf)
     tf = lua_list(uf.setTabs)
     fs_all = [text(f) for f in lua_list(mf.mock.fstrings)]
-    check("info_guide: 정보 탭 연결 함수 오류 -> 설정 창은 6개 탭으로 만들어지고 정보 탭은 안내 한 줄(높이 120), 오류는 보고",
-          uf.settings is not None and len(tf) == 6 and tf[5].h == 120 and uf.infoRows is None and any("info boom" in str(U(x)) for x in af.errors.values())
+    check("info_guide: 정보 탭 연결 함수 오류 -> 설정 창은 7개 탭으로 만들어지고 정보 탭은 안내 한 줄(높이 120), 오류는 보고",
+          uf.settings is not None and len(tf) == 7 and tf[6].h == 120 and uf.infoRows is None and any("info boom" in str(U(x)) for x in af.errors.values())
           and any("정보를 불러오지 못했습니다" in x for x in fs_all) and uf.setTab == "info" and uf.settings._shown is True, str((len(tf), [t.h for t in tf], list(af.errors.values())[:2])))
     mf.slash("설정 기본")
     mf.slash("")
@@ -8518,8 +8518,8 @@ def sc_license_tab():
     # 열기: 라이선스 탭은 다섯째, 본문 하나만 보인다
     m.slash("설정 라이선스")
     tabs = lua_list(u.setTabs)
-    check("license_tab: /wfa 설정 라이선스 -> 라이선스 탭(다섯째)이 열림, 본문 하나만 보임", u.settings._shown is True and u.setTab == "license" and tab_visible(u) == ["license"] and U(tabs[4].label) == "라이선스"
-          and text(tabs[4].btn) == "[라이선스]", str((u.setTab, tab_visible(u))))
+    check("license_tab: /wfa 설정 라이선스 -> 라이선스 탭(여섯째)이 열림, 본문 하나만 보임", u.settings._shown is True and u.setTab == "license" and tab_visible(u) == ["license"] and U(tabs[5].label) == "라이선스"
+          and text(tabs[5].btn) == "[라이선스]", str((u.setTab, tab_visible(u))))
     rows = lua_list(u.licRows)
     check(f"license_tab: 한 번에 4항목, 처음은 1-4 / {N}, 이전 버튼 꺼짐 다음 버튼 켜짐", len(rows) == 4 and text(u.licPos) == f"1-4 / {N}" and u.licPrev._enabled is False and u.licNext._enabled is not False and u.licOffset == 0, text(u.licPos))
     def shown():
@@ -8560,7 +8560,7 @@ def sc_license_tab():
     check(f"license_tab: 휠은 처음과 끝에서 멈춘다(0, {N - 4})", top_ok and u.licOffset == N - 4, str(u.licOffset))
     check("license_tab: 휠과 본문 모두 마우스 휠을 받는다(가림막 위에서도 동작하도록 자기 처리)", u.licBody._wheel is True and all(r.frame._wheel is True for r in rows))
     # 높이: 최소 창 안, 목록과 아래 줄이 본문 안에서 겹치지 않음
-    t5 = tabs[4]
+    t5 = tabs[5]
     check("license_tab: 탭 본문 높이가 최소 창에 들어간다(64 + 탭 줄 36 + 본문 <= 520, 본문 <= 420)", 64 + 36 + t5.h <= a.MIN_H and t5.h <= 420 and u.setH == 36 + t5.h and u.settings._h == u.setH, f"{t5.h} {u.setH}")
     ys = [-r.frame._point[5] for r in rows]
     bottoms = [y + r.frame._h for y, r in zip(ys, rows)]
@@ -8641,7 +8641,7 @@ def sc_license_tab():
     # 다른 탭으로 갔다 와도 같은 쪽, 닫았다 열면 기본 탭, ESC
     u.settings.Hide(u.settings)
     m.slash("설정")
-    tabs[4].btn.Click(tabs[4].btn)
+    tabs[5].btn.Click(tabs[5].btn)
     check("license_tab: 탭 버튼으로도 열리고 이전 쪽 위치(마지막으로 본 쪽)가 유지된다", u.setTab == "license" and tab_visible(u) == ["license"] and u.licOffset == 2, str(u.licOffset))
     esc(m)
     check("license_tab: ESC 로 닫힘(라이선스 탭 포함), 가림막도 사라짐", u.settings._shown is False and u.memShield._shown is False)
@@ -8649,9 +8649,9 @@ def sc_license_tab():
     m.slash("설정 라이선스")
     m.slash("종족색 노움")
     check("license_tab: 종족 색을 바꿔도 목록이 유지되고 오류 없음", text(u.licPos) == f"3-6 / {N}" and tab_visible(u) == ["license"], text(u.licPos))
-    # 6개 탭 버튼이 설정 창 폭 안
+    # 7개 탭 버튼이 설정 창 폭 안
     right_edge = max(-t.btn._point[4] * 0 + t.btn._point[4] + t.btn._w for t in tabs)
-    check("license_tab: 탭 버튼 6개가 창 폭(540) 안에 겹침 없이 들어간다", len(tabs) == 6 and right_edge <= u.setW and all(tabs[i].btn._point[4] + tabs[i].btn._w <= tabs[i + 1].btn._point[4] for i in range(5)), str(right_edge))
+    check("license_tab: 탭 버튼 7개가 창 폭(540) 안에 겹침 없이 들어간다", len(tabs) == 7 and right_edge <= u.setW and all(tabs[i].btn._point[4] + tabs[i].btn._w <= tabs[i + 1].btn._point[4] for i in range(6)), str(right_edge))
     check("license_tab: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     common("license_tab", m)
     # 연결 함수가 오류를 내도 설정 창 전체는 만들어진다: 라이선스 탭만 안내 한 줄, 오류는 보고
@@ -8661,8 +8661,8 @@ def sc_license_tab():
     mf.slash("설정 라이선스")
     uf, af = A(mf).ui, A(mf)
     tabsf = lua_list(uf.setTabs)
-    check("license_tab: BuildLicenseTab 오류 -> 설정 창은 6개 탭으로 만들어지고 라이선스 탭은 안내 한 줄(높이 120), 오류는 A.errors 에 보고, 새로고침도 오류 없음",
-          uf.settings is not None and len(tabsf) == 6 and tabsf[4].h == 120 and uf.licBody is None and any("lic boom" in str(U(x)) for x in af.errors.values())
+    check("license_tab: BuildLicenseTab 오류 -> 설정 창은 7개 탭으로 만들어지고 라이선스 탭은 안내 한 줄(높이 120), 오류는 A.errors 에 보고, 새로고침도 오류 없음",
+          uf.settings is not None and len(tabsf) == 7 and tabsf[5].h == 120 and uf.licBody is None and any("lic boom" in str(U(x)) for x in af.errors.values())
           and any("불러오지 못했습니다" in text(f) for f in lua_list(mf.mock.fstrings)) and uf.setTab == "license" and uf.settings._shown is True, str((len(tabsf), uf.licBody, list(af.errors.values())[:2])))
     mf.slash("설정 기본")
     check("license_tab: 오류 뒤에도 다른 탭 전환과 새로고침이 동작", uf.setTab == "basic" and tab_visible(uf) == ["basic"])
@@ -10387,6 +10387,422 @@ def sc_sel():
     check("sel(golden): Lua 오류 없음", not mr.lua_errors and not list(ar.errors.values()) and not mg.lua_errors and not list(ag.errors.values()), str(mr.lua_errors[:2]))
 
 
+# ---------------------------------------------------------------------------- 답변 완료 알림 (알림음, 창을 닫았을 때 답변 팝업, 알림 탭)
+SOUND_FILE = ("file", 558127, "Master")
+SOUND_KIT = ("kit", 878, "Master")
+
+
+def sounds(m):
+    """PlaySoundFile/PlaySound 호출 기록: [(종류, 번호, 채널)]"""
+    return [(U(x[1]), x[2], U(x[3])) for x in lua_list(m.mock.sounds)]
+
+
+def ask_wait(m, q="알림 질문", sec=90):
+    A(m).Ask("ask", L(q))
+    return wait_idle(m, sec)
+
+
+def sc_notify_sound():
+    print("[notify_sound] 답변 완료 알림음: 완료 때 한 번(창 열림·닫힘 모두), 진영 무관 단일 음원, 실패 폴백, 끄면 무음, 오류·취소·시간 초과·복원은 무음, 중간 답은 무음, 게임 소리 꺼짐")
+    be = Backend(default={"delay": 0.5, "lines": ["답 한 줄"]})
+    m = new_mock("notify_sound", be)
+    boot(m)
+    a = A(m)
+    check("notify_sound: 소리 번호는 상수 한 곳(A.SOUND): 558127, 채널 Master, 폴백 878", (a.SOUND.answerDone, U(a.SOUND.channel), a.SOUND.fallbackKit) == (558127, "Master", 878))
+    check("notify_sound: 기본 설정은 알림음·팝업 모두 켬(저장값도 불리언 true로 채워짐)", a.NotifySoundOn() is True and a.NotifyPopupOn() is True and db_of(m).get("notifySound") is True and db_of(m).get("notifyPopup") is True, str(db_of(m)))
+    check("notify_sound: 질문 전에는 소리 없음", sounds(m) == [])
+    # (1) 와스크 창을 한 번도 열지 않은 채 질문 -> 완료 때 한 번
+    ask_wait(m)
+    check("notify_sound: 창이 닫힌 채 완료 -> PlaySoundFile(558127, Master) 한 번", sounds(m) == [SOUND_FILE], str(sounds(m)))
+    # (2) 창이 열려 있어도 낸다
+    m.slash("")
+    ask_wait(m)
+    check("notify_sound: 창이 열려 있어도 완료 때 한 번(누적 2회)", sounds(m) == [SOUND_FILE, SOUND_FILE], str(sounds(m)))
+    # (3) 디바운스: 같은 질의 ID 의 끝을 다시 알려도 한 번만
+    n0 = len(sounds(m))
+    m.lua.execute(L('WowAsk.dbgq = { qid = "DBG-1" }; WowAsk.dbgm = { id = 0, role = "bot", lines = { "x" } }'))
+    r1 = a.NotifyQueryEnd(a["dbgq"], "done", a["dbgm"])
+    r2 = a.NotifyQueryEnd(a["dbgq"], "done", a["dbgm"])
+    check("notify_sound: 같은 질의 ID 는 한 번만 처리(디바운스): 첫 호출만 소리", r1 is True and r2 is False and len(sounds(m)) == n0 + 1, str((r1, r2, sounds(m))))
+    # (4) 진영·종족과 무관한 같은 음원(진영별 분기 없음)
+    for race, fac in (("Orc", "Horde"), ("Human", "Alliance"), ("Tauren", "Horde"), ("NightElf", "Alliance")):
+        mm = theme_mock("notify_sound_" + race, race, fac, be=Backend(default={"delay": 0.5, "lines": ["답"]}))
+        ask_wait(mm)
+        check(f"notify_sound: {fac}/{race} 도 같은 음원 PlaySoundFile(558127, Master) 한 번", sounds(mm) == [SOUND_FILE], str(sounds(mm)))
+    # (5) 폴백: PlaySoundFile 이 false 를 돌려주면 PlaySound(878)
+    mf = new_mock("notify_sound_fb", Backend(default={"delay": 0.5, "lines": ["답"]}))
+    boot(mf)
+    mf.mock.soundFileResult = False
+    ask_wait(mf)
+    check("notify_sound: PlaySoundFile 이 false -> PlaySound(878, Master) 로 폴백(파일 시도 뒤 한 번)", sounds(mf) == [SOUND_FILE, SOUND_KIT], str(sounds(mf)))
+    mf.lua.execute(L('PlaySoundFile = function() error("boom") end'))
+    ask_wait(mf)
+    check("notify_sound: PlaySoundFile 이 오류를 내도 폴백, 질의 흐름은 그대로", sounds(mf)[2:] == [SOUND_KIT] and not mf.lua_errors and not list(A(mf).errors.values()), str((sounds(mf), mf.lua_errors)))
+    mf.lua.execute(L('PlaySoundFile = nil'))
+    ask_wait(mf)
+    check("notify_sound: PlaySoundFile 이 없는 클라이언트도 PlaySound 로", sounds(mf)[3:] == [SOUND_KIT], str(sounds(mf)))
+    mf.mock.soundKitResult = False
+    ask_wait(mf)
+    check("notify_sound: 둘 다 못 내도 조용히 넘어간다(오류 없음)", not mf.lua_errors and not list(A(mf).errors.values()) and S(mf).statusText is not None and U(S(mf).statusText) == "완료", str(mf.lua_errors))
+    common("notify_sound_fb", mf)
+    # (6) 설정: 끄면 소리 없음, 다시 켜면 난다
+    n0 = len(sounds(m))
+    a.SetNotifySound(False)
+    ask_wait(m)
+    check("notify_sound: 알림음을 끄면 완료해도 소리 없음(저장 false)", len(sounds(m)) == n0 and db_of(m)["notifySound"] is False, str(sounds(m)[n0:]))
+    a.SetNotifySound(True)
+    ask_wait(m)
+    check("notify_sound: 다시 켜면 난다", sounds(m)[n0:] == [SOUND_FILE], str(sounds(m)[n0:]))
+    # (7) 실패 종료는 소리 없음: 오류, 취소, 무활동 종료
+    n0 = len(sounds(m))
+    be.default = {"delay": 0.5, "status": "error", "err": "timeout"}
+    ask_wait(m)
+    check("notify_sound: 오류로 끝나면 소리 없음", len(sounds(m)) == n0 and last_msg(m).role == "error", str(U(last_msg(m).role)))
+    be.default = {"delay": 30.0, "lines": ["늦은 답"]}
+    a.Ask("ask", L("취소할 질문"))
+    m.advance(3)
+    a.Cancel()
+    wait_idle(m)
+    m.advance(40)
+    check("notify_sound: 취소하면 소리 없음(나중에 도착한 레코드도 무시)", len(sounds(m)) == n0, str(sounds(m)[n0:]))
+    be.default = {"none": True}
+    ask_wait(m, sec=200)
+    check("notify_sound: 백엔드 무응답(무활동 종료)도 소리 없음", len(sounds(m)) == n0 and U(S(m).status) in ("idle",), str((U(S(m).status), sounds(m)[n0:])))
+    # (8) 중간 답(fast)은 소리 없음, 최종 한 번
+    be.default = {"parts": [{"at": 1.0, "status": "part", "tier": "fast", "lines": ["빠른 답"]},
+                            {"at": 3.0, "status": "ok", "tier": "deep", "lines": ["자세한 답"]}]}
+    n0 = len(sounds(m))
+    a.Ask("ask", L("두 단계 질문"))
+    m.advance(3)
+    mid = len(sounds(m))
+    wait_idle(m)
+    check("notify_sound: 중간 답(빠른 답)이 보이는 동안은 무음, 최종 답에서 한 번만", mid == n0 and len(sounds(m)) == n0 + 1 and last_msg(m).lines[1] is not None and U(last_msg(m).lines[1]) == "자세한 답", str((mid, sounds(m)[n0:])))
+    # (9) 재접속 뒤 복원된 이전 답은 무음
+    sv = sv_source(m)
+    m2 = new_mock("notify_sound", Backend(), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    check("notify_sound: 저장된 대화가 복원돼도 소리 없음(복원 직후·창 열기)", sounds(m2) == [] and len(A(m2).chat) >= 2, str(sounds(m2)))
+    m2.slash("")
+    m2.advance(1)
+    check("notify_sound: 복원된 대화를 창으로 열어도 소리·팝업 없음", sounds(m2) == [] and A(m2).ui.popup.frame is None, str(sounds(m2)))
+    # (10) 비질문 레코드(제목 수집 CP, SEL)는 질의 끝 경로를 지나지 않는다
+    mc, bc = collect_mock("notify_collect", {"status": "collect", "cid": "ab12cd34", "kind": "quest_titles", "maps": [2548], "more": 0})
+    mc.advance(15.0)
+    mc.run_until(lambda mm: any(f["ev"] == "done" for f in qs_frames(mm)), 120)
+    check("notify_sound: 제목 수집(CP) 완료는 소리·팝업 없음", bool(qs_frames(mc, "done")) and sounds(mc) == [] and A(mc).ui.popup.frame is None, str(sounds(mc)))
+    srcs = {}
+    for fn in addon_lua_files():
+        srcs[fn] = open(os.path.join(ADDON, *fn.split("\\")), encoding="utf-8").read()
+    callers = sorted(fn for fn, src in srcs.items() if "NotifyQueryEnd" in src)
+    check("notify_sound: 알림 판단(A.NotifyQueryEnd)은 질문 경로(Query.lua finish)에서만 불린다(CP/SEL/복원 경로 없음)", callers == ["Core\\Notify.lua", "Query\\Query.lua"], str(callers))
+    qsrc = srcs["Query\\Query.lua"]
+    check("notify_sound: Query.lua 에서 한 곳(finish)에서만 호출", qsrc.count("NotifyQueryEnd") == 2, str(qsrc.count("NotifyQueryEnd")))   # type 검사 + pcall
+    nsrc = srcs["Core\\Notify.lua"]
+    check("notify_sound: 진영·종족 분기 코드 없음(Notify.lua 에 Faction/Race/Horde/Alliance 없음)", not re.search(r"Faction|Race|Horde|Alliance|UnitClass", nsrc), "")
+    check("notify_sound: 게임 소리 CVar 를 바꾸지 않는다(SetCVar 없음)", "SetCVar" not in "".join(srcs.values()), "")
+    check("notify_sound: 음원 파일을 저장소에 두지 않는다(애드온 폴더에 오디오 파일 없음)", not [f for r, _, fs in os.walk(ADDON) for f in fs if f.lower().endswith((".ogg", ".mp3", ".wav"))], "")
+    # (11) 게임 소리가 꺼져 있으면 재생을 시도하지 않는다. 읽기만 하고 CVar 는 그대로
+    mm = new_mock("notify_sound_mute", Backend(default={"delay": 0.5, "lines": ["답"]}))
+    boot(mm)
+    mm.mock.cvars["Sound_EnableAllSound"] = "0"
+    ask_wait(mm)
+    check("notify_sound: Sound_EnableAllSound=0 이면 재생 시도 없음(PlaySoundFile/PlaySound 호출 0)", sounds(mm) == [] and A(mm).PlayAnswerSound() == "muted" and sounds(mm) == [], str(sounds(mm)))
+    check("notify_sound: 소리가 꺼져 있어도 질의는 정상 완료(오류 없음)", U(S(mm).statusText) == "완료" and not mm.lua_errors)
+    mm.mock.cvars["Sound_EnableAllSound"] = "1"
+    mm.mock.cvars["Sound_EnableSoundWhenGameIsInBackground"] = "0"
+    ask_wait(mm)
+    check("notify_sound: 배경 소리 꺼짐(0)은 재생 시도는 한다(창이 비활성일 때만 안 들림, 안내는 설정 창)", sounds(mm) == [SOUND_FILE] and A(mm).SoundBackgroundOff() is True and A(mm).SoundAllOff() is False, str(sounds(mm)))
+    mm.mock.cvars["Sound_EnableAllSound"] = None
+    check("notify_sound: CVar 를 읽지 못하면(nil) 꺼진 것으로 보지 않는다", A(mm).SoundAllOff() is False)
+    # (12) 전투 중에도 호출된다(보호 함수 아님)
+    mc2 = new_mock("notify_sound_combat", Backend(default={"delay": 0.5, "lines": ["답"]}))
+    boot(mc2)
+    mc2.mock.combat = True
+    ask_wait(mc2)
+    check("notify_sound: 전투 중에도 소리가 난다", sounds(mc2) == [SOUND_FILE] and not mc2.lua_errors, str(sounds(mc2)))
+    common("notify_sound", m)
+
+
+def popup_frames(P):
+    return all_frames_under(P.frame)
+
+
+def popup_body(m, P):
+    """제목 줄(과 그 하위)을 뺀 팝업 아래 모든 프레임"""
+    req = m.lua.eval("function(a, b) return rawequal(a, b) end")
+    bar = all_frames_under(P.titleBar)
+    return [f for f in all_frames_under(P.frame) if not any(req(f, b) for b in bar)]
+
+
+def popup_shown(P):
+    return P.frame is not None and P.frame._shown is True
+
+
+POPUP_REFS = [{"k": "s", "id": 116, "n": "Frostbolt", "lv": 4, "ic": 135846, "rk": 1}, {"k": "i", "id": 2589, "n": "Linen Cloth", "lv": 5, "ic": 132889}]
+POPUP_LINES = ["새 기술: {s:116} 와 재료 {i:2589}", "둘째 줄"]
+
+
+def sc_answer_popup():
+    print("[answer_popup] 창을 닫았을 때 답변 팝업: 완료 때만, 창 열림이면 없음, 답변 모양은 메인 창과 같음, 갱신(쌓지 않음), 투명 모드(마우스 통과·알파·해제), 이동·위치 기억, 닫기, 메인 창 열면 닫힘, 설정 끔, 오류 한 줄")
+    be = Backend(default={"delay": 0.5, "lines": POPUP_LINES, "refs": POPUP_REFS})
+    m = new_mock("popup", be)
+    boot(m)
+    a, u = A(m), A(m).ui
+    P = u.popup
+    rq = m.lua.eval("function(a, b) return rawequal(a, b) end")
+    check("popup: 질문 전에는 팝업 프레임이 없다(파일이 로드됐고 지연 생성)", P is not None and P.frame is None and type(a.PopupShow) is not None)
+    # (1) 창을 한 번도 안 연 채 질문 -> 완료 때 팝업
+    ask_wait(m)
+    f = P.frame
+    check("popup: 창이 닫힌 채 완료 -> 팝업이 뜬다(폭 480, 화면 안, 이름 WowAskAnswerPopup)", popup_shown(P) and f._w == 480 and U(f._name) == "WowAskAnswerPopup" and f.GetLeft(f) >= 0 and f.GetTop(f) <= m.g.UIParent._h, str((f._w, f._h, f.GetLeft(f), f.GetTop(f))))
+    msg = last_msg(m, ("bot",))
+    check("popup: 팝업은 그 답(bot 말풍선)을 가리키고 대화 목록·입력줄·사용량 줄은 만들지 않았다(메인 창 미생성)", P.msg is not None and P.msg.id == msg.id and u.frame is None and u.input is None and u.scroll is None)
+    pop_body, pop_meta = text(P.bubble.body), text(P.bubble.meta)
+    check("popup: 답 본문이 메인 창과 같은 렌더(참조 토큰 치환, 글 순서)로 보인다", "Frostbolt" in pop_body or "서리 화살" in pop_body, pop_body)
+    check("popup: 메타 줄(신뢰도 · 출처 · 초 · ID)과 참조 칩 2개(같은 칩 도구)", "신뢰도 높음" in pop_meta and "ID " in pop_meta and len(lua_list(P.bubble.chips)) == 2 and all(rq(c._parent, P.content) for c in lua_list(P.bubble.chips)), pop_meta)
+    check("popup: 말풍선·아바타가 팝업 내용(스크롤 자식) 안, 높이 = 제목 줄 + 말풍선 + 여백, 제목 줄은 맨 위", rq(P.bubble.frame._parent, P.content) and rq(P.bubble.avatar._parent, P.content) and P.titleBar._h == 28 and f._h >= 28 + P.bubble.frame._h and f._h <= 640, str((f._h, P.bubble.frame._h)))
+    check("popup: 제목 줄 버튼: 투명 모드 · 닫기 X, 제목 와스크", text(P.ghostBtn) == "투명 모드" and P.closeX is not None and text(P.title) == "와스크", text(P.ghostBtn))
+    check("popup: ESC 로 닫히는 목록(UISpecialFrames)에 없다 -> ESC 는 팝업을 닫지 않는다", "WowAskAnswerPopup" not in [U(x) for x in lua_list(m.g.UISpecialFrames)])
+    esc(m)
+    check("popup: ESC 를 눌러도 팝업은 그대로", popup_shown(P))
+    check("popup: 층 표 일치(DIALOG 60 층)", not z_table_errors(m) and U(f.GetFrameStrata(f)) == "DIALOG" and f.GetFrameLevel(f) == a.Z.popup.level, str(z_table_errors(m)[:3]))
+    # (2) 같은 렌더: 메인 창을 열면 팝업은 닫히고, 같은 말풍선이 같은 글로 그려진다
+    m.slash("")
+    mb = u.bubbles[msg.id]
+    check("popup: 메인 창을 열면 팝업이 닫힌다(중복 방지)", not popup_shown(P) and u.frame._shown is True)
+    check("popup: 메인 창의 같은 답 말풍선과 본문·메타 글이 같고 칩 수가 같다(같은 렌더 함수)", text(mb.body) == pop_body and text(mb.meta) == pop_meta and len(lua_list(mb.chips)) == len(lua_list(P.bubble.chips)), f"{text(mb.body)!r} {pop_body!r}")
+    # (3) 창이 열려 있으면 팝업을 띄우지 않는다
+    ask_wait(m, "열린 창 질문")
+    check("popup: 메인 창이 열려 있으면 완료해도 팝업을 띄우지 않는다", not popup_shown(P))
+    # (4) 창을 닫은 뒤 질문 -> 팝업. 입력 포커스는 그대로
+    u.input.SetFocus(u.input)
+    u.frame.Hide(u.frame)
+    check("popup: 메인 창을 닫아도 팝업이 저절로 뜨지 않는다(답이 완료될 때만)", not popup_shown(P))
+    be.default = {"delay": 0.5, "lines": ["두 번째 답"]}
+    a.Ask("ask", L("닫은 뒤 질문"))
+    m.advance(0.5)
+    check("popup: 답이 오기 전(진행 중)에는 팝업이 없다", not popup_shown(P))
+    wait_idle(m)
+    check("popup: 창을 닫고 질문한 답이 끝나면 팝업(같은 팝업 프레임 재사용)", popup_shown(P) and m.g.rawequal(P.frame, f) and U(P.msg.lines[1]) == "두 번째 답" and text(P.bubble.body) == "두 번째 답")
+    check("popup: 입력 포커스를 빼앗지 않는다(입력줄 포커스 유지, 팝업에는 입력칸·키보드 없음)", u.input._focus is True and not [x for x in popup_frames(P) if x._type == "EditBox"], str(u.input._focus))
+    n_popup_frames = len([x for x in lua_list(m.mock.frames) if x._name is not None and U(x._name) == "WowAskAnswerPopup"])
+    # (5) 새 답이 오면 같은 팝업 갱신(쌓지 않음)
+    be.default = {"delay": 0.5, "lines": ["세 번째 답", "추가 줄"]}
+    old_b = P.bubble
+    ask_wait(m, "한 번 더")
+    check("popup: 새 답이 오면 같은 팝업이 갱신된다(프레임 1개, 본문 교체)", popup_shown(P) and len([x for x in lua_list(m.mock.frames) if x._name is not None and U(x._name) == "WowAskAnswerPopup"]) == n_popup_frames == 1
+          and text(P.bubble.body) == "세 번째 답\n추가 줄", text(P.bubble.body))
+    check("popup: 갱신하면 이전 말풍선(프레임·아바타·칩)은 숨고 새 말풍선만 보인다", old_b.frame._shown is False and old_b.avatar._shown is False and all(c._shown is False for c in lua_list(old_b.chips))
+          and P.bubble.frame._shown is True and not m.g.rawequal(old_b.frame, P.bubble.frame))
+    # (6) 투명 모드
+    body = popup_body(m, P)
+    before_frames = popup_frames(P)
+    before = [(bool(x._mouse), bool(x._wheel), bool(x._hyper)) for x in before_frames]
+    P.ghostBtn.Click(P.ghostBtn)
+    body = popup_body(m, P)
+    check("popup: 투명 모드 ON -> 본문(제목 줄 밖) 프레임 마우스·휠·링크 꺼짐(클릭이 게임 화면으로 통과)", P.ghost is True and not any(x._mouse or x._wheel or x._hyper for x in body) and f._mouse is False, str([1 for x in body if x._mouse]))
+    check("popup: 투명 모드 ON -> 본문 알파 0.45(메인 창 투명 모드와 같은 값), 배경 알파는 낮고 제목 줄은 불투명·마우스 켜짐", P.scroll._alpha == 0.45 and f._bdcolor[4] < 0.5 and (P.titleBar._alpha or 1) == 1 and P.titleBar._bdcolor[4] == 1 and P.titleBar._mouse is True
+          and P.closeX._mouse is not False and P.ghostBtn._mouse is not False, str((P.scroll._alpha, f._bdcolor, P.titleBar._alpha)))
+    check("popup: 투명 중 라벨 '투명 해제', 켠 상태는 저장하지 않는다(알파만 ghostAlpha)", text(P.ghostBtn) == "투명 해제" and "popupGhost" not in db_of(m) and "ghost" not in db_of(m))
+    # 투명 중에도 제목 줄로 이동(커서 델타), 위치 저장
+    gl0 = f.GetLeft(f)
+    gt0 = f.GetTop(f)
+    m.mock.cursorX, m.mock.cursorY = 900, 800
+    P.titleBar._scripts.OnMouseDown(P.titleBar, "LeftButton")
+    started = u.drag is not None
+    m.mock.cursorX = 900 + 120
+    m.mock.cursorY = 800 - 50
+    m.advance(0.05)
+    P.titleBar._scripts.OnMouseUp(P.titleBar)
+    check("popup: 투명 중에도 제목 줄을 끌어 이동(커서 델타 120, -50), 끝나면 이동 종료·엔진 StartMoving 없음", started and u.drag is None and abs(f.GetLeft(f) - gl0 - 120) < 1e-6 and abs(f.GetTop(f) - gt0 + 50) < 1e-6 and not f._startMoving, str((f.GetLeft(f) - gl0, f.GetTop(f) - gt0)))
+    pos = db_of(m).get("popupPos")
+    check("popup: 이동하면 위치(왼쪽 x, 제목 줄 위쪽 top)를 WowAskDB.popupPos 에 저장", isinstance(pos, dict) and abs(pos["x"] - f.GetLeft(f)) < 1e-6 and abs(pos["top"] - f.GetTop(f)) < 1e-6, str(pos))
+    # 투명 중 새 답: 갱신되고 투명 유지, 새 프레임도 마우스 꺼짐
+    be.default = {"delay": 0.5, "lines": ["투명 중 답 {s:116}"], "refs": POPUP_REFS}
+    ask_wait(m, "투명 중 질문")
+    body = popup_body(m, P)
+    check("popup: 투명 중 새 답 -> 팝업 갱신, 투명 유지, 새 말풍선·칩도 마우스 꺼짐·알파 적용", P.ghost is True and popup_shown(P) and "투명 중 답" in text(P.bubble.body) and not any(x._mouse or x._wheel or x._hyper for x in body)
+          and P.scroll._alpha == 0.45 and text(P.ghostBtn) == "투명 해제", str([1 for x in body if x._mouse]))
+    # 테마를 바꿔도 알파 유지
+    m.slash("종족색 노움")
+    check("popup: 투명 중 테마를 바꿔도 알파가 다시 적용된다", P.ghost is True and f._bdcolor[4] < 0.5, str(f._bdcolor))
+    # 해제
+    P.ghostBtn.Click(P.ghostBtn)
+    after = [(bool(x._mouse), bool(x._wheel), bool(x._hyper)) for x in before_frames]
+    check("popup: 투명 해제 -> 라벨 '투명 모드', 알파 1, 마우스·휠·링크 원복", P.ghost is False and text(P.ghostBtn) == "투명 모드" and P.scroll._alpha == 1 and after == before and f._mouse is True and f._bdcolor[4] > 0.8, str((P.ghost, P.scroll._alpha, after == before)))
+    check("popup: 해제 뒤 투명 중 새로 생긴 말풍선 링크는 원래대로(마우스·링크 켜짐), 칩 알파 1", all(x._alpha in (None, 1) for x in lua_list(P.bubble.chips)) and P.bubble.frame._hyper is True and P.bubble.frame._mouse is True and P.bubble.frame._alpha in (None, 1))
+    # (7) 닫기: X, 투명 해제까지 정리, 다음 팝업은 불투명으로 시작
+    P.ghostBtn.Click(P.ghostBtn)
+    P.closeX.Click(P.closeX)
+    check("popup: 닫기 X -> 팝업 숨김, 투명 모드도 해제(저장 안 함)", not popup_shown(P) and P.ghost is False and P.scroll._alpha == 1)
+    be.default = {"delay": 0.5, "lines": ["새로 뜨는 답"]}
+    ask_wait(m, "닫은 뒤 새 질문")
+    top0 = db_of(m)["popupPos"]["top"]
+    check("popup: 닫은 뒤 새 답이 오면 다시 뜬다, 불투명으로 시작, 저장 위치(왼쪽 x, 제목 줄 top)에 뜬다", popup_shown(P) and P.ghost is False and P.scroll._alpha == 1 and f._mouse is True
+          and abs(f.GetLeft(f) - db_of(m)["popupPos"]["x"]) < 1e-6 and abs(f.GetTop(f) - top0) < 1e-6 and text(P.ghostBtn) == "투명 모드", str((f.GetLeft(f), f.GetTop(f), db_of(m)["popupPos"])))
+    # 높이가 달라져도 제목 줄 위치는 그대로
+    be.default = {"delay": 0.5, "lines": ["긴 답 줄 %d" % i for i in range(1, 9)]}
+    ask_wait(m, "긴 질문")
+    check("popup: 답 길이가 바뀌어 높이가 달라져도 제목 줄(top)은 제자리", abs(f.GetTop(f) - top0) < 1e-6 and f._h > 100, str((f.GetTop(f), top0, f._h)))
+    # (8) 긴 답: 높이 상한 + 휠 스크롤
+    be.default = {"delay": 0.5, "lines": ["가나다라마바사 " * 18 for _ in range(16)]}
+    ask_wait(m, "아주 긴 질문")
+    check("popup: 아주 긴 답 -> 높이 상한(640 이하) 안에서 스크롤(휠)", f._h <= 640 and P.maxScroll > 0, str((f._h, P.maxScroll)))
+    P.scroll._scripts.OnMouseWheel(P.scroll, -1)
+    check("popup: 휠 아래로 -> 한 칸(48) 내려간다, 맨 끝을 넘지 않는다", P.scrollPos == 48 and P.scroll._vscroll == 48)
+    for _ in range(100):
+        P.scroll._scripts.OnMouseWheel(P.scroll, -1)
+    check("popup: 휠은 끝에서 멈춘다", P.scrollPos == P.maxScroll, str((P.scrollPos, P.maxScroll)))
+    P.ghostBtn.Click(P.ghostBtn)
+    check("popup: 투명 중에는 휠도 통과(스크롤 프레임이 휠을 받지 않는다)", P.scroll._wheel is False)
+    P.ghostBtn.Click(P.ghostBtn)
+    # (9) 오류: 팝업에 오류 한 줄(메인 창과 같은 문구)
+    be.default = {"delay": 0.5, "status": "error", "err": "timeout"}
+    ask_wait(m, "오류 질문")
+    emsg = last_msg(m)
+    check("popup: 오류로 끝나면 팝업에 오류 한 줄(메인 창이 보이는 같은 문구) + 다시 시도 링크, 알림음은 없음", popup_shown(P) and U(emsg.role) == "error" and text(P.bubble.body) == "응답 생성 시간이 초과되었습니다" and P.bubble.link is not None
+          and text(P.bubble.meta).startswith("ID "), text(P.bubble.body))
+    eb = text(P.bubble.body)
+    P.closeX.Click(P.closeX)
+    m.slash("")
+    check("popup: 메인 창의 오류 말풍선 글이 팝업과 같다", text(u.bubbles[emsg.id].body) == eb)
+    u.frame.Hide(u.frame)
+    # (10) 취소는 팝업 없음
+    be.default = {"delay": 30.0, "lines": ["늦은 답"]}
+    a.Ask("ask", L("취소 질문"))
+    m.advance(2)
+    a.Cancel()
+    check("popup: 취소하면 팝업 없음", not popup_shown(P))
+    m.advance(40)
+    wait_idle(m)
+    # (11) 설정: 팝업 끔
+    be.default = {"delay": 0.5, "lines": ["끈 뒤 답"]}
+    snd0 = len(sounds(m))
+    a.SetNotifyPopup(False)
+    ask_wait(m, "팝업 끈 질문")
+    check("popup: '창을 닫았을 때 답변 팝업'을 끄면 팝업 없음(알림음은 따로 난다)", not popup_shown(P) and db_of(m)["notifyPopup"] is False and len(sounds(m)) == snd0 + 1)
+    a.SetNotifyPopup(True)
+    a.SetNotifySound(False)
+    ask_wait(m, "소리 끈 질문")
+    check("popup: 알림음을 꺼도 팝업은 뜬다(둘은 독립)", popup_shown(P) and len(sounds(m)) == snd0 + 1)
+    a.SetNotifySound(True)
+    a.SetNotifyPopup(False)
+    check("popup: 팝업 설정을 끄면 떠 있는 팝업도 닫힌다", not popup_shown(P))
+    a.SetNotifyPopup(True)
+    # (12) 전투 중에도 보이고 닫힌다, 크기 단계는 메인 창과 같다
+    m.mock.combat = True
+    be.default = {"delay": 0.5, "lines": ["전투 중 답"]}
+    ask_wait(m, "전투 질문")
+    check("popup: 전투 중에도 팝업이 뜬다(오류 없음)", popup_shown(P) and not m.lua_errors, str(m.lua_errors[:2]))
+    P.closeX.Click(P.closeX)
+    check("popup: 전투 중에도 닫힌다", not popup_shown(P))
+    m.mock.combat = False
+    a.SetScaleStep("l")
+    ask_wait(m, "큰 크기 질문")
+    check("popup: 창 크기 단계(대 1.25)를 따른다", popup_shown(P) and abs(f._scale - 1.25) < 1e-9 and f.GetLeft(f) >= 0 and f.GetTop(f) <= m.g.UIParent._h / 1.25 + 1e-6, str((f._scale, f.GetTop(f))))
+    a.SetScaleStep("m")
+    # (13) 메인 창 열기로 닫힌 팝업은 다시 열린 메인 창과 공존하지 않는다 + 투명 중이면 해제
+    be.default = {"delay": 0.5, "lines": ["공존 시험 답"]}
+    ask_wait(m, "공존 질문")
+    P.ghostBtn.Click(P.ghostBtn)
+    m.slash("")
+    check("popup: 투명 모드인 팝업도 메인 창을 열면 닫히고 투명이 해제된다", not popup_shown(P) and P.ghost is False and P.scroll._alpha == 1 and u.frame._shown is True)
+    check("popup: 층 표 일치(전체)", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    common("popup", m)
+
+
+def sc_notify_settings():
+    print("[notify_settings] 설정 > 알림 탭: 알림음·팝업 켜기/끄기(저장), 미리 듣기, 게임 소리 꺼짐 안내, 기본값 이전, 슬래시, 영어, 높이")
+    m = new_mock("notify_set", Backend(default={"delay": 0.5, "lines": ["답"]}))
+    boot(m)
+    m.slash("설정 알림")
+    a, u = A(m), A(m).ui
+    tabs = lua_list(u.setTabs)
+    nt = tabs[3]
+    check("notify_settings: /wask 설정 알림 -> 알림 탭(넷째) 열림, 본문 하나만 보임", U(nt.id) == "notify" and U(nt.label) == "알림" and u.setTab == "notify" and tab_visible(u) == ["notify"] and text(nt.btn) == "[알림]", str((u.setTab, tab_visible(u))))
+    ids = []
+    for arg in ("notify", "alerts", "sound"):
+        u.settings.Hide(u.settings)
+        m.slash("설정 " + arg)
+        ids.append(u.setTab)
+    check("notify_settings: 별칭 notify, alerts, sound 로도 열린다, 알 수 없는 탭 안내에 알림 포함", ids == ["notify"] * 3 and a.SettingsTabId(L("알림")) == "notify", str(ids))
+    m.slash("설정 없는탭")
+    check("notify_settings: 알 수 없는 탭 안내 문구에 알림 탭 이름", "(기본, 페르소나, 연동, 알림, 기억, 라이선스, 정보)" in m.chat[-1], m.chat[-1])
+    u.settings.Hide(u.settings)
+    m.slash("설정 알림")
+    texts = [text(x) for x in lua_list(m.mock.fstrings)]
+    check("notify_settings: 문구(제목 알림, 답변 완료 알림음, 미리 듣기, 창을 닫았을 때 답변 팝업 표시)", "알림" in texts and "답변 완료 알림음" in texts and "창을 닫았을 때 답변 팝업 표시" in texts and text(u.notifyPreview) == "미리 듣기", str(texts[-12:]))
+    check("notify_settings: 두 체크박스 기본 켬", u.notifySoundCheck._checked is True and u.notifyPopupCheck._checked is True)
+    u.notifySoundCheck.Click(u.notifySoundCheck)
+    check("notify_settings: 알림음 체크 해제 -> 저장 false, 같은 저장소(A.NotifySoundOn)", db_of(m)["notifySound"] is False and a.NotifySoundOn() is False and u.notifySoundCheck._checked is False)
+    u.notifySoundCheck.Click(u.notifySoundCheck)
+    check("notify_settings: 다시 체크 -> 저장 true", db_of(m)["notifySound"] is True and a.NotifySoundOn() is True)
+    u.notifyPopupCheck.Click(u.notifyPopupCheck)
+    check("notify_settings: 팝업 체크 해제 -> 저장 false", db_of(m)["notifyPopup"] is False and a.NotifyPopupOn() is False)
+    u.notifyPopupCheck.Click(u.notifyPopupCheck)
+    check("notify_settings: 팝업 체크 -> 저장 true", db_of(m)["notifyPopup"] is True)
+    # 미리 듣기: 설정과 무관하게 한 번 낸다. 폴백도 같은 경로
+    a.SetNotifySound(False)
+    u.notifyPreview.Click(u.notifyPreview)
+    check("notify_settings: 미리 듣기는 알림음을 꺼 둔 상태에서도 한 번 재생", sounds(m) == [SOUND_FILE], str(sounds(m)))
+    a.SetNotifySound(True)
+    m.mock.soundFileResult = False
+    u.notifyPreview.Click(u.notifyPreview)
+    check("notify_settings: 미리 듣기도 PlaySoundFile 이 false 면 폴백", sounds(m)[1:] == [SOUND_FILE, SOUND_KIT], str(sounds(m)))
+    m.mock.soundFileResult = True
+    # 게임 소리 꺼짐 안내
+    check("notify_settings: 소리가 켜져 있으면 안내 줄은 비어 있다", text(u.notifyMuted) == "" and text(u.notifyBg) == "")
+    m.mock.cvars["Sound_EnableSoundWhenGameIsInBackground"] = "0"
+    a.RefreshSettings()
+    check("notify_settings: 배경 소리 꺼짐(0) -> 창이 비활성이면 소리가 안 난다는 안내 한 줄", text(u.notifyMuted) == "" and "Sound_EnableSoundWhenGameIsInBackground=0" in text(u.notifyBg) and "활성 상태가 아니면" in text(u.notifyBg), text(u.notifyBg))
+    m.mock.cvars["Sound_EnableAllSound"] = "0"
+    a.RefreshSettings()
+    n0 = len(sounds(m))
+    u.notifyPreview.Click(u.notifyPreview)
+    check("notify_settings: 전체 소리 꺼짐(0) -> 소리가 꺼져 있다는 안내 한 줄, 미리 듣기는 시도하지 않는다", "Sound_EnableAllSound=0" in text(u.notifyMuted) and "꺼져 있어" in text(u.notifyMuted) and len(sounds(m)) == n0, text(u.notifyMuted))
+    check("notify_settings: 두 CVar 가 다 꺼져도 안내는 소리 꺼짐 한 줄(배경 안내는 숨김), 게임 CVar 는 바꾸지 않는다", text(u.notifyBg) == "" and m.mock.cvars["Sound_EnableAllSound"] == "0")
+    m.mock.cvars["Sound_EnableAllSound"] = "1"
+    m.mock.cvars["Sound_EnableSoundWhenGameIsInBackground"] = "1"
+    a.RefreshSettings()
+    check("notify_settings: 소리를 다시 켜면 안내 줄이 사라진다", text(u.notifyMuted) == "" and text(u.notifyBg) == "")
+    # 높이: 최소 창 안, 닫기 줄 위
+    bys = [-x._points[5] for x in (u.notifyMuted, u.notifyBg)]
+    check("notify_settings: 탭 본문 높이가 최소 창에 들어간다(64 + 36 + 본문 <= 520), 안내 줄이 닫기 줄(36) 위", 64 + 36 + nt.h <= a.MIN_H and bys[1] + 34 <= nt.h - 36, str((nt.h, bys)))
+    check("notify_settings: 탭 7개 모두 최소 창 안", all(64 + 36 + t.h <= a.MIN_H for t in tabs))
+    check("notify_settings: 체크박스·미리 듣기가 본문 폭(540) 안", u.notifyPreview._point[4] + u.notifyPreview._w <= 540 - 12 and u.notifySoundCheck._point[4] + u.notifySoundCheck._w <= 540)
+    check("notify_settings: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    # 기본값 이전: 없으면 켬, 불리언이 아니면 켬, 저장된 false 는 유지
+    for tag, sv, want in (("empty", "WowAskDB = {}\n", (True, True)), ("bad", 'WowAskDB = { notifySound = "yes", notifyPopup = 3 }\n', (True, True)),
+                          ("off", "WowAskDB = { notifySound = false, notifyPopup = false }\n", (False, False)), ("mixed", "WowAskDB = { notifyPopup = false }\n", (True, False))):
+        mm = new_mock("notify_mig_" + tag, Backend())
+        boot(mm, sv)
+        d = db_of(mm)
+        check(f"notify_settings: 기본값 이전({tag}) -> 알림음 {want[0]}, 팝업 {want[1]}", (d.get("notifySound"), d.get("notifyPopup")) == want and (A(mm).NotifySoundOn(), A(mm).NotifyPopupOn()) == want, str(d))
+    # 영어
+    me = new_mock("notify_en", Backend())
+    me.mock.locale = "enUS"
+    boot(me)
+    me.slash("settings alerts")
+    ue = A(me).ui
+    ts = [text(x) for x in lua_list(me.mock.fstrings)]
+    req = me.lua.eval("function(a, b) return rawequal(a, b) end")
+    nb = lua_list(ue.setTabs)[3].body
+
+    def under_tab(o):
+        while o is not None:
+            if req(o, nb):
+                return True
+            o = o._parent if o._parent is not None else o._owner
+        return False
+    tt = [text(x) for x in lua_list(me.mock.fstrings) if under_tab(x)]
+    check("notify_settings: 영어 클라이언트 -> 알림 탭 영어 문구(Alerts, Answer-done sound, Preview, 팝업 문구)", text(lua_list(ue.setTabs)[3].btn) == "[Alerts]" and "Answer-done sound" in tt and text(ue.notifyPreview) == "Preview"
+          and "Show answer popup when the window is closed" in tt, str(tt))
+    check("notify_settings: 영어 알림 탭 본문에 한글 없음", len(tt) >= 5 and not [t for t in tt if re.search(r"[가-힣]", t)], str([t for t in tt if re.search(r"[가-힣]", t)]))
+    common("notify_settings", m)
+
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_always", sc_meta_always),
@@ -10407,7 +10823,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("notify_settings", sc_notify_settings)]
 
 
 def main():

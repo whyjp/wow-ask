@@ -20,24 +20,26 @@ end
 
 local CONF_KO = { high = A.N("신뢰도 높음"), mid = A.N("신뢰도 보통"), low = A.N("신뢰도 낮음") }
 
+-- 말풍선을 놓는 곳(host): 표 하나에 content(프레임)와 measureFS(측정기 캐시)가 있다. 메인 창은 U, 답변 팝업(UI/Popup.lua)은 자기 표를 넘긴다.
 -- 본문 줄바꿈용 폭 측정기: 본문과 같은 글꼴의 줄바꿈 없는 FontString (숨겨 둔다)
-local function measurer()
-  if U.measureFS == nil then
-    U.measureFS = false
-    if U.content then
-      local fs = makeText(U.content, FONT, nil)
-      if fs then call(fs, "SetWordWrap", false); call(fs, "Hide"); U.measureFS = fs end
+local function measurer(host)
+  host = host or U
+  if host.measureFS == nil then
+    host.measureFS = false
+    if host.content then
+      local fs = makeText(host.content, FONT, nil)
+      if fs then call(fs, "SetWordWrap", false); call(fs, "Hide"); host.measureFS = fs end
     end
   end
-  return U.measureFS or nil
+  return host.measureFS or nil
 end
 
-local function bubbleText(m, wrapW)
+local function bubbleText(m, wrapW, host)
   if m.role == "user" then return m.text or "" end
   if m.role == "bot" then
     A.SourcesReset()
     local t
-    local fs = wrapW and measurer()
+    local fs = wrapW and measurer(host)
     if fs then   -- 들여쓰기 단계와 걸이식 줄바꿈 (UI/Wrap.lua)
       local okL, res = pcall(A.LayoutAnswerLines, m.lines, function(s) return A.RenderTokens(s, m.refs) end, wrapW, function(s)
         call(fs, "SetText", s)
@@ -73,9 +75,11 @@ local function metaText(m)
   return line
 end
 
-local function createBubble(m)
+local function createBubble(m, host)
+  host = host or U
+  local parent = host.content
   local b = { role = m.role }
-  local fr = makeFrame("Frame", nil, U.content, { "BackdropTemplate" })
+  local fr = makeFrame("Frame", nil, parent, { "BackdropTemplate" })
   if not fr then return nil end
   b.frame = fr
   local bg, bd = roleColors(m.role)
@@ -97,7 +101,7 @@ local function createBubble(m)
     end
   end
   if m.role ~= "user" then
-    local av = makeFrame("Frame", nil, U.content, { "BackdropTemplate" })
+    local av = makeFrame("Frame", nil, parent, { "BackdropTemplate" })
     if av then
       call(av, "SetSize", AVATAR, AVATAR)
       backdrop(av, "avatarBg", "border")
@@ -130,15 +134,15 @@ local function createBubble(m)
   if m.role == "bot" and type(m.refs) == "table" and #m.refs > 0 then
     b.chips = {}
     for _, r in ipairs(m.refs) do
-      local c = A.MakeRefChip(r)
+      local c = A.MakeRefChip(r, parent)
       if c then b.chips[#b.chips+1] = c end
     end
   end
   if m.role == "pending" then
-    b.link = makeLink(U.content, L("취소"), function() A.Cancel() end)
+    b.link = makeLink(parent, L("취소"), function() A.Cancel() end)
   elseif m.role == "error" and type(m.retry) == "table" then
     local id = m.id
-    b.link = makeLink(U.content, L("다시 시도"), function() A.Retry(id) end)
+    b.link = makeLink(parent, L("다시 시도"), function() A.Retry(id) end)
   end
   return b
 end
@@ -155,14 +159,14 @@ local function textWidth(fs)
 end
 
 -- 반환: 폭, 높이(링크 제외), 링크 높이, 재측정 필요
-local function measureBubble(b, m, maxW)
+local function measureBubble(b, m, maxW, host)
   local inner = maxW - 2 * BUBBLE_PAD
   -- 도우미 답은 한 줄이 너무 길어지지 않게 폭 상한(A.LINE_COLS 한글 자 폭)을 둔다
   local wrapW = (m.role == "bot") and math.min(inner, A.LINE_COLS * FONT) or nil
-  local text = bubbleText(m, wrapW)
+  local text = bubbleText(m, wrapW, host)
   if m.role == "pending" then
     -- 제목 줄(점 3개 + 초)이 줄바꿈 없이 inner 안에 안 들어가면 시간 문구를 다음 줄로 (끊김 방지)
-    local fs = measurer()
+    local fs = measurer(host)
     b.timeOwnLine = false
     if fs then
       call(fs, "SetText", (A.PendingText(m, true, false) or ""):match("^[^\n]*") or "")
@@ -329,6 +333,36 @@ function A.UpdatePending()
   end
 end
 
+-- 말풍선 하나와 아바타·참조 칩·링크를 host.content 의 (x, y) 에 놓는다. 메인 창 배치(A.LayoutChat)와 답변 팝업이 같이 쓴다.
+local function placeBubble(b, host, x, y, bw, bh)
+  local content = host.content
+  call(b.frame, "ClearAllPoints")
+  call(b.frame, "SetPoint", "TOPLEFT", content, "TOPLEFT", x, -y)
+  call(b.frame, "SetSize", bw, bh)
+  show(b.frame, true)
+  if b.avatar then
+    call(b.avatar, "ClearAllPoints")
+    call(b.avatar, "SetPoint", "TOPLEFT", content, "TOPLEFT", 8, -y)
+    show(b.avatar, true)
+  end
+  if b.chips then
+    for i, c in ipairs(b.chips) do
+      call(c, "ClearAllPoints")
+      call(c, "SetPoint", "TOPLEFT", content, "TOPLEFT", x + (i - 1) * (CHIP + 4), -(y + bh + 4))
+      show(c, true)
+    end
+  end
+  if b.link then
+    call(b.link, "ClearAllPoints")
+    local chipsH = (b.chips and #b.chips > 0) and (CHIP + 6) or 0   -- 칩 줄 아래에 링크
+    call(b.link, "SetPoint", "TOPLEFT", content, "TOPLEFT", x + 4, -(y + bh + 2 + chipsH))
+    show(b.link, true)
+  end
+end
+
+-- 답변 팝업(UI/Popup.lua)이 메인 창과 같은 말풍선을 만들고 재고 놓도록 내놓는 도구 모음
+A.BubbleKit = { create = createBubble, measure = measureBubble, destroy = destroyBubble, place = placeBubble, GAP = GAP, AVATAR = AVATAR }
+
 function A.LayoutChat()
   if not U.content then return end
   local cw, ch = U.chatW or 0, U.chatH or 0
@@ -361,28 +395,7 @@ function A.LayoutChat()
       redo = redo or r
       local x
       if m.role == "user" then x = cwb - bw - 8 else x = 8 + AVATAR + 6 end
-      call(b.frame, "ClearAllPoints")
-      call(b.frame, "SetPoint", "TOPLEFT", U.content, "TOPLEFT", x, -y)
-      call(b.frame, "SetSize", bw, bh)
-      show(b.frame, true)
-      if b.avatar then
-        call(b.avatar, "ClearAllPoints")
-        call(b.avatar, "SetPoint", "TOPLEFT", U.content, "TOPLEFT", 8, -y)
-        show(b.avatar, true)
-      end
-      if b.chips then
-        for i, c in ipairs(b.chips) do
-          call(c, "ClearAllPoints")
-          call(c, "SetPoint", "TOPLEFT", U.content, "TOPLEFT", x + (i - 1) * (CHIP + 4), -(y + bh + 4))
-          show(c, true)
-        end
-      end
-      if b.link then
-        call(b.link, "ClearAllPoints")
-        local chipsH = (b.chips and #b.chips > 0) and (CHIP + 6) or 0   -- 칩 줄 아래에 링크
-        call(b.link, "SetPoint", "TOPLEFT", U.content, "TOPLEFT", x + 4, -(y + bh + 2 + chipsH))
-        show(b.link, true)
-      end
+      placeBubble(b, U, x, y, bw, bh)
       U.layout[#U.layout+1] = { id = m.id, role = m.role, x = x, y = y, w = bw, h = bh + lh }
       y = y + bh + lh + GAP
     end
