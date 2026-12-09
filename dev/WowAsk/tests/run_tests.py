@@ -10922,6 +10922,9 @@ def sc_onboard():
         m.advance(300)
         check(f"onboard(확인 중, {tag}): 보류한 뒤에는 더 묻지도 안내하지도 않는다", len(frames(m, "SEL")) == n_sel and not onb_open(m) and a.onboard.checkTries == a.ONBOARD.CHECK_MAX)
         check(f"onboard(확인 중, {tag}): 확인 중 재조회는 미룸 횟수(O.tries)를 쓰지 않는다", a.onboard.tries == 0, str(a.onboard.tries))
+        a.OnboardPresent("login")
+        check(f"onboard(확인 중, {tag}): 띄우기 직전 재확인도 확인 중이면 로그인 안내를 띄우지 않는다(직접 불러도)", not onb_open(m) and not a.onboard.shown.login)
+        check(f"onboard(확인 중, {tag}): 재조회 간격은 15~30초, 횟수는 2번 이상(미룸 상한과 별개)", 15 <= a.ONBOARD.CHECK_SEC <= 30 and a.ONBOARD.CHECK_MAX >= 2, str((a.ONBOARD.CHECK_SEC, a.ONBOARD.CHECK_MAX)))
         common("onboard_chk", m)
     # 재조회에서 확정되면: 연결 있음 -> 안내 없음 / 끝내 로그아웃(chk 없음, 0개) -> 로그인 안내
     m, be = onb_mock("onb_chk_ok", onb_sel([], chk=1))
