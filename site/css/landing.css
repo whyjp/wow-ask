@@ -21,6 +21,8 @@ header.hero .chips{margin:16px 0 20px}
 .frame img{display:block;width:100%;height:auto;border:2px solid #000;border-radius:2px}
 header.hero figcaption{margin-top:10px;font-size:13px;color:var(--muted)}
 header.hero figure{margin:0;min-width:0}
+.promo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.promo-grid .frame{padding:4px}
 /* 절 = 대시보드 패널 */
 section{position:relative;margin:0 0 20px;padding:0 0 18px;background:
  url("assets/corner-tl.svg") left 2px top 2px/18px 18px no-repeat,url("assets/corner-tr.svg") right 2px top 2px/18px 18px no-repeat,

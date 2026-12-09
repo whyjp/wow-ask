@@ -22,6 +22,13 @@ As an experimental route, you can also log in with a ChatGPT account without any
 When you ask how to reach a quest objective, quest and place names come back as links.  
 A line under the bubble shows confidence, sources, elapsed time and the query ID.
 
+<p align="center">
+<a href="docs/promo/en/card-1.png"><img src="site/img/promo/en/card-1.png" width="24%" alt="Stop alt-tabbing, ask right inside WoW"></a>
+<a href="docs/promo/en/card-2.png"><img src="site/img/promo/en/card-2.png" width="24%" alt="It already knows your character"></a>
+<a href="docs/promo/en/card-3.png"><img src="site/img/promo/en/card-3.png" width="24%" alt="From tooltip to navigation in one click"></a>
+<a href="docs/promo/en/card-4.png"><img src="site/img/promo/en/card-4.png" width="24%" alt="Start with the AI you already use, no API key"></a>
+</p>
+
 ## Features at a glance
 
 | Feature | Details |
@@ -32,12 +39,6 @@ A line under the bubble shows confidence, sources, elapsed time and the query ID
 | Pick an AI route and log in | Choose one of Claude, OpenAI Codex and Gemini Antigravity (an experimental ChatGPT login route also exists).<br>You log in with your browser, switch between connected subscriptions in the chat window and see usage per subscription.<br>[Choosing a model and logging in](#choosing-a-model-and-logging-in) |
 | Answers you do not miss | While the main window is closed, a finished answer shows in a small popup, with a sound and an unread `+n` badge on the launcher icon. |
 | A local service on your PC | The service runs on your PC, and character state and memory are stored only on your PC.<br>There is no developer server. |
-
-![An answer with quest progress states and links](docs/img/answer-quests.png)
-
-*The answer to the "quests to do here" button.  
-It puts the state first: `[진행 중, 가까운 곳]` (in progress, nearby), `[지금 받을 수 있음]` (available now), `[지금은 보류]` (on hold for now).  
-Quests are yellow links, and the NPCs who give them are orange links.*
 
 **Quick links**: [Install](#install) · [Choosing a model and logging in](#choosing-a-model-and-logging-in) · [Usage](#usage) · [Limits and what is in preparation](#limits-and-what-is-in-preparation) · [Docs](#docs) · [Landing page](https://whyjp.github.io/wow-ask/)
 

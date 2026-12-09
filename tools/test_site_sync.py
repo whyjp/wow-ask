@@ -135,6 +135,7 @@ class PagesCase(unittest.TestCase):
     @staticmethod
     def norm_path(p):
         p = p[3:] if p.startswith("../") else p
+        p = p.replace("img/promo/en/", "img/promo/ko/")   # 소개 카드는 언어별 폴더(ko/en)에 같은 번호로 둔다
         return re.sub(r"-en\.png$", ".png", p)       # 영문 화면 캡처(`-en.png`)는 같은 그림 자리의 영문판
 
     def test_same_structure(self):

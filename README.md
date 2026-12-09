@@ -22,6 +22,13 @@
 퀘스트 목표까지 가는 방법을 물으면 퀘스트와 장소 이름이 링크로 나옵니다.  
 말풍선 아래에는 신뢰도, 출처, 걸린 시간, 질의 ID가 붙습니다.
 
+<p align="center">
+<a href="docs/promo/card-1.png"><img src="site/img/promo/ko/card-1.png" width="24%" alt="알트탭은 그만, 게임 안에서 바로 묻자"></a>
+<a href="docs/promo/card-2.png"><img src="site/img/promo/ko/card-2.png" width="24%" alt="내 캐릭터를 이미 다 알고 답합니다"></a>
+<a href="docs/promo/card-3.png"><img src="site/img/promo/ko/card-3.png" width="24%" alt="클릭 한 번으로 툴팁부터 길안내까지"></a>
+<a href="docs/promo/card-4.png"><img src="site/img/promo/ko/card-4.png" width="24%" alt="API 키 없이 쓰던 AI로 바로 시작"></a>
+</p>
+
 ## 특징
 
 | 특징 | 내용 |
@@ -32,12 +39,6 @@
 | AI 경로를 골라 로그인 | Claude, OpenAI Codex, Gemini Antigravity 중 하나를 고릅니다(실험 경로로 ChatGPT 로그인도 있습니다).<br>로그인은 브라우저로 하고, 채팅창에서 연결된 구독을 바꾸며 구독별 사용량을 봅니다.<br>[모델 고르기와 로그인](#모델-고르기와-로그인) |
 | 창을 닫아도 놓치지 않는 답 | 메인 창이 닫혀 있는 동안 끝난 답이 작은 팝업으로 뜨고, 알림음과 실행 아이콘의 `+n` 배지로도 알려 줍니다. |
 | 내 PC의 로컬 서비스 | 서비스는 내 PC에서 돌고, 캐릭터 상태와 기억은 내 PC에만 저장됩니다.<br>개발자 서버는 없습니다. |
-
-![퀘스트 진행 상태와 링크가 있는 답변](docs/img/answer-quests.png)
-
-*"지금 위치에서 할 퀘스트" 버튼의 답입니다.  
-`[진행 중, 가까운 곳]`, `[지금 받을 수 있음]`, `[지금은 보류]`처럼 상태를 먼저 적습니다.  
-퀘스트는 노란색, 퀘스트를 주는 NPC는 주황색 링크입니다.*
 
 **바로가기**: [설치](#설치) · [모델 고르기와 로그인](#모델-고르기와-로그인) · [사용법](#사용법) · [현재 한계와 준비 중](#현재-한계와-준비-중) · [문서](#문서) · [랜딩 페이지](https://whyjp.github.io/wow-ask/)
 
