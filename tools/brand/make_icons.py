@@ -1,17 +1,17 @@
-"""Wask 아이콘 생성기. 도형 정의 한 곳에서 SVG, PNG, 게임용 TGA 를 만든다.
+"""Wask 아이콘 생성기. 도형·마스터 정의 한 곳에서 SVG, PNG, 게임용 TGA, ICO 를 만든다.
 
 사용: python -X utf8 tools/brand/make_icons.py
-- SVG 는 표준 라이브러리만으로 쓴다(항상 생성).
+- SVG(C안 헤럴딕 방패 말풍선 순수 벡터)는 표준 라이브러리만으로 쓴다(항상 생성).
 - 실행 아이콘 배지 원(dev/WowAsk/Media/wask-badge.tga, 32x32 흰 원 + 알파)도 표준 라이브러리만으로 쓴다(항상 생성). 게임에서 SetVertexColor 로 붉게 칠한다.
 - 공급사 로고 텍스처(dev/WowAsk/Media/wask-vendor-*.tga, 32x32 흰 실루엣 + 알파)도 표준 라이브러리만으로 쓴다(항상 생성). 원본은 대시보드의 logo-*.svg 이고,
   SVG path 를 직접 읽어 스캔라인으로 채운다(Pillow·브라우저 필요 없음, 결과는 항상 같다). 게임에서 SetVertexColor 로 공급사 색을 입힌다.
-- PNG/TGA/ICO 는 Pillow 가 있을 때만 만든다(4배 슈퍼샘플링 후 축소).
-출력: docs/brand/*.svg, docs/brand/*.png, dev/WowAsk/Media/*.tga, docs/brand/wask.ico(16~256 의 7크기, PNG 내장),
+- PNG/TGA/ICO 는 Pillow 가 있을 때만 만든다(래스터 마스터 docs/brand/wask-icon-512.png 기준 축소).
+출력: docs/brand/*.svg, docs/brand/wask-logo.png, dev/WowAsk/Media/*.tga, docs/brand/wask.ico(16~256 의 7크기, PNG 내장),
       tools/wowf_ask/dashboard/wask-icon.svg, wask-icon-horde.svg, wask.ico (대시보드 정적 서빙용 사본. wheel 에 실려 `wask install` 의 바로가기 아이콘 원본이 된다),
       site/brand/wask-icon.svg, wask-icon-horde.svg (랜딩 사본. Pages 는 site/ 만 올리므로 사이트 안에 둔다)
 
-디자인: 말풍선(질문) 모양의 둥근 사각 배경 + 금색 W + 윗봉우리 위의 물음표.
-Blizzard 의 로고/에셋/폰트를 쓰지 않는 직접 그린 도형이다.
+디자인(C안 — 헤럴딕 방패 말풍선): 범용 중세 금속 리벳·스크롤 테두리의 말풍선 + 입체 패싯 W + 윗봉우리 위의 물음표.
+Blizzard 의 로고/에셋/문장/폰트를 쓰지 않는 직접 그린 도형이다.
 """
 from __future__ import annotations
 
@@ -34,21 +34,108 @@ NAVY_TOP, NAVY_BOT = "#1d3470", "#0b1534"
 GOLD, GOLD_HI, GOLD_LO = "#e0b043", "#f6d77f", "#b9852a"
 CREAM = "#fbefc4"
 INK = "#14224a"
-# 호드 변형(docs/brand.md "호드 변형", 방향 B 오그리마 불꽃): 같은 도형, 색만 바꾼다. 문장·도끼 같은 도안은 쓰지 않는다.
-HORDE = {"bg_top": "#4a1c0a", "bg_bot": "#1c0a03", "edge": "#f0a468", "w_hi": "#ffc27a", "w_lo": "#d9651c", "cream": "#fff0d2"}
-ALLIANCE = {"bg_top": NAVY_TOP, "bg_bot": NAVY_BOT, "edge": GOLD, "w_hi": GOLD_HI, "w_lo": GOLD_LO, "cream": CREAM}
 
-# ---- 기하 (viewBox 256) ----
-BUBBLE_D = ("M64 16H192A48 48 0 0 1 240 64V160A48 48 0 0 1 192 208H112"
-            "L50 243L64 208A48 48 0 0 1 16 160V64A48 48 0 0 1 64 16Z")
-W_PTS = [(48, 98), (86, 178), (128, 126), (170, 178), (208, 98)]
-W_STROKE = 24
-Q_ARC = ((128, 52), 17, 180.0, 400.0)       # 중심, 반지름, 시작각, 끝각(도, y 아래 방향)
-Q_TAIL = (128, 80)
-Q_DOT = (128, 96, 7.5)
-Q_STROKE = 11
+# 얼라이언스 / 호드(방향 B 오그리마 불꽃): 같은 도형, 색만 바꾼다. 문장·도끼 같은 도안은 쓰지 않는다.
+ALLIANCE = {
+    "bg_hi": "#2a478f",
+    "bg_top": NAVY_TOP,
+    "bg_bot": NAVY_BOT,
+    "edge_hi": "#fae49c",
+    "edge": GOLD,
+    "edge_lo": "#8a6019",
+    "edge_dark": "#4d3309",
+    "inner_line": "#d4a84f",
+    "w_hi": "#fae49c",
+    "w_mid": GOLD_HI,
+    "w_lo": GOLD_LO,
+    "w_deep": "#7d5514",
+    "cream_hi": "#fff9df",
+    "cream": CREAM,
+    "cream_lo": "#c99636",
+    "shadow": "#060c1f",
+}
+HORDE = {
+    "bg_hi": "#632711",
+    "bg_top": "#4a1c0a",
+    "bg_bot": "#1c0a03",
+    "edge_hi": "#ffd3a1",
+    "edge": "#f0a468",
+    "edge_lo": "#9e491c",
+    "edge_dark": "#4f1e07",
+    "inner_line": "#d9874c",
+    "w_hi": "#ffd59e",
+    "w_mid": "#ffc27a",
+    "w_lo": "#d9651c",
+    "w_deep": "#85340b",
+    "cream_hi": "#fffaf0",
+    "cream": "#fff0d2",
+    "cream_lo": "#d68c49",
+    "shadow": "#100501",
+}
 
-# 워드마크 (viewBox 780x256, 글자는 둥근 선 글리프)
+# ---- C안 헤럴딕 방패 말풍선 기하 (viewBox 256) ----
+# 바깥 테두리 실루엣: 네 모서리 브래킷 리벳 자리의 절제된 방패형 말풍선 + 왼쪽 아래 꼬리
+HERALDIC_OUTER_D = (
+    "M68 20H188C202 20 212 24 218 30L226 38C232 44 236 54 236 68V154"
+    "C236 168 232 178 226 184L218 192C212 198 202 202 188 202H113"
+    "L58 238L71 202H68C54 202 44 198 38 192L30 184C24 178 20 168 20 154V68"
+    "C20 54 24 44 30 38L38 30C44 24 54 20 68 20Z"
+)
+# 안쪽 에나멜 면
+HERALDIC_INNER_D = (
+    "M70 30H186C198 30 206 34 212 40L216 44C222 50 226 58 226 70V152"
+    "C226 164 222 172 216 178L212 182C206 188 198 192 186 192H109"
+    "L70 218L80 192H70C58 192 50 188 44 182L40 178C34 172 30 164 30 152V70"
+    "C30 58 34 50 40 44L44 40C50 34 58 30 70 30Z"
+)
+# 내부 음각 헤어라인 프레임
+HERALDIC_HAIRLINE_D = (
+    "M74 37H182C194 37 202 41 207 47L209 49C215 54 219 62 219 74V148"
+    "C219 160 215 168 209 173L207 175C202 181 194 185 182 185H107"
+    "L77 205L85 185H74C62 185 54 181 49 175L47 173C41 168 37 160 37 148V74"
+    "C37 62 41 54 47 49L49 47C54 41 62 37 74 37Z"
+)
+
+# 네 모서리 범용 중세 금속 브래킷(리벳 + 절제된 스크롤 2쌍, 4방 대칭)
+CORNER_BRACKETS = (
+    # 좌상
+    ("M30 30L46 30L46 38L38 46L30 46Z", (38, 38), "M47 36C55 36 58 40 53 45M36 47C36 55 40 58 45 53"),
+    # 우상
+    ("M226 30L210 30L210 38L218 46L226 46Z", (218, 38), "M209 36C201 36 198 40 203 45M220 47C220 55 216 58 211 53"),
+    # 좌하
+    ("M30 192L46 192L46 184L38 176L30 176Z", (38, 184), "M47 186C55 186 58 182 53 177M36 175C36 167 40 164 45 169"),
+    # 우하
+    ("M226 192L210 192L210 184L218 176L226 176Z", (218, 184), "M209 186C201 186 198 182 203 177M220 175C220 167 216 164 211 169"),
+)
+
+# 조각 패싯 W (상단 세리프 플레어 + 중앙 능선 기준 좌/우 대칭 베벨 면)
+W_OUTER_D = (
+    "M38 102H77L71 111L96 158L121 120H135L160 158L185 111L179 102H218"
+    "L207 112L171 180H154L128 142L102 180H85L49 112Z"
+)
+# W 의 밝은 면(좌·상단 광원)과 어두운 면(우·하단 음영) — 4개 획 모두 중앙 능선 기준 완벽 대칭
+W_FACET_LIGHT = (
+    "M38 102H77L62 108L94 170L85 180L49 112Z",
+    "M121 120H128V133L102 180H94V170Z",
+    "M128 120H135L162 170L154 180L128 133Z",
+    "M179 102H218L194 108L162 170L160 158L185 111Z",
+)
+W_FACET_DARK = (
+    "M77 102L71 111L96 158L94 170L62 108Z",
+    "M128 133V142L102 180L94 170Z",
+    "M128 133L154 180L128 142Z",
+    "M218 102L207 112L171 180H154L162 170L194 108Z",
+)
+
+# 조각 물음표(?) (상단 후크 + 보석형 점)
+Q_HOOK_D = (
+    "M106 67C106 50 116 42 129 42C143 42 152 50 152 61C152 72 145 77 137 83"
+    "C134 85 133 88 133 92H122C122 84 125 80 131 75C137 70 140 67 140 61"
+    "C140 54 136 51 129 51C122 51 118 55 118 65L116 68H106Z"
+)
+Q_DOT = (127.5, 105, 8.2)
+
+# 워드마크 (viewBox 790x256, 글자는 둥근 선 글리프)
 LOGO_STROKE = 21
 LETTERS = {
     "W": [("poly", [(300, 66), (336, 188), (372, 100), (408, 188), (444, 66)])],
@@ -64,17 +151,6 @@ LETTERS = {
 def _arc_pt(c, r, deg):
     a = math.radians(deg)
     return c[0] + r * math.cos(a), c[1] + r * math.sin(a)
-
-
-def _fmt(v):
-    return ("%.2f" % v).rstrip("0").rstrip(".")
-
-
-def q_arc_path():
-    c, r, a0, a1 = Q_ARC
-    x0, y0 = _arc_pt(c, r, a0)
-    x1, y1 = _arc_pt(c, r, a1)
-    return "M%s %sA%s %s 0 1 1 %s %sL%s %s" % (_fmt(x0), _fmt(y0), r, r, _fmt(x1), _fmt(y1), Q_TAIL[0], Q_TAIL[1])
 
 
 def poly_d(pts):
@@ -100,14 +176,59 @@ WORD_D = "".join(letter_d(p) for p in LETTERS.values())
 
 def icon_body(defs_prefix="w", pal=ALLIANCE):
     g = defs_prefix
+    corners = []
+    for bp, (rx, ry), scroll in CORNER_BRACKETS:
+        corners.append(
+            f'  <path d="{bp}" fill="url(#{g}ed)" stroke="{pal["edge_dark"]}" stroke-width="2" stroke-linejoin="round"/>'
+        )
+        corners.append(
+            f'  <circle cx="{rx}" cy="{ry}" r="3.4" fill="{pal["edge_hi"]}" stroke="{pal["edge_lo"]}" stroke-width="1.3"/>'
+        )
+        corners.append(
+            f'  <path d="{scroll}" fill="none" stroke="{pal["inner_line"]}" stroke-width="2" stroke-linecap="round"/>'
+        )
+    w_lights = "\n".join(f'  <path d="{d}" fill="url(#{g}wl)"/>' for d in W_FACET_LIGHT)
+    w_darks = "\n".join(f'  <path d="{d}" fill="url(#{g}wd)"/>' for d in W_FACET_DARK)
     return f"""<defs>
-    <linearGradient id="{g}bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{pal['bg_top']}"/><stop offset="1" stop-color="{pal['bg_bot']}"/></linearGradient>
-    <linearGradient id="{g}gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{pal['w_hi']}"/><stop offset="1" stop-color="{pal['w_lo']}"/></linearGradient>
+    <radialGradient id="{g}bg" cx="50%" cy="38%" r="68%">
+      <stop offset="0%" stop-color="{pal['bg_hi']}"/>
+      <stop offset="52%" stop-color="{pal['bg_top']}"/>
+      <stop offset="100%" stop-color="{pal['bg_bot']}"/>
+    </radialGradient>
+    <linearGradient id="{g}ed" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="{pal['edge_hi']}"/>
+      <stop offset="48%" stop-color="{pal['edge']}"/>
+      <stop offset="100%" stop-color="{pal['edge_lo']}"/>
+    </linearGradient>
+    <linearGradient id="{g}wl" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{pal['w_hi']}"/>
+      <stop offset="100%" stop-color="{pal['w_mid']}"/>
+    </linearGradient>
+    <linearGradient id="{g}wd" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{pal['w_lo']}"/>
+      <stop offset="100%" stop-color="{pal['w_deep']}"/>
+    </linearGradient>
+    <linearGradient id="{g}qm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{pal['cream_hi']}"/>
+      <stop offset="68%" stop-color="{pal['cream']}"/>
+      <stop offset="100%" stop-color="{pal['cream_lo']}"/>
+    </linearGradient>
   </defs>
-  <path d="{BUBBLE_D}" fill="url(#{g}bg)" stroke="{pal['edge']}" stroke-width="8" stroke-linejoin="round"/>
-  <path d="{poly_d(W_PTS)}" fill="none" stroke="url(#{g}gd)" stroke-width="{W_STROKE}" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="{q_arc_path()}" fill="none" stroke="{pal['cream']}" stroke-width="{Q_STROKE}" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="{Q_DOT[0]}" cy="{Q_DOT[1]}" r="{Q_DOT[2]}" fill="{pal['cream']}"/>"""
+  <path d="{HERALDIC_OUTER_D}" fill="url(#{g}ed)" stroke="{pal['edge_dark']}" stroke-width="4" stroke-linejoin="round"/>
+  <path d="{HERALDIC_INNER_D}" fill="url(#{g}bg)" stroke="{pal['edge_dark']}" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="{HERALDIC_HAIRLINE_D}" fill="none" stroke="{pal['inner_line']}" stroke-width="2" stroke-linejoin="round"/>
+{chr(10).join(corners)}
+  <g transform="translate(0,4)" opacity="0.52">
+    <path d="{W_OUTER_D}" fill="{pal['shadow']}"/>
+    <path d="{Q_HOOK_D}" fill="{pal['shadow']}"/>
+    <circle cx="{Q_DOT[0]}" cy="{Q_DOT[1]}" r="{Q_DOT[2]}" fill="{pal['shadow']}"/>
+  </g>
+  <path d="{W_OUTER_D}" fill="url(#{g}wl)" stroke="{pal['edge_dark']}" stroke-width="2.2" stroke-linejoin="round"/>
+{w_lights}
+{w_darks}
+  <path d="{W_OUTER_D}" fill="none" stroke="{pal['edge_dark']}" stroke-width="2" stroke-linejoin="round"/>
+  <path d="{Q_HOOK_D}" fill="url(#{g}qm)" stroke="{pal['edge_dark']}" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="{Q_DOT[0]}" cy="{Q_DOT[1]}" r="{Q_DOT[2]}" fill="url(#{g}qm)" stroke="{pal['edge_dark']}" stroke-width="2"/>"""
 
 
 def svg_icon(pal=ALLIANCE):
@@ -124,12 +245,12 @@ def svg_mono():
   <defs>
     <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
       <rect width="256" height="256" fill="#fff"/>
-      <path d="{poly_d(W_PTS)}" fill="none" stroke="#000" stroke-width="{W_STROKE}" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="{q_arc_path()}" fill="none" stroke="#000" stroke-width="{Q_STROKE}" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="{W_OUTER_D}" fill="#000"/>
+      <path d="{Q_HOOK_D}" fill="#000"/>
       <circle cx="{Q_DOT[0]}" cy="{Q_DOT[1]}" r="{Q_DOT[2]}" fill="#000"/>
     </mask>
   </defs>
-  <path d="{BUBBLE_D}" fill="#000" stroke="#000" stroke-width="8" stroke-linejoin="round" mask="url(#cut)"/>
+  <path d="{HERALDIC_OUTER_D}" fill="#000" stroke="#000" stroke-width="4" stroke-linejoin="round" mask="url(#cut)"/>
 </svg>
 """
 
@@ -162,77 +283,49 @@ def _arc_samples(c, r, a0, a1, n=48):
     return [_arc_pt(c, r, a0 + (a1 - a0) * i / n) for i in range(n + 1)]
 
 
-def _bubble_pts():
-    pts = [(64, 16), (192, 16)]
-    pts += _arc_samples((192, 64), 48, -90, 0, 16)
-    pts += [(240, 160)] + _arc_samples((192, 160), 48, 0, 90, 16)
-    pts += [(112, 208), (50, 243), (64, 208)]
-    pts += _arc_samples((64, 160), 48, 90, 180, 16)
-    pts += [(16, 64)] + _arc_samples((64, 64), 48, 180, 270, 16)
-    return pts
-
-
 def _hex(h):
     return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
 
-def _render(Image, ImageDraw, box, scale, with_word):
-    """box=(w,h) viewBox 단위. scale = 최종 픽셀/단위 * 4(슈퍼샘플)."""
-    W, H = int(box[0] * scale), int(box[1] * scale)
-    S = lambda pts: [(x * scale, y * scale) for x, y in pts]
+def render_icon_raster(master_path=None):
+    """래스터 마스터(docs/brand/wask-icon-512.png, 512x512 RGBA)를 연다."""
+    from PIL import Image
+    p = Path(master_path) if master_path else (BRAND / "wask-icon-512.png")
+    return Image.open(p).convert("RGBA")
 
-    def grad(color_a, color_b, y0, y1):
-        g = Image.new("RGBA", (W, H))
-        d = ImageDraw.Draw(g)
-        ca, cb = _hex(color_a), _hex(color_b)
-        for y in range(H):
-            t = min(1, max(0, (y / scale - y0) / (y1 - y0)))
-            d.line([(0, y), (W, y)], fill=tuple(int(ca[i] + (cb[i] - ca[i]) * t) for i in range(3)) + (255,))
-        return g
+
+def render_logo_raster(master=None):
+    """가로 워드마크 래스터(1580x512): 왼쪽 512x512 아이콘 마스터 + 오른쪽 Wask 워드마크."""
+    from PIL import Image, ImageDraw
+    icon = master.convert("RGBA") if master is not None else render_icon_raster()
+    scale = 4 * 2    # 2048 높이 슈퍼샘플링 후 512 로 축소
+    W, H = int(790 * scale), int(256 * scale)
+    S = lambda pts: [(x * scale, y * scale) for x, y in pts]
 
     def stroke_line(draw, pts, width, fill):
         pts = S(pts)
         w = width * scale
         draw.line(pts, fill=fill, width=int(round(w)), joint="curve")
         r = w / 2
-        for x, y in (pts[0], pts[-1]):
-            draw.ellipse([x - r, y - r, x + r, y + r], fill=fill)
-        for x, y in pts[1:-1]:           # 둥근 이음
+        for x, y in pts:
             draw.ellipse([x - r, y - r, x + r, y + r], fill=fill)
 
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    # 배경(그라데이션) + 금 테두리
-    mask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(mask).polygon(S(_bubble_pts()), fill=255)
-    img.paste(grad(NAVY_TOP, NAVY_BOT, 0, 256), (0, 0), mask)
-    d = ImageDraw.Draw(img)
-    bp = S(_bubble_pts())
-    d.line(bp + [bp[0], bp[1]], fill=_hex(GOLD) + (255,), width=int(8 * scale), joint="curve")
-    for x, y in bp:
-        r = 4 * scale
-        d.ellipse([x - r, y - r, x + r, y + r], fill=_hex(GOLD) + (255,))
-    # W (금 그라데이션)
-    wl = Image.new("L", (W, H), 0)
-    stroke_line(ImageDraw.Draw(wl), W_PTS, W_STROKE, 255)
-    img.paste(grad(GOLD_HI, GOLD_LO, 98 - 12, 178 + 12), (0, 0), wl)
-    d = ImageDraw.Draw(img)
-    cream = _hex(CREAM) + (255,)
-    c, r, a0, a1 = Q_ARC
-    stroke_line(d, _arc_samples(c, r, a0, a1) + [Q_TAIL], Q_STROKE, cream)
-    x, y, rr = Q_DOT
-    d.ellipse([(x - rr) * scale, (y - rr) * scale, (x + rr) * scale, (y + rr) * scale], fill=cream)
-    if with_word:
-        ink, gold = _hex(INK) + (255,), _hex(GOLD_HI) + (255,)
-        for pass_w, col in ((LOGO_STROKE + 10, ink), (LOGO_STROKE, gold)):
-            for parts in LETTERS.values():
-                for kind, v in parts:
-                    if kind == "poly":
-                        stroke_line(d, v, pass_w, col)
-                    elif kind == "circle":
-                        stroke_line(d, _arc_samples((v[0], v[1]), v[2], 0, 360, 72), pass_w, col)
-                    else:
-                        stroke_line(d, _bezier(v), pass_w, col)
-    return img
+    word = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(word)
+    ink, gold = _hex(INK) + (255,), _hex(GOLD_HI) + (255,)
+    for pass_w, col in ((LOGO_STROKE + 10, ink), (LOGO_STROKE, gold)):
+        for parts in LETTERS.values():
+            for kind, v in parts:
+                if kind == "poly":
+                    stroke_line(d, v, pass_w, col)
+                elif kind == "circle":
+                    stroke_line(d, _arc_samples((v[0], v[1]), v[2], 0, 360, 72), pass_w, col)
+                else:
+                    stroke_line(d, _bezier(v), pass_w, col)
+    logo = word.resize((1580, 512), Image.LANCZOS)
+    icon512 = icon.resize((512, 512), Image.LANCZOS)
+    logo.alpha_composite(icon512, (0, 0))
+    return logo
 
 
 def write_tga(img, path):
@@ -524,21 +617,18 @@ def main():
         (MEDIA / fname).write_bytes(data)
     print("vendor tga: ok")
     try:
-        from PIL import Image, ImageDraw
+        from PIL import Image
     except ImportError:
         print("Pillow 없음: PNG/TGA/ICO 는 건너뜀 (pip install Pillow)")
         return 0
     R = Image.LANCZOS
-    big = _render(Image, ImageDraw, (256, 256), 4 * 2, False)           # 2048
-    icon512 = big.resize((512, 512), R)
-    icon512.save(BRAND / "wask-icon-512.png")
-    logo = _render(Image, ImageDraw, (790, 256), 4 * 2, True).resize((1580, 512), R)
-    logo.save(BRAND / "wask-logo.png")
+    master = render_icon_raster()
+    render_logo_raster(master).save(BRAND / "wask-logo.png")
     MEDIA.mkdir(parents=True, exist_ok=True)
-    # 작은 크기는 512 에서 한 번 더 줄이는 대신 큰 원본에서 직접 축소
-    write_tga(big.resize((64, 64), R), MEDIA / "wask-icon.tga")
-    write_tga(big.resize((128, 128), R), MEDIA / "wask-icon-128.tga")
-    ico = write_ico_bytes(ico_images(big))
+    # 작은 크기는 512 원본에서 직접 축소
+    write_tga(master.resize((64, 64), R), MEDIA / "wask-icon.tga")
+    write_tga(master.resize((128, 128), R), MEDIA / "wask-icon-128.tga")
+    ico = write_ico_bytes(ico_images(master))
     (BRAND / "wask.ico").write_bytes(ico)
     (DASH / "wask.ico").write_bytes(ico)
     print("png/tga/ico: ok")
