@@ -351,6 +351,16 @@ class SetTest(unittest.TestCase):
             h.t[0] += 5
             self.assertEqual(put(h, "codex.cli", "light")["res"], "ok", state)
 
+    def test_model_unresolved_rejects_set(self):
+        """모델 인자가 필수인데 단계를 모델로 풀지 못하면 거부하고 선택을 바꾸지 않는다."""
+        rt, h = make()
+        with mock.patch.object(rt, "_unresolved", return_value=True):
+            rec = put(h, "codex.cli", "light")
+        self.assertEqual((rec["res"], rec["why"]), ("rejected", "model_unresolved"))
+        self.assertIsNone(selection.current(rt.settings.snapshot())["route"])
+        h.t[0] += 5
+        self.assertEqual(put(h, "codex.cli", "light", n=2)["res"], "ok")           # 풀리면 통과
+
     def test_gate_codes_map_to_why(self):
         rt, h = make(acked=())
         self.assertEqual(put(h, "codex.cli", "light")["why"], "notice_required")

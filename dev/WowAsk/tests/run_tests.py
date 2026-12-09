@@ -10172,11 +10172,12 @@ def sc_sel():
     m.advance(40)
     a.OpenSelectMenu()
     check("sel(noresp): 60초가 지나면 다시 보낸다", len(frames(m, "SEL")) == n7 + 1)
+    slot_b = S(m).nextSlot - 1
     m.advance(0.5)
     S(m).busy = True   # 질문이 끼어든 모델: 두 번째 읽기를 포기
     m.advance(5.0)
     S(m).busy = False
-    check("sel(noresp): 첫 읽기 뒤 질문이 끼면 두 번째 칸을 읽지 않고 포기(lost)", a.SelPending() is False)
+    check("sel(noresp): 첫 읽기 뒤 질문이 끼면 두 번째 칸을 읽지 않고 포기(lost) — 칸을 더 쓰지 않고 응답 없음 쉼도 걸지 않는다", a.SelPending() is False and S(m).nextSlot == slot_b + 1 and not a.SelDead(), str((S(m).nextSlot - slot_b, a.SelDead())))
     a.CloseSelectMenu()
 
     # --- 복원: 재접속하면 마지막 목록을 흐리게(확인 전), 고르기 꺼짐
