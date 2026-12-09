@@ -71,7 +71,7 @@ class CoreVariantTest(unittest.TestCase):
                 continue
             for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
                 self.assertNotIn("(dev)", line.split("--", 1)[0], f"{rel}:{i}: 글자로 쓰지 않는다(A.NAME_TAG)")
-        self.assertEqual(sum(1 for p in ADDON.rglob("*.lua") if "tests" not in p.parts and "NAME_TAG" in p.read_text(encoding="utf-8")), 4)   # Core, Window, Launcher, InfoTab
+        self.assertEqual(sum(1 for p in ADDON.rglob("*.lua") if "tests" not in p.parts and "NAME_TAG" in p.read_text(encoding="utf-8")), 5)   # Core, Window, Launcher, InfoTab, Popup
 
     def test_every_file_uses_namespace(self):
         toc = (ADDON / "WowAsk.toc").read_text(encoding="utf-8")

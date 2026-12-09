@@ -28,13 +28,13 @@ WowAsk/                  폴더 이름은 그대로(게임이 읽는 애드온 �
 ├── State/                상태 수집과 STATE 프레임(`State.lua`)
 ├── UI/                   창과 화면(공용 도구는 `Kit.lua` 가 `A.ui.kit` 으로 내놓는다)
 │                         `Kit.lua` 도구·상수 · `Drag.lua` 창 이동·크기조절·dragdebug · `Window.lua` 창 골격·레이아웃·갱신 · `Bubbles.lua` 말풍선 · `Refs.lua` 참조 버튼·링크·툴팁
-│                         `Scroll.lua` 스크롤바 · `Launcher.lua` 실행 아이콘 · `Memory.lua` 기억 탭 본문(설정 창 안) · `License.lua` 라이선스 탭 본문(설정 창 안) · `Ghost.lua` 투명 모드 · `Usage.lua` 구독 사용량 줄 · `Threads.lua` 스레드 패널·삭제 확인 · `QuestPicker.lua` 퀘스트 고르기(입력줄 옆 버튼·팝업) · `SelectMenu.lua` 구독·모델 선택 팝업(사용량 줄 이름 글이 트리거)
+│                         `Scroll.lua` 스크롤바 · `Launcher.lua` 실행 아이콘 · `Memory.lua` 기억 탭 본문(설정 창 안) · `License.lua` 라이선스 탭 본문(설정 창 안) · `Ghost.lua` 투명 모드 · `Usage.lua` 구독 사용량 줄 · `Threads.lua` 스레드 패널·삭제 확인 · `QuestPicker.lua` 퀘스트 고르기(입력줄 옆 버튼·팝업) · `Popup.lua` 창을 닫았을 때 답변 팝업 · `SelectMenu.lua` 구독·모델 선택 팝업(사용량 줄 이름 글이 트리거)
 ├── Media/                아이콘 TGA
 ├── Fonts/                Wanted Sans Regular TTF, OFL.txt, NOTICE.txt (`tools/gen_addon_fonts.py` 로 생성, TOC 에는 없다)
 └── tests/                lupa mock, 가짜 백엔드, 시나리오 테스트
 ```
 
-TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collect, Select, UI(Kit, Window, Usage, Bubbles, Refs, Scroll, Launcher, Memory, Persona, License, Settings, Ghost, Threads, QuestPicker, SelectMenu), Main` 이다(앞 파일이 만든 `WowAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
+TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collect, Select, Notify, UI(Kit, Window, Usage, Bubbles, Refs, Scroll, Launcher, Memory, Persona, License, Settings, Ghost, Popup, Threads, QuestPicker, SelectMenu), Main` 이다(앞 파일이 만든 `WowAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
 **파일 위치를 바꾸면 TOC 의 파일 목록이 달라지므로 게임에서 `/reload` 만으로는 반영되지 않는다. 클라이언트를 다시 시작해야 한다.**
 
 ## v10.0 대화 스레드와 메모리 분리 (계약 24절, 26.2, 9.7) — 새 Lua 파일 없음
@@ -134,7 +134,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - 시험: `python -X utf8 dev/WowAsk/tests/run_tests.py --only quest_picker`, `--only quest_tag`(난이도 구간, 링크 문자열, 평문 변환, 정리 함수, 200자, 전송 글). 게임 안 동작(입력줄 포커스, 커서 위치 단위, ESC, 입력줄의 링크 그리기, 클라이언트의 링크 백스페이스)은 `[미검증: 게임 내 확인 전]`, 확인 항목은 계약 40.4절과 40.5절.
 
 ## v13.16 설정 > 정보 탭, 기본 탭의 서비스 연결 (계약 41~42절) — `Core/Info.lua`, `UI/InfoTab.lua`
-- 설정 창 탭은 6개다(기본, 페르소나, 연동, 기억, 라이선스, 정보). 정보 탭 열기: 탭 버튼, `/wask 설정 정보`(별칭 `info`). `/wask 설정 설치` 는 알 수 없는 탭 안내가 된다.
+- 설정 창 탭은 7개다(기본, 페르소나, 연동, 알림, 기억, 라이선스, 정보). 정보 탭 열기: 탭 버튼, `/wask 설정 정보`(별칭 `info`). `/wask 설정 설치` 는 알 수 없는 탭 안내가 된다.
 - **정보 탭**: 이름, 버전(`A.VERSION`), 개발자 이메일, GitHub 저장소, CurseForge. 값은 `Core/Info.lua` 의 `A.INFO` 한곳이다. 이메일과 주소는 읽기 전용 복사용 입력칸(눌러서 Ctrl+C, `UI/Kit.lua` 의 `K.lockEdit`/`K.setLocked`)이고, 주소가 http 로 시작하지 않으면 글자만 보인다(저장소는 `준비 중`, CurseForge 는 `아직 없음`). 저장소 주소는 `https://github.com/whyjp/wow-ask` 이고 CurseForge 주소는 `https://www.curseforge.com/wow/addons/wowask` 이다(`curseUrl`. 설치 안내 원천 `tools/site/install_steps.json` 의 addon 단계 `link.url` 과 같은 값이며 시험이 확인한다).
 - **기본 탭 맨 아래 `서비스 연결` 구역**(`UI/Settings.lua`, 구역 목록 `A.SettingsBasicSections` 의 `service`): 상태 글 한 줄(`연결됨. 마지막 응답: …`, `연결 안 됨. …`, `확인 중. …`, 판정은 v13.16 과 같은 `A.ServiceConn()`)과 `설치 방법` 버튼.
   버튼을 누르면 옆의 읽기 전용 입력칸(`K.lockEdit`)에 랜딩 페이지 주소(`A.INFO.landingUrl` = `https://whyjp.github.io/wow-ask/`)가 포커스와 전체 선택을 받은 채 나타나 Ctrl+C 로 복사한다(게임 안에서는 링크를 열거나 클립보드에 쓸 수 없다).
@@ -213,7 +213,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 ## 사용
 - 이 애드온은 갓존슨 애드온과 연동에 최적화되어 있습니다. 갓존슨이 켜져 있으면 지도 버튼({m}, NPC, 좌표가 있는 퀘스트)을 눌렀을 때 갓존슨 길안내도 함께 켠다. `/wask gj` 로 감지 상태 확인, `/wask gj off|on` 으로 끄고 켠다(기본 켜짐). 갓존슨이 없어도 와스크는 그대로 동작한다.
 - 갓존슨이 없거나 꺼져 있고(`/wask gj off` 포함) Questie 가 활성이면, 로그에 있는 퀘스트 버튼을 누를 때 퀘스트 로그 추적에 추가(`C_QuestLog.AddQuestWatch`)해 Questie 가 따라오게 한다(추적창이 켜져 있으면 추적창, 꺼져 있으면 지도 핀만 갱신). 이미 추적 중이면 `· Questie 추적 중`으로 표기한다. 추적은 갓존슨처럼 하나씩 전환된다: 와스크가 추가한 이전 퀘스트는 다음 추적 때 해제하고, 사용자가 원래 추적하던 퀘스트는 건드리지 않는다. 사용자 추적 목록이 바뀌므로 `/wask questie off` 로 끌 수 있다(기본 켜짐). 갓존슨이 퀘스트를 따라가는 동안에는 이 연동을 하지 않지만, 갓존슨이 `IsOriginalAddonActive("Questie")` 참으로 SuperTrack 을 따라가지 않을 때는 Questie 가 이어받는다. Leatrix Maps 는 연동할 공개 인터페이스가 없어 감지만 하고 `/wask leatrix on|off` 는 저장되지만 효과가 없다. 근거와 한계는 `docs/31-godjohnson-integration.md` 5절.
-- **설정 창(탭)**: 제목 줄 `설정` 버튼 또는 `/wask 설정`(`/wask options`)으로 연다. 탭 6개 `기본`(종족 색, 글꼴, 서비스 연결과 `설치 방법` 버튼, 구역 목록 `A.SettingsBasicSections`), `페르소나`(연결 함수 `U.buildPersonaTab(parent)`, 내용 높이 상한 384, 오류 시 만들던 상자를 숨기고 안내 한 줄. 없으면 `페르소나 설정은 준비 중입니다`), `연동`, `기억`, `라이선스`(`UI/License.lua`, 계약 39절), `정보`(계약 41절). 설치 탭은 없다(계약 42절). 닫았다 열면 `기본` 탭이다. 기억은 제목 줄에 버튼이 없고 설정 창의 `기억` 탭이나 `/wask 설정 기억` 으로 연다(`/wask 설정 [기본|페르소나|연동|기억|라이선스|정보]`). 계약 36절. 연동 탭: 갓존슨, Questie, Leatrix Maps 세 행이 있고 각 행은 체크박스(켜기/끄기), 감지 상태(미설치 / 설치됨, 꺼져 있음 / 활성 / 준비 중 / 지원 안 함 사유 + 연동 켜짐·꺼짐), 한 줄 설명이다. 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고 값은 `WowAskDB.integrations.<godjohnson|questie|leatrix>`(없으면 켜짐)에 저장돼 나중에 애드온이 켜지면 적용된다. 슬래시 `/wask gj|questie|leatrix [on|off]` 와 같은 저장소·함수를 쓴다. Leatrix Maps 는 연동할 기능이 없어 '효과 없음'으로 표시한다. 구현은 `UI/Settings.lua`.
+- **설정 창(탭)**: 제목 줄 `설정` 버튼 또는 `/wask 설정`(`/wask options`)으로 연다. 탭 7개 `기본`(종족 색, 글꼴, 서비스 연결과 `설치 방법` 버튼, 구역 목록 `A.SettingsBasicSections`), `페르소나`(연결 함수 `U.buildPersonaTab(parent)`, 내용 높이 상한 384, 오류 시 만들던 상자를 숨기고 안내 한 줄. 없으면 `페르소나 설정은 준비 중입니다`), `연동`, `알림`(`UI/Settings.lua`, 계약 48절), `기억`, `라이선스`(`UI/License.lua`, 계약 39절), `정보`(계약 41절). 설치 탭은 없다(계약 42절). 닫았다 열면 `기본` 탭이다. 기억은 제목 줄에 버튼이 없고 설정 창의 `기억` 탭이나 `/wask 설정 기억` 으로 연다(`/wask 설정 [기본|페르소나|연동|알림|기억|라이선스|정보]`). 계약 36절. 연동 탭: 갓존슨, Questie, Leatrix Maps 세 행이 있고 각 행은 체크박스(켜기/끄기), 감지 상태(미설치 / 설치됨, 꺼져 있음 / 활성 / 준비 중 / 지원 안 함 사유 + 연동 켜짐·꺼짐), 한 줄 설명이다. 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고 값은 `WowAskDB.integrations.<godjohnson|questie|leatrix>`(없으면 켜짐)에 저장돼 나중에 애드온이 켜지면 적용된다. 슬래시 `/wask gj|questie|leatrix [on|off]` 와 같은 저장소·함수를 쓴다. Leatrix Maps 는 연동할 기능이 없어 '효과 없음'으로 표시한다. 구현은 `UI/Settings.lua`.
 - `/wowfask` 또는 `/wask`: 창 열기/닫기. 화면 오른쪽의 `WA` 버튼으로도 연다(드래그로 이동하며 위치는 SV에 저장된다).
 - `/wask hunt`, `/wask growth`: 프리셋 질의. `/wask cancel`: 조회 취소(GIVEUP cancel). `/wask status`: 상태 출력.
 - `/wask dragdebug [on|off]`: 창 이동·크기조절 진단 출력(꺼짐이 기본, 저장 안 함). 아래 `창 이동·크기조절` 항목 참고.
@@ -562,7 +562,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
   - fallback(모던 API가 없을 때 폴백 경로), secret(감춘 값을 버리고 필드 생략, 감춘 값을 연결·비교하면 mock이 에러를 낸다)
   - widgets(BackdropTemplate, WHITE8X8, UIPanelCloseButton, 위젯 템플릿)
   - zorder(UI 층 순서: 모든 프레임의 strata/level이 `A.Z`와 일치, 설정 창 > 말풍선·대화 영역, 패널 자식 > 패널, 패널이 열린 동안 늦게 생긴 말풍선도 아래, 가림막의 마우스·휠 흡수와 덮는 범위, 닫기 3경로, 창 크기·UIParent 크기 무관). mock은 strata 상속, 생성 시 부모 level+1, 부모 level 비전파, `SetScrollChild`의 level 상승, 템플릿 하위 프레임(`MOCK.templateSub`)을 흉내 낸다.
-  - info_guide(v13.17 설정 > 정보 탭과 기본 탭의 서비스 연결: 탭 6개와 폭, 슬래시(`설치` 는 알 수 없는 탭), 정보 값과 읽기 전용 입력칸, 연결 확인 중/연결됨/연결 안 됨과 저절로 다시 그리기, 설치 방법 버튼과 주소 입력칸(선택, 읽기 전용, 상태가 바뀌어도 유지), 경로가 화면·메모리·저장값에 없음, 설치 탭 코드가 남지 않음, 연결 함수 오류). 서비스 쪽은 `python -X utf8 -m unittest tools.wowf_ask.test_info_paths`
+  - info_guide(v13.17 설정 > 정보 탭과 기본 탭의 서비스 연결: 탭 7개와 폭, 슬래시(`설치` 는 알 수 없는 탭), 정보 값과 읽기 전용 입력칸, 연결 확인 중/연결됨/연결 안 됨과 저절로 다시 그리기, 설치 방법 버튼과 주소 입력칸(선택, 읽기 전용, 상태가 바뀌어도 유지), 경로가 화면·메모리·저장값에 없음, 설치 탭 코드가 남지 않음, 연결 함수 오류). 서비스 쪽은 `python -X utf8 -m unittest tools.wowf_ask.test_info_paths`
   - license_tab(v13.14 설정 > 라이선스 탭: 항목 수와 생성 데이터 일치, 필수 항목 사실, 읽기 전용 출처 칸, 이전/다음과 휠 넘기기, 높이와 겹침, 두 글꼴 선택의 글자 폭, 확인 필요 표기, 툴팁, 슬래시와 별칭)
   - settings_tabs(v13.9 설정 창 탭(v13.17 에서 6개): 전환, 연동 내용 보존, 페르소나 연결 구멍, 기억 탭(제목 줄에 기억 버튼 없음), 슬래시 탭 지정, 설정 창 안 문구가 구역 제목 `테마 / 종족 색`·`글꼴`로 읽힘(경로 표기 `설정 >` 와 `화면`, `끄기` 없음), 높이, 재칠, 구역 목록), race_faction(종족 색 진영 제한: 진영별 버튼 목록, 반대 진영 거부, 공통 팔레트, 저장값 무시)
   - race_theme(v13.7 종족 색: 종족별 팔레트 선택, 진영·알 수 없는 종족·읽지 못함 폴백, 공통(저장된 off 포함)·직접 선택·저장값 검증, 설정 버튼과 슬래시, 열린 창 즉시 반영(투명 모드·창 크기 포함), 의미 색 불변, 대비비 4.5:1, 보라 계열 없음, `race-palettes.json` 이 Lua 표와 일치)
@@ -582,3 +582,13 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 - **보이기**: 연결이 확인된 구독만 오고(서비스가 거른다), 애드온은 구독 이름·퍼센트(한도 도달·—)·모델 단계 4개(기본/라이트/미디엄/하이)와 해석된 모델 이름만 보인다. 로그인·안내 확인·차단·추론 깊이는 하지 않는다. 응답의 `usage` 로 사용량 줄이 바로 바뀐다. 마지막 응답은 `WowAskDB.selLast` 에 두고 재접속 뒤 흐리게(확인 전) 보인다.
 - 새 TOC 파일이라 /reload 만으로는 로드되지 않는다(클라이언트 재시작). 없으면 창은 그대로 만들어지고 트리거만 빠진다(`Window.lua` 의 `usageCall`, `Usage.lua` 의 `A.SelectArrowReserve` 확인).
 - 시험: `--only sel`(프레임·슬롯 읽기·보내기 전 확인·팝업 상태·고르기·툴팁·ESC/받이·투명 모드·최소 폭 640·영어·복원·모듈 없음·서비스 골든 `tests/golden/sel_*`).
+
+## 답변 완료 알림 (계약 48절) — 새 파일 `Core/Notify.lua`, `UI/Popup.lua`
+- **알림음**: 질문 하나가 `status ok` 로 끝날 때 한 번(와스크 창이 열려 있든 닫혀 있든). `PlaySoundFile(558127, "Master")`, 거짓을 돌려주면 `PlaySound(878, "Master")`. 번호와 채널은 `Core/Core.lua` 의 `A.SOUND` 한 곳이다. 진영·종족 분기와 오디오 파일은 없다. 오류·취소·무활동 종료, 중간 답, 제목 수집(CP), 구독 선택(SEL), 저장된 대화 복원, 이미 끝난 질의의 재수신에서는 나지 않는다(질의 ID 로 한 번만 처리). 전투 중에도 난다.
+- **게임 소리가 꺼져 있을 때**: `Sound_EnableAllSound` 가 `0` 이면 재생을 시도하지 않고, 설정 > 알림에 한 줄 안내가 뜬다. `Sound_EnableSoundWhenGameIsInBackground` 가 `0` 이면 창이 활성 상태가 아닐 때 안 들린다는 한 줄 안내가 뜬다. CVar 는 읽기만 하고 바꾸지 않는다.
+- **답변 팝업**: 질문이 끝난 순간 와스크 창이 닫혀 있으면 답변 전용 창(`UI/Popup.lua`, 이름 `WowAskAnswerPopup`)이 뜬다. 답 모양은 메인 창과 같다(`A.BubbleKit`: 같은 말풍선 렌더 함수, 테마, 글꼴, `{g:}{q:}{m:}` 링크, 참조 버튼). 대화 목록·입력줄·사용량 줄은 없고 입력칸이 없어 포커스를 빼앗지 않는다. 새 답이 오면 같은 팝업을 갱신한다. 오류로 끝나면 메인 창과 같은 오류 문구 한 줄과 `다시 시도` 링크를 보인다(소리 없음).
+- **팝업 제목 줄**: 끌어서 이동(위치 `WowAskDB.popupPos = { x, top }` 저장, 화면 밖이면 안으로), `투명 모드`(켜지면 `투명 해제`), 닫기 X. ESC 로는 닫지 않는다. 와스크 창을 열면 팝업은 닫힌다. 긴 답은 높이 640 안에서 휠로 넘긴다. 크기 단계(소·중·대)는 메인 창과 같다.
+- **팝업 투명 모드**: 메인 창 투명 모드(`UI/Ghost.lua`)의 도구(`A.MouseThrough`, `A.FadeFrame`)와 알파(`WowAskDB.ghostAlpha`)를 그대로 쓴다. 제목 줄 밖 모든 프레임의 마우스·휠·링크를 끄고(클릭이 게임 화면으로 통과) 바탕과 본문 알파를 낮춘다. 제목 줄(이동, 투명 해제, 닫기)만 상호작용이 남는다. 켠 상태는 저장하지 않는다(새로 뜨는 팝업은 항상 불투명). 투명 중 새 답이 와도 투명 그대로 갱신한다.
+- **설정 > 알림 탭**(`UI/Settings.lua`, 슬래시 `/wask 설정 알림`, 별칭 `notify`·`alerts`·`sound`): `답변 완료 알림음`(기본 켬)과 `미리 듣기` 버튼, `창을 닫았을 때 답변 팝업 표시`(기본 켬). 저장값 `WowAskDB.notifySound`, `notifyPopup`(없거나 불리언이 아니면 켬으로 채운다, `A.NotifyMigrate`). 미리 듣기는 알림음 설정과 상관없이 한 번 낸다(게임 소리가 꺼져 있으면 시도하지 않는다). 설정 창 탭은 7개가 됐다.
+- **새 TOC 파일 둘**(`Core/Notify.lua`, `UI/Popup.lua`)이라 `/reload` 만으로는 로드되지 않는다. 클라이언트를 완전히 재시작해야 한다. 없으면 질의는 그대로 되고 알림만 빠진다(`A.NotifyQueryEnd` 가 없으면 부르지 않는다).
+- 시험: `--only notify_sound`(소리 한 번, 진영 무관, 폴백, 설정, 실패·취소·중간 답·복원 무음, 게임 소리 꺼짐, 전투), `--only answer_popup`(뜨는 조건, 같은 렌더, 갱신, 투명 모드, 이동·위치, 닫기, 설정, 오류 한 줄, 전투, 크기 단계), `--only notify_settings`(알림 탭, 미리 듣기, 안내 줄, 기본값 이전, 영어).
