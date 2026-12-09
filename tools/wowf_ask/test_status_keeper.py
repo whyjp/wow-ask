@@ -209,9 +209,9 @@ class AgyTest(unittest.TestCase):
     def test_startup_check_skips_agy_by_attribute(self):
         rt, clock = make()
         rt.start_background_checks().join(5)
-        self.assertEqual(auth(rt, AGY).renews, 0)
+        self.assertEqual(auth(rt, AGY).renews, 1)                 # 모델 호출(status)이 아니라 무료 읽기만
         self.assertEqual(auth(rt, CLAUDE).calls, 1)
-        self.assertEqual(rt.status.peek(AGY), None)
+        self.assertEqual(rt.status.peek(AGY).state, "logged_in")
 
     def test_a_linked_agy_is_renewed_before_and_after_the_ttl(self):
         rt, clock = make({AGY: "logged_in"})

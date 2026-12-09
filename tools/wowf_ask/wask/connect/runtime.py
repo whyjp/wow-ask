@@ -683,7 +683,7 @@ class ConnectRuntime:
         return st
 
     def start_background_checks(self) -> threading.Thread:
-        """서비스 시작 때 상태 확인 한 번(모델 호출 없음, `auto_check=False` 공급자(agy) 제외, A-21)."""
+        """서비스 시작 때 상태 확인 한 번(모델 호출 없음, `auto_check=False` 공급자(agy)는 무료 읽기 `renew()`, A-21)."""
         def run():
             for r in routes.ROUTES:
                 if routes.adapter_missing(r.id):
@@ -692,6 +692,10 @@ class ConnectRuntime:
                     a = self.auth(r.id)
                     if getattr(a, "auto_check", True):
                         self.status.check(r.id, a, force=True)
+                    elif self.status.peek(r.id) is None:          # agy: 모델 호출 없는 무료 읽기로 연결을 되살린다(연결이 아니면 알 수 없음 그대로)
+                        st = a.renew()
+                        if st is not None:
+                            self.status.set(r.id, st)
                 except Exception:
                     pass
         t = threading.Thread(target=run, name="wask-connect-status", daemon=True)
