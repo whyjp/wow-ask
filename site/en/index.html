@@ -27,10 +27,10 @@
 })();
 </script>
 <title>Wask User Guide - an in-game AI chat for WoW Forever</title>
-<meta name="description" content="Wask (Wow Ask) is an unofficial addon for WoW Forever. You ask questions inside the game and get answers that fit your own character. It runs a local service on your PC with a Claude Code subscription login, and this guide covers installation and usage. The addon and service themselves are Korean only for now.">
+<meta name="description" content="Wask (Wow Ask) is an unofficial addon for WoW Forever. You ask questions inside the game and get answers that fit your own character. It runs a local service on your PC with an AI subscription login (your choice of Claude, OpenAI Codex or Gemini Antigravity), and this guide covers installation and usage. The addon screens are in Korean and English, and the answers are in Korean.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Wask User Guide - an in-game AI chat for WoW Forever">
-<meta property="og:description" content="An unofficial in-game AI chat addon for WoW Forever that answers for your own character. Personal local app. Install guide and usage. The addon and service are Korean only for now.">
+<meta property="og:description" content="An unofficial in-game AI chat addon for WoW Forever that answers for your own character. A personal local app that logs in with a Claude, OpenAI Codex or Gemini Antigravity subscription. Install guide and usage. Addon screens in Korean and English, answers in Korean.">
 <meta property="og:url" content="https://whyjp.github.io/wow-ask/en/">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="ko_KR">
@@ -51,7 +51,7 @@
   <div class="brand"><img class="brand-logo" src="../brand/wask-icon.svg" width="28" height="28" alt="Wask"><span class="brand-name">Wask</span><span class="brand-sub">Wow Ask · User guide</span></div>
   <div class="topright"><span class="topbadge">As of 2026-12-04</span><div class="langbox" role="group" aria-label="Language"><span class="themelbl">Language</span><span class="seg"><a class="btn btn-ghost btn-sm toggle" href="../" lang="ko" hreflang="ko" aria-current="false">한국어</a><a class="btn btn-ghost btn-sm toggle" href="./" lang="en" hreflang="en" aria-current="true">English</a></span></div><div class="themebox" role="group" aria-label="Theme"><span class="themelbl" id="themelbl">Theme</span><span class="seg"><button type="button" class="btn btn-ghost btn-sm toggle" data-f="alliance" aria-pressed="true">Alliance</button><button type="button" class="btn btn-ghost btn-sm toggle" data-f="horde" aria-pressed="false">Horde</button></span></div><button type="button" class="btn icon-btn icon-only" id="theme" aria-label="Switch between dark mode and light mode"></button></div>
 </header>
-<div class="views-wrap"><button type="button" class="views-btn views-prev" aria-label="Show previous tabs" hidden></button><nav class="views" id="views" aria-label="Guide contents"><a class="view-link" href="#what">1 What is Wask</a><a class="view-link" href="#start">2 Install</a><a class="view-link" href="#first">3 First question</a><a class="view-link" href="#read">4 Answers</a><a class="view-link" href="#cases">5 Use cases</a><a class="view-link" href="#window">6 Window</a><a class="view-link" href="#nav">7 Navigation</a><a class="view-link" href="#cmd">8 Commands</a><a class="view-link" href="#privacy">9 Privacy</a><a class="view-link" href="#limits">10 Limits</a><a class="view-link" href="#faq">11 FAQ</a><a class="view-link" href="#words">12 Glossary</a><a class="view-link" href="#license">13 Info &amp; credits</a></nav><button type="button" class="views-btn views-next" aria-label="Show next tabs" hidden></button></div>
+<div class="views-wrap"><button type="button" class="views-btn views-prev" aria-label="Show previous tabs" hidden></button><nav class="views" id="views" aria-label="Guide contents"><a class="view-link" href="#what">1 What is Wask</a><a class="view-link" href="#start">2 Install</a><a class="view-link" href="#models">3 Models and login</a><a class="view-link" href="#first">4 First question</a><a class="view-link" href="#read">5 Answers</a><a class="view-link" href="#cases">6 Use cases</a><a class="view-link" href="#window">7 Window</a><a class="view-link" href="#nav">8 Navigation</a><a class="view-link" href="#cmd">9 Commands</a><a class="view-link" href="#privacy">10 Privacy</a><a class="view-link" href="#limits">11 Limits</a><a class="view-link" href="#faq">12 FAQ</a><a class="view-link" href="#words">13 Glossary</a><a class="view-link" href="#license">14 Info &amp; credits</a></nav><button type="button" class="views-btn views-next" aria-label="Show next tabs" hidden></button></div>
 </div>
 <main class="main">
 <header class="hero">
@@ -63,8 +63,9 @@ It reads your character's class, level, location, quests in progress, and learne
 When you ask a question, it answers based on your current state.</p>
     <p class="lead2">Quests, items, and spells become links that react when you hover over or click them.<br>
 Your character's current and previous state are remembered on your PC.<br>
-Anything Wask could not confirm is reported as unconfirmed.</p>
-    <div class="chips"><span class="chip">Audience <b>WoW Forever players</b></span><span class="chip">Form <b>Personal local app</b></span><span class="chip">Repository <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">License <b>GPL-3.0</b></span><span class="chip">Version <b>0.0.4</b></span><span class="chip">Language <b>Korean (English support in preparation)</b></span><span class="chip">For developers <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">Docs index (GitHub)</a></span></div>
+Anything Wask could not confirm is reported as unconfirmed.<br>
+The AI that writes the answers is your choice of Claude, OpenAI Codex or Gemini Antigravity, using your own subscription login.</p>
+    <div class="chips"><span class="chip">Audience <b>WoW Forever players</b></span><span class="chip">Form <b>Personal local app</b></span><span class="chip">AI subscription <b>Claude · OpenAI Codex · Gemini Antigravity</b></span><span class="chip">Repository <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">License <b>GPL-3.0</b></span><span class="chip">Version <b>0.0.4</b></span><span class="chip">Language <b>Addon in Korean and English, answers in Korean</b></span><span class="chip">For developers <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">Docs index (GitHub)</a></span></div>
     <div class="btnrow"><a class="btn" href="#start">Start installing</a><a class="btn btn-ghost" href="#first">See the first question</a></div>
   </div>
   <figure><div class="frame"><img src="../img/hero-answer.png" width="1373" height="945" alt="The Wask answer view. At the upper right is my question bubble (a blue box reading Quests to do at your current location), and the Wask answer bubble puts the state first, in the order in progress nearby, available now, on hold for now, later, and in progress far away. Quests are yellow links and the NPCs who give them are orange links, and the bubble ends with a suggested order. Below the bubble are a line reading confidence moderate, local DB and saved information, 26 seconds, ID PJ9MA3-001, and a row of icon buttons."></div>
@@ -75,17 +76,18 @@ Below the bubble are the confidence, sources, elapsed time and query ID.</figcap
 <section id="what">
   <h2>1. What is Wask</h2>
   <p class="sub">Labels: <span class="badge b-ok">available</span> ready to use now · <span class="badge b-unk">being improved</span> works but is being fixed · <span class="badge b-wip">planned</span> not included yet · <span class="tag t-unk">unverified</span> not confirmed.</p>
-  <div class="decide callout-sec"><b>Language.</b> Wask was built for the Korean client (koKR) and Korean answers.<br>
-<b>English support in the addon and the service is not ready yet</b> (the English client, English screens, and English answers are in preparation).<br>
+  <div class="decide callout-sec"><b>Language.</b> Wask was built around the Korean client (koKR) and Korean answers.<br>
+The addon screens are available in Korean and English (by default they follow the WoW client language, and you choose in the Settings &gt; Basic tab).<br>
+The service's answers and the dashboard are in Korean, and English answers and an English dashboard are in preparation.<br>
 This page is an English edition of the same content as the <a href="../" hreflang="ko" lang="ko">Korean page</a>, which is the original guide.</div>
   <div class="grid g2">
     <div class="card"><h3>An AI chat inside the game</h3><p>You use the AI chat inside the game window.<br>
 You do not need to leave the game and look for a guide site, because you can ask right there.<br>
-Your questions pile up in the conversation list on the left, and you can follow up on an earlier question (conversation memory, section 6).</p></div>
+Your questions pile up in the conversation list on the left, and you can follow up on an earlier question (conversation memory, section 7).</p></div>
     <div class="card"><h3>Answers that know your state</h3><p>Answers are based on your class, level, location, quests in progress, and talent points.<br>
-Location and state information is always sent along with your question, and there is no option to turn it off (section 9).</p></div>
+Location and state information is always sent along with your question, and there is no option to turn it off (section 10).</p></div>
     <div class="card"><h3>It remembers your character's current and previous state</h3><p>It collects 22 items, such as quests in progress and completed, known abilities, and equipment, and compares them with a timestamp on each item.<br>
-Memory is stored only on your PC, and you choose which items to remember, one by one, in the <b>Settings &gt; Memory</b> tab (기억) (section 6).</p></div>
+Memory is stored only on your PC, and you choose which items to remember, one by one, in the <b>Settings &gt; Memory</b> tab (기억) (section 7).</p></div>
     <div class="card"><h3>Interactive answers</h3><p>Quests, NPCs, items, spells, and places in an answer are links.<br>
 Hovering over one shows a tooltip, and clicking one marks it on the game map or starts route guidance.<br>
 Other addons, such as GodJohnson route guidance and Questie quest tracking, and the game's own features react together.</p></div>
@@ -94,11 +96,11 @@ Each answer carries a confidence level and sources below it.</p></div>
   </div>
   <h3 class="h">How it works</h3>
   <p class="sub" style="margin-top:0">A question is received by the local service on your PC.<br>
-The service runs Claude on your PC, and the answer is written on Anthropic's servers and returns to the game the same way.</p>
+The service runs the AI program of the route you picked (Claude, Codex or Antigravity) on your PC, and the answer is written on that company's servers (Anthropic, OpenAI or Google) and returns to the game the same way.</p>
   <figure class="diagram" aria-label="Diagram of how Wask works">
   <svg viewBox="0 0 960 400" role="img" aria-labelledby="dgT dgD">
     <title id="dgT">How Wask works</title>
-    <desc id="dgD">The Wask addon in the game sends the question and your character's state to the Wask local service on your PC. The service looks up the WoW data on your PC and your stored state. To write the answer, a program on your PC runs Claude, which sends the question and part of your state to Anthropic's servers, and in detailed answers the model also searches and opens pages on the internet when it needs to. The service asks the addon for game API calls only when it is enabled in the settings and the game API list file (catalog.json) exists. The answer returns to the game the same way.</desc>
+    <desc id="dgD">The Wask addon in the game sends the question and your character's state to the Wask local service on your PC. The service looks up the WoW data on your PC and your stored state. To write the answer, the service runs the program of the route you picked (Claude, Codex or Antigravity) on your PC, which sends the question and part of your state to that company's servers (Anthropic, OpenAI or Google), and in detailed answers the model also searches and opens pages on the internet when it needs to. The service asks the addon for game API calls only when it is enabled in the settings and the game API list file (catalog.json) exists. The answer returns to the game the same way.</desc>
     <defs>
       <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow"/></marker>
       <marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow-out"/></marker>
@@ -120,7 +122,7 @@ The service runs Claude on your PC, and the answer is written on Anthropic's ser
     <text x="489" y="206" class="d-sub" text-anchor="middle">Classify the question</text>
     <text x="489" y="228" class="d-sub" text-anchor="middle">Look up data and state</text>
     <text x="489" y="250" class="d-sub" text-anchor="middle">Check the answer</text>
-    <text x="489" y="282" class="d-sub d-flag-in" text-anchor="middle">Runs the claude CLI</text>
+    <text x="489" y="282" class="d-sub d-flag-in" text-anchor="middle">Runs the chosen CLI</text>
 
     <rect x="724" y="40" width="228" height="152" rx="6" class="d-zone d-zone-in"/>
     <text x="736" y="58" class="d-cap">Stored on your PC</text>
@@ -135,7 +137,7 @@ The service runs Claude on your PC, and the answer is written on Anthropic's ser
     <text x="736" y="222" class="d-cap d-cap-out">Leaves your PC</text>
     <rect x="736" y="230" width="204" height="78" rx="4" class="d-box d-ai"/>
     <text x="838" y="252" class="d-title" text-anchor="middle">AI model</text>
-    <text x="838" y="274" class="d-sub" text-anchor="middle">Written on Anthropic servers</text>
+    <text x="838" y="274" class="d-sub" text-anchor="middle">Written on provider servers</text>
     <text x="838" y="296" class="d-sub d-flag" text-anchor="middle">Sends question, some state</text>
     <rect x="736" y="316" width="204" height="72" rx="4" class="d-box d-net"/>
     <text x="838" y="338" class="d-title" text-anchor="middle">Internet lookup</text>
@@ -163,11 +165,11 @@ The service runs Claude on your PC, and the answer is written on Anthropic's ser
 The service stores the state items on your PC together with timestamps.<br>
 <b>2</b> The service looks up data on your PC such as quests, NPCs, and maps, along with your stored state.<br>
 It asks the addon for game API calls only when it is enabled in the settings and the game API list file (catalog.json) exists.<br>
-<b>3</b> Claude reads the confirmed data, reasons over it, and writes the answer.<br>
-The question and part of your state go out to Anthropic's servers for this, and in detailed answers the model also searches and opens pages on the internet when it needs to, so search terms leave your PC.<br>
+<b>3</b> The AI of the route you picked (Claude, Codex or Antigravity) reads the confirmed data, reasons over it, and writes the answer.<br>
+The question and part of your state go out to that company's servers (Anthropic, OpenAI or Google) for this, and in detailed answers the model also searches and opens pages on the internet when it needs to, so search terms leave your PC.<br>
 <b>4</b> The service verifies the answer and returns it to the game, and the addon adds the links and shows it.<br>
 Wask is a personal local app, so it does not open a server.<br>
-It uses only a Claude subscription login, with no API key.</figcaption>
+It uses only a subscription login, with no API key.</figcaption>
   </figure>
 </section>
 
@@ -184,16 +186,13 @@ If you work from a repository checkout, see <a href="https://github.com/whyjp/wo
 The service connection status is shown on the in-game 설정 &gt; 기본 tab (Settings &gt; Basic).<br>
 The paths of the install folder and the DB file can contain your Windows user name, so the game does not show them.</p>
   <h3 class="h">1. Prerequisites</h3>
-  <p class="sub" style="margin-top:0">Skip any tool you already have.</p>
+  <p class="sub" style="margin-top:0">You need Windows, the WoW Forever client, and one AI subscription to use (Claude, ChatGPT (Codex) or Google (Antigravity)).<br>
+The app guides you through the subscription login in step 4.<br>
+Skip uv if you already have it.</p>
   <div class="flow flow-cmd">
     <div class="step" id="step-uv"><div class="who">1.<br>
 Prerequisites</div><h3>Install uv (Windows PowerShell)</h3><p>The tool that installs the service.<br>
 The command is from the official uv installation docs.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv">powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv" aria-label="Copy command: Install uv (Windows PowerShell)"></button></div></div>
-    <div class="step" id="step-claude"><div class="who">1.<br>
-Prerequisites</div><h3>Install claude</h3><p>Wask uses a Claude Code subscription login (no API key).<br>
-One line in PowerShell.</p><div class="cmd"><pre tabindex="0"><code id="cmd-claude">irm https://claude.ai/install.ps1 | iex</code></pre><button type="button" class="cmd-copy" data-for="cmd-claude" aria-label="Copy command: Install claude"></button></div></div>
-    <div class="step" id="step-claude-login"><div class="who">1.<br>
-Prerequisites</div><h3>Log in to claude with your subscription</h3><p>After installing, run this in a new PowerShell and log in as the browser prompts.</p><div class="cmd"><pre tabindex="0"><code id="cmd-claude-login">claude</code></pre><button type="button" class="cmd-copy" data-for="cmd-claude-login" aria-label="Copy command: Log in to claude with your subscription"></button></div></div>
   </div>
   <h3 class="h">2. Addon</h3>
   <p class="sub" style="margin-top:0">Install it from CurseForge.</p>
@@ -214,12 +213,16 @@ Service</div><h3>Create the links (with the game closed)</h3><p>Unpacks the data
 It also creates the Wask icon on the desktop and in the Start menu, and starts the service once at the end.<br>
 Answer y to the confirmation questions (links, shortcuts).</p><div class="cmd"><pre tabindex="0"><code id="cmd-wask-install">wask install</code></pre><button type="button" class="cmd-copy" data-for="cmd-wask-install" aria-label="Copy command: Create the links (with the game closed)"></button></div></div>
   </div>
-  <h3 class="h">4. Run</h3>
+  <h3 class="h">4. Run and log in</h3>
   <p class="sub" style="margin-top:0">The service is started once when the install finishes.<br>
-Normally you start it with this icon.</p>
+Normally you start it with this icon.<br>
+Choosing a model and logging in are covered in section 3.</p>
   <div class="flow flow-cmd">
     <div class="step" id="step-wask-run"><div class="who">4.<br>
-Run</div><h3>Run the Wask icon</h3><p>Run the Wask icon on your desktop: a tray icon appears, the dashboard window opens once, and the service stays running.<br>
+Run and log in</div><h3>Run and log in to a model</h3><p>Run the Wask icon on your desktop: a tray icon appears, the dashboard window opens, and the service stays running.<br>
+The model selection screen is shown first.<br>
+Pick the route you want (Claude, OpenAI Codex or Gemini Antigravity), log in in your browser, and then type /wask in the game.<br>
+If you pick Codex or Antigravity, install its CLI (codex, agy) first.<br>
 After you close the window, open it again with Open in the tray menu.<br>
 Run this icon again after you restart your computer.</p></div>
   </div>
@@ -240,7 +243,7 @@ If the service is off, a question gets no answer.</p>
     <div class="step"><div class="who">In game</div><h3>Enable the addons</h3><p>On the character select screen, use the <b>애드온</b> button (AddOns) at the lower left to check that Wask (Wow Ask) and the slot addons are all enabled.<br>
 After a new addon folder appears, the first run is recognized only if you <b>fully restart the game</b>, not with <code>/reload</code>.</p></div>
     <div class="step"><div class="who">In game</div><h3><code>/reload</code></h3><p>If you changed settings after entering the world, type <code>/reload</code> in the chat window to reload the screen.<br>
-You recover the same way when slots run out (section 11).</p></div>
+You recover the same way when slots run out (section 12).</p></div>
     <div class="step"><div class="who">In game</div><h3>Open the window</h3><p>Left-click the speech-bubble-shaped <b>W icon button</b> (figure below) on the screen, or type <code>/wask</code> in the chat window.<br>
 Press it once more to close the window.</p></div>
   </div>
@@ -264,8 +267,85 @@ When fewer than 10% of the slots remain (25 or fewer of 256), the status line is
 Clicking it opens a warning popup, and the game reloads only after you confirm there.</p>
 </section>
 
+<section id="models">
+  <h2>3. Choosing a model and logging in</h2>
+  <p class="sub">Wask writes its answers with an AI subscription login, without any API key.<br>
+You pick one of three routes: Claude, OpenAI Codex (a ChatGPT subscription) or Gemini Antigravity (a Google account), and each question uses only the route you picked.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Route</th><th>Account you log in with</th><th>What to prepare first</th><th>Where the question goes</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Claude</td><td>A Claude subscription</td><td>Nothing to install yourself.<br>
+If Claude Code is not on your PC, Wask downloads it from the official distribution server after you read the notice and agree.<br>
+If you installed Claude Code yourself, that one is used first.</td><td>Anthropic</td></tr>
+      <tr><td class="k">OpenAI Codex</td><td>A ChatGPT subscription</td><td>Install the Codex CLI (<code>codex</code>) first and put it on your PATH.</td><td>OpenAI</td></tr>
+      <tr><td class="k">Gemini Antigravity</td><td>A Google account</td><td>Install the Antigravity CLI (<code>agy</code>) first and put it on your PATH.</td><td>Google</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">You log in in your browser, and you do not need to open a terminal window.<br>
+Each program keeps the login information (the token), and Wask does not read it.</p>
+
+  <h3 class="h" id="model-select">Choosing and logging in on the dashboard</h3>
+  <p class="sub" style="margin-top:0">The first time you run the Wask icon, the dashboard shows the model selection screen first.<br>
+Later you open the same screen with the <b>모델 선택</b> (Model selection) tab of the dashboard or <b>모델 선택…</b> in the tray icon menu.</p>
+  <ol>
+    <li>Press the <b>로그인</b> (Log in) button on the row of the subscription you want and log in in your browser.<br>
+The screen continues automatically when you are done.</li>
+    <li>Claude: if Claude Code is not on your PC, the row shows a <b>공식 Claude Code 받기</b> (Get official Claude Code) button.<br>
+Read the notice and agree to download it, then log in.</li>
+    <li>OpenAI Codex and Gemini Antigravity: install the matching CLI (<code>codex</code>, <code>agy</code>) first.<br>
+If it is not installed, the row shows <b>설치 안내</b> (Install guide), and after installing you press <b>연결 확인</b> (Check connection).<br>
+For these two routes you must confirm the <b>전송 안내</b> (transfer notice), which says that your question and context are sent to that company, before you can pick them.</li>
+    <li>Press the radio button of a route you have logged in to, to use it for your questions.<br>
+One route is used at a time, and the choice applies from the next question.</li>
+  </ol>
+  <figure class="shot u" id="ph-prov">
+    <img src="../img/dash-providers.png" loading="lazy" width="1280" height="885" alt="The model selection screen of the dashboard. The subscription route list has three rows, Claude local CLI, Gemini Antigravity and OpenAI Codex, all shown as logged in. Each row has a radio button on the left and the Claude row is selected and in use, and on the right are the model currently applied and a Check connection button. The subscription usage bar below each row shows the percentage used and the time left until the reset.">
+    <figcaption><b>The model selection screen.</b> Each subscription route has its login status and its subscription usage bar in one panel.<br>
+Next to the bar you see the usage and the time left until the reset for the window marked <b>기준</b> (reference), and below it the share used and the share left for each window.<br>
+The radio button on the left is the route your questions use now.<br>
+Next to <b>적용</b> (Applied) on a row, the model that is applied now is shown read-only.</figcaption>
+  </figure>
+
+  <h3 class="h" id="model-popup">Choosing a subscription in the game</h3>
+  <p>Press the name in the usage line below the input line (<code>제공자 / 모델 … [막대] NN%</code>, that is, provider / model … [bar] NN%) and a popup opens where you can pick among the subscriptions whose login is confirmed.<br>
+Each subscription shows its usage (%), and the choice applies from the next question.<br>
+In the game you only pick the subscription, and you log in and confirm the transfer notice on the dashboard.</p>
+  <div class="shots">
+  <figure class="shot u narrow" id="ph-27">
+    <img src="../img/user/27-model-select-popup.png" loading="lazy" width="514" height="262" alt="The subscription and model selection popup opened from the usage line of the chat window. The subscription list shows the usage of each subscription, such as Claude 27%, Gemini 16% and Codex 2%, with the Claude row selected. On the right is a read-only model tier table, and the current selection (Claude / haiku / default reasoning) is at the bottom.">
+    <figcaption><b>The subscription selection popup.</b> It opens when you press the name in the usage line.<br>
+Each subscription shows its usage (<code>27%</code>), and the one you pick is used from the next question.<br>
+In the game you only pick the subscription.</figcaption>
+  </figure>
+  <figure class="shot u narrow" id="ph-31">
+    <img src="../img/user/31-model-switch.png" loading="lazy" width="517" height="256" alt="The same popup right after switching the subscription to Codex. The Codex row is selected, a green message below says that Codex / GPT-6-Luna will be used from the next question, and the current selection has changed to Codex / GPT-6-Luna / default reasoning.">
+    <figcaption><b>Right after switching.</b> When you pick one, the message <code>다음 질문부터 Codex / GPT-6-Luna 을(를) 씁니다</code> (Codex / GPT-6-Luna will be used from the next question) appears and the name in the usage line changes too.</figcaption>
+  </figure>
+  </div>
+
+  <h3 class="h">Usage, resets and limits</h3>
+  <p>The bar in the usage line shows the usage of the reference window (the window that resets first, or the window that has hit its limit if there is one).<br>
+It uses the warning color from 70% up and the danger color from 90% up.<br>
+Hover over the bar to see the usage of each window and the time left until its reset.<br>
+When you hit the subscription limit, the bar is replaced by a limit-reached message and the time left until the reset.<br>
+The value is the one received during a question, so what you used elsewhere is reflected after the next question, and a subscription that gives no usage shows <code>사용량 정보 없음</code> (no usage information).</p>
+  <figure class="shot u narrow" id="ph-30">
+    <img src="../img/user/30-usage-tooltip.png" loading="lazy" width="465" height="216" alt="The tooltip shown when hovering over the usage line. Under the title Subscription usage are Claude / haiku / default reasoning, the weekly window with 27% used and 73% left, 5 days 15 hours until the reset (12/15 12:00), the reference mark, the projection that the weekly window will run out before the reset at this pace, the note that the value was just received, and the note that usage elsewhere may not be reflected.">
+    <figcaption><b>The usage tooltip.</b> It shows the share used and left for each window, the time left until the reset and the reset time, and whether you would run out before the reset at this pace (<code>이 속도면 리셋 전 소진 예상</code>, projected to run out before the reset at this pace).<br>
+<code>방금 값</code> (just-received value) marks that this is the last value received.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-29">
+    <img src="../img/user/29-window-answer.png" loading="lazy" width="1402" height="1070" alt="The main window after switching to Codex. A round logo hangs over the top left corner of the title bar, with the 100%, settings and transparent mode buttons. It shows the answer to the quests-to-do-here question with quest links, and the usage line below the input line reads Codex / GPT-6-Luna / default reasoning with a 2% bar.">
+    <figcaption><b>An answer from the route you picked.</b> The usage line reads <code>Codex / GPT-6-Luna / 기본 추론</code> (default reasoning) and the bar shows <code>2%</code>.<br>
+Even after you switch routes, the answer keeps the same form, with quest links and the confidence and source line below it.</figcaption>
+  </figure>
+  <p class="note">Your question and game context are sent to the company of the route you picked (one of Anthropic, OpenAI or Google).<br>
+One question goes through one route only, and what is sent is the same whichever route you pick.<br>
+What goes out and how to reduce it are in <a href="#privacy">section 10</a> and <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a>.</p>
+</section>
+
 <section id="first">
-  <h2>3. First question</h2>
+  <h2>4. First question</h2>
   <p class="sub">Four suggested-question buttons appear under the window.<br>
 We recommend pressing one of these first.</p>
   <div class="tw"><table>
@@ -278,17 +358,17 @@ We recommend pressing one of these first.</p>
     </tbody>
   </table></div>
   <p class="note">To type your own question, write up to 200 characters in the input box below and press <b>전송</b> (Send).<br>
-Your level, location, and quests are always sent with the question, so you get a better-fitting answer (section 9).<br>
+Your level, location, and quests are always sent with the question, so you get a better-fitting answer (section 10).<br>
 While you wait for the answer, the <code>생각하는 중</code> bubble shows what is being done (for example, analyzing the question, querying the local DB, or checking your saved info), step by step.<br>
 Facts that the tools have confirmed may appear first, one line at a time.<br>
 If you don't want to wait, press <b>취소</b> (Cancel).</p>
   <figure class="shot u" id="ph-02">
-    <img src="../img/user/02-window-first.png" loading="lazy" width="1646" height="1186" alt="The Wask window right after it is first opened. The title bar has the size, settings and transparent mode buttons, the new-chat list is on the left, and at the bottom are the 4 suggested-question buttons, the input box with the quest button beside it, the send button and the slots remaining, 255/256.">
-    <figcaption><b>The first screen.</b> The title bar has the <b>size</b>, <b>settings</b> and <b>transparent mode</b> buttons, and <code>최근 사용 순 1/15</code> (most recently used, 1/15) appears under the conversation list on the left.<br>
-At the bottom are the 4 suggested-question buttons, the 200-character input box, <b>send</b>, and the remaining slots (<code>슬롯 남음 255/256</code>).<br>
+    <img src="../img/user/32-window-first.png" loading="lazy" width="1421" height="1077" alt="The Wask window on first opening. A round logo hangs over the top left corner of the title bar, with the 100%, settings and transparent mode buttons. Below the one-line summary are the new chat list on the left, an empty conversation area, and at the bottom the 4 suggested-question buttons, the input box with the quest button, the send button, the usage line (Claude / haiku / default reasoning, 27%) and slots left 222/256.">
+    <figcaption><b>The first screen.</b> The title bar has the <b>size</b> (<code>100%</code>), <b>settings</b> and <b>transparent mode</b> buttons, and <code>최근 사용 순 1/15</code> (most recently used, 1/15) appears under the conversation list on the left.<br>
+At the bottom are the 4 suggested-question buttons, the 200-character input box, <b>send</b>, the <b>usage line</b> (the subscription in use and its usage, section 3), and the remaining slots (<code>슬롯 남음 222/256</code>).<br>
 The <b>quest</b> button to the left of the input box is for putting one of your quest names into a question (right below).<br>
 The line at the top summarizes race, class, level, faction and location.<br>
-Location and state information is always sent with a question and cannot be turned off (section 9).</figcaption>
+Location and state information is always sent with a question and cannot be turned off (section 10).</figcaption>
   </figure>
   <figure class="shot u" id="ph-03">
     <img src="../img/user/03-progress-a.png" loading="lazy" width="1130" height="189" alt="A thinking bubble reading analyzing the question, 2 seconds, with a cancel link.">
@@ -354,7 +434,7 @@ That the cursor lands after the link, that backspace deletes a whole link and th
 </section>
 
 <section id="read">
-  <h2>4. How to read an answer</h2>
+  <h2>5. How to read an answer</h2>
   <div class="grid g2">
     <div class="card">
       <h3>The line under the bubble</h3>
@@ -447,7 +527,7 @@ In this query all 14 claims have evidence, and a sentence without evidence would
 </section>
 
 <section id="cases">
-  <h2>5. In these situations</h2>
+  <h2>6. In these situations</h2>
   <p class="sub">Below are questions that work well and what to keep in mind for each.</p>
 
   <h3 class="h">Quest progress <span class="badge b-ok">available</span></h3>
@@ -606,7 +686,7 @@ Part of the reputation display is still being polished.</p>
 </section>
 
 <section id="window">
-  <h2>6. Using the window</h2>
+  <h2>7. Using the window</h2>
   <div class="tw"><table>
     <thead><tr><th>What you want to do</th><th>How</th></tr></thead>
     <tbody>
@@ -642,6 +722,22 @@ To turn it off, press the <b>turn off transparency</b> button in the title bar (
 The title bar stays as it is, so you can drag the window.</figcaption>
   </figure>
 
+  <h3 class="h" id="notify">Not missing an answer when the window is closed</h3>
+  <p>Even if you ask a question and then close the Wask window, you are told when the answer is done.<br>
+You turn the three items below on and off in the Settings &gt; Notifications tab (알림), and all three are on by default.</p>
+  <ul>
+    <li><b>Answer popup</b>: an answer that finishes while the window is closed appears as a small popup.<br>
+You can drag it, change its size with the handle at the bottom right and its scale with the percent button in the title bar, and use transparent mode to let clicks pass through.<br>
+Its colors follow the window color (theme), and the popup closes when you open the Wask window.</li>
+    <li><b>Completion sound</b>: a sound plays once when an answer is done.<br>
+You can preview it in the settings, and a hint appears in the settings if the game sound is off.</li>
+    <li><b>Launcher icon badge</b>: the number of new answers you have not seen yet appears on the corner of the launcher icon as <code>+n</code>, and it goes away once you see the answer.</li>
+  </ul>
+  <figure class="shot u" id="ph-28">
+    <img src="../img/user/28-answer-popup.png" loading="lazy" width="1004" height="866" alt="The answer popup shown while the Wask window is closed. The title bar has the 100% and transparent mode buttons and a close button, the answer is divided into experience, quests in progress, travel and spells, and a confidence and source line is below it. The launcher icon at the top left has a +1 badge on its corner.">
+    <figcaption><b>The answer popup and the badge.</b> An answer that finishes while the window is closed appears as a popup, and the launcher icon shows the number of unseen answers (<code>+n</code>).</figcaption>
+  </figure>
+
   <h3 class="h">Settings in the Settings &gt; Memory tab (기억)</h3>
   <div class="tw"><table>
     <thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead>
@@ -654,7 +750,7 @@ It does not run during combat.<br>
 The game API list the service uses is included with Wask (<code>datapack/api/catalog.json</code> in the repository).<br>
 Rebuilding the list is optional; you do it in the <code>tools/wowf_ask</code> folder with <code>python -X utf8 -m wask.api_catalog build</code>.<br>
 This command needs a <code>gh</code> login and downloads the documentation from the Blizzard UI source on GitHub (Gethe/wow-ui-source).</td></tr>
-      <tr><td class="k">State categories</td><td>All 22 on (each can be turned off)</td><td>You choose, item by item, which information is sent to the service (section 9).</td></tr>
+      <tr><td class="k">State categories</td><td>All 22 on (each can be turned off)</td><td>You choose, item by item, which information is sent to the service (section 10).</td></tr>
       <tr><td class="k">지금 모두 보내기 (Send all now)</td><td>-</td><td>It sends the current values of all the items that are turned on, at once.<br>
 The button cannot be clicked during combat.</td></tr>
     </tbody>
@@ -671,16 +767,17 @@ At the bottom are <b>대화 기억</b> (Conversation memory), <b>대화 구분 �
   <div class="tw"><table>
     <thead><tr><th>Tab</th><th>What it does</th><th>More</th></tr></thead>
     <tbody>
-      <tr><td class="k">Basic (기본)</td><td>Chooses the window color (theme) and the font.<br>
+      <tr><td class="k">Basic (기본)</td><td>Chooses the window color (theme), the font and the screen language.<br>
 For the color you pick among automatic, the common faction color and the race colors of your own faction, and you cannot pick the other faction's colors.<br>
 For the font you pick between the common game font and the Wask font (Wanted Sans, the same as the dashboard).<br>
+For the language you pick among automatic (follows the WoW client language), Korean and English, and a changed language applies after the screen is reloaded.<br>
 The service connection part at the bottom shows the connection status (connected, not connected, checking).<br>
-Pressing the <code>설치 방법</code> (install guide) button shows the address of this page selected in a read-only box, and you copy it with Ctrl+C.</td><td><code>/wask 테마</code> and <code>/wask 글꼴</code> in section 8, installing in section 2</td></tr>
+Pressing the <code>설치 방법</code> (install guide) button shows the address of this page selected in a read-only box, and you copy it with Ctrl+C.</td><td><code>/wask 테마</code>, <code>/wask 글꼴</code> and <code>/wask lang</code> in section 9, installing in section 2</td></tr>
       <tr><td class="k">Persona (페르소나)</td><td>Sets the form of address (up to 12 characters) Wask uses for you and the tone of its answers (up to 40 characters).<br>
 It is a preference rather than an instruction, and it uses the same value as the dashboard.<br>
-Once saved it goes along with later questions, so it is passed to Claude (section 9).<br>
-Pressing a sample button only fills the input boxes and does not save.</td><td>Section 9 (what is sent)</td></tr>
-      <tr><td class="k">Integrations (연동)</td><td>Turns the use together with GodJohnson, Questie and Leatrix Maps on or off, and shows in one line whether each addon was detected.</td><td>Section 7</td></tr>
+Once saved it goes along with later questions, so it is passed to the provider of the route you picked (section 10).<br>
+Pressing a sample button only fills the input boxes and does not save.</td><td>Section 10 (what is sent)</td></tr>
+      <tr><td class="k">Integrations (연동)</td><td>Turns the use together with GodJohnson, Questie and Leatrix Maps on or off, and shows in one line whether each addon was detected.</td><td>Section 8</td></tr>
       <tr><td class="k">Alerts (알림)</td><td>Turn on or off the sound that plays when an answer is done, the small popup that shows only the answer when you asked a question and then closed the Wask window, and the +number on the launcher icon that counts answers you have not seen yet.<br>
 You can preview the sound, and a one-line hint appears if the game sound is off.<br>
 Turn on the popup's transparent mode with the button in its title bar.<br>
@@ -691,9 +788,9 @@ A button on this tab restores the default size and scale.</td><td>This section</
       <tr><td class="k">Memory (기억)</td><td>Turns the 22 state items that are read from the game and sent to the service on or off, and sets conversation memory, sending the conversation number and allowing game API calls.</td><td>The table and figure above in this section</td></tr>
       <tr><td class="k">License (라이선스)</td><td>Lists the data, fonts and code Wask uses with their license and conditions.<br>
 Four entries are shown at a time, and you page with the mouse wheel or the previous and next buttons.<br>
-Sources are in read-only boxes that you click to copy.</td><td>Section 13</td></tr>
+Sources are in read-only boxes that you click to copy.</td><td>Section 14</td></tr>
       <tr><td class="k">Info (정보)</td><td>Copy the name, version, developer (email), and the GitHub and CurseForge addresses from read-only boxes, and read the data notice.<br>
-Links cannot be opened inside the game, so you copy them and paste them into a browser.</td><td>Section 9</td></tr>
+Links cannot be opened inside the game, so you copy them and paste them into a browser.</td><td>Section 10</td></tr>
     </tbody>
   </table></div>
   <figure class="shot u" id="ph-set1">
@@ -702,10 +799,14 @@ Links cannot be opened inside the game, so you copy them and paste them into a b
 The upper part is Theme / Race color and the lower part is Font.<br>
 The value you chose is shown on the <code>지금: …</code> (now: …) line.</figcaption>
   </figure>
+  <figure class="shot u narrow" id="ph-33">
+    <img src="../img/user/33-settings-notify.png" loading="lazy" width="722" height="533" alt="The Notifications tab of the settings window. The tab row shows Basic, Persona, Integrations, Notifications, Memory, License and Info with Notifications selected. The three items, the answer completion sound (with a preview button), the answer popup while the window is closed (with a reset-size-and-scale button) and the new-answer count on the launcher icon, are all checked.">
+    <figcaption><b>Settings &gt; Notifications tab.</b> Turn the sound, the answer popup and the launcher icon badge on and off.</figcaption>
+  </figure>
 </section>
 
 <section id="nav">
-  <h2>7. Route guidance integration</h2>
+  <h2>8. Route guidance integration</h2>
   <p class="sub">When you click an NPC or map point link, Wask first places the game's default waypoint.<br>
 If you have a route guidance addon, Wask passes the same destination to it as well.</p>
   <div class="tw"><table>
@@ -737,7 +838,7 @@ Examples on this screen: GodJohnson <code>연동 켜짐 · 활성</code>, Questi
 </section>
 
 <section id="cmd">
-  <h2>8. Commands</h2>
+  <h2>9. Commands</h2>
   <p class="sub">Type these in the chat window.<br>
 Only commands confirmed in the code are listed below.</p>
   <div class="tw"><table>
@@ -764,6 +865,10 @@ Use <code>auto</code>, <code>공통</code> (common), or a race name of your fact
 Without a value it shows the current state.<br>
 Alias: <code>종족색</code></td></tr>
       <tr><td class="k"><code>/wask font</code> · <code>글꼴</code></td><td>Chooses the font: <code>game</code> (the game's common font, the default) or <code>wask</code> (the Wask font)</td></tr>
+      <tr><td class="k"><code>/wask lang</code> · <code>언어</code></td><td>Chooses the screen language: <code>auto</code> (follows the WoW client language), <code>ko</code> or <code>en</code>.<br>
+Without a value it shows the current state.<br>
+A changed language applies after <code>/reload</code>.<br>
+Same meaning: <code>language</code>, <code>언어</code></td></tr>
       <tr><td class="k"><code>/wask scale</code> · <code>크기</code></td><td>Chooses the window size step: <code>소</code> (small), <code>중</code> (medium), <code>대</code> (large), or <code>다음</code> (next)</td></tr>
     </tbody>
   </table></div>
@@ -772,22 +877,24 @@ Even if an addon is not installed, a setting made in advance applies when it is 
 </section>
 
 <section id="privacy">
-  <h2>9. Privacy and what is collected</h2>
+  <h2>10. Privacy and what is collected</h2>
   <p class="sub">The metadata sent along with your question appears as it is in the send preview of the window.<br>
 The saved state and lookup results that the model reads through tools while building an answer are not in the preview, but you can turn them off item by item in the Settings &gt; Memory tab (기억).</p>
   <div class="decide callout-sec"><b>Your data is stored on your own PC.</b><br>
 Wask has no server run by the developer, and it sends no data to the developer or to analytics or advertising servers (no accounts, no telemetry, no analytics).<br>
-To handle your question, Claude on your PC (with your subscription login) sends your question and some character information to Anthropic, and search terms leave your PC when the model looks things up on the web.<br>
-There are also requests for dashboard icons and name checks, and requests made when you build the local DB or the game API list.<br>
+To handle your question, the program of the route you picked on the model selection screen (one of <code>claude</code>, <code>codex</code> or <code>agy</code> on your PC) sends your question and some character information with your own login to that provider (Anthropic, OpenAI or Google), and search terms leave your PC when the model looks things up on the web.<br>
+There are also requests for dashboard icons and name checks, the download of the official Claude Code, and requests made when you build the local DB or the game API list.<br>
 The outside destinations found by code search are all listed in the table below.<br>
 Your character state and memory are stored only on your PC.</div>
   <div class="tw"><table>
     <thead><tr><th>Where to</th><th>What leaves your PC</th><th>When</th><th>How to reduce it</th></tr></thead>
     <tbody>
-      <tr><td class="k">Anthropic (Claude)</td><td>Your question (200 characters), the form of address and tone if you set them, race, faction, class, level, location and state metadata (zone, coordinates, quests in progress, average item level, equipped item IDs and so on), the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, a digest of earlier turns (the first 60 characters of each question, up to 10 lines), the list of places, map points, quests, NPCs, items and skills named earlier in the conversation (up to 3 per kind, 300 characters in total), up to 2 questions that were not answered earlier (150 characters in total), and the saved state and lookup results that the model read through tools</td><td>With every question.<br>
-The <code>claude</code> program on your PC sends it with your subscription login.</td><td>Turn items off in the Settings &gt; Memory tab (기억), turn conversation memory off, or use the service options <code>--no-profiles</code> and <code>--thread-memory off</code>.<br>
+      <tr><td class="k">AI provider (the one route you picked): Anthropic (<code>claude</code>), OpenAI (<code>codex</code>), Google (<code>agy</code>)</td><td>Your question (200 characters), the form of address and tone if you set them, race, faction, class, level, location and state metadata (zone, coordinates, quests in progress, average item level, equipped item IDs and so on), the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, a digest of earlier turns (the first 60 characters of each question, up to 10 lines), the list of places, map points, quests, NPCs, items and skills named earlier in the conversation (up to 3 per kind, 300 characters in total), up to 2 questions that were not answered earlier (150 characters in total), and the saved state and lookup results that the model read through tools</td><td>With every question.<br>
+The program of the route you picked (one of <code>claude</code>, <code>codex</code> or <code>agy</code>) sends it with your subscription login.<br>
+One question goes to one provider only.</td><td>Turn items off in the Settings &gt; Memory tab (기억), turn conversation memory off, or use the service options <code>--no-profiles</code> and <code>--thread-memory off</code>.<br>
 The location and state metadata cannot be turned off.</td></tr>
       <tr><td class="k">Web search and page reading</td><td>Search terms and URLs chosen by the model (the prompt tells it to search by English entity names, but parts of your question may be mixed in)</td><td>When a detailed answer is being built</td><td>There is no option to turn it off.</td></tr>
+      <tr><td class="k">downloads.claude.ai</td><td>One request that downloads the official Claude Code executable (the address holds only the version and platform, and none of your data or account information goes out)</td><td>Only when you press <b>공식 Claude Code 받기</b> (Get official Claude Code) on the model selection screen and agree (it is never downloaded automatically)</td><td>None if you do not press it or if you install Claude Code yourself (the one you installed is used first).</td></tr>
       <tr><td class="k">azeroth.wiki</td><td>Entity names (when checking how a name is spelled in an answer, never the question sentence), the arguments of the model's tool calls, and dashboard icon paths</td><td>When the entry is not in the local DB, and when icons are opened</td><td><code>--no-wowdb</code> (name checks only)</td></tr>
       <tr><td class="k">wowf.io</td><td>Lookups of allowed paths only (no query string, at most 2 per question)</td><td>When the model calls it in a detailed answer</td><td>There is no dedicated option.</td></tr>
       <tr><td class="k">wago.tools</td><td>File numbers of dashboard icons</td><td>When the dashboard opens icons</td><td><code>--no-icon-fetch</code></td></tr>
@@ -796,8 +903,8 @@ The game API list is included with Wask; only when you rebuild it, <code>tools/w
     </tbody>
   </table></div>
   <p class="note">The server on the other side of every request can see your PC's IP address.<br>
-How Anthropic stores your data and whether it trains on it follows Anthropic's terms, and Wask has not verified this.<br>
-The communication of the <code>claude</code> program itself (login, updates, telemetry) is outside Wask's code and has not been verified (<span class="tag t-unk">unverified</span>).<br>
+How the provider you picked (Anthropic, OpenAI or Google) stores your data and whether it trains on it follows that provider's terms, and Wask has not verified this.<br>
+The communication of the <code>claude</code>, <code>codex</code> and <code>agy</code> programs themselves (login, updates, telemetry) is outside Wask's code and has not been verified (<span class="tag t-unk">unverified</span>).<br>
 On the Wask side, there is no code that sends update checks, error reports or usage statistics (confirmed by code search).<br>
 This guide page has no analytics scripts or external requests, and your language and theme choices are stored only in this browser (localStorage) and are not sent to a server.<br>
 The dashboard (a local port on <code>127.0.0.1</code>) opens only on this PC and uses no external fonts or scripts.<br>
@@ -811,7 +918,7 @@ Internally, a character is told apart only by a meaningless number (a hash), not
     <div class="card">
       <h3>What can leave your PC</h3>
       <p>Your question, the form of address and tone if you set them, race, faction, class, level, zone and coordinates, quests in progress, average item level and equipped item IDs, the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, a digest of earlier turns (the first 60 characters of each question, up to 10 lines), the list of places, map points, quests, NPCs, items and skills named earlier in the conversation (up to 3 per kind, 300 characters in total), up to 2 questions that were not answered earlier (150 characters in total), and the saved state that the model read through tools.<br>
-This content is passed to Claude, which builds the answer.<br>
+This content is passed to the provider of the route you picked (one of Anthropic, OpenAI or Google), which builds the answer.<br>
 Location and state information is always sent, with no option to turn it off.<br>
 The requests the service sends directly (name checks, icons) do not contain the question sentence.</p>
     </div>
@@ -828,22 +935,23 @@ Turn them off if you do not want them sent.</td></tr>
     </tbody>
   </table></div>
   <p class="note">All 22 can be turned off item by item in the <b>Settings &gt; Memory</b> tab (기억), and an item that is turned off is not sent.<br>
-These values are stored only by the service on this PC, and they are passed to Claude to build an answer only when the model reads them through a tool.<br>
+These values are stored only by the service on this PC, and they are passed to the provider of the route you picked to build an answer only when the model reads them through a tool.<br>
 Saved state is deleted after 180 days, and conversations after 30 days.<br>
 The command to delete your saved information yourself is on the service side (<code>--forget</code>).</p>
 </section>
 
 <section id="limits">
-  <h2>10. Wrong answers and limits</h2>
+  <h2>11. Wrong answers and limits</h2>
   <div class="decide">
     <b>Check first.</b> If the confidence is <b>낮음</b> (low), or the speech bubble shows "근거가 약합니다" (The evidence is weak), it means some part has not been verified.<br>
 Do not trust it as it is, and check in the game yourself.
   </div>
   <ol class="q" style="margin-top:14px">
-    <li><b>English is not supported yet.</b><br>
-The add-on screens and the service's answers are in Korean.<br>
-The English client, English screens and English answers are in preparation (entries that have no Korean name appear with their English name as it is).<br>
-This English page has the same content as the Korean guide, but English support in the addon and the service themselves is in preparation.</li>
+    <li><b>Answers and the dashboard are in Korean.</b><br>
+The addon screens are available in Korean and English, but the service's answers and the dashboard screens are in Korean.<br>
+English answers and an English dashboard are in preparation (entries that have no Korean name appear with their English name as it is).<br>
+If the Korean text of an answer looks broken on an English client, pick the Wask font in the font setting of the Settings &gt; Basic tab.<br>
+This English page has the same content as the Korean guide.</li>
     <li><b>Prices and auction house prices</b> cannot be answered, because the data has no prices.<br>
 If you wonder how to buy something at the auction house, search for it yourself.</li>
     <li><b>Community customs</b> (party recruitment rules, agreements about who gets an item first, guild disputes and other matters between people) are not stated as fact.<br>
@@ -854,7 +962,7 @@ If a quest level or location differs from Forever, the game screen is right.<br>
 Newly opened extension stages of quests may not be in the data yet.</li>
     <li><b>Missing Korean names</b>: about 31% of NPCs (4,872 of 15,837) and about 54% of objects (6,575 of 12,125) have no Korean name, so they may appear with their English names.<br>
 Counted in the local DB on this PC (<span class="tag t-obs">observed</span>).</li>
-    <li><b>Reputation</b>: some of the labels are being refined (section 5).</li>
+    <li><b>Reputation</b>: some of the labels are being refined (section 6).</li>
     <li><b>Roaming NPCs</b>: for an NPC with no route data, Wask cannot describe its movement, and even when a route exists, it does not know the direction or how long a loop takes.</li>
     <li>Numeric coordinates are not written in the text and are left to the links.<br>
 If there is no link, ask for a map point link.</li>
@@ -864,13 +972,13 @@ For now, only the current and previous values of the state items are kept, with 
 </section>
 
 <section id="faq">
-  <h2>11. Frequently asked questions</h2>
+  <h2>12. Frequently asked questions</h2>
   <div class="grid g2">
-    <div class="card"><h3>I sent a question but no answer comes</h3><p>First, check whether the Wask service is running on your PC.<br>
+    <div class="card"><h3>I sent a question but no answer comes</h3><p>First check that the Wask service is running on your PC.<br>
 If the status line in the tray icon menu says <code>서비스 실행 중</code> (service running), it is running.<br>
-If there is no tray icon or the line says <code>서비스 중지됨</code> (service stopped), run the <code>와스크</code> (Wask) icon on your desktop.<br>
-Send again any question you already sent.<br>
-If it is running but still no answer comes, check your remaining slots with <code>/wask status</code>.</p></div>
+If there is no tray icon, or it says <code>서비스 중지됨</code> (service stopped), run the <code>와스크</code> (Wask) icon on your desktop.<br>
+Please send again any question you already sent.<br>
+If it is running and no answer comes, check the remaining slots with <code>/wask status</code>, and check on the model selection screen of the dashboard whether your model login has expired.</p></div>
     <div class="card"><h3>I see "슬롯이 소진되었습니다" (Slots are used up)</h3><p>It means the channels (slots) that receive answers are full.<br>
 Click the <b>refresh icon</b> that appears in the window (hover for "Chat slots low: click to reload the game (n/256 left)"), or type <code>/reload</code>.<br>
 The icon opens a warning popup ("This reloads the game"), and the screen reloads only when you confirm the reload there.<br>
@@ -887,7 +995,7 @@ Changes to quest progress, equipment or bags are not part of this check.<br>
 A new answer is also made when the prompt code (wask/claude_runner.py), the local DB and wiki lookup tool code, the local DB file or the wiki pages change.<br>
 Changes to other files are not part of this check.</p></div>
     <div class="card"><h3>Do I need to run a server separately?</h3><p>No. It is a personal app that runs only on your PC, and it does not provide a server for other people to use.<br>
-No API key is needed, and it uses only your subscription login.</p></div>
+No API key is needed, and it uses only a subscription login (one of Claude, OpenAI Codex or Gemini Antigravity).</p></div>
     <div class="card"><h3>The answer is wrong</h3><p>Look at the sources line and the confidence, and check it yourself if the confidence is low.<br>
 If the same question keeps getting a wrong answer, tell the developer the query ID (an ID attached to the answer, such as <code>A3FvFc-5</code>) so that they can look up the same query.</p></div>
   </div>
@@ -902,7 +1010,7 @@ In the screen above, the average response was 22.7 seconds and the median for de
 </section>
 
 <section id="words">
-  <h2>12. Glossary</h2>
+  <h2>13. Glossary</h2>
   <div class="tw"><table>
     <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
     <tbody>
@@ -925,7 +1033,7 @@ They do the same thing as the links in the text</td></tr>
 </section>
 
 <section id="license">
-  <h2>13. Licenses and data sources</h2>
+  <h2>14. Licenses and data sources</h2>
   <p class="sub">Wask's answers are based on data from the sources below and on values read from the game.<br>
 Wask's code is GPL-3.0.<br>
 The original source data files are not uploaded to the repository (the one exception is a set of values extracted from Leatrix).<br>
@@ -943,7 +1051,7 @@ Items that could not be confirmed are marked (<span class="tag t-unk">unverified
 <a href="https://github.com/whyjp/wow-ask/blob/main/LICENSE" rel="noopener">LICENSE</a> · Third-party notices <a href="https://github.com/whyjp/wow-ask/blob/main/NOTICE.md" rel="noopener">NOTICE.md</a> · Copyright (C) 2026 whyjp</td></tr>
       <tr><td class="k">Nature</td><td>An unofficial personal experiment, not affiliated with Blizzard Entertainment.<br>
 It is a personal local app, so no server is provided.<br>
-Generating answers requires a Claude Code subscription login.</td></tr>
+Generating answers requires a subscription login to one of Claude, OpenAI Codex or Gemini Antigravity.</td></tr>
     </tbody>
   </table></div>
   <h3 class="h">Four main sources</h3>
@@ -985,7 +1093,7 @@ The rest of the features keep working as before.</li>
     <div class="card"><h3>GodJohnson integrated addon</h3>
       <p><span class="badge b-skip">Not included as data</span></p>
       <ul>
-        <li><b>Route guidance link:</b> If it is installed, clicking a link also starts GodJohnson's route guidance (section 7).</li>
+        <li><b>Route guidance link:</b> If it is installed, clicking a link also starts GodJohnson's route guidance (section 8).</li>
         <li><b>Value comparison:</b> Wask reads some tables from the installed files on this PC, read-only, and uses them only to check whether they match the Wask DB values.</li>
         <li><b>No copying:</b> GodJohnson's code, data, and media are not copied into the repository.<br>
 The Leatrix tables inside it are not read either.<br>
@@ -1035,8 +1143,9 @@ Only a one-sentence summary is used.</td></tr>
 No code was copied.</td></tr>
       <tr><td class="k">Wanted Sans</td><td>Fonts for this document and the dashboard</td><td>SIL Open Font License 1.1 (full text: <a href="../OFL.txt">OFL.txt</a>).<br>
 A subset that keeps only the needed characters.</td></tr>
-      <tr><td class="k">AI model (Claude)</td><td>Reads the data and reasons to write the answer</td><td>An Anthropic model, used through the subscription logged in on this PC.<br>
-See section 9 for what gets sent.</td></tr>
+      <tr><td class="k">AI models (Claude, OpenAI Codex, Gemini)</td><td>Reads the data and reasons to write the answer</td><td>Models from Anthropic, OpenAI and Google.<br>
+One route picked on the model selection screen is used through the subscription logged in on this PC.<br>
+See section 10 for what gets sent.</td></tr>
     </tbody>
   </table></div>
   <p class="note">World of Warcraft and related names are trademarks or registered trademarks of Blizzard Entertainment, Inc.<br>
@@ -1049,7 +1158,7 @@ The full notice (<a href="https://github.com/whyjp/wow-ask/blob/main/NOTICE.md" 
   Wask user guide · as of 2026-12-04 · The features in this document are as merged on 2026-12-04. Features not yet merged are marked "planned" or "being improved".<br>
 Anything whose behavior has not been confirmed directly in the game is marked (<span class="tag t-unk">unverified</span>).<br>
 Detailed developer documentation: <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">repository docs index</a>.<br>
-Data flow and privacy: <a href="#privacy">section 9</a>, <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a>.<br>
+Data flow and privacy: <a href="#privacy">section 10</a>, <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a>.<br>
 Wask is an unofficial tool with no affiliation to Blizzard Entertainment.<br>
 <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a> · <a href="../" hreflang="ko" lang="ko">한국어</a>
 </footer>

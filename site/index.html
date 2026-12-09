@@ -27,10 +27,10 @@
 })();
 </script>
 <title>와스크 사용 가이드 - WoW 포에버 인게임 AI 채팅</title>
-<meta name="description" content="와스크(와우 애스크, Wow Ask)는 WoW 포에버 게임 안에서 한국어로 묻고 내 캐릭터 상태에 맞는 답을 받는 비공식 애드온입니다. 내 PC에서 도는 로컬 서비스와 Claude Code 구독 로그인으로 동작하며 설치 안내와 사용법을 담았습니다.">
+<meta name="description" content="와스크(와우 애스크, Wow Ask)는 WoW 포에버 게임 안에서 한국어로 묻고 내 캐릭터 상태에 맞는 답을 받는 비공식 애드온입니다. 내 PC에서 도는 로컬 서비스와 AI 구독 로그인(Claude, OpenAI Codex, Gemini Antigravity 중 선택)으로 동작하며 설치 안내와 사용법을 담았습니다.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="와스크 사용 가이드 - WoW 포에버 인게임 AI 채팅">
-<meta property="og:description" content="게임 안에서 한국어로 묻고 내 캐릭터에 맞는 답을 받는 비공식 애드온. 개인용 로컬 앱이며 설치 안내와 사용법.">
+<meta property="og:description" content="게임 안에서 한국어로 묻고 내 캐릭터에 맞는 답을 받는 비공식 애드온. Claude, OpenAI Codex, Gemini Antigravity 구독 중 하나로 로그인하는 개인용 로컬 앱이며 설치 안내와 사용법.">
 <meta property="og:url" content="https://whyjp.github.io/wow-ask/">
 <meta property="og:locale" content="ko_KR">
 <meta property="og:locale:alternate" content="en_US">
@@ -51,7 +51,7 @@
   <div class="brand"><img class="brand-logo" src="brand/wask-icon.svg" width="28" height="28" alt="Wask"><span class="brand-name">와스크</span><span class="brand-sub">Wow Ask · 사용 가이드</span></div>
   <div class="topright"><span class="topbadge">기준일 2026-12-04</span><div class="langbox" role="group" aria-label="언어"><span class="themelbl">언어</span><span class="seg"><a class="btn btn-ghost btn-sm toggle" href="./" lang="ko" hreflang="ko" aria-current="true">한국어</a><a class="btn btn-ghost btn-sm toggle" href="en/" lang="en" hreflang="en" aria-current="false">English</a></span></div><div class="themebox" role="group" aria-label="테마"><span class="themelbl" id="themelbl">테마</span><span class="seg"><button type="button" class="btn btn-ghost btn-sm toggle" data-f="alliance" aria-pressed="true">얼라이언스</button><button type="button" class="btn btn-ghost btn-sm toggle" data-f="horde" aria-pressed="false">호드</button></span></div><button type="button" class="btn icon-btn icon-only" id="theme" aria-label="다크 모드와 라이트 모드 전환"></button></div>
 </header>
-<div class="views-wrap"><button type="button" class="views-btn views-prev" aria-label="이전 탭 보기" hidden></button><nav class="views" id="views" aria-label="가이드 목차"><a class="view-link" href="#what">1 와스크란</a><a class="view-link" href="#start">2 설치</a><a class="view-link" href="#first">3 첫 질문</a><a class="view-link" href="#read">4 답 읽기</a><a class="view-link" href="#cases">5 활용</a><a class="view-link" href="#window">6 창 사용</a><a class="view-link" href="#nav">7 길안내</a><a class="view-link" href="#cmd">8 명령어</a><a class="view-link" href="#privacy">9 개인정보</a><a class="view-link" href="#limits">10 한계</a><a class="view-link" href="#faq">11 FAQ</a><a class="view-link" href="#words">12 용어</a><a class="view-link" href="#license">13 정보·출처</a></nav><button type="button" class="views-btn views-next" aria-label="다음 탭 보기" hidden></button></div>
+<div class="views-wrap"><button type="button" class="views-btn views-prev" aria-label="이전 탭 보기" hidden></button><nav class="views" id="views" aria-label="가이드 목차"><a class="view-link" href="#what">1 와스크란</a><a class="view-link" href="#start">2 설치</a><a class="view-link" href="#models">3 모델·로그인</a><a class="view-link" href="#first">4 첫 질문</a><a class="view-link" href="#read">5 답 읽기</a><a class="view-link" href="#cases">6 활용</a><a class="view-link" href="#window">7 창 사용</a><a class="view-link" href="#nav">8 길안내</a><a class="view-link" href="#cmd">9 명령어</a><a class="view-link" href="#privacy">10 개인정보</a><a class="view-link" href="#limits">11 한계</a><a class="view-link" href="#faq">12 FAQ</a><a class="view-link" href="#words">13 용어</a><a class="view-link" href="#license">14 정보·출처</a></nav><button type="button" class="views-btn views-next" aria-label="다음 탭 보기" hidden></button></div>
 </div>
 <main class="main">
 <header class="hero">
@@ -62,8 +62,9 @@
 내 캐릭터의 직업, 레벨, 위치, 진행 중인 퀘스트와 배운 주문을 읽어 두고, 물으면 지금 내 상태에 맞춘 답을 줍니다.</p>
     <p class="lead2">퀘스트, 아이템, 주문은 마우스를 올리거나 누르면 반응하는 링크가 됩니다.<br>
 내 캐릭터의 지금 상태와 직전 상태를 내 PC 안에서 기억합니다.<br>
-확인하지 못한 것은 확인하지 못했다고 적습니다.</p>
-    <div class="chips"><span class="chip">대상 <b>포에버 플레이어</b></span><span class="chip">형태 <b>개인용 로컬 앱</b></span><span class="chip">저장소 <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">라이선스 <b>GPL-3.0</b></span><span class="chip">버전 <b>0.0.4</b></span><span class="chip">언어 <b>한국어 (영문 지원 준비 중)</b></span><span class="chip">개발자용 <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">문서 목차(GitHub)</a></span></div>
+확인하지 못한 것은 확인하지 못했다고 적습니다.<br>
+답을 만드는 AI는 내 구독 로그인으로 Claude, OpenAI Codex, Gemini Antigravity 중에서 고릅니다.</p>
+    <div class="chips"><span class="chip">대상 <b>포에버 플레이어</b></span><span class="chip">형태 <b>개인용 로컬 앱</b></span><span class="chip">AI 구독 <b>Claude · OpenAI Codex · Gemini Antigravity</b></span><span class="chip">저장소 <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">라이선스 <b>GPL-3.0</b></span><span class="chip">버전 <b>0.0.4</b></span><span class="chip">언어 <b>애드온 한국어·영어, 답변 한국어</b></span><span class="chip">개발자용 <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">문서 목차(GitHub)</a></span></div>
     <div class="btnrow"><a class="btn" href="#start">설치 시작</a><a class="btn btn-ghost" href="#first">첫 질문 보기</a></div>
   </div>
   <figure><div class="frame"><img src="img/hero-answer.png" width="1373" height="945" alt="와스크 답변 화면. 오른쪽 위에 내 질문 말풍선(파란 상자, 지금 위치에서 할 퀘스트)이 보이고, 와스크의 답 말풍선은 진행 중 가까운 곳, 지금 받을 수 있음, 지금은 보류, 나중에, 멀리 있는 진행 중 퀘스트 순으로 상태를 먼저 적는다. 퀘스트는 노란 링크, 퀘스트를 주는 NPC는 주황 링크이고, 끝에 다음 순서 제안이 있다. 말풍선 아래에 신뢰도 보통, 로컬 DB와 저장된 정보, 26초, ID PJ9MA3-001이 적힌 줄과 아이콘 버튼 줄이 있다."></div>
@@ -74,15 +75,17 @@
 <section id="what">
   <h2>1. 와스크란</h2>
   <p class="sub">표기: <span class="badge b-ok">사용 가능</span> 지금 쓸 수 있음 · <span class="badge b-unk">개선 중</span> 동작하지만 고치는 중 · <span class="badge b-wip">예정</span> 아직 포함되지 않음 · <span class="tag t-unk">미검증</span> 확인하지 못함.</p>
-  <div class="decide callout-sec"><b>언어.</b> 와스크는 한국어 클라이언트(koKR)와 한국어 답을 기준으로 만들었습니다. <b>애드온과 서비스의 영문 지원은 아직 준비되지 않았습니다</b>(영문 클라이언트, 영문 화면, 영문 답변은 준비 중). <a href="en/" hreflang="en" lang="en">English page</a>는 한국어 가이드와 같은 내용을 옮긴 영문판입니다.</div>
+  <div class="decide callout-sec"><b>언어.</b> 와스크는 한국어 클라이언트(koKR)와 한국어 답을 기준으로 만들었습니다.<br>
+애드온 화면은 한국어와 영어를 지원합니다(기본은 와우 클라이언트 언어를 따르고, 설정 &gt; 기본 탭에서 고릅니다).<br>
+서비스의 답과 대시보드는 한국어이고, 영문 답변과 영문 대시보드는 준비 중입니다. <a href="en/" hreflang="en" lang="en">English page</a>는 한국어 가이드와 같은 내용을 옮긴 영문판입니다.</div>
   <div class="grid g2">
     <div class="card"><h3>게임 안의 채팅 AI</h3><p>AI 채팅을 게임 창 안에서 씁니다.<br>
 게임을 나가 공략 사이트를 찾지 않고 그 자리에서 물으면 됩니다.<br>
-질문은 왼쪽 대화 목록에 쌓이고, 앞선 질문을 이어서 물을 수 있습니다(대화 기억, 6절).</p></div>
+질문은 왼쪽 대화 목록에 쌓이고, 앞선 질문을 이어서 물을 수 있습니다(대화 기억, 7절).</p></div>
     <div class="card"><h3>내 상태를 아는 답</h3><p>직업, 레벨, 위치, 진행 중 퀘스트, 특성 포인트를 바탕으로 답합니다.<br>
-위치와 상태 정보는 켜고 끄는 옵션 없이 질문과 함께 항상 보냅니다(9절).</p></div>
+위치와 상태 정보는 켜고 끄는 옵션 없이 질문과 함께 항상 보냅니다(10절).</p></div>
     <div class="card"><h3>내 캐릭터의 지금 상태와 직전 상태를 기억합니다</h3><p>진행 중·완료 퀘스트, 알고 있는 기술, 장비 같은 22개 항목을 수집하고 항목마다 시각을 붙여 비교합니다.<br>
-기억은 내 PC 안에만 저장되고, 어떤 항목을 기억할지는 <b>설정 &gt; 기억</b> 탭에서 항목별로 고릅니다(6절).</p></div>
+기억은 내 PC 안에만 저장되고, 어떤 항목을 기억할지는 <b>설정 &gt; 기억</b> 탭에서 항목별로 고릅니다(7절).</p></div>
     <div class="card"><h3>상호작용하는 답</h3><p>답에 나온 퀘스트, NPC, 아이템, 주문, 장소는 링크입니다.<br>
 마우스를 올리면(hover) 툴팁이 뜨고, 누르면(click) 게임 지도에 표시되거나 길안내가 시작됩니다.<br>
 갓존슨 길안내, Questie 퀘스트 추적 같은 다른 애드온과 게임 자체 기능이 함께 반응합니다.</p></div>
@@ -90,12 +93,12 @@
 답 아래에는 신뢰도와 출처가 붙습니다.</p></div>
   </div>
   <h3 class="h">어떻게 동작하나요</h3>
-  <p class="sub" style="margin-top:0">질문은 내 PC 안의 로컬 서비스가 받고, 서비스가 내 PC의 Claude를 실행해 Anthropic 서버에서 답을 만들게 합니다.<br>
+  <p class="sub" style="margin-top:0">질문은 내 PC 안의 로컬 서비스가 받고, 서비스가 내가 고른 경로의 AI 프로그램(Claude, Codex, Antigravity 중 하나)을 내 PC에서 실행해 그 회사(Anthropic, OpenAI, Google)의 서버에서 답을 만들게 합니다.<br>
 답은 같은 길로 게임에 돌아옵니다.</p>
   <figure class="diagram" aria-label="와스크 동작 구조도">
   <svg viewBox="0 0 960 400" role="img" aria-labelledby="dgT dgD">
     <title id="dgT">와스크 동작 구조</title>
-    <desc id="dgD">게임 안의 와스크 애드온이 질문과 내 캐릭터의 상태를 내 PC의 와스크 로컬 서비스로 보낸다. 서비스는 내 PC 안의 와우 자료와 저장해 둔 내 상태를 조회한다. 답을 쓰는 Claude는 내 PC의 프로그램이 질문과 상태 일부를 Anthropic 서버로 보내 실행하고, 자세한 답에서는 모델이 필요할 때 인터넷 검색과 열람도 한다. 게임 API 호출은 설정에서 허용하고 게임 API 목록 파일(catalog.json)이 있을 때만 서비스가 애드온에 요청한다. 답은 같은 길로 게임에 돌아온다.</desc>
+    <desc id="dgD">게임 안의 와스크 애드온이 질문과 내 캐릭터의 상태를 내 PC의 와스크 로컬 서비스로 보낸다. 서비스는 내 PC 안의 와우 자료와 저장해 둔 내 상태를 조회한다. 답을 쓰는 AI는 내가 고른 경로(Claude, Codex, Antigravity 중 하나)의 프로그램을 내 PC에서 실행해 질문과 상태 일부를 그 회사(Anthropic, OpenAI, Google)의 서버로 보내 만들고, 자세한 답에서는 모델이 필요할 때 인터넷 검색과 열람도 한다. 게임 API 호출은 설정에서 허용하고 게임 API 목록 파일(catalog.json)이 있을 때만 서비스가 애드온에 요청한다. 답은 같은 길로 게임에 돌아온다.</desc>
     <defs>
       <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow"/></marker>
       <marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow-out"/></marker>
@@ -117,7 +120,7 @@
     <text x="489" y="206" class="d-sub" text-anchor="middle">질문 분류</text>
     <text x="489" y="228" class="d-sub" text-anchor="middle">자료·상태 조회</text>
     <text x="489" y="250" class="d-sub" text-anchor="middle">답 정리와 검증</text>
-    <text x="489" y="282" class="d-sub d-flag-in" text-anchor="middle">claude 프로그램 실행</text>
+    <text x="489" y="282" class="d-sub d-flag-in" text-anchor="middle">고른 AI 프로그램 실행</text>
 
     <rect x="724" y="40" width="228" height="152" rx="6" class="d-zone d-zone-in"/>
     <text x="736" y="58" class="d-cap">내 PC 안에 저장</text>
@@ -132,7 +135,7 @@
     <text x="736" y="222" class="d-cap d-cap-out">내 PC 밖으로 나감</text>
     <rect x="736" y="230" width="204" height="78" rx="4" class="d-box d-ai"/>
     <text x="838" y="252" class="d-title" text-anchor="middle">AI 모델</text>
-    <text x="838" y="274" class="d-sub" text-anchor="middle">Anthropic 서버가 답 작성</text>
+    <text x="838" y="274" class="d-sub" text-anchor="middle">고른 회사 서버가 답 작성</text>
     <text x="838" y="296" class="d-sub d-flag" text-anchor="middle">질문과 상태 일부 전송</text>
     <rect x="736" y="316" width="204" height="72" rx="4" class="d-box d-net"/>
     <text x="838" y="338" class="d-title" text-anchor="middle">인터넷 조회</text>
@@ -158,9 +161,9 @@
   </svg>
   <figcaption><b>1</b> 애드온이 질문과 내 캐릭터의 상태를 서비스에 보냅니다.<br>
 서비스는 상태 항목을 시각과 함께 내 PC에 저장해 둡니다. <b>2</b> 서비스가 내 PC 안의 퀘스트, NPC, 지도 같은 자료와 저장해 둔 내 상태를 조회합니다.<br>
-게임 API 호출은 설정에서 허용하고 게임 API 목록 파일(catalog.json)이 있을 때만 서비스가 애드온에 요청합니다. <b>3</b> 확인한 자료를 Claude가 읽고 추론해 답을 씁니다.<br>
-이때 질문과 상태 일부가 Anthropic 서버로 나가고, 자세한 답에서는 모델이 필요할 때 인터넷 검색과 열람도 하므로 검색어가 밖으로 나갑니다. <b>4</b> 서비스가 답을 검증해 게임으로 돌려주고, 애드온이 링크를 붙여 보여 줍니다.<br>
-개인용 로컬 앱이라 서버를 열지 않고, API 키 없이 Claude 구독 로그인만 씁니다.</figcaption>
+게임 API 호출은 설정에서 허용하고 게임 API 목록 파일(catalog.json)이 있을 때만 서비스가 애드온에 요청합니다. <b>3</b> 고른 경로의 AI(Claude, Codex, Antigravity 중 하나)가 확인한 자료를 읽고 추론해 답을 씁니다.<br>
+이때 질문과 상태 일부가 그 회사(Anthropic, OpenAI, Google)의 서버로 나가고, 자세한 답에서는 모델이 필요할 때 인터넷 검색과 열람도 하므로 검색어가 밖으로 나갑니다. <b>4</b> 서비스가 답을 검증해 게임으로 돌려주고, 애드온이 링크를 붙여 보여 줍니다.<br>
+개인용 로컬 앱이라 서버를 열지 않고, API 키 없이 구독 로그인만 씁니다.</figcaption>
   </figure>
 </section>
 
@@ -177,15 +180,11 @@ Windows 용입니다.</p>
 서비스 연결 상태는 게임 안 설정 &gt; 기본 탭에서 봅니다.<br>
 설치 폴더와 DB 파일의 경로에는 Windows 사용자 이름이 들어갈 수 있어 게임 안에 표시하지 않습니다.</p>
   <h3 class="h">1. 준비물</h3>
-  <p class="sub" style="margin-top:0">아래 도구가 이미 있으면 건너뜁니다.</p>
+  <p class="sub" style="margin-top:0">Windows, WoW Forever 클라이언트, 쓸 AI 구독 하나(Claude, ChatGPT(Codex), Google(Antigravity) 중 하나)가 필요합니다.<br>
+구독 로그인은 4단계에서 앱이 안내합니다. uv가 이미 있으면 건너뜁니다.</p>
   <div class="flow flow-cmd">
     <div class="step" id="step-uv"><div class="who">1.<br>
 준비물</div><h3>uv 설치 (Windows PowerShell)</h3><p>서비스를 설치하는 도구입니다. uv 공식 설치 문서의 명령입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv">powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv" aria-label="명령 복사: uv 설치 (Windows PowerShell)"></button></div></div>
-    <div class="step" id="step-claude"><div class="who">1.<br>
-준비물</div><h3>claude 설치</h3><p>와스크는 Claude Code 구독 로그인을 씁니다(API 키는 쓰지 않습니다).<br>
-PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-claude">irm https://claude.ai/install.ps1 | iex</code></pre><button type="button" class="cmd-copy" data-for="cmd-claude" aria-label="명령 복사: claude 설치"></button></div></div>
-    <div class="step" id="step-claude-login"><div class="who">1.<br>
-준비물</div><h3>claude 구독 로그인</h3><p>설치 뒤 새 PowerShell 에서 아래를 실행하고 브라우저 안내대로 로그인합니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-claude-login">claude</code></pre><button type="button" class="cmd-copy" data-for="cmd-claude-login" aria-label="명령 복사: claude 구독 로그인"></button></div></div>
   </div>
   <h3 class="h">2. 애드온</h3>
   <p class="sub" style="margin-top:0">CurseForge 에서 설치합니다.</p>
@@ -205,12 +204,16 @@ PowerShell 에서 실행합니다.</p>
 바탕화면과 시작 메뉴에 와스크 아이콘도 만들고, 끝에서 서비스를 한 번 시작합니다.<br>
 확인 질문(연결, 바로가기)에는 y 로 답합니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-wask-install">wask install</code></pre><button type="button" class="cmd-copy" data-for="cmd-wask-install" aria-label="명령 복사: 연결 만들기 (게임을 끈 상태)"></button></div></div>
   </div>
-  <h3 class="h">4. 실행</h3>
+  <h3 class="h">4. 실행과 로그인</h3>
   <p class="sub" style="margin-top:0">서비스는 설치가 끝날 때 한 번 시작됩니다.<br>
-평소에는 이 아이콘으로 켭니다.</p>
+평소에는 이 아이콘으로 켭니다.<br>
+모델 선택과 로그인은 3절에 자세히 있습니다.</p>
   <div class="flow flow-cmd">
     <div class="step" id="step-wask-run"><div class="who">4.<br>
-실행</div><h3>와스크 아이콘 실행</h3><p>바탕화면의 와스크 아이콘을 실행하면 트레이 아이콘이 생기고 대시보드 창이 한 번 열리며 서비스가 켜져 있습니다.<br>
+실행과 로그인</div><h3>실행과 모델 로그인</h3><p>바탕화면의 와스크 아이콘을 실행하면 트레이 아이콘이 생기고 대시보드 창이 열리며 서비스가 켜져 있습니다.<br>
+처음에는 모델 선택 화면이 먼저 보입니다.<br>
+쓸 경로(Claude, OpenAI Codex, Gemini Antigravity)를 고르고 브라우저에서 로그인한 뒤 게임에서 /wask 를 입력합니다.<br>
+Codex나 Antigravity를 고르면 해당 CLI(codex, agy)를 먼저 설치해 둡니다.<br>
 창을 닫은 뒤에는 트레이 메뉴의 열기로 다시 엽니다.<br>
 컴퓨터를 다시 켠 뒤에도 이 아이콘을 실행합니다.</p></div>
   </div>
@@ -231,7 +234,7 @@ PowerShell 에서 실행합니다.</p>
     <div class="step"><div class="who">게임 안에서</div><h3>애드온 활성화</h3><p>캐릭터 선택 화면 왼쪽 아래 <b>애드온</b> 버튼에서 와스크(Wow Ask)와 슬롯 애드온이 모두 켜져 있는지 확인합니다.<br>
 새 애드온 폴더가 생긴 뒤 첫 실행은 <code>/reload</code>가 아니라 <b>게임을 완전히 다시 시작</b>해야 인식됩니다.</p></div>
     <div class="step"><div class="who">게임 안에서</div><h3><code>/reload</code></h3><p>월드에 들어간 뒤 설정을 바꾼 경우에는 채팅창에 <code>/reload</code>를 입력해 화면을 다시 불러옵니다.<br>
-슬롯이 다 떨어졌을 때도 같은 방법으로 복구합니다(11절).</p></div>
+슬롯이 다 떨어졌을 때도 같은 방법으로 복구합니다(12절).</p></div>
     <div class="step"><div class="who">게임 안에서</div><h3>창 열기</h3><p>화면의 말풍선 모양 <b>W 아이콘 버튼</b>(아래 그림)을 왼쪽 클릭하거나 채팅창에 <code>/wask</code>를 입력합니다.<br>
 한 번 더 누르면 창이 닫힙니다.</p></div>
   </div>
@@ -255,8 +258,84 @@ PowerShell 에서 실행합니다.</p>
 아이콘을 누르면 경고 팝업이 뜨고, 팝업에서 확인할 때만 게임이 다시 불러와집니다.</p>
 </section>
 
+<section id="models">
+  <h2>3. 모델 고르기와 로그인</h2>
+  <p class="sub">와스크는 API 키 없이 AI 구독 로그인으로 답을 만듭니다.<br>
+Claude, OpenAI Codex(ChatGPT 구독), Gemini Antigravity(Google 계정) 세 경로 중에서 고르고, 질문마다 고른 경로 하나만 쓰입니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>경로</th><th>로그인하는 계정</th><th>먼저 준비할 것</th><th>질문이 가는 곳</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Claude</td><td>Claude 구독</td><td>따로 설치할 것이 없습니다.<br>
+PC에 Claude Code가 없으면 안내를 읽고 동의한 뒤 공식 배포 서버에서 받습니다.<br>
+직접 설치한 Claude Code가 있으면 그것을 먼저 씁니다.</td><td>Anthropic</td></tr>
+      <tr><td class="k">OpenAI Codex</td><td>ChatGPT 구독</td><td>Codex CLI(<code>codex</code>)를 먼저 설치해 PATH 에 둡니다.</td><td>OpenAI</td></tr>
+      <tr><td class="k">Gemini Antigravity</td><td>Google 계정</td><td>Antigravity CLI(<code>agy</code>)를 먼저 설치해 PATH 에 둡니다.</td><td>Google</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">로그인은 브라우저에서 하고 터미널 창을 열 필요가 없습니다.<br>
+로그인 정보(토큰)는 각 프로그램이 보관하고 와스크는 읽지 않습니다.</p>
+
+  <h3 class="h" id="model-select">대시보드에서 고르고 로그인하기</h3>
+  <p class="sub" style="margin-top:0">와스크 아이콘을 처음 실행하면 대시보드가 모델 선택 화면을 먼저 보여 줍니다.<br>
+나중에는 대시보드의 <b>모델 선택</b> 탭이나 트레이 아이콘 메뉴의 <b>모델 선택…</b>으로 같은 화면을 엽니다.</p>
+  <ol>
+    <li>쓸 구독 줄의 <b>로그인</b> 버튼을 누르고 브라우저에서 로그인합니다.<br>
+끝나면 화면이 자동으로 이어집니다.</li>
+    <li>Claude: PC에 Claude Code가 없으면 줄에 <b>공식 Claude Code 받기</b> 버튼이 나옵니다.<br>
+안내를 읽고 동의하면 받고, 끝나면 로그인합니다.</li>
+    <li>OpenAI Codex와 Gemini Antigravity: 해당 CLI(<code>codex</code>, <code>agy</code>)를 먼저 설치해 둡니다.<br>
+설치돼 있지 않으면 줄에 <b>설치 안내</b>가 나오고, 설치한 뒤 <b>연결 확인</b>을 누릅니다.<br>
+두 경로는 질문과 맥락이 그 회사로 전송된다는 <b>전송 안내</b>를 확인해야 고를 수 있습니다.</li>
+    <li>로그인이 끝난 경로의 라디오 버튼을 눌러 질문에 쓸 경로로 고릅니다.<br>
+한 번에 한 경로가 쓰이고, 선택은 다음 질문부터 적용됩니다.</li>
+  </ol>
+  <figure class="shot u" id="ph-prov">
+    <img src="img/dash-providers.png" loading="lazy" width="1280" height="885" alt="대시보드의 모델 선택 화면. 구독 경로 목록에 Claude 로컬 CLI, Gemini Antigravity, OpenAI Codex 세 줄이 있고 모두 로그인됨으로 표시된다. 줄마다 왼쪽에 라디오 버튼이 있고 Claude 줄이 선택된 사용 중 상태이며, 오른쪽에 지금 적용되는 모델과 연결 확인 버튼이 있다. 줄 아래의 구독 사용량 막대에는 사용 퍼센트와 리셋까지 남은 시간이 보인다.">
+    <figcaption><b>모델 선택 화면.</b> 구독 경로마다 로그인 상태와 구독 사용량 막대가 한 칸에 있습니다.<br>
+막대 옆에 <b>기준</b> 표시가 붙은 창의 사용률과 리셋까지 남은 시간이 나오고, 아래에는 창별로 쓴 비율과 남은 비율이 나옵니다.<br>
+왼쪽 라디오 버튼이 지금 질문에 쓰는 경로입니다.<br>
+줄의 <b>적용</b> 옆에는 지금 적용되는 모델이 읽기 전용으로 보입니다.</figcaption>
+  </figure>
+
+  <h3 class="h" id="model-popup">게임 안에서 구독 고르기</h3>
+  <p>입력줄 아래 사용량 줄(<code>제공자 / 모델 … [막대] NN%</code>)의 이름을 누르면 팝업이 열리고, 로그인이 확인된 구독 중에서 고를 수 있습니다.<br>
+구독마다 사용량(%)이 보이고, 선택은 다음 질문부터 적용됩니다.<br>
+게임 안에서는 구독만 고르고, 로그인과 전송 안내 확인은 대시보드에서 합니다.</p>
+  <div class="shots">
+  <figure class="shot u narrow" id="ph-27">
+    <img src="img/user/27-model-select-popup.png" loading="lazy" width="514" height="262" alt="채팅창의 사용량 줄을 눌러 연 구독·모델 선택 팝업. 구독 목록에 Claude 27%, Gemini 16%, Codex 2% 같은 구독별 사용량이 있고 Claude 줄이 선택돼 있다. 오른쪽에는 읽기 전용 모델 단계 표가 있고 맨 아래에 현재 선택(Claude / haiku / 기본 추론)이 보인다.">
+    <figcaption><b>구독 선택 팝업.</b> 사용량 줄의 이름을 누르면 열립니다.<br>
+구독마다 사용량(<code>27%</code>)이 보이고, 눌러서 고르면 다음 질문부터 그 구독이 쓰입니다.<br>
+게임 안에서는 구독만 고릅니다.</figcaption>
+  </figure>
+  <figure class="shot u narrow" id="ph-31">
+    <img src="img/user/31-model-switch.png" loading="lazy" width="517" height="256" alt="구독을 Codex로 바꾼 직후의 같은 팝업. Codex 줄이 선택돼 있고, 아래에 초록색으로 다음 질문부터 Codex / GPT-6-Luna 을(를) 씁니다라는 안내가 있으며 현재 선택이 Codex / GPT-6-Luna / 기본 추론으로 바뀌어 있다.">
+    <figcaption><b>구독을 바꾼 직후.</b> 고르면 <code>다음 질문부터 Codex / GPT-6-Luna 을(를) 씁니다</code> 안내가 뜨고 사용량 줄의 이름도 바뀝니다.</figcaption>
+  </figure>
+  </div>
+
+  <h3 class="h">사용량, 리셋, 한도</h3>
+  <p>사용량 줄의 막대는 기준이 되는 창(리셋이 가장 이른 창, 한도에 닿은 창이 있으면 그 창)의 사용률입니다. 70%를 넘으면 주의 색, 90%를 넘으면 위험 색이 됩니다.<br>
+막대에 마우스를 올리면 창별 사용률과 리셋까지 남은 시간이 보입니다.<br>
+구독 한도에 닿으면 막대 대신 한도 도달과 리셋까지 남은 시간이 나옵니다.<br>
+질문 중에 받은 값이라 다른 곳에서 쓴 양은 다음 질문 뒤에 반영되고, 사용량을 받지 못하는 구독은 <code>사용량 정보 없음</code>으로 보입니다.</p>
+  <figure class="shot u narrow" id="ph-30">
+    <img src="img/user/30-usage-tooltip.png" loading="lazy" width="465" height="216" alt="사용량 줄에 마우스를 올린 툴팁. 구독 사용량 제목 아래에 Claude / haiku / 기본 추론, 주간 27% 사용 73% 남음, 리셋까지 5일 15시간(12/15 12:00), 기준 표시, 이 속도면 리셋 전 소진 예상: 주간, 방금 값, 다른 곳에서 쓴 사용량은 반영되지 않을 수 있다는 안내가 보인다.">
+    <figcaption><b>사용량 툴팁.</b> 창별 사용·남음 비율과 리셋까지 남은 시간, 리셋 시각, 이 속도로 쓰면 리셋 전에 소진되는지(<code>이 속도면 리셋 전 소진 예상</code>)가 나옵니다.<br>
+<code>방금 값</code>은 마지막으로 받은 값이라는 표시입니다.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-29">
+    <img src="img/user/29-window-answer.png" loading="lazy" width="1402" height="1070" alt="구독을 Codex로 바꾼 뒤의 메인 창. 제목 줄 왼쪽 위에 원형 로고가 걸쳐 있고 100%, 설정, 투명 모드 버튼이 있다. 지금 위치에서 할 퀘스트 질문의 답이 퀘스트 링크와 함께 있고, 입력줄 아래 사용량 줄에는 Codex / GPT-6-Luna / 기본 추론과 2% 막대가 있다.">
+    <figcaption><b>고른 경로로 받은 답.</b> 사용량 줄이 <code>Codex / GPT-6-Luna / 기본 추론</code>이고 막대가 <code>2%</code>입니다.<br>
+경로를 바꿔도 퀘스트 링크가 붙은 답과 아래의 신뢰도·출처 줄은 같은 모양입니다.</figcaption>
+  </figure>
+  <p class="note">질문과 게임 맥락은 고른 경로의 회사(Anthropic, OpenAI, Google 중 하나)로 전송됩니다.<br>
+한 질문은 한 경로로만 나가고, 보내는 내용은 경로와 상관없이 같습니다.<br>
+무엇이 나가고 어떻게 줄이는지는 <a href="#privacy">10절</a>과 <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a>에 있습니다.</p>
+</section>
+
 <section id="first">
-  <h2>3. 첫 질문</h2>
+  <h2>4. 첫 질문</h2>
   <p class="sub">창 아래에 추천 질문 버튼 4개가 있습니다.<br>
 처음에는 이 버튼부터 눌러 보는 것을 권합니다.</p>
   <div class="tw"><table>
@@ -269,17 +348,17 @@ PowerShell 에서 실행합니다.</p>
     </tbody>
   </table></div>
   <p class="note">직접 입력하려면 아래 입력칸에 200자까지 쓰고 <b>전송</b>을 누릅니다.<br>
-내 레벨, 위치, 퀘스트는 질문과 함께 항상 보내므로 더 맞는 답이 옵니다(9절).<br>
+내 레벨, 위치, 퀘스트는 질문과 함께 항상 보내므로 더 맞는 답이 옵니다(10절).<br>
 답을 기다리는 동안은 <code>생각하는 중</code> 말풍선에 지금 하는 일(예: 질문 분석, 로컬 DB 조회, 저장된 내 정보 확인)이 단계별로 보입니다.<br>
 도구가 확인한 사실이 먼저 한 줄씩 나타날 수 있습니다.<br>
 기다리기 싫으면 <b>취소</b>를 누릅니다.</p>
   <figure class="shot u" id="ph-02">
-    <img src="img/user/02-window-first.png" loading="lazy" width="1646" height="1186" alt="와스크 창을 처음 연 화면. 제목 줄에 크기, 설정, 투명 모드 버튼이 있고, 왼쪽에 새 채팅 목록이, 아래에 추천 질문 버튼 4개와 퀘스트 버튼이 붙은 입력칸, 전송 버튼, 슬롯 남음 255/256이 보인다.">
-    <figcaption><b>첫 화면.</b> 제목 줄에 <b>크기</b>, <b>설정</b>, <b>투명 모드</b> 버튼이 있고, 왼쪽 대화 목록 아래에 <code>최근 사용 순 1/15</code>가 보입니다.<br>
-아래에는 추천 질문 버튼 4개, 200자 입력칸, <b>전송</b>, 남은 슬롯(<code>슬롯 남음 255/256</code>)이 있습니다.<br>
+    <img src="img/user/32-window-first.png" loading="lazy" width="1421" height="1077" alt="와스크 창을 처음 연 화면. 제목 줄 왼쪽 위에 원형 로고가 걸쳐 있고 100%, 설정, 투명 모드 버튼이 있다. 한 줄 요약 아래 왼쪽에 새 채팅 목록이, 가운데에 빈 대화 영역이, 아래에 추천 질문 버튼 4개와 퀘스트 버튼이 붙은 입력칸, 전송 버튼, 사용량 줄(Claude / haiku / 기본 추론, 27%), 슬롯 남음 222/256이 보인다.">
+    <figcaption><b>첫 화면.</b> 제목 줄에 <b>크기</b>(<code>100%</code>), <b>설정</b>, <b>투명 모드</b> 버튼이 있고, 왼쪽 대화 목록 아래에 <code>최근 사용 순 1/15</code>가 보입니다.<br>
+아래에는 추천 질문 버튼 4개, 200자 입력칸, <b>전송</b>, <b>사용량 줄</b>(쓰는 구독과 사용률, 3절), 남은 슬롯(<code>슬롯 남음 222/256</code>)이 있습니다.<br>
 입력칸 왼쪽의 <b>퀘스트</b> 버튼은 내 퀘스트 이름을 질문에 넣을 때 씁니다(바로 아래).<br>
 위쪽 한 줄은 종족, 직업, 레벨, 진영, 위치 요약입니다.<br>
-위치·상태 정보는 질문과 함께 항상 보내며 끄는 옵션이 없습니다(9절).</figcaption>
+위치·상태 정보는 질문과 함께 항상 보내며 끄는 옵션이 없습니다(10절).</figcaption>
   </figure>
   <figure class="shot u" id="ph-03">
     <img src="img/user/03-progress-a.png" loading="lazy" width="1130" height="189" alt="질문을 분석하는 중 2초라고 표시된 생각하는 중 말풍선과 취소 링크.">
@@ -343,7 +422,7 @@ PowerShell 에서 실행합니다.</p>
 </section>
 
 <section id="read">
-  <h2>4. 답 읽는 법</h2>
+  <h2>5. 답 읽는 법</h2>
   <div class="grid g2">
     <div class="card">
       <h3>말풍선 아래 한 줄</h3>
@@ -431,7 +510,7 @@ PowerShell 에서 실행합니다.</p>
 </section>
 
 <section id="cases">
-  <h2>5. 이럴 때 이렇게</h2>
+  <h2>6. 이럴 때 이렇게</h2>
   <p class="sub">아래는 잘 맞는 질문과 그때 알아 둘 점입니다.</p>
 
   <h3 class="h">퀘스트 진행 <span class="badge b-ok">사용 가능</span></h3>
@@ -584,7 +663,7 @@ PowerShell 에서 실행합니다.</p>
 </section>
 
 <section id="window">
-  <h2>6. 창 사용</h2>
+  <h2>7. 창 사용</h2>
   <div class="tw"><table>
     <thead><tr><th>하고 싶은 일</th><th>방법</th></tr></thead>
     <tbody>
@@ -618,6 +697,22 @@ PowerShell 에서 실행합니다.</p>
 제목 줄은 그대로라서 끌어서 창을 옮길 수 있습니다.</figcaption>
   </figure>
 
+  <h3 class="h" id="notify">창을 닫아도 답을 놓치지 않기</h3>
+  <p>와스크 창을 닫아 둔 채 질문해도 답이 끝나면 알려 줍니다.<br>
+아래 세 가지는 설정 &gt; 알림 탭에서 켜고 끄며, 기본은 모두 켜짐입니다.</p>
+  <ul>
+    <li><b>답변 팝업</b>: 창이 닫혀 있는 동안 끝난 답이 작은 팝업으로 뜹니다.<br>
+끌어서 옮기고, 오른쪽 아래 손잡이로 크기를, 제목 줄의 퍼센트 버튼으로 배율을 바꾸고, 투명 모드로 클릭을 뒤로 통과시킬 수 있습니다.<br>
+색은 창 색(테마)을 따르고, 와스크 창을 열면 팝업은 닫힙니다.</li>
+    <li><b>완료 알림음</b>: 답이 끝나면 소리가 한 번 납니다.<br>
+설정에서 미리 들어 볼 수 있고, 게임 소리가 꺼져 있으면 설정에 안내가 뜹니다.</li>
+    <li><b>실행 아이콘 배지</b>: 아직 보지 못한 새 답의 수가 실행 아이콘 모서리에 <code>+n</code>으로 붙고, 답을 보면 사라집니다.</li>
+  </ul>
+  <figure class="shot u" id="ph-28">
+    <img src="img/user/28-answer-popup.png" loading="lazy" width="1004" height="866" alt="와스크 창이 닫힌 상태에서 뜬 답변 팝업. 제목 줄에 100%와 투명 모드 버튼, 닫기 버튼이 있고 경험치, 진행 중 퀘스트, 이동, 주문으로 나뉜 답이 있으며 아래에 신뢰도와 출처 줄이 있다. 왼쪽 위의 실행 아이콘 모서리에 +1 배지가 붙어 있다.">
+    <figcaption><b>답변 팝업과 배지.</b> 창을 닫아 둔 동안 끝난 답이 팝업으로 뜨고, 실행 아이콘에 보지 못한 답의 수(<code>+n</code>)가 붙습니다.</figcaption>
+  </figure>
+
   <h3 class="h">설정 &gt; 기억 탭의 설정</h3>
   <div class="tw"><table>
     <thead><tr><th>설정</th><th>기본</th><th>의미</th></tr></thead>
@@ -630,7 +725,7 @@ PowerShell 에서 실행합니다.</p>
 서비스가 쓰는 게임 API 목록은 와스크에 포함되어 있습니다(저장소의 <code>datapack/api/catalog.json</code>).<br>
 목록을 새로 만드는 것은 선택이고, <code>tools/wowf_ask</code> 폴더에서 <code>python -X utf8 -m wask.api_catalog build</code>로 합니다.<br>
 이 명령은 <code>gh</code> 로그인이 필요하고 GitHub의 Blizzard UI 소스(Gethe/wow-ui-source)에서 문서를 받습니다.</td></tr>
-      <tr><td class="k">상태 카테고리</td><td>22개 모두 켜짐(항목별로 끌 수 있음)</td><td>어떤 정보를 서비스에 보낼지 항목별로 고릅니다(9절).</td></tr>
+      <tr><td class="k">상태 카테고리</td><td>22개 모두 켜짐(항목별로 끌 수 있음)</td><td>어떤 정보를 서비스에 보낼지 항목별로 고릅니다(10절).</td></tr>
       <tr><td class="k">지금 모두 보내기</td><td>-</td><td>켜진 항목의 현재 값을 한 번에 보냅니다.<br>
 전투 중에는 눌러지지 않습니다.</td></tr>
     </tbody>
@@ -647,16 +742,17 @@ PowerShell 에서 실행합니다.</p>
   <div class="tw"><table>
     <thead><tr><th>탭</th><th>하는 일</th><th>자세한 설명</th></tr></thead>
     <tbody>
-      <tr><td class="k">기본</td><td>창 색(테마)과 글꼴을 고릅니다.<br>
+      <tr><td class="k">기본</td><td>창 색(테마), 글꼴, 화면 언어를 고릅니다.<br>
 색은 자동, 얼라 공통, 내 진영의 종족별 색 중에서 고르고, 반대 진영의 색은 고를 수 없습니다.<br>
 글꼴은 게임 공통 글꼴과 와스크 글꼴(Wanted Sans, 대시보드와 같음) 중에서 고릅니다.<br>
+언어는 자동(와우 클라이언트 언어를 따름), 한국어, English 중에서 고르고, 바꾼 언어는 화면을 다시 불러온 뒤 적용됩니다.<br>
 아래쪽 서비스 연결에는 연결 상태(연결됨, 연결 안 됨, 확인 중)가 보입니다.<br>
-<code>설치 방법</code> 버튼을 누르면 이 페이지 주소가 읽기 전용 입력칸에 선택된 채 나타나고, Ctrl+C로 복사합니다.</td><td>8절의 <code>/wask 테마</code>, <code>/wask 글꼴</code>, 설치는 2절</td></tr>
+<code>설치 방법</code> 버튼을 누르면 이 페이지 주소가 읽기 전용 입력칸에 선택된 채 나타나고, Ctrl+C로 복사합니다.</td><td>9절의 <code>/wask 테마</code>, <code>/wask 글꼴</code>, <code>/wask lang</code>, 설치는 2절</td></tr>
       <tr><td class="k">페르소나</td><td>와스크가 나를 부를 호칭(12자까지)과 답변 말투(40자까지)를 정합니다.<br>
 지시가 아니라 취향이고, 대시보드와 같은 값을 씁니다.<br>
-저장하면 이후 질문에 함께 가므로 Claude로 전달됩니다(9절).<br>
-샘플 버튼을 누르면 입력칸만 채워지고 저장은 하지 않습니다.</td><td>9절(보내는 내용)</td></tr>
-      <tr><td class="k">연동</td><td>갓존슨, Questie, Leatrix Maps와 함께 쓸지 켜고 끄고, 각 애드온이 감지됐는지 한 줄로 보여 줍니다.</td><td>7절</td></tr>
+저장하면 이후 질문에 함께 가므로 고른 경로의 제공자로 전달됩니다(10절).<br>
+샘플 버튼을 누르면 입력칸만 채워지고 저장은 하지 않습니다.</td><td>10절(보내는 내용)</td></tr>
+      <tr><td class="k">연동</td><td>갓존슨, Questie, Leatrix Maps와 함께 쓸지 켜고 끄고, 각 애드온이 감지됐는지 한 줄로 보여 줍니다.</td><td>8절</td></tr>
       <tr><td class="k">알림</td><td>답변이 끝났을 때 알림음을 낼지, 와스크 창을 닫아 둔 채 질문했을 때 답변만 보이는 작은 팝업을 띄울지, 보지 못한 새 답변 개수를 실행 아이콘 위에 +숫자로 보일지 켜고 끕니다.<br>
 알림음은 미리 들어 볼 수 있고, 게임 소리가 꺼져 있으면 한 줄로 알려 줍니다.<br>
 팝업의 투명 모드는 팝업 제목 줄 버튼으로 켭니다.<br>
@@ -665,9 +761,9 @@ PowerShell 에서 실행합니다.</p>
       <tr><td class="k">기억</td><td>게임에서 읽어 서비스에 보낼 상태 22개 항목을 켜고 끄고, 대화 기억, 대화 구분 전송, 게임 API 호출 허용을 정합니다.</td><td>이 절의 위쪽 표와 그림</td></tr>
       <tr><td class="k">라이선스</td><td>와스크가 쓰는 데이터, 글꼴, 코드의 이름, 라이선스, 조건을 목록으로 읽습니다.<br>
 한 번에 4개씩 보이고 마우스 휠이나 이전, 다음 버튼으로 넘깁니다.<br>
-출처는 읽기 전용 입력칸이라 눌러서 복사합니다.</td><td>13절</td></tr>
+출처는 읽기 전용 입력칸이라 눌러서 복사합니다.</td><td>14절</td></tr>
       <tr><td class="k">정보</td><td>이름, 버전, 개발자(이메일), GitHub와 CurseForge 주소를 읽기 전용 입력칸에서 복사하고, 데이터 안내를 읽습니다.<br>
-게임 안에서는 링크를 열 수 없어 복사해서 브라우저에 붙입니다.</td><td>9절</td></tr>
+게임 안에서는 링크를 열 수 없어 복사해서 브라우저에 붙입니다.</td><td>10절</td></tr>
     </tbody>
   </table></div>
   <figure class="shot u" id="ph-set1">
@@ -676,10 +772,14 @@ PowerShell 에서 실행합니다.</p>
 위쪽은 테마 / 종족 색, 아래쪽은 글꼴입니다.<br>
 지금 고른 값은 <code>지금: …</code> 줄에 적힙니다.</figcaption>
   </figure>
+  <figure class="shot u narrow" id="ph-33">
+    <img src="img/user/33-settings-notify.png" loading="lazy" width="722" height="533" alt="설정 창의 알림 탭. 탭 줄에 기본, 페르소나, 연동, 알림, 기억, 라이선스, 정보가 있고 알림이 선택돼 있다. 답변 완료 알림음(미리 듣기 버튼), 창을 닫았을 때 답변 팝업 표시(크기·배율 기본으로 버튼), 실행 아이콘에 새 답변 개수 표시 세 항목이 모두 체크돼 있다.">
+    <figcaption><b>설정 &gt; 알림 탭.</b> 알림음, 답변 팝업, 실행 아이콘 배지를 켜고 끕니다.</figcaption>
+  </figure>
 </section>
 
 <section id="nav">
-  <h2>7. 길안내 연동</h2>
+  <h2>8. 길안내 연동</h2>
   <p class="sub">NPC나 지도 지점 링크를 누르면 와스크가 먼저 게임 기본 웨이포인트를 찍습니다.<br>
 길안내 애드온이 있으면 그쪽에도 같은 목적지를 넘깁니다.</p>
   <div class="tw"><table>
@@ -711,7 +811,7 @@ PowerShell 에서 실행합니다.</p>
 </section>
 
 <section id="cmd">
-  <h2>8. 명령어</h2>
+  <h2>9. 명령어</h2>
   <p class="sub">채팅창에 입력합니다.<br>
 아래는 코드에서 확인한 명령만 적었습니다.</p>
   <div class="tw"><table>
@@ -738,6 +838,11 @@ PowerShell 에서 실행합니다.</p>
 같은 뜻의 이름: <code>종족색</code></td></tr>
       <tr><td class="k"><code>/wask font</code> · <code>글꼴</code></td><td>글꼴을 고릅니다.<br>
 <code>game</code>(게임 공통 글꼴, 기본) 또는 <code>wask</code>(와스크 글꼴)</td></tr>
+      <tr><td class="k"><code>/wask lang</code> · <code>언어</code></td><td>화면 언어를 고릅니다.<br>
+<code>auto</code>(와우 클라이언트 언어를 따름), <code>ko</code>, <code>en</code>.<br>
+값 없이 쓰면 현재 상태를 보여 줍니다.<br>
+바뀐 언어는 <code>/reload</code> 뒤에 적용됩니다.<br>
+같은 뜻의 이름: <code>language</code>, <code>언어</code></td></tr>
       <tr><td class="k"><code>/wask scale</code> · <code>크기</code></td><td>창 크기 단계를 고릅니다.<br>
 <code>소</code>, <code>중</code>, <code>대</code>, <code>다음</code></td></tr>
     </tbody>
@@ -747,21 +852,23 @@ PowerShell 에서 실행합니다.</p>
 </section>
 
 <section id="privacy">
-  <h2>9. 개인정보와 수집 범위</h2>
+  <h2>10. 개인정보와 수집 범위</h2>
   <p class="sub">질문과 함께 가는 메타는 창의 전송 미리보기에 그대로 보입니다.<br>
 모델이 답을 만들 때 도구로 읽는 저장 상태와 조회 결과는 미리보기에 없지만, 설정 &gt; 기억 탭에서 항목별로 끌 수 있습니다.</p>
   <div class="decide callout-sec"><b>저장은 내 PC 안에서 이뤄집니다.</b><br>
 와스크는 개발자가 운영하는 서버를 두지 않고, 개발자나 분석·광고용 서버로 데이터를 보내지 않습니다(계정, 텔레메트리, 분석 없음).<br>
-질문을 처리하려고 내 PC의 Claude(구독 로그인)가 질문과 캐릭터 정보 일부를 Anthropic으로 보내고, 웹 조회 때 검색어가 외부로 나갑니다.<br>
-그 밖에 대시보드 아이콘과 이름 확인 요청, 로컬 DB와 게임 API 목록을 만들 때의 요청이 있고, 코드 검색으로 확인한 외부 통신 목적지는 아래 표에 모두 적었습니다.<br>
+질문을 처리하려고 모델 선택 화면에서 고른 경로의 프로그램(내 PC의 <code>claude</code>, <code>codex</code>, <code>agy</code> 중 하나)이 내 로그인으로 질문과 캐릭터 정보 일부를 그 제공자(Anthropic, OpenAI, Google)로 보내고, 웹 조회 때 검색어가 외부로 나갑니다.<br>
+그 밖에 대시보드 아이콘과 이름 확인 요청, 공식 Claude Code 받기, 로컬 DB와 게임 API 목록을 만들 때의 요청이 있고, 코드 검색으로 확인한 외부 통신 목적지는 아래 표에 모두 적었습니다.<br>
 캐릭터 상태와 기억은 내 PC에만 저장됩니다.</div>
   <div class="tw"><table>
     <thead><tr><th>어디로</th><th>무엇이 나가나</th><th>언제</th><th>줄이는 방법</th></tr></thead>
     <tbody>
-      <tr><td class="k">Anthropic (Claude)</td><td>질문(200자), 설정했다면 호칭과 말투, 종족, 진영, 직업, 레벨, 위치와 상태 메타(지역, 좌표, 진행 중 퀘스트, 평균 템 레벨, 착용 아이템 번호 등), 대화 기억을 켠 경우 이전 4턴(질문 200자, 답 400자까지 잘라 보관한 글)과 그보다 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 앞선 대화에 나온 지역, 지도 지점, 퀘스트, NPC, 아이템, 기술 이름의 목록(종류당 최대 3개, 합쳐 300자까지), 앞서 답하지 못한 질문 최대 2개(합쳐 150자까지), 모델이 도구로 읽은 저장 상태와 조회 결과</td><td>질문마다.<br>
-내 PC의 <code>claude</code>가 구독 로그인으로 보냅니다.</td><td>설정 &gt; 기억 탭에서 항목 끄기와 대화 기억 끄기, 서비스 옵션 <code>--no-profiles</code>, <code>--thread-memory off</code>.<br>
+      <tr><td class="k">AI 제공자(고른 경로 하나): Anthropic(<code>claude</code>), OpenAI(<code>codex</code>), Google(<code>agy</code>)</td><td>질문(200자), 설정했다면 호칭과 말투, 종족, 진영, 직업, 레벨, 위치와 상태 메타(지역, 좌표, 진행 중 퀘스트, 평균 템 레벨, 착용 아이템 번호 등), 대화 기억을 켠 경우 이전 4턴(질문 200자, 답 400자까지 잘라 보관한 글)과 그보다 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 앞선 대화에 나온 지역, 지도 지점, 퀘스트, NPC, 아이템, 기술 이름의 목록(종류당 최대 3개, 합쳐 300자까지), 앞서 답하지 못한 질문 최대 2개(합쳐 150자까지), 모델이 도구로 읽은 저장 상태와 조회 결과</td><td>질문마다.<br>
+고른 경로의 프로그램(<code>claude</code>, <code>codex</code>, <code>agy</code> 중 하나)이 내 구독 로그인으로 보냅니다.<br>
+한 질문은 한 제공자로만 갑니다.</td><td>설정 &gt; 기억 탭에서 항목 끄기와 대화 기억 끄기, 서비스 옵션 <code>--no-profiles</code>, <code>--thread-memory off</code>.<br>
 위치·상태 메타는 끌 수 없습니다.</td></tr>
       <tr><td class="k">웹 검색과 페이지 열람</td><td>모델이 정한 검색어와 URL(프롬프트는 영어 엔티티 이름으로 검색하게 하지만 질문 내용이 섞일 수 있음)</td><td>자세한 답을 만들 때</td><td>끄는 옵션이 없습니다.</td></tr>
+      <tr><td class="k">downloads.claude.ai</td><td>공식 Claude Code 실행 파일을 받는 요청 한 건(주소는 버전과 플랫폼뿐이고 내 데이터와 계정 정보는 나가지 않음)</td><td>모델 선택 화면에서 <b>공식 Claude Code 받기</b>를 누르고 동의했을 때만(자동으로 받지 않음)</td><td>누르지 않거나 Claude Code를 직접 설치하면 없습니다(직접 설치한 것을 먼저 씁니다).</td></tr>
       <tr><td class="k">azeroth.wiki</td><td>엔티티 이름(답의 이름 표기를 확인할 때, 질문 문장은 아님), 모델의 도구 호출 인자, 대시보드 아이콘 경로</td><td>로컬 DB에 없을 때, 아이콘을 열 때</td><td><code>--no-wowdb</code>(이름 확인만)</td></tr>
       <tr><td class="k">wowf.io</td><td>허용된 경로 조회(쿼리 없음, 질문당 2회 이하)</td><td>자세한 답에서 모델이 부를 때</td><td>전용 옵션이 없습니다.</td></tr>
       <tr><td class="k">wago.tools</td><td>대시보드 아이콘의 파일 번호</td><td>대시보드가 아이콘을 열 때</td><td><code>--no-icon-fetch</code></td></tr>
@@ -770,8 +877,8 @@ PowerShell 에서 실행합니다.</p>
     </tbody>
   </table></div>
   <p class="note">모든 요청은 내 PC의 IP 주소가 상대 서버에 보입니다.<br>
-Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 와스크는 이를 확인하지 못했습니다.<br>
-<code>claude</code> 프로그램 자체의 통신(로그인, 업데이트, 텔레메트리)은 와스크 코드 밖이라 확인하지 못했습니다 <span class="tag t-unk">미검증</span>.<br>
+고른 제공자(Anthropic, OpenAI, Google)에서의 보관과 학습 정책은 각 제공자의 약관을 따르며 와스크는 이를 확인하지 못했습니다.<br>
+<code>claude</code>, <code>codex</code>, <code>agy</code> 프로그램 자체의 통신(로그인, 업데이트, 텔레메트리)은 와스크 코드 밖이라 확인하지 못했습니다 <span class="tag t-unk">미검증</span>.<br>
 와스크 쪽에는 업데이트 확인, 오류 보고, 사용 통계를 보내는 코드가 없습니다(코드 검색으로 확인).<br>
 이 안내 페이지는 분석 스크립트와 외부 요청이 없고, 언어와 테마 선택은 이 브라우저(localStorage)에만 저장되며 서버로 보내지 않습니다.<br>
 대시보드(<code>127.0.0.1</code>의 로컬 포트)는 이 PC에서만 열리고 외부 글꼴과 스크립트를 쓰지 않습니다.<br>
@@ -785,7 +892,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
     <div class="card">
       <h3>외부로 나갈 수 있는 것</h3>
       <p>질문, 설정했다면 호칭과 말투, 종족, 진영, 직업, 레벨, 지역과 좌표, 진행 중 퀘스트, 평균 템 레벨과 착용 아이템 번호, 대화 기억을 켠 경우 이전 4턴(질문 200자, 답 400자까지 잘라 보관한 글)과 그보다 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 앞선 대화에 나온 지역, 지도 지점, 퀘스트, NPC, 아이템, 기술 이름의 목록(종류당 최대 3개, 합쳐 300자까지), 앞서 답하지 못한 질문 최대 2개(합쳐 150자까지), 모델이 도구로 읽은 저장 상태입니다.<br>
-이 내용은 답을 만드는 Claude로 전달됩니다.<br>
+이 내용은 답을 만드는 고른 경로의 제공자(Anthropic, OpenAI, Google 중 하나)로 전달됩니다.<br>
 위치·상태 정보는 끄는 옵션 없이 항상 보냅니다.<br>
 서비스가 직접 보내는 요청(이름 확인, 아이콘)에는 질문 문장이 들어 있지 않습니다.</p>
     </div>
@@ -802,23 +909,24 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
     </tbody>
   </table></div>
   <p class="note">22개 모두 <b>설정 &gt; 기억 탭</b>에서 항목별로 끌 수 있고, 끈 항목은 보내지 않습니다.<br>
-이 값은 이 PC의 서비스에만 저장되고, 모델이 도구로 읽을 때만 답변 생성을 위해 Claude로 전달됩니다.<br>
+이 값은 이 PC의 서비스에만 저장되고, 모델이 도구로 읽을 때만 답변 생성을 위해 고른 경로의 제공자로 전달됩니다.<br>
 저장된 상태는 180일, 대화는 30일 뒤 지워집니다.<br>
 저장된 내 정보를 직접 지우는 명령은 서비스 쪽에 있습니다(<code>--forget</code>).</p>
 </section>
 
 <section id="limits">
-  <h2>10. 틀린 답과 한계</h2>
+  <h2>11. 틀린 답과 한계</h2>
   <div class="decide">
     <b>먼저 확인하세요.</b><br>
 신뢰도가 <b>낮음</b>이거나 말풍선에 "근거가 약합니다"가 보이면 확인되지 않은 부분이 있다는 뜻입니다.<br>
 그대로 믿지 말고 게임에서 직접 확인해 주세요.
   </div>
   <ol class="q" style="margin-top:14px">
-    <li><b>영어는 아직 지원하지 않습니다.</b><br>
-애드온 화면과 서비스의 답은 한국어입니다.<br>
-영문 클라이언트·영문 화면·영문 답변은 준비 중입니다(한국어 이름이 없는 항목은 영어 이름이 그대로 나옵니다).<br>
-영문 페이지는 한국어 가이드와 같은 내용의 영문판이며, 애드온과 서비스 자체의 영문 지원은 준비 중입니다.</li>
+    <li><b>답변과 대시보드는 한국어입니다.</b><br>
+애드온 화면은 한국어와 영어를 지원하지만, 서비스의 답과 대시보드 화면은 한국어입니다.<br>
+영문 답변과 영문 대시보드는 준비 중입니다(한국어 이름이 없는 항목은 영어 이름이 그대로 나옵니다).<br>
+영문 클라이언트에서 답의 한글이 깨져 보이면 설정 &gt; 기본 탭의 글꼴에서 와스크 글꼴을 고릅니다.<br>
+영문 페이지는 한국어 가이드와 같은 내용의 영문판입니다.</li>
     <li><b>가격과 경매장 시세</b>는 답하지 못합니다.<br>
 자료에 시세가 없습니다.<br>
 경매장에서 사는 방법이 궁금하면 직접 검색하세요.</li>
@@ -830,7 +938,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
 새로 열린 퀘스트 연장 단계는 아직 자료에 없을 수 있습니다.</li>
     <li><b>한국어 이름</b>이 비어 있는 NPC(약 31%, 15,837개 중 4,872개), 오브젝트(약 54%, 12,125개 중 6,575개)가 있어 영어 이름으로 나올 수 있습니다.<br>
 이 PC의 로컬 DB에서 센 값입니다 <span class="tag t-obs">관찰</span>.</li>
-    <li><b>평판</b>: 표기 일부를 다듬는 중입니다(5절).</li>
+    <li><b>평판</b>: 표기 일부를 다듬는 중입니다(6절).</li>
     <li><b>돌아다니는 NPC</b>: 경로 자료가 없는 NPC는 이동을 설명하지 못하고, 경로가 있어도 방향이나 도는 시간은 모릅니다.</li>
     <li>숫자 좌표는 본문에 쓰지 않고 링크에 맡깁니다.<br>
 링크가 없으면 지도 지점 링크를 요청하세요.</li>
@@ -840,13 +948,13 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
 </section>
 
 <section id="faq">
-  <h2>11. 자주 묻는 질문</h2>
+  <h2>12. 자주 묻는 질문</h2>
   <div class="grid g2">
     <div class="card"><h3>질문을 보냈는데 답이 안 와요</h3><p>먼저 와스크 서비스가 PC에서 켜져 있는지 봅니다.<br>
 트레이 아이콘 메뉴의 상태 줄이 <code>서비스 실행 중</code>이면 켜져 있는 것입니다.<br>
 트레이 아이콘이 없거나 <code>서비스 중지됨</code>이면 바탕화면의 <code>와스크</code> 아이콘을 실행합니다.<br>
 이미 보낸 질문은 다시 보내 주세요.<br>
-켜져 있는데도 안 오면 <code>/wask status</code>로 남은 슬롯을 확인합니다.</p></div>
+켜져 있는데도 안 오면 <code>/wask status</code>로 남은 슬롯을 확인하고, 모델 로그인이 풀렸는지 대시보드의 모델 선택 화면에서 확인합니다.</p></div>
     <div class="card"><h3>"슬롯이 소진되었습니다"가 떠요</h3><p>답을 받는 통로(슬롯)가 다 찼다는 뜻입니다.<br>
 창에 나타난 <b>새로고침 아이콘</b>(마우스를 올리면 채팅 슬롯 소진: 클릭하면 게임을 리로드합니다 (남음 n/256))을 누르거나 <code>/reload</code>를 입력하세요.<br>
 버튼을 누르면 "이 기능은 게임을 리로드합니다" 경고 팝업이 뜨고, 팝업에서 리로드를 확인할 때만 화면이 다시 불러와집니다.<br>
@@ -863,7 +971,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
 그 밖의 파일이 바뀐 것은 이 판단에 들어가지 않습니다.</p></div>
     <div class="card"><h3>서버를 따로 열어야 하나요</h3><p>아니요.<br>
 내 PC에서만 돌아가는 개인용 앱이고, 다른 사람이 쓰는 서버는 제공하지 않습니다.<br>
-API 키도 필요 없고 구독 로그인만 씁니다.</p></div>
+API 키도 필요 없고 구독 로그인(Claude, OpenAI Codex, Gemini Antigravity 중 하나)만 씁니다.</p></div>
     <div class="card"><h3>답이 틀렸어요</h3><p>출처 줄과 신뢰도를 보고, 낮으면 확인하세요.<br>
 같은 질문에 틀린 답이 반복되면 질문 번호(답에 붙는 <code>A3FvFc-5</code> 같은 ID)를 알려 주면 개발자가 같은 질의를 찾아볼 수 있습니다.</p></div>
   </div>
@@ -877,7 +985,7 @@ API 키도 필요 없고 구독 로그인만 씁니다.</p></div>
 </section>
 
 <section id="words">
-  <h2>12. 용어</h2>
+  <h2>13. 용어</h2>
   <div class="tw"><table>
     <thead><tr><th>용어</th><th>뜻</th></tr></thead>
     <tbody>
@@ -900,7 +1008,7 @@ API 키도 필요 없고 구독 로그인만 씁니다.</p></div>
 </section>
 
 <section id="license">
-  <h2>13. 라이선스와 데이터 출처</h2>
+  <h2>14. 라이선스와 데이터 출처</h2>
   <p class="sub">와스크의 답은 아래 출처의 데이터와 게임에서 읽은 값을 바탕으로 합니다.<br>
 와스크 코드는 GPL-3.0입니다.<br>
 원천 데이터의 원본 파일은 저장소에 올리지 않습니다(예외는 Leatrix에서 추출한 값 한 묶음).<br>
@@ -916,7 +1024,7 @@ API 키도 필요 없고 구독 로그인만 씁니다.</p></div>
       <tr><td class="k">버전</td><td>0.0.4 (애드온 TOC <code>## Version</code>)</td></tr>
       <tr><td class="k">라이선스</td><td>코드는 GPL-3.0입니다. <a href="https://github.com/whyjp/wow-ask/blob/main/LICENSE" rel="noopener">LICENSE</a> · 제3자 고지 <a href="https://github.com/whyjp/wow-ask/blob/main/NOTICE.md" rel="noopener">NOTICE.md</a> · Copyright (C) 2026 whyjp</td></tr>
       <tr><td class="k">성격</td><td>비공식 개인 실험 프로젝트이고 Blizzard Entertainment와 관련이 없습니다.<br>
-개인용 로컬 앱이라 서버를 제공하지 않고, 답을 만들려면 Claude Code 구독 로그인이 필요합니다.</td></tr>
+개인용 로컬 앱이라 서버를 제공하지 않고, 답을 만들려면 Claude, OpenAI Codex, Gemini Antigravity 중 하나의 구독 로그인이 필요합니다.</td></tr>
     </tbody>
   </table></div>
   <h3 class="h">주요 출처 네 곳</h3>
@@ -955,7 +1063,7 @@ CurseForge 표기가 All Rights Reserved입니다.</li>
     <div class="card"><h3>갓존슨(GodJohnson) 통합 애드온</h3>
       <p><span class="badge b-skip">데이터로 포함하지 않음</span></p>
       <ul>
-        <li><b>길안내 연동:</b> 설치돼 있으면 링크를 눌렀을 때 갓존슨의 길안내를 함께 시작합니다(7절).</li>
+        <li><b>길안내 연동:</b> 설치돼 있으면 링크를 눌렀을 때 갓존슨의 길안내를 함께 시작합니다(8절).</li>
         <li><b>값 비교:</b> 이 PC에 설치된 파일의 일부 표를 읽기 전용으로 읽어, 와스크 DB 값과 맞는지 견주는 데만 씁니다.</li>
         <li><b>복사 없음:</b> 갓존슨의 코드, 데이터, 미디어는 저장소에 복사하지 않습니다.<br>
 그 안의 Leatrix 표도 읽지 않고 Leatrix 값은 위처럼 따로 받습니다.</li>
@@ -1003,8 +1111,8 @@ Blizzard 권리입니다.</td></tr>
 코드는 복사하지 않았습니다.</td></tr>
       <tr><td class="k">Wanted Sans</td><td>이 문서와 대시보드의 글꼴</td><td>SIL Open Font License 1.1(전문: <a href="OFL.txt">OFL.txt</a>).<br>
 필요한 글자만 남긴 서브셋입니다.</td></tr>
-      <tr><td class="k">AI 모델(Claude)</td><td>답을 읽고 추론해 작성</td><td>Anthropic의 모델이며, 이 PC에 로그인된 구독으로 사용합니다.<br>
-무엇이 전달되는지는 9절을 보세요.</td></tr>
+      <tr><td class="k">AI 모델(Claude, OpenAI Codex, Gemini)</td><td>답을 읽고 추론해 작성</td><td>Anthropic, OpenAI, Google의 모델이며, 모델 선택 화면에서 고른 경로 하나를 이 PC에 로그인한 구독으로 사용합니다.<br>
+무엇이 전달되는지는 10절을 보세요.</td></tr>
     </tbody>
   </table></div>
   <p class="note">World of Warcraft와 관련 이름은 Blizzard Entertainment, Inc.의 상표 또는 등록 상표입니다.<br>
@@ -1017,7 +1125,7 @@ Blizzard 권리입니다.</td></tr>
   와스크 사용 가이드 · 기준일 2026-12-04 · 이 문서의 기능은 2026-12-04 병합 기준이며, 병합 전 기능은 "예정" 또는 "개선 중"으로 표시했습니다.<br>
 동작을 게임에서 직접 확인하지 못한 것은 <span class="tag t-unk">미검증</span>으로 적었습니다.<br>
 개발자용 상세 문서: <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">저장소 문서 목차</a>.<br>
-데이터 흐름과 개인정보: <a href="#privacy">9절</a>, <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a>.<br>
+데이터 흐름과 개인정보: <a href="#privacy">10절</a>, <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a>.<br>
 와스크는 Blizzard Entertainment와 관련이 없는 비공식 도구입니다. <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a> · <a href="en/" hreflang="en" lang="en">English</a>
 </footer>
 </main>
