@@ -4,8 +4,10 @@
 --   - 제목 줄: 이동(끌기, 위치는 WowAskDB.popupPos 에 저장), `투명 모드` 버튼, 닫기 X. ESC 로는 닫지 않는다(ESC 는 게임 메뉴·메인 창 닫기에 쓰이고, 걸으며 읽는 중에 사라지면 안 된다).
 --   - 투명 모드: 본문(제목 줄 밖 전부)의 마우스·휠·하이퍼링크를 끄고(클릭이 게임 화면으로 통과) 알파를 낮춘다. 메인 창 투명 모드(UI/Ghost.lua)와 같은 도구·같은 알파(WowAskDB.ghostAlpha)를 쓴다.
 --     제목 줄만 남아 `투명 해제`·닫기·이동이 된다. 켠 상태는 저장하지 않는다(팝업이 새로 뜰 때는 항상 불투명). 켜 둔 채로 새 답이 와도 투명 그대로 갱신한다.
---   - 크기: 높이는 답 내용에 맞춘다(말풍선 높이 + 제목 줄 + 여백 A.POPUP_SLACK, 하한 A.POPUP_MIN_H, 상한 = 화면 70% 와 640 중 작은 값; 넘치면 휠로 넘긴다). 폭은 기본 480, 사용자가 오른쪽 아래 손잡이를 끌면 그 폭을 기억한다(WowAskDB.popupSize).
---     손잡이로 높이를 눈에 띄게(8 이상) 바꾸면 그 높이는 상한이 된다(내용이 더 짧으면 내용에 맞춘다). 손잡이 오른쪽 클릭·설정 > 알림의 버튼으로 기본값. 배율: 제목 줄 `%` 버튼이 80·90·100·115·130·150% 를 돌고(WowAskDB.popupScale), 메인 창 크기 단계에 곱해진다.
+--   - 크기: 기본은 자동(내용 맞춤): 높이는 답 내용에 맞춘다(말풍선 높이 + 제목 줄 + 여백 A.POPUP_SLACK, 하한 A.POPUP_MIN_H, 상한 = 화면 70% 와 640 중 작은 값; 넘치면 휠로 넘긴다). 폭은 기본 480.
+--     사용자가 오른쪽 아래 손잡이를 끌면 폭을 기억하고(WowAskDB.popupSize.w, 하한 300 ~ 상한 화면 폭 90%), 높이를 눈에 띄게(8 이상) 바꾸면 그 높이로 고정한다(popupSize.h = 고정 높이, 하한 A.POPUP_MIN_H ~ 상한 화면 높이 90%).
+--     고정 높이는 내용이 짧아도 그대로이고(빈 칸) 더 길면 스크롤한다. 손잡이 오른쪽 클릭·설정 > 알림의 버튼으로 기본값(자동). 폭이 넓어지면 말풍선 글 폭도 팝업 폭에 맞춰 넓어진다(P.lineCap, 글 폭 38자 상한 없음).
+--     배율: 제목 줄 `%` 버튼이 80·90·100·115·130·150% 를 돌고(WowAskDB.popupScale), 메인 창 크기 단계에 곱해진다.
 --     손잡이는 투명 모드에서 숨고 마우스도 꺼진다(제목 줄 버튼만 남는다).
 --   - 메인 창이 열리면 팝업은 닫힌다(A.PopupHide, Window.lua 의 OnShow). 보호 프레임이 없어 전투 중에도 보이고 닫힌다.
 local _, A = ...
@@ -21,12 +23,15 @@ A.POPUP_MIN_H = 110        -- 최소 높이(제목 줄 포함): 한 줄 답도 �
 A.POPUP_SLACK = 8          -- 내용 아래 여유(말풍선 아래 기본 여백 GAP 에 더한다)
 A.POPUP_SCALES = { 80, 90, 100, 115, 130, 150 }   -- 팝업 배율(%) 단계. 제목 줄 버튼이 돈다. 기본 100
 local TITLE_H = 28         -- 제목 줄 높이
-local MAX_H = 640          -- 팝업 높이 상한(넘치는 답은 휠로 넘긴다; 화면 70% 도 넘지 않는다)
-local BUBBLE_PAD = 10      -- UI/Bubbles.lua 의 말풍선 안쪽 여백(폭 상한 계산용)
-local HEIGHT_EPS = 8       -- 손잡이를 끌어 높이가 이만큼 이상 달라져야 높이 상한으로 저장한다(폭만 바꿀 때 높이가 저장되지 않게)
+local MAX_H = 640          -- 자동(내용 맞춤) 높이의 상한(넘치는 답은 휠로 넘긴다; 화면 70% 도 넘지 않는다)
+local USER_FRAC = 0.9      -- 사용자가 끌어 정하는 폭·높이의 상한: 화면(프레임 단위, 배율 반영)의 90%
+local USER_MAX_FALLBACK = 960   -- 화면 크기를 못 읽을 때 사용자 폭·높이 상한
+local HEIGHT_EPS = 8       -- 손잡이를 끌어 높이가 이만큼 이상 달라져야 높이를 고정한다(폭만 바꿀 때 높이가 저장되지 않게)
+local GRIP = 20            -- 크기 조절 손잡이 한 변(히트 영역)
 local TOP_DEFAULT = 140    -- 저장 위치가 없을 때 화면 위에서 제목 줄까지
 
-local P = {}               -- 팝업 상태. 말풍선 도구가 host.content / host.measureFS 를 읽는다.
+local P = {}               -- 팝업 상태. 말풍선 도구가 host.content / host.measureFS / host.lineCap 을 읽는다.
+P.lineCap = math.huge      -- 말풍선 글 폭 상한 없음: 글은 팝업 폭(말풍선 안쪽)에 맞춰 줄바꿈한다(메인 창은 A.LINE_COLS 글자 상한)
 U.popup = P
 
 local function hasDrag() return type(A.DragBegin) == "function" and type(A.DragEnd) == "function" end
@@ -56,21 +61,28 @@ local function frameScale(w)
   return s
 end
 
--- 읽을 만한 최대 폭: 말풍선 글 폭 상한(A.LINE_COLS 글자) + 아바타 칸 + 여백. 이보다 넓혀도 말풍선이 더 안 넓어진다.
--- 화면 안에 드는지는 폭이 아니라 배율(frameScale)과 끌기의 화면 경계가 맡는다.
+-- 사용자가 정하는 최대 폭: 화면 폭(프레임 단위)의 90%. 프레임 단위 화면 폭 = UIParent 폭 / 프레임 배율(메인 창 크기 단계 x 팝업 배율)이라
+-- 배율을 바꾸면 같이 달라지고, 이 폭에서는 frameScale 의 95% 축소가 걸리지 않는다. 화면 오른쪽 끝은 끌기가 따로 지킨다(UI/Drag.lua).
 local function maxWidth()
-  local kit = A.BubbleKit
-  local w = (8 + (kit and kit.AVATAR or 26) + 6) + 8 + 2 * BUBBLE_PAD + (A.LINE_COLS or 38) * FONT + 2
-  return math.max(A.POPUP_MIN_W, w)
+  local uw = num(call(A.G("UIParent"), "GetWidth"))
+  local s = A.ScaleFactor() * A.PopupScalePct() / 100
+  local w = (uw and s > 0) and math.floor(uw / s * USER_FRAC) or USER_MAX_FALLBACK
+  return math.max(A.POPUP_W, w)   -- 아주 작은 화면에서도 기본 폭은 허용(그때는 frameScale 이 배율을 줄여 화면 안에 둔다)
 end
 
--- 높이 상한(제목 줄 포함): 640 과 화면 70% 중 작은 값
+-- 자동(내용 맞춤) 높이 상한(제목 줄 포함): 640 과 화면 70% 중 작은 값
 local function maxHeight(f)
   local _, sh = screen(f)
   return math.min(MAX_H, sh and math.floor(sh * 0.7) or MAX_H)
 end
 
--- 사용자가 정한 폭·높이 상한(없으면 nil). 끌기 중에는 끄는 값이 먼저다.
+-- 사용자가 끌어 정하는 최대 높이(제목 줄 포함): 화면 높이(프레임 단위)의 90%
+local function maxUserHeight(f)
+  local _, sh = screen(f)
+  return math.max(A.POPUP_MIN_H, sh and math.floor(sh * USER_FRAC) or USER_MAX_FALLBACK)
+end
+
+-- 사용자가 정한 폭·고정 높이(없으면 nil; 높이 nil = 자동). 끌기 중에는 끄는 값이 먼저다.
 local function userSize()
   local s = A.DB().popupSize
   local w, h
@@ -171,18 +183,19 @@ end
 
 ---------------------------------------------------------------------------
 -- 크기 조절: 오른쪽 아래 손잡이(메인 창 손잡이와 같은 커서 델타 방식, UI/Drag.lua). 끄는 동안은 P.dragSize 로 다시 배치하고,
--- 놓을 때 WowAskDB.popupSize 에 저장한다. 높이는 눈에 띄게 바꿨을 때만 상한으로 저장한다(HEIGHT_EPS).
+-- 놓을 때 WowAskDB.popupSize 에 저장한다. 높이는 눈에 띄게(HEIGHT_EPS) 바꿨을 때만 고정 높이로 저장한다. 한 번 넘으면 그 끌기 동안은
+-- 커서를 그대로 따른다(P.dragFixH). 고정 높이는 놓은 뒤에도 유지된다(내용이 짧아도, 길면 스크롤).
 ---------------------------------------------------------------------------
 local function sizeApply(w, h)
   local d = { w = w }
-  if math.abs(h - (P.dragH0 or h)) >= HEIGHT_EPS then d.h = h end
+  if P.dragFixH or math.abs(h - (P.dragH0 or h)) >= HEIGHT_EPS then P.dragFixH = true; d.h = h end
   P.dragSize = d
   A.PopupLayout()
 end
 
 local function sizeCommit(changed)
   local d = P.dragSize
-  P.dragSize = nil
+  P.dragSize, P.dragFixH = nil, nil
   if changed and d then
     local cur = A.DB().popupSize
     local oh = type(cur) == "table" and validNum(cur.h) or nil
@@ -196,13 +209,13 @@ local function onSizeEnd(_, changed) sizeCommit(changed) end
 local function sizeStart()
   local f = P.frame
   if not f then return end
-  P.dragH0 = P.h
+  P.dragH0, P.dragFixH = P.h, nil
   if hasDrag() and A.DragBegin(f, "size", onSizeEnd, nil, nil, "popupgrip",
-      { minW = A.POPUP_MIN_W, minH = A.POPUP_MIN_H, maxW = maxWidth(), maxH = maxHeight(f), apply = sizeApply }) then return end
+      { minW = A.POPUP_MIN_W, minH = A.POPUP_MIN_H, maxW = maxWidth(), maxH = maxUserHeight(f), apply = sizeApply }) then return end
   P.engineSize = true   -- 폴백: 엔진 크기 조절
   call(f, "SetResizable", true)
-  if type(f.SetResizeBounds) == "function" then call(f, "SetResizeBounds", A.POPUP_MIN_W, A.POPUP_MIN_H, maxWidth(), maxHeight(f))
-  else call(f, "SetMinResize", A.POPUP_MIN_W, A.POPUP_MIN_H); call(f, "SetMaxResize", maxWidth(), maxHeight(f)) end
+  if type(f.SetResizeBounds) == "function" then call(f, "SetResizeBounds", A.POPUP_MIN_W, A.POPUP_MIN_H, maxWidth(), maxUserHeight(f))
+  else call(f, "SetMinResize", A.POPUP_MIN_W, A.POPUP_MIN_H); call(f, "SetMaxResize", maxWidth(), maxUserHeight(f)) end
   call(f, "SetClampedToScreen", true)
   call(f, "StartSizing", "BOTTOMRIGHT")
 end
@@ -362,8 +375,8 @@ end
 local function buildGrip(f)
   P.grip = makeFrame("Button", A.GName("PopupResizeGrip"), f, { "BackdropTemplate" }, "popup", 22)
   if not P.grip then return end
-  call(P.grip, "SetSize", 16, 16)
-  call(P.grip, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
+  call(P.grip, "SetSize", GRIP, GRIP)
+  call(P.grip, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
   call(P.grip, "SetBackdrop", { bgFile = WHITE })
   K.skinBg(P.grip, "grip")
   call(P.grip, "EnableMouse", true)
@@ -379,7 +392,7 @@ local function buildGrip(f)
     if tt then
       call(tt, "SetOwner", self, "ANCHOR_TOPLEFT")
       call(tt, "SetText", L("끌어서 팝업 크기 조절"))
-      call(tt, "AddLine", L("폭은 기억하고, 높이는 내용에 맞춥니다(높이를 줄이면 그 높이가 상한입니다)."), 0.5, 0.8, 1, true)
+      call(tt, "AddLine", L("폭과 높이를 끈 대로 기억합니다. 높이를 끌어 정하면 내용이 짧아도 그 높이를 지키고, 더 길면 스크롤합니다."), 0.5, 0.8, 1, true)
       call(tt, "AddLine", L("오른쪽 클릭: 기본 크기와 배율로"), 0.5, 0.8, 1, true)
       call(tt, "Show")
     end
@@ -440,11 +453,14 @@ function A.PopupLayout()
   kit.place(b, P, x, y, bw, bh)
   local total = y + bh + lh + kit.GAP + A.POPUP_SLACK   -- 내용 높이 + 아래 여유
   local _, uh = userSize()
-  local capH = maxHeight(f)
-  if uh then capH = math.min(capH, math.max(A.POPUP_MIN_H, uh)) end   -- 사용자가 정한 높이는 상한
   local minView = A.POPUP_MIN_H - TITLE_H - 4
-  local maxView = math.max(minView, capH - TITLE_H - 4)
-  local view = math.max(minView, math.min(total, maxView))
+  local view
+  if uh then   -- 사용자가 정한 높이: 그대로 고정(화면 90% 안, 하한 이상). 내용이 짧아도 늘이거나 줄이지 않고, 길면 스크롤한다
+    view = math.max(minView, math.min(uh - TITLE_H - 4, maxUserHeight(f) - TITLE_H - 4))
+  else         -- 자동: 내용에 맞춘다(하한 ~ 640·화면 70%)
+    local maxView = math.max(minView, maxHeight(f) - TITLE_H - 4)
+    view = math.max(minView, math.min(total, maxView))
+  end
   call(P.content, "SetSize", cw, total)
   call(P.scroll, "SetSize", cw, view)
   P.maxScroll = math.max(0, total - view)
