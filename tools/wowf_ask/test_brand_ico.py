@@ -72,7 +72,11 @@ class CommittedIcoTest(unittest.TestCase):
 
     def test_is_not_gitignored(self):
         import subprocess
-        for p in (BRAND_ICO, DASH_ICO):
+        masters = (REPO / "docs" / "brand" / "wask-icon-512.png", REPO / "docs" / "brand" / "wask-icon-horde-512.png")
+        for p in masters:
+            self.assertTrue(p.is_file(), f"래스터 마스터 없음: {p}")
+            self.assertEqual(png_header(p.read_bytes()), (512, 512, 8, 6), p.name)
+        for p in (BRAND_ICO, DASH_ICO, *masters):
             r = subprocess.run(["git", "check-ignore", "-q", str(p)], cwd=REPO)
             self.assertEqual(r.returncode, 1, f"{p} 가 .gitignore 에 걸린다")
 
@@ -94,7 +98,7 @@ class GeneratorMatchesCommittedTest(unittest.TestCase):
     def test_regenerated_pictures_equal_the_committed_ones(self):
         from PIL import Image, ImageChops
         gen = load_generator()
-        big = gen._render(Image, __import__("PIL.ImageDraw", fromlist=["ImageDraw"]), (256, 256), 4 * 2, False)
+        big = gen.render_icon_raster()
         fresh = gen.ico_images(big)
         self.assertEqual(sorted(fresh), list(SIZES))
         committed = {s: png for s, _, png in parse_ico(DASH_ICO.read_bytes())}

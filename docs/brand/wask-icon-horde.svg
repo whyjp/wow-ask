@@ -1,11 +1,60 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Wask">
   <title>Wask</title>
   <defs>
-    <linearGradient id="wbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a1c0a"/><stop offset="1" stop-color="#1c0a03"/></linearGradient>
-    <linearGradient id="wgd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc27a"/><stop offset="1" stop-color="#d9651c"/></linearGradient>
+    <radialGradient id="wbg" cx="50%" cy="38%" r="68%">
+      <stop offset="0%" stop-color="#632711"/>
+      <stop offset="52%" stop-color="#4a1c0a"/>
+      <stop offset="100%" stop-color="#1c0a03"/>
+    </radialGradient>
+    <linearGradient id="wed" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffd3a1"/>
+      <stop offset="48%" stop-color="#f0a468"/>
+      <stop offset="100%" stop-color="#9e491c"/>
+    </linearGradient>
+    <linearGradient id="wwl" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffd59e"/>
+      <stop offset="100%" stop-color="#ffc27a"/>
+    </linearGradient>
+    <linearGradient id="wwd" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d9651c"/>
+      <stop offset="100%" stop-color="#85340b"/>
+    </linearGradient>
+    <linearGradient id="wqm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fffaf0"/>
+      <stop offset="68%" stop-color="#fff0d2"/>
+      <stop offset="100%" stop-color="#d68c49"/>
+    </linearGradient>
   </defs>
-  <path d="M64 16H192A48 48 0 0 1 240 64V160A48 48 0 0 1 192 208H112L50 243L64 208A48 48 0 0 1 16 160V64A48 48 0 0 1 64 16Z" fill="url(#wbg)" stroke="#f0a468" stroke-width="8" stroke-linejoin="round"/>
-  <path d="M48 98L86 178L128 126L170 178L208 98" fill="none" stroke="url(#wgd)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M111 52A17 17 0 1 1 141.02 62.93L128 80" fill="none" stroke="#fff0d2" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="128" cy="96" r="7.5" fill="#fff0d2"/>
+  <path d="M68 20H188C202 20 212 24 218 30L226 38C232 44 236 54 236 68V154C236 168 232 178 226 184L218 192C212 198 202 202 188 202H113L58 238L71 202H68C54 202 44 198 38 192L30 184C24 178 20 168 20 154V68C20 54 24 44 30 38L38 30C44 24 54 20 68 20Z" fill="url(#wed)" stroke="#4f1e07" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M70 30H186C198 30 206 34 212 40L216 44C222 50 226 58 226 70V152C226 164 222 172 216 178L212 182C206 188 198 192 186 192H109L70 218L80 192H70C58 192 50 188 44 182L40 178C34 172 30 164 30 152V70C30 58 34 50 40 44L44 40C50 34 58 30 70 30Z" fill="url(#wbg)" stroke="#4f1e07" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M74 37H182C194 37 202 41 207 47L209 49C215 54 219 62 219 74V148C219 160 215 168 209 173L207 175C202 181 194 185 182 185H107L77 205L85 185H74C62 185 54 181 49 175L47 173C41 168 37 160 37 148V74C37 62 41 54 47 49L49 47C54 41 62 37 74 37Z" fill="none" stroke="#d9874c" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M30 30L46 30L46 38L38 46L30 46Z" fill="url(#wed)" stroke="#4f1e07" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="38" cy="38" r="3.4" fill="#ffd3a1" stroke="#9e491c" stroke-width="1.3"/>
+  <path d="M47 36C55 36 58 40 53 45M36 47C36 55 40 58 45 53" fill="none" stroke="#d9874c" stroke-width="2" stroke-linecap="round"/>
+  <path d="M226 30L210 30L210 38L218 46L226 46Z" fill="url(#wed)" stroke="#4f1e07" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="218" cy="38" r="3.4" fill="#ffd3a1" stroke="#9e491c" stroke-width="1.3"/>
+  <path d="M209 36C201 36 198 40 203 45M220 47C220 55 216 58 211 53" fill="none" stroke="#d9874c" stroke-width="2" stroke-linecap="round"/>
+  <path d="M30 192L46 192L46 184L38 176L30 176Z" fill="url(#wed)" stroke="#4f1e07" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="38" cy="184" r="3.4" fill="#ffd3a1" stroke="#9e491c" stroke-width="1.3"/>
+  <path d="M47 186C55 186 58 182 53 177M36 175C36 167 40 164 45 169" fill="none" stroke="#d9874c" stroke-width="2" stroke-linecap="round"/>
+  <path d="M226 192L210 192L210 184L218 176L226 176Z" fill="url(#wed)" stroke="#4f1e07" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="218" cy="184" r="3.4" fill="#ffd3a1" stroke="#9e491c" stroke-width="1.3"/>
+  <path d="M209 186C201 186 198 182 203 177M220 175C220 167 216 164 211 169" fill="none" stroke="#d9874c" stroke-width="2" stroke-linecap="round"/>
+  <g transform="translate(0,4)" opacity="0.52">
+    <path d="M38 102H77L71 111L96 158L121 120H135L160 158L185 111L179 102H218L207 112L171 180H154L128 142L102 180H85L49 112Z" fill="#100501"/>
+    <path d="M106 67C106 50 116 42 129 42C143 42 152 50 152 61C152 72 145 77 137 83C134 85 133 88 133 92H122C122 84 125 80 131 75C137 70 140 67 140 61C140 54 136 51 129 51C122 51 118 55 118 65L116 68H106Z" fill="#100501"/>
+    <circle cx="127.5" cy="105" r="8.2" fill="#100501"/>
+  </g>
+  <path d="M38 102H77L71 111L96 158L121 120H135L160 158L185 111L179 102H218L207 112L171 180H154L128 142L102 180H85L49 112Z" fill="url(#wwl)" stroke="#4f1e07" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M38 102H77L62 108L94 170L85 180L49 112Z" fill="url(#wwl)"/>
+  <path d="M121 120H128V133L102 180H94V170Z" fill="url(#wwl)"/>
+  <path d="M128 120H135L162 170L154 180L128 133Z" fill="url(#wwl)"/>
+  <path d="M179 102H218L194 108L162 170L160 158L185 111Z" fill="url(#wwl)"/>
+  <path d="M77 102L71 111L96 158L94 170L62 108Z" fill="url(#wwd)"/>
+  <path d="M128 133V142L102 180L94 170Z" fill="url(#wwd)"/>
+  <path d="M128 133L154 180L128 142Z" fill="url(#wwd)"/>
+  <path d="M218 102L207 112L171 180H154L162 170L194 108Z" fill="url(#wwd)"/>
+  <path d="M38 102H77L71 111L96 158L121 120H135L160 158L185 111L179 102H218L207 112L171 180H154L128 142L102 180H85L49 112Z" fill="none" stroke="#4f1e07" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M106 67C106 50 116 42 129 42C143 42 152 50 152 61C152 72 145 77 137 83C134 85 133 88 133 92H122C122 84 125 80 131 75C137 70 140 67 140 61C140 54 136 51 129 51C122 51 118 55 118 65L116 68H106Z" fill="url(#wqm)" stroke="#4f1e07" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="127.5" cy="105" r="8.2" fill="url(#wqm)" stroke="#4f1e07" stroke-width="2"/>
 </svg>
