@@ -182,7 +182,7 @@ CLI 경로(`cli_web`)의 상태는 저장하지 않는다(36b 4절). 메모리 �
 
 | 단계 id | 화면 | `class` | 뜻 |
 |---|---|---|---|
-| `default` | 기본 | `cli_default` | Route 마다 규칙 표가 정한다(`Rule.default_tier`·`service_default`). `claude.cli` 는 서비스 `--model` 값(기본 `haiku` 별칭), `codex.cli`·`gemini.agy`·`claude.oauth` 는 라이트 단계를 따르고(codex·agy 는 깊이 `low` 까지 같다), `openai.siwc` 는 미디엄 단계를 따른다. 풀지 못하면 모델 인자 없이 제공자 기본으로 실행한다(모델이 필수인 Route 는 아래 `unresolved`) |
+| `default` | 기본 | `cli_default` | Route 마다 규칙 표가 정한다(`Rule.default_tier`·`service_default`). `claude.cli` 는 서비스 `--model` 값(기본 `haiku` 별칭), `codex.cli`·`gemini.agy`·`claude.oauth`·`openai.siwc` 는 라이트 단계를 따른다(codex·agy 는 깊이 `low` 까지 같고, `openai.siwc` 는 모델만 라이트(luna)이며 깊이 기본은 정하지 않는다). 풀지 못하면 모델 인자 없이 제공자 기본으로 실행한다(모델이 필수인 Route 는 아래 `unresolved`) |
 | `light` | 라이트 | `fast` | 가볍고 빠른 쪽 |
 | `medium` | 미디엄 | `standard` | 보통 |
 | `high` | 하이 | `deep` | 깊은 쪽 |

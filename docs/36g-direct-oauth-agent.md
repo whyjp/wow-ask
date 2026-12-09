@@ -120,7 +120,7 @@
 - `tool_host.py`: MCP 서버를 프로세스 안에서 디스패치하고 확인되지 않은 서버만 stdio 자식으로 띄운다. `FACTORIES` 에 wowweb 가 있다(질의마다 새 객체라 호출 상한도 질의 단위).
 - `connect/oauth/{pkce,receive,vault,refresh,adapters}.py`: 공용 엔진. 루프백 `127.0.0.1` 독점 묶기·한 번 받고 닫기·5분, DPAPI vault(평문 폴백 없음), 만료 5분 전 갱신·프로세스 안 단일 실행·잠금 파일·잠금 뒤 다시 읽기(CAS)·저장 뒤 반환, SIWC 어댑터 상수. `connect/siwc_auth.py`: 로그인·상태·로그아웃·자격 증명 공급·모델 목록 `[관찰]`.
 - `connect/routes.py`: `openai.siwc`(`oauth_pkce`, 실행기 `SiwcLoopExecutor`, 고지 `transfer.openai`, policy `experimental`). `ADAPTERS["openai.siwc"]=True` 라 일반 선택 가능 규칙(36e 4.4)을 따른다. 값을 False 로 바꾸면 상태 `unavailable`(`adapter_missing`)이 되어 선택·로그인·추론이 모두 막힌다(시험은 두 값을 모두 다룬다). `ROUTE_SIG_FILES` 는 `loop.py`, `openai_responses.py`, `tool_host.py`, `oauth/adapters.py`, `wowweb_mcp.py`. `claude.oauth` 는 `ADAPTERS=False`(A-44) 그대로다.
-- `connect/model_tiers.py`: `openai.siwc` 규칙(API 목록, `parse_siwc` = codex 목록 파서 + `supported_in_api` 거짓 제외, 계열 luna·sol·astra, 깊이 `param`, 모델 필수, 기본 단계는 미디엄).
+- `connect/model_tiers.py`: `openai.siwc` 규칙(API 목록, `parse_siwc` = codex 목록 파서 + `supported_in_api` 거짓 제외, 계열 luna·sol·astra, 깊이 `param`, 모델 필수, 기본 단계는 라이트(luna)이고 깊이 기본은 정하지 않는다).
 - `usage.py`: `openai.siwc` 는 수집기가 없어 `source=none`·`unsupported` 이고 보기에 `manage_url`(ChatGPT 사용량 화면)을 싣는다([36h](36h-subscription-usage.md)).
 - CLI 어댑터: `claude_cli.py`(유지), `codex_cli.py`(옵션 경로), `agy_cli.py`.
 
@@ -236,7 +236,7 @@
 | D6 | 약관 위험 수용 범위 | 공식 프로그램만 기본 / 모방 포함 | 공식 프로그램(SIWC, Agent SDK)만 기본으로 켠다. 모방은 기본 꺼짐 + 고지 | **확정: 공식 프로그램만 기본** |
 | D7 | 표시(A-06·A-07) | — | SIWC 실호출 확인(W7)이 끝나면 OpenAI 카드를 "ChatGPT 로그인" 으로 바꾸고 로그인 버튼 "Continue with ChatGPT", "Using ChatGPT plan"·"Manage usage" 를 보인다 | 권고 |
 | D8 | 도구 배치·강제 선택 | (a) 최상위 `tools` 의 namespace (b) `additional_tools` 입력 항목 / 강제: (가) 답 도구만 + `required` (나) `{"type":"function","name"}` | (a)+(가). 설정 `WASK_SIWC_WIRE=tools=…,force=…` 로 바꿀 수 있다. 실제 서버에서 어느 쪽이 받는지 `[미검증]` | 대기(W7 에서 확인) |
-| D9 | 모델 목록이 비었을 때 | (a) `model_unresolved` 로 거부 (b) 목록 첫 항목 (c) 모델 id 고정 | (a). Responses 는 모델이 필수다. 기본 단계는 미디엄(sol) | 대기 |
+| D9 | 모델 목록이 비었을 때 | (a) `model_unresolved` 로 거부 (b) 목록 첫 항목 (c) 모델 id 고정 | (a). Responses 는 모델이 필수다. 기본 단계는 라이트(luna, 사용자 지시 2026-12-09) | 대기 |
 | D10 | 웹 검색 | (a) 없음(WebFetch 만) (b) 호스팅 `web_search` 를 설정으로 켬 | (a). (b)는 정책 조건부·출처 표기 모양 `[미검증]` | 대기 |
 | D11 | 시스템 프롬프트 위치·캐시 키 | `instructions` / 맨 앞 developer 메시지, `prompt_cache_key` 켬·끔 | `instructions`, 캐시 키 끔(공식 문서 문구 그대로). opencode 는 GPT-6.2 가 developer 메시지만 캐시한다고 적는다 → W7 에서 캐시 적중을 보고 정한다 | 대기 |
 | D12 | 예산 | 턴 상한만 / 토큰 상한 추가 | 턴 상한만(구독 한도는 ChatGPT 설정이 관리) | 대기 |
@@ -267,7 +267,7 @@
 ## 9. W7 결과 (2026-12-09)
 사용자 승인 아래 개발 서비스에서 실제 OpenAI 서버로 확인했다. 로그인 화면(ChatGPT 로그인과 동의)은 사용자가 직접 진행했다 `[관찰]`.
 - 로그인: 대시보드 로그인 버튼 → 브라우저 → 루프백 콜백 → `logged_in`, 접근 토큰 만료는 약 1시간 뒤.
-- 모델 목록(`GET /v1/models`)은 live 로 풀렸다: 기본·미디엄 `gpt-6.2-sol`, 라이트 `gpt-6-luna`, 하이 `gpt-6.2-astra`, 깊이 후보 low·medium·high·xhigh.
+- 모델 목록(`GET /v1/models`)은 live 로 풀렸다: 라이트 `gpt-6-luna`, 미디엄 `gpt-6.2-sol`, 하이 `gpt-6.2-astra`, 깊이 후보 low·medium·high·xhigh.
 - 질의 3개(경로 지정): 짧은 질문 5.7초(첫 줄 0.67초), 도구를 쓰는 구조화 답 36.3초(도구 호출 15회, 5턴)와 56.6초(도구 호출 약 12회, 5턴), 강등 없음. 결정 D8 (a) 도구 배치(최상위 `tools` namespace + 답 도구 강제 `required`)를 서버가 받았고 돌아온 `function_call` 처리와 되돌리는 항목이 오류 없이 5턴 루프를 마쳤다.
 - 취소: 요청 응답은 `suppressed`이고 실행은 끝까지 돌며 결과는 기록에만 남고 캐시를 쓰지 않았다(실행 중 질의는 실행기를 끝내지 않는 36f 의 한계, 묶음 G5. 모든 경로 공통).
 - 확인 뒤 `routes.ADAPTERS["openai.siwc"]=True` 로 켰다. D7 표시 전환과 D15 기본 목록 승격은 별도 결정으로 남는다.

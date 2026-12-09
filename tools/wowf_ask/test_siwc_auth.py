@@ -520,7 +520,7 @@ class ModelTierTest(unittest.TestCase):
         e = model_tiers.parse_listing("openai.siwc", self.LIST)
         self.assertEqual([x.id for x in e], ["gpt-9.1-sol", "gpt-9.2-sol", "gpt-9.0-luna"])
         rp = lambda t, eff="default": model_tiers.resolve_pair("openai.siwc", t, eff, e)   # noqa: E731
-        self.assertEqual(rp("default")[:3], ("gpt-9.2-sol", "Sol 9.2", "listed"))          # 기본은 미디엄 단계
+        self.assertEqual(rp("default")[:3], ("gpt-9.0-luna", "Luna", "listed"))           # 기본은 라이트 단계
         self.assertEqual(rp("light")[0], "gpt-9.0-luna")
         self.assertEqual(rp("high")[:3], (None, None, model_tiers.SRC_UNRESOLVED))         # api 밖 항목은 쓰지 않는다
         self.assertEqual(rp("medium", "medium")[3:], ("medium", "applied"))

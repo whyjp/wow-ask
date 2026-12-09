@@ -141,8 +141,8 @@ RULES: dict = {
                          legacy={"haiku": LIGHT, "sonnet": MEDIUM, "opus": HIGH}),
     # SIWC 모델 목록(`GET https://api.openai.com/v1/models`, 사용자 토큰): `{"models":[{slug, display_name, visibility, supported_in_api,
     # supported_reasoning_levels}]}`(codex 목록과 같은 모양). visibility 가 list 이고 supported_in_api 가 거짓이 아닌 항목만. 계열·깊이 규칙은 codex 와 같다.
-    # Responses API 는 모델이 필수라(모델 없이 보내는 제공자 기본이 없다) 기본 단계는 미디엄 단계를 따르고, 해석하지 못하면 실행하지 않는다(model_unresolved).
-    "openai.siwc": Rule(list_args=("GET", "/v1/models"), parser="siwc", fetch="api", requires_model=True, default_tier=MEDIUM,
+    # Responses API 는 모델이 필수라(모델 없이 보내는 제공자 기본이 없다) 기본 단계는 라이트 단계(luna)를 따르고(codex.cli 기본과 같은 자리, 사용자 지시 2026-12-09), 해석하지 못하면 실행하지 않는다(model_unresolved). 깊이 기본은 정하지 않는다.
+    "openai.siwc": Rule(list_args=("GET", "/v1/models"), parser="siwc", fetch="api", requires_model=True, default_tier=LIGHT,
                         id_re=re.compile(rf"^gpt-{_VER}-(?P<group>[a-z][a-z0-9]*)$"),
                         group_tiers={"luna": LIGHT, "sol": MEDIUM, "astra": HIGH},
                         effort_mode="param", efforts=("low", "medium", "high", "xhigh")),

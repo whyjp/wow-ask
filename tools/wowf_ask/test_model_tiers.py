@@ -1173,10 +1173,11 @@ class CodexDefaultTierTest(unittest.TestCase):
         no_luna = mt.parse_listing(CODEX, codex_levels_json(gpt_6P2_sol=ALL_LV, gpt_6P2_astra=ALL_LV))
         self.assertEqual(mt.resolve_pair(CODEX, "default", "default", no_luna), (None, None, "fallback", None, "fallback"))  # 공통 값에 low 가 있어도 모델 없이는 걸지 않는다
 
-    def test_siwc_default_tier_is_unchanged(self):
+    def test_siwc_default_tier_is_light(self):
         es = mt.parse_listing("openai.siwc", CODEX_LV)
-        self.assertEqual(mt.RULES["openai.siwc"].default_tier, mt.MEDIUM)
-        self.assertEqual(mt.resolve_pair("openai.siwc", "default", "default", es), ("gpt-6.2-sol", "gpt_6P2_sol", "listed", None, "default"))
+        self.assertEqual(mt.RULES["openai.siwc"].default_tier, mt.LIGHT)
+        self.assertEqual(mt.resolve_pair("openai.siwc", "default", "default", es), ("gpt-6-luna", "gpt_6_luna", "listed", None, "default"))   # 깊이 기본은 정하지 않는다
+        self.assertEqual(mt.resolve_pair("openai.siwc", "medium", "default", es), ("gpt-6.2-sol", "gpt_6P2_sol", "listed", None, "default"))
         self.assertEqual(mt.resolve_pair("openai.siwc", "light", "default", es), ("gpt-6-luna", "gpt_6_luna", "listed", None, "default"))
 
     def test_other_routes_keep_their_default_depth(self):
