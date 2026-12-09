@@ -113,6 +113,11 @@ class ClaudeParserTest(unittest.TestCase):
         w = S.parse_claude_event({"type": "rate_limit_event", "rate_limit_info": info})[0]
         self.assertEqual((w["used_pct"], w["status"], w["resets_at"]), (90, "full", 888))      # 겹치면 맵이 이긴다
 
+    def test_unified_windows_bad_entries_do_not_raise(self):
+        for uw in ("x", 5, None, ["a", 1], {"seven_day": "x", "five_hour": None, "": {"utilization": 0.5}}, {"seven_day": {"utilization": "x"}}):
+            ws = S.parse_claude_event({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": uw}})
+            self.assertTrue(all(w["used_pct"] is None for w in ws), uw)
+
     def test_unified_window_rejected_without_utilization_is_full(self):
         info = {"status": "rejected", "rateLimitType": "five_hour", "unifiedWindows": {"five_hour": {"status": "rejected", "resetsAt": 5}}}
         w = S.parse_claude_event({"type": "rate_limit_event", "rate_limit_info": info})[0]
