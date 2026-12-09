@@ -716,6 +716,11 @@ class FallbackTest(unittest.TestCase):
         r.run()
         self.assert_fell_back(r, "no result (app-server rejected)")
 
+    def test_process_exit_at_thread_start_falls_back(self):
+        r = self.rig("thread_die")
+        r.run()
+        self.assert_fell_back(r, "no result (app-server exited)")
+
     def test_process_exit_before_the_turn_starts_falls_back(self):
         r = self.rig("ok", custom=[sys.executable, "-c", "pass"])
         r.run()

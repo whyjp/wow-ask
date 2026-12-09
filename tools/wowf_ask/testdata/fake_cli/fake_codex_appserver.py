@@ -6,7 +6,7 @@
 - 받는 요청: initialize, model/list, thread/start, turn/start, turn/interrupt, thread/unsubscribe(그 밖은 빈 결과). 알림 initialized.
 - thread/start: thread id `thr_<n>` 를 돌려주고 `thread/started`, 설정의 `mcp_servers.<이름>` 마다 `mcpServer/startupStatus/updated`(starting → ready, 시나리오
   `mcp_fail` 의 이름이면 failed)를 낸다.
-- `thread_fail` 시나리오는 thread/start 를 거절한다(분류되지 않는 오류). `init_fail` 은 initialize 를 거절한다.
+- `thread_fail` 시나리오는 thread/start 를 거절한다(분류되지 않는 오류). `thread_die` 는 thread/start 를 받자마자 프로세스가 끝난다. `init_fail` 은 initialize 를 거절한다.
 - turn/start: 시나리오의 `steps` 를 차례로 낸다. 단계: `{"n": 메서드, "p": params}` 알림(threadId·turnId 를 채운다, `"global": true` 면 threadId 없이),
   `{"req": 메서드, "p": params}` 서버 요청(클라이언트 응답을 기록한다), `{"raw": 문자열}` 그대로 한 줄, `{"sleep": 초}`, `{"hang": true}`(더 내지 않는다),
   `{"exit": 코드}`(프로세스 종료), `{"done": 상태, "error": {...}}` turn/completed. turn/interrupt 를 받으면 `interrupted` 로 끝낸다.
@@ -100,6 +100,7 @@ SCEN = {
     "no_model_list": {"no_model_list": True, "steps": USER + answer_steps() + OK_END},
     "init_fail": {"init_fail": True, "steps": []},
     "thread_fail": {"thread_fail": True, "steps": []},
+    "thread_die": {"thread_die": True, "steps": []},
 }
 
 
@@ -206,6 +207,8 @@ def main():
             else:
                 send({"jsonrpc": "2.0", "id": rid, "result": {"data": [{"id": "gpt-9-luna", "isDefault": False, "defaultReasoningEffort": "medium"},
                                                                        {"id": "gpt-9-sol", "isDefault": True, "defaultReasoningEffort": "low"}]}})
+        elif m == "thread/start" and scen.get("thread_die"):
+            os._exit(3)
         elif m == "thread/start" and scen.get("thread_fail"):
             send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32600, "message": "experimental api is not supported"}})
         elif m == "thread/start":
