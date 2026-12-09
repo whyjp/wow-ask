@@ -11,7 +11,7 @@ local call, makeText, makeFrame, backdrop, FONT, C = K.call, K.makeText, K.makeF
 A.LAUNCHER_DEFAULT = { point = "LEFT", relPoint = "LEFT", x = 12, y = 120 }
 A.BADGE_TEX = A.ADDON_PATH .. "Media\\wask-badge"   -- 배지 원 텍스처(흰 원, 32x32 TGA; 색은 SetVertexColor). 못 읽으면 흰 네모(WHITE)로 폴백
 local BADGE_RGB = { 0.85, 0.16, 0.16 }       -- 배지 색(게임 알림 관례의 붉은색, 종족·진영과 무관한 의미 색)
-local BADGE_H, BADGE_W1, BADGE_W3 = 20, 20, 28   -- 높이, 1~2자 폭, "99+" 폭
+local BADGE_H, BADGE_W1, BADGE_W3, BADGE_PAD = 20, 20, 28, 8   -- 높이, 최소 폭(글자 1~2자), 글자 폭을 못 잴 때 3자 이상의 폭, 글자 양옆 여백 합
 A.LAUNCHER_MAX_JUMP = 150   -- 누른 지점에서 OnDragStart 시점의 커서까지 허용 거리(원시 px). 넘으면 합성 입력으로 보고 드래그를 시작하지 않는다
 
 function A.BuildLauncher()
@@ -133,6 +133,13 @@ function A.BuildLauncher()
   return b
 end
 
+-- 배지 원 폭: 글자 폭 + 여백(최소 BADGE_W1). "+10" ~ "+99" 와 "99+" 는 같은 3자라 같은 폭이다. 글자 폭을 못 재면 글자 수로 정한다.
+local function badgeWidth(fs, label)
+  local ok, sw = call(fs, "GetStringWidth")
+  if ok and type(sw) == "number" and sw > 0 then return math.max(BADGE_W1, math.ceil(sw) + BADGE_PAD) end
+  return (#label >= 3) and BADGE_W3 or BADGE_W1
+end
+
 -- 배지를 현재 미확인 개수(Core/Notify.lua A.BadgeCount)에 맞춘다. 0 이거나 설정이 꺼져 있으면 숨김. 실행 아이콘이 없어도 오류 없음.
 function A.RefreshBadge()
   local bt, fs = U.badgeTex, U.badgeText
@@ -144,7 +151,7 @@ function A.RefreshBadge()
   end
   local label = A.BadgeLabel(n)
   call(fs, "SetText", label)
-  call(bt, "SetSize", (n > A.BADGE_MAX) and BADGE_W3 or BADGE_W1, BADGE_H)
+  call(bt, "SetSize", badgeWidth(fs, label), BADGE_H)
   call(bt, "Show"); call(fs, "Show")
   return n
 end

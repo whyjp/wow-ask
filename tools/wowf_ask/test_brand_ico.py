@@ -45,6 +45,19 @@ def png_header(png: bytes) -> tuple:
     return w, h, depth, ctype
 
 
+class BadgeTgaTest(unittest.TestCase):
+    """실행 아이콘 배지 원 텍스처(dev/WowAsk/Media/wask-badge.tga): 커밋된 파일이 생성기 출력과 바이트까지 같고 32x32 32비트 TGA 다(Pillow 불필요)."""
+
+    def test_committed_badge_tga_matches_the_generator(self):
+        path = REPO / "dev" / "WowAsk" / "Media" / "wask-badge.tga"
+        data = path.read_bytes()
+        self.assertEqual(data, load_generator().badge_tga_bytes(), "`python -X utf8 tools/brand/make_icons.py` 로 다시 만들어 커밋")
+        typ, w, h, bpp = data[2], *struct.unpack("<HH", data[12:16]), data[16]
+        self.assertEqual((typ, w, h, bpp, len(data)), (2, 32, 32, 32, 18 + 32 * 32 * 4))
+        alpha = data[18 + 3::4]
+        self.assertEqual((alpha[0], alpha[16 * 32 + 16], alpha[-1]), (0, 255, 0), "모서리는 투명, 가운데는 불투명")
+
+
 class CommittedIcoTest(unittest.TestCase):
     def test_both_copies_exist_and_are_identical(self):
         self.assertTrue(BRAND_ICO.is_file() and DASH_ICO.is_file())

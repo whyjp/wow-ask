@@ -11159,12 +11159,18 @@ def sc_badge():
         for i in range(n):
             mid_ = a.ChatAdd(mk(m, role="bot", lines=["수동"], conf="high"), tids[i % 3])
             a.BadgeAnswer(chat_msg(a, mid_))
-    add_unseen(98)
-    check("badge: 98건 -> '+98', 원 20 폭", badge_state(m) == ("+98", True) and u.badgeTex._w == 20, str(badge_state(m)))
+    add_unseen(9)
+    check("badge: 9건 -> '+9', 원 폭 = 글자 폭 + 8(최소 20)", badge_state(m) == ("+9", True) and u.badgeTex._w == max(20, -(-mock_w("+9", 13) // 1) + 8), str((badge_state(m), u.badgeTex._w)))
     add_unseen(1)
-    check("badge: 99건 -> '+99'(99+ 아님)", badge_state(m) == ("+99", True) and u.badgeTex._w == 20)
+    w10 = u.badgeTex._w
+    check("badge: 10건 -> '+10', 원이 3자를 덮도록 넓어진다(글자 폭 + 6 이상, 20 초과)", badge_state(m) == ("+10", True) and w10 > 20 and w10 >= mock_w("+10", 13) + 6, str((badge_state(m), w10)))
+    add_unseen(88)
+    w98 = u.badgeTex._w
+    check("badge: 98건 -> '+98', 원이 글자(3자)를 덮는다(글자 폭 + 6 이상)", badge_state(m) == ("+98", True) and w98 == w10 and w98 >= mock_w("+98", 13) + 6, str((badge_state(m), w98)))
     add_unseen(1)
-    check("badge: 100건 -> '99+', 원이 넓어진다(28)", badge_state(m) == ("99+", True) and u.badgeTex._w == 28, str((badge_state(m), u.badgeTex._w)))
+    check("badge: 99건 -> '+99'(99+ 아님), '+98' 과 같은 폭", badge_state(m) == ("+99", True) and u.badgeTex._w == w98)
+    add_unseen(1)
+    check("badge: 100건 -> '99+', '+99' 와 같은 폭(같은 3자)이고 글자를 덮는다", badge_state(m) == ("99+", True) and u.badgeTex._w == w98 and u.badgeTex._w >= mock_w("99+", 13) + 6, str((badge_state(m), u.badgeTex._w)))
     add_unseen(20)
     check("badge: 120건도 '99+', 툴팁에는 실제 개수(120)", badge_state(m) == ("99+", True) and "line:새 답변 120개" in badge_tip(m), str(badge_tip(m)))
     m.slash("")
