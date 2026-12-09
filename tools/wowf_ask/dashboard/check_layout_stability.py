@@ -4,8 +4,8 @@
 
 dev_mock 서버를 임시 포트로 띄우고 Playwright(Chromium)로 6개 보기를 차례로 열어 getBoundingClientRect 를 비교한다.
 Playwright 나 브라우저가 없으면 종료 코드 2 로 끝난다(시험에서는 건너뜀). 브라우저 경로는 환경변수 WOWF_CHROMIUM 으로 줄 수 있다.
-같아야 하는 값: 상단 줄 y/height, 탭 줄 y/height, 탭마다 x/width, 상태 배지마다 x/width, 본문 틀 x/width/top.
-본문 틀의 하단은 내용에 따라 늘어날 수 있어 최소 높이 이하로 내려가지 않는지만 본다.
+같아야 하는 값: 상단 줄 y/height, 탭 줄 y/height, 탭마다 x/width, 상태 배지마다 x/width, 본문 틀 x/width/top, 하단 줄 x/width/height.
+본문 틀의 하단은 내용에 따라 늘어날 수 있어 최소 높이(창 높이 - 하단 줄 높이 - 아래 여백) 이하로 내려가지 않는지만 본다.
 """
 import argparse
 import os
@@ -21,7 +21,7 @@ JS = """() => {
   const r = (el) => { const b = el.getBoundingClientRect(); return [b.x, b.y + window.scrollY, b.width, b.height].map((v) => Math.round(v * 10) / 10); };
   const q = (s) => document.querySelector(s);
   return {
-    topbar: r(q('.topbar')), views: r(q('.views')), main: r(q('main')),
+    topbar: r(q('.topbar')), views: r(q('.views')), main: r(q('main')), foot: r(q('footer')),
     tabs: [...document.querySelectorAll('.views .view-link')].map(r),
     active: (() => { const a = q('.views [aria-current="page"]'); return a ? r(a) : null; })(),
     status: [...document.querySelectorAll('#status > *')].map(r),
@@ -72,14 +72,19 @@ def compare(res: dict, height: int, width: int = 1280):
             problems.append(f"{n}: 탭 x/폭이 {names[0]} 와 다름: {tx(ref)} -> {tx(cur)}")
         if width >= 1000 and cur["status"] != ref["status"]:   # 좁은 창에서는 상태 문구 길이에 따라 줄어든다
             problems.append(f"{n}: 상태 배지 위치/폭이 다름: {ref['status']} -> {cur['status']}")
+        if cur["foot"][0] != ref["foot"][0] or cur["foot"][2:] != ref["foot"][2:]:   # 하단 줄은 x/폭/높이가 같다(y 는 본문 길이를 따른다)
+            problems.append(f"{n}: 하단 줄 x/폭/높이가 다름: {ref['foot']} -> {cur['foot']}")
         a, c = ref["main"], cur["main"]
         if (a[0], a[1], a[2]) != (c[0], c[1], c[2]):
             problems.append(f"{n}: main x/top/width 가 다름: {a[:3]} -> {c[:3]}")
     for n in names:
         cur = res[n]
         m = cur["main"]
-        if m[1] + m[3] < height - 18 - 2:
-            problems.append(f"{n}: 본문 틀 하단 {m[1] + m[3]} 이(가) 최소 높이 기준({height - 18})보다 위")
+        floor = height - 18 - cur["foot"][3]   # 아래 여백 18px 와 하단 줄 높이를 뺀 값
+        if m[1] + m[3] < floor - 2:
+            problems.append(f"{n}: 본문 틀 하단 {m[1] + m[3]} 이(가) 최소 높이 기준({floor})보다 위")
+        if cur["foot"][1] < m[1] + m[3]:
+            problems.append(f"{n}: 하단 줄이 본문 틀 위에 겹침")
         v = cur["views"]
         if any(t[1] + t[3] > m[1] + 2.5 for t in cur["tabs"]):   # 탭이 본문 틀을 덮지 않는다(활성 탭의 선 끊김 2px 허용)
             problems.append(f"{n}: 탭이 본문 틀과 겹침")

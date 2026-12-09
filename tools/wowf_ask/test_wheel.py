@@ -49,6 +49,7 @@ PRIVACY = {
 # 일부러 공개한 값. (wheel 안 파일 이름, 값의 sha256 앞 16자) 쌍으로만 허용한다(값은 이 파일에 쓰지 않는다).
 PRIVACY_ALLOW = {
     ("wask/resources/addon/WowAsk/Core/Info.lua", "6848cfbb6d778a67"),   # 애드온 정보 탭의 개발자 연락처(A.INFO.developer)
+    ("wask/resources/dashboard/app.js", "6848cfbb6d778a67"),   # 대시보드 하단 줄의 문의 메일(사용자가 직접 지정한 공개 연락처, CONTACT_EMAIL)
 }
 BINARY_SUFFIXES = {".xz", ".ttf", ".tga", ".woff2", ".woff", ".png", ".ico", ".blp"}
 

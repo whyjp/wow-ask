@@ -1422,14 +1422,36 @@ class ThemeLogicNodeTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
-    def test_devmode_switch_defaults_off(self):
-        """개발 모드는 브라우저별 localStorage `wask.devmode` 가 '1' 일 때만 켜짐(기본·알 수 없는 값은 꺼짐)."""
+    def test_devmode_switch_defaults_off_and_footer_model(self):
+        """개발 모드는 브라우저별 localStorage `wask.devmode` 가 '1' 일 때만 켜짐(기본·알 수 없는 값은 꺼짐). 하단 줄 문구는 현재 상태를 말한다."""
         self.assertEqual(self._run_dev({}, "devOn()"), False)
         self.assertEqual(self._run_dev({"wask.devmode": "1"}, "devOn()"), True)
         for bad in ("0", "true", "", "on"):
             self.assertEqual(self._run_dev({"wask.devmode": bad}, "devOn()"), False, bad)
         self.assertEqual(self._run_dev({}, "(lsSet(DEV_KEY, '1'), devOn())"), True)
         self.assertEqual(self._run_dev({}, "DEV_KEY"), "wask.devmode")
+        off = self._run_dev({}, "footerModel({ version: '0.0.1' }, false)")
+        on = self._run_dev({}, "footerModel({ version: '0.0.1' }, true)")
+        self.assertEqual((off["version"], off["devLabel"], off["dev"]), ("버전 0.0.1", "개발 모드: 꺼짐", False))
+        self.assertEqual((on["devLabel"], on["dev"]), ("개발 모드: 켜짐", True))
+        self.assertEqual((off["mail"], off["mailHref"]), ("whyj.park@gmail.com", "mailto:whyj.park@gmail.com"))
+        for st in (None, {}, {"version": ""}, {"version": 3}):
+            self.assertEqual(self._run_dev({}, "footerModel(%s, false)" % json.dumps(st))["version"], "버전 확인 중", st)
+
+    def test_footer_markup_and_single_contact_constant(self):
+        html = (ds.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        css = (ds.CSS_DIR / "dashboard.css").read_text(encoding="utf-8")
+        self.assertIn('<footer class="foot" id="foot"', html)
+        for ident in ("foot-ver", "foot-mail", "dev-toggle", "dev-flag"):
+            self.assertIn(f'id="{ident}"', html)
+        self.assertIn('<button type="button" class="btn btn-ghost btn-sm" id="dev-toggle" aria-pressed="false">', html)    # 키보드로 누르는 진짜 버튼
+        self.assertLess(html.index('<main id="main"'), html.index('<footer class="foot"'))                              # 본문 아래, 모든 보기 공통
+        self.assertEqual(self.js.count("whyj.park@gmail.com"), 1)                                                        # 문의 메일은 한 곳 상수
+        self.assertNotIn("whyj.park@gmail.com", html)
+        self.assertIn("const CONTACT_EMAIL = ", self.js)
+        self.assertIn("renderFooter();", self.js.split("function renderTopbar()", 1)[1].split("function renderFooter()", 1)[0])
+        self.assertIn("--foot-h", css)                                                                                   # 본문 최소 높이가 하단 줄 높이를 뺀다
+        self.assertIn("var(--foot-h)", css.split(".main { min-height:", 1)[1].split("\n", 1)[0])
 
     def test_mode_transitions(self):
         """아이콘 버튼 누름 결과: 보이는 모드의 반대로 가되, 시스템 설정과 같은 쪽이면 auto 로 돌아간다."""

@@ -57,13 +57,24 @@
   // 서비스 쪽 NPC 이름 수집용 환경 변수 스위치(wask/npc_names.py 의 dev_mode)와 별개다.
   // @pure-start devmode  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM 을 쓰지 않는다. localStorage 는 lsGet/lsSet 만 거친다)
   const DEV_KEY = 'wask.devmode';              // '1' 이면 켜짐, 그 밖은 꺼짐
+  const CONTACT_EMAIL = 'whyj.park@gmail.com';  // 하단 줄의 문의 메일(한 곳)
   function devOn() { return lsGet(DEV_KEY) === '1'; }
+  function devSwitchLabel(on) { return `개발 모드: ${on ? '켜짐' : '꺼짐'}`; }
+  function footerModel(state, on) {
+    const v = state && typeof state.version === 'string' && state.version !== '' ? state.version : null;
+    return {
+      version: v ? `버전 ${v}` : '버전 확인 중',
+      mail: CONTACT_EMAIL, mailHref: `mailto:${CONTACT_EMAIL}`,
+      dev: on, devLabel: devSwitchLabel(on),
+      devTitle: on ? '모델 단계와 추론 깊이를 고르는 컨트롤이 보입니다. 눌러서 끕니다.' : '눌러서 켜면 모델 단계와 추론 깊이를 고를 수 있습니다.',
+    };
+  }
   // @pure-end devmode
   const devListeners = new Set();
   function devNotify() { for (const fn of [...devListeners]) { try { fn(devOn()); } catch (_) { /* 한 구독자의 오류가 나머지를 막지 않는다 */ } } }
   const DEV = Object.freeze({
     isOn: devOn,
-    set(on) { lsSet(DEV_KEY, on ? '1' : '0'); devNotify(); },
+    set(on) { lsSet(DEV_KEY, on ? '1' : '0'); renderFooter(); devNotify(); },
     toggle() { DEV.set(!devOn()); },
     subscribe(fn) { devListeners.add(fn); return () => devListeners.delete(fn); },
   });
@@ -1149,6 +1160,27 @@
       $('running').textContent = `진행 중 ${st.queue.running || 0}건 / 대기 ${st.queue.pending || 0}건`;
     }
     renderSetupBadge();
+    renderFooter();
+  }
+  // 하단 줄: 서비스 버전(/api/state 의 version), 문의 메일, 개발 모드 전환. 틀은 index.html 에 있고 값만 채운다(레이아웃이 움직이지 않는다).
+  function renderFooter() {
+    const f = footerModel(S.state, devOn());
+    const ver = $('foot-ver'); if (ver && ver.textContent !== f.version) ver.textContent = f.version;
+    const mail = $('foot-mail');
+    if (mail) { if (mail.textContent !== f.mail) mail.textContent = f.mail; if (mail.getAttribute('href') !== f.mailHref) mail.setAttribute('href', f.mailHref); }
+    const btn = $('dev-toggle');
+    if (btn) {
+      btn.textContent = f.devLabel; btn.title = f.devTitle;
+      btn.setAttribute('aria-pressed', String(f.dev));
+    }
+    const flag = $('dev-flag'); if (flag) flag.hidden = !f.dev;
+    const foot = $('foot'); if (foot) foot.setAttribute('data-dev', f.dev ? 'on' : 'off');
+  }
+  function initFooter() {
+    const btn = $('dev-toggle');
+    if (btn) btn.addEventListener('click', () => DEV.toggle());
+    window.addEventListener('storage', (e) => { if (e.key === DEV_KEY || e.key === null) { renderFooter(); devNotify(); } });   // 다른 탭에서 바꾸면 이 탭도 따른다
+    renderFooter();
   }
   // 모델 선택 필요 배지(docs/36e 5.2 항 5): 서비스가 /api/state 의 connect 요약으로 준비 안 됨을 알릴 때만 보인다(connect 가 없는 옛 서비스는 안 보임).
   // 상태 줄 맨 앞에 끼워 넣는다(오른쪽 정렬이라 다른 배지의 위치는 변하지 않는다). 모델 선택 보기에서는 숨긴다.
@@ -3360,6 +3392,7 @@
     initColor();
     buildNav();
     buildLayout();
+    initFooter();
     REG.mountAll();
     loadSnap();
     // 탭을 누르는 순간 저장한다: 페이지를 떠나면 브라우저가 SSE 를 먼저 끊어 pagehide 시점엔 '끊김'으로 보이기 때문

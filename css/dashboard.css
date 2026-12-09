@@ -3,10 +3,21 @@
 
 /* ---------------------------------------------------------------- 레이아웃 */
 .main { padding: 16px 14px 18px; }
+
+/* ---------------------------------------------------------------- 하단 줄(모든 보기): 서비스 버전, 문의 메일, 개발 모드 전환 */
+:root { --foot-h: 34px; }
+.main { min-height: calc(100vh - var(--top-h) - 18px - var(--foot-h)); }   /* 하단 줄 높이만큼 본문 최소 높이를 줄여 짧은 보기에서도 한 화면에 들어온다 */
+.foot {
+  width: min(100% - 32px, var(--page-w, 100%)); margin: 0 auto; height: var(--foot-h); box-sizing: border-box;
+  display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--muted);
+}
+.foot-link { color: var(--link); }
+.foot-dev { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.foot-flag { text-transform: none; }
 .grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 /* 패널 높이는 내용에 맞춘다(페이지가 스크롤). 목록·로그만 안쪽 스크롤이고, 스크롤 영역(.panel-body)은 금색 틀에서 7px 안쪽에 둔다 */
 .grid .panel-console .panel-body, .grid .panel-queries .panel-body { max-height: 60vh; overflow: auto; scrollbar-gutter: stable; }
-.single .panel-console .panel-body { height: calc(100vh - var(--top-h) - 130px); min-height: 240px; overflow: auto; scrollbar-gutter: stable; }
+.single .panel-console .panel-body { height: calc(100vh - var(--top-h) - 130px - var(--foot-h)); min-height: 240px; overflow: auto; scrollbar-gutter: stable; }
 /* 스크롤 목록 아래 가장자리: 항목이 잘려 보이지 않게 바닥 여백 + 흐려지는 끝 */
 .panel-console .panel-body, .panel-queries .panel-body { padding-bottom: 26px; }
 .grid .panel-stats .panel-body { max-height: 560px; overflow: auto; scrollbar-gutter: stable; padding-bottom: 26px; }
