@@ -1,5 +1,6 @@
 -- WowAsk UI/SelectMenu: 사용량 줄의 이름 글을 눌러 여는 구독·모델 선택 팝업 (계약 11 의 47절, 설계 docs/36i 5절).
--- 왼쪽 열 = 연결이 확인된 구독(사용량 퍼센트), 오른쪽 열 = 활성 구독의 모델 단계(해석된 모델 이름). 누르면 서비스에 SEL set 을 보내고, 응답이 오면 새 선택을 보인다.
+-- 왼쪽 열 = 연결이 확인된 구독(사용량 퍼센트), 오른쪽 열 = 활성 구독의 모델 단계(해석된 모델 이름). 구독을 누르면 서비스에 SEL set(경로 + 그 구독의 기억된 단계를 되돌려 보냄)을 보내고, 응답이 오면 새 선택을 보인다.
+-- 모델 단계는 읽기 전용이다: 현재 지정된 단계가 표시만 되고(활성 ●) 눌러도 아무 일이 없다. 단계는 대시보드의 개발 모드에서만 바꾼다(서비스도 단계 변경을 거부한다, 계약 47.3).
 -- 로그인·안내(고지) 확인·차단·추론 깊이는 여기서 하지 않는다(서비스 창의 일). 블리자드 드롭다운/메뉴 API 를 쓰지 않는 자체 프레임이다(QuestPicker 와 같은 방식).
 -- 이 파일은 TOC 에 새로 추가된 파일이라 /reload 만으로는 로드되지 않는다(클라이언트 재시작). 없으면 창은 그대로 만들어지고 트리거만 빠진다(UI/Window.lua usageCall).
 local _, A = ...
@@ -18,11 +19,11 @@ local SPECIAL_MAIN = A.GName("Frame")
 local SPECIAL_SELF = A.GName("SelectMenu")
 
 local TIER_LABEL = { default = A.N("기본 모델"), light = A.N("라이트"), medium = A.N("미디엄"), high = A.N("하이") }
-local FOOT_DEFAULT = A.N("다른 구독의 연결은 서비스 창의 '모델 선택' 탭에서 합니다")
+local FOOT_DEFAULT = A.N("모델 단계는 대시보드(개발 모드)에서 바꿉니다. 구독의 연결은 서비스 창의 '모델 선택' 탭에서 합니다")
 
 ---------------------------------------------------------------------------
 -- 보기 모델 (순수: 화면 요소 없음). 시험이 이 표로 상태별 문구와 켜짐 여부를 대조한다.
--- { title, stamp, banner = { msg, hint }, rows = { {id, name, active, enabled, right, rightKind, why, tip} }, tiers = { {id, label, model, active, enabled} },
+-- { title, stamp, banner = { msg, hint }, rows = { {id, name, active, enabled, right, rightKind, why, tip} }, tiers = { {id, label, model, active, enabled = false, locked = true} },
 --   foot, footKind, canPick, checking }
 ---------------------------------------------------------------------------
 local function ago(epoch)
@@ -67,7 +68,7 @@ function A.SelMenuModel()
     for _, r in ipairs(sel.routes) do
       local active = (r.id == sel.route)
       local row = { id = r.id, name = r.name, active = active, enabled = m.canPick and r.ok == true, why = r.why }
-      if apply and apply.rt == r.id and apply.tr == nil then
+      if apply and apply.rt == r.id then
         row.right, row.rightKind = L("적용 중…"), "dim"
       elseif r.lim then
         row.right, row.rightKind = L("한도 도달"), "danger"
@@ -87,9 +88,8 @@ function A.SelMenuModel()
     if activeRow then
       for _, t in ipairs(activeRow.tiers) do
         local isActive = (t.id == (sel.tier or activeRow.tier))
-        local tr = { id = t.id, label = L(TIER_LABEL[t.id] or t.id), model = t.m, active = isActive, enabled = m.canPick and activeRow.ok == true }
-        if apply and apply.rt == activeRow.id and apply.tr == t.id then tr.model, tr.applying = L("적용 중…"), true end
-        m.tiers[#m.tiers + 1] = tr
+        -- 모델 단계는 읽기 전용(잠금): 항상 enabled = false 이고 누르는 길이 없다
+        m.tiers[#m.tiers + 1] = { id = t.id, label = L(TIER_LABEL[t.id] or t.id), model = t.m, active = isActive, enabled = false, locked = true }
       end
       m.routeId = activeRow.id
     end
@@ -119,17 +119,16 @@ local function activeName(rec)
   return row.name .. " / " .. (model or L(TIER_LABEL[rec.tier or row.tier or "default"] or "?"))
 end
 
--- 구독(tid 없음: 그 구독의 기억된 단계로) 또는 단계(tid)를 고른다. 반환: 보냈는지
-function A.SelPick(rid, tid)
+-- 구독을 고른다(그 구독의 기억된 단계 그대로: 단계 지정이 아니라 기억된 값을 되돌려 보낸다). 반환: 보냈는지
+function A.SelPick(rid)
   local sel, stale = A.SelCurrent()
   if not sel or stale or sel.tooNew then return false end
   local row
   for _, r in ipairs(sel.routes) do if r.id == rid then row = r end end
   if not row then return false end
   if not row.ok then setFoot(A.SelWhyText(row.why), "err"); A.RefreshSelectMenu(); return false end
-  local tier = tid or row.tier or "default"
-  if sel.route == rid and (sel.tier or row.tier) == tier then return false end     -- 이미 이 선택
-  local ok, why = A.SelRequest("set", rid, tier, function(res)
+  if sel.route == rid then return false end     -- 이미 이 선택
+  local ok, why = A.SelRequest("set", rid, row.tier or "default", function(res)
     U.selApplying = nil
     if res.ok then
       setFoot(L("다음 질문부터 %s 을(를) 씁니다", activeName(res.rec) or ""), "ok")
@@ -143,7 +142,7 @@ function A.SelPick(rid, tid)
     A.RefreshSelectMenu()
     return false
   end
-  U.selApplying = { rt = rid, tr = tid }
+  U.selApplying = { rt = rid }
   setFoot(nil)
   A.RefreshSelectMenu()
   return true
@@ -212,7 +211,7 @@ local function newRow(list, i, x, w, left)
   call(b, "SetSize", w, ROW_H)
   call(b, "SetBackdrop", { bgFile = WHITE })
   call(b, "SetBackdropColor", 0, 0, 0, 0)
-  call(b, "EnableMouse", true)
+  call(b, "EnableMouse", left == true)    -- 구독 행(left)만 마우스를 받는다. 모델 단계 행은 읽기 전용이라 호버·클릭이 없다
   local r = { frame = b, x = x, w = w }
   local ok, t = call(b, "CreateTexture", nil, "ARTWORK")
   if ok and t then
@@ -238,14 +237,16 @@ local function newRow(list, i, x, w, left)
   call(r.right, "SetWordWrap", false)
   call(r.right, "SetPoint", "RIGHT", b, "RIGHT", -4, 0)
   call(r.right, "SetJustifyH", "RIGHT")
-  call(b, "SetScript", "OnEnter", function(self)
-    call(self, "SetBackdropColor", C.sel[1], C.sel[2], C.sel[3], C.sel[4] or 1)
-    if r.item and r.item.tip then U.selHover = r.item.tip; A.RefreshSelectFoot() end
-  end)
-  call(b, "SetScript", "OnLeave", function(self)
-    call(self, "SetBackdropColor", 0, 0, 0, 0)
-    if U.selHover then U.selHover = nil; A.RefreshSelectFoot() end
-  end)
+  if left then
+    call(b, "SetScript", "OnEnter", function(self)
+      call(self, "SetBackdropColor", C.sel[1], C.sel[2], C.sel[3], C.sel[4] or 1)
+      if r.item and r.item.tip then U.selHover = r.item.tip; A.RefreshSelectFoot() end
+    end)
+    call(b, "SetScript", "OnLeave", function(self)
+      call(self, "SetBackdropColor", 0, 0, 0, 0)
+      if U.selHover then U.selHover = nil; A.RefreshSelectFoot() end
+    end)
+  end
   list[i] = r
   return r
 end
@@ -254,7 +255,7 @@ local function paintRow(r, item, kind)
   if not item then show(r.frame, false); show(r.icon, false); r.item = nil; return end
   r.item = item
   show(r.frame, true)
-  local alpha = item.enabled and 1 or 0.5
+  local alpha = (item.enabled or item.locked) and 1 or 0.5     -- 잠긴(읽기 전용) 단계 행은 흐리지 않는다: 현재 단계와 모델 이름을 읽는 칸이다
   if kind == "route" then
     paintText(r.text, item.name, "text", alpha)
     paintText(r.right, item.right, item.rightKind, alpha)
@@ -265,8 +266,8 @@ local function paintRow(r, item, kind)
     call(r.text, "SetPoint", "LEFT", r.frame, "LEFT", 4 + DOT + 4 + off, 0)
     call(r.text, "SetWidth", (item.w or (LEFT_W - 8 - DOT - PCT_W)) - off)
   else
-    paintText(r.text, item.label, "text", alpha)
-    paintText(r.right, item.model or "", item.applying and "dim" or "dim", alpha)
+    paintText(r.text, item.label, item.active and "text" or "dim", alpha)
+    paintText(r.right, item.model or "", "dim", alpha)
     call(r.text, "SetWidth", 62)
     call(r.right, "SetWidth", item.rw or 120)
   end
@@ -346,7 +347,7 @@ function A.RefreshSelectMenu()
       if item then placeRow(r, POP_PAD, y + (i - 1) * ROW_H, LEFT_W - POP_PAD) end
       call(r.frame, "SetScript", "OnClick", function()
         if r.item then
-          if r.item.enabled then A.SelPick(r.item.id, nil)
+          if r.item.enabled then A.SelPick(r.item.id)
           else
             local tip = r.item.tip or (U.selModel and U.selModel.foot)
             if tip then setFoot(tip, "err"); A.RefreshSelectMenu() end
@@ -363,11 +364,7 @@ function A.RefreshSelectMenu()
       if item then item.rw = rightW - 4 - DOT - 4 - 62 - 8 end
       paintRow(r, item, "tier")
       if item then placeRow(r, LEFT_W + POP_PAD, y + (i - 1) * ROW_H, rightW) end
-      call(r.frame, "SetScript", "OnClick", function()
-        if r.item and r.item.enabled and m.routeId then A.SelPick(m.routeId, r.item.id)
-        elseif r.item and not r.item.enabled and U.selModel and U.selModel.foot then A.RefreshSelectFoot() end
-      end)
-      call(r.frame, "SetAlpha", dimAll)
+      call(r.frame, "SetAlpha", dimAll)    -- 클릭 처리 없음(읽기 전용)
     end
   end
   y = y + n * ROW_H
