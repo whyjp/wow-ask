@@ -5,6 +5,8 @@
 - 어느 행도 유료 관문이나 개발 스위치(`WASK_DEV_UNGATED`)를 적지 않는다(그런 장치가 코드에 없다).
 - 영문 요약도 Route id 를 모두 적고, 어댑터 없는 Route 는 "no question is sent" 문장과 함께 적는다.
 """
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import re
 import sys
 import unittest

@@ -5,6 +5,8 @@
 
 python -X utf8 -m unittest tools/wowf_ask/test_brand_ico.py
 """
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import importlib.util
 import io
 import struct

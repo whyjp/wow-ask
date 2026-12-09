@@ -63,7 +63,7 @@ def lenient(v) -> dict:
             old = models.migrate_effort(r, m)             # 예전 모델 id 에 든 깊이(agy 의 접미사)는 따로 적은 깊이가 없을 때만 옮긴다
             if old is not None and r not in eff:
                 eff[r] = old
-    route = v.get("route") if routes.get(v.get("route")) is not None else None
+    route = v.get("route") if routes.get(v.get("route")) is not None and not routes.opted_out(v.get("route")) else None   # 꺼 둔(기본 꺼짐) 경로를 고르고 있었으면 기본 경로로 돌아간다
     return {"route": route, "models": keep, **({"efforts": eff} if eff else {})}
 
 

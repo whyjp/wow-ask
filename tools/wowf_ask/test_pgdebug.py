@@ -4,6 +4,8 @@
 
 python -X utf8 -W ignore::ResourceWarning -m unittest test_pgdebug   (tools/wowf_ask 폴더에서)
 """
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import test_support_guard as testguard
 
 testguard.install()

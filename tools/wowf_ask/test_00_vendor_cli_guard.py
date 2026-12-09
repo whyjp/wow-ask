@@ -1,5 +1,7 @@
 """시험 안전장치(testguard)의 시험. 이 파일은 이름 때문에 전체 실행에서 가장 먼저 불려 안전장치를 켠다.
 안전장치가 꺼져 있어도 실제 CLI 가 실행되지 않게, 막는지 보는 시험은 존재하지 않는 절대 경로나 순수 판정 함수만 쓴다."""
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import subprocess
 import sys
 import unittest

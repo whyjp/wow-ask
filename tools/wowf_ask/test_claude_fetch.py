@@ -5,6 +5,8 @@
 
 python -X utf8 -m unittest test_claude_fetch   (tools/wowf_ask 폴더에서)
 """
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import hashlib
 import json
 import os

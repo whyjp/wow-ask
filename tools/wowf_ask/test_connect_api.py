@@ -5,6 +5,8 @@
 - ProviderApiTest: 선택·고지·로그인·상태 확인·로그아웃 흐름, 오류 코드, 감사 로그, `PUT /api/settings` 로 선택을 못 바꾸는 것.
 
 python -X utf8 -m unittest test_connect_api   (tools/wowf_ask 폴더에서. 로그인 시도·CLI 실행 없음: 인증 공급자는 가짜)"""
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import json
 import sys
 import tempfile

@@ -60,9 +60,20 @@ ROUTES: tuple = (
 BY_ID: dict = {r.id: r for r in ROUTES}
 
 
+# 기본으로 꺼 두고 환경 변수가 "1" 일 때만 켜는 Route(Route id → 환경 변수). 꺼져 있으면 어댑터가 없는 것과 같다(목록·선택·로그인·추론·사용량·상태 확인이 모두 막힌다).
+# gemini.agy: `agy` 실행 때 콘솔 창이 잠깐 떠 게임 포커스를 빼앗는 현상이 있어 원인을 찾을 때까지 끈다(0.1.1). 개선 시험은 WASK_ENABLE_AGY=1 로 서비스를 띄워 한다.
+OPT_IN: dict = {"gemini.agy": "WASK_ENABLE_AGY"}
+
+
+def opted_out(route_id: str) -> bool:
+    """기본 꺼짐 Route 인데 켜는 환경 변수가 없는가."""
+    var = OPT_IN.get(route_id)
+    return var is not None and os.environ.get(var) != "1"
+
+
 def listed_routes() -> tuple:
-    """사용자에게 보이는 Route(`listed`). 화면·API 의 경로 목록은 `ROUTES` 가 아니라 이것을 돈다."""
-    return tuple(r for r in ROUTES if r.listed)
+    """사용자에게 보이는 Route(`listed`, 기본 꺼짐 Route 는 켠 경우만). 화면·API 의 경로 목록은 `ROUTES` 가 아니라 이것을 돈다."""
+    return tuple(r for r in ROUTES if r.listed and not opted_out(r.id))
 
 
 DEFAULT_ROUTE = "claude.cli"        # 선택이 없을 때 질의 경로(현행 동작, A-04)
@@ -130,7 +141,7 @@ def get(route_id) -> Route | None:
 
 def adapter_missing(route_id: str) -> bool:
     """이 빌드에 그 Route 의 인증 어댑터가 없는가."""
-    return ADAPTERS.get(route_id) is False
+    return ADAPTERS.get(route_id) is False or opted_out(route_id)
 
 
 def selectable(route: Route) -> bool:

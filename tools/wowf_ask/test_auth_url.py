@@ -3,6 +3,8 @@
 python -X utf8 -m unittest test_auth_url   (tools/wowf_ask 폴더에서. 벤더 CLI 를 부르지 않는다)
 공통 사례 표(허용·거부)는 한 곳에 두고, 두 어댑터가 이 모듈을 그대로 쓰는지(자기 사본이 없는지)도 본다.
 """
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import test_support_guard as testguard
 
 testguard.install()

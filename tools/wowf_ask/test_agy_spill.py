@@ -5,6 +5,8 @@ python -X utf8 -m unittest test_agy_spill   (tools/wowf_ask 폴더에서. 실제
 정본 `testdata/agy_spill_stream.jsonl` 은 실제 agy 1.5.26 의 stream-json 원시 줄(WebFetch 결과 12781B 가 넘겨진 실행)을 그대로 녹화한 것이다. 사용자 홈은 `<HOME>` 으로 가렸고
 시험이 임시 폴더로 바꿔 넣는다. 넘겨진 파일의 내용은 시험이 만든다.
 """
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import test_support_guard as testguard
 
 testguard.install()

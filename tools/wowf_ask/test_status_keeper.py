@@ -1,6 +1,8 @@
 """경로 상태가 알 수 없음으로 방치되지 않게 하는 주기 확인(docs/36e 2.2절)과 게임 `SEL` 의 확인 중 표시(docs/36i, 계약 11 의 47·49절).
 
 python -X utf8 -W ignore -m unittest test_status_keeper   (tools/wowf_ask 폴더에서. 벤더 CLI 실행 없음: 인증 공급자는 모두 가짜)"""
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import inspect
 import json
 import sys

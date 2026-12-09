@@ -1,6 +1,8 @@
 """연결 계층 코어(docs/36e B1): Route 매니페스트, 모델 카탈로그, Policy Gate 표, selection 검증, 설정 저장소 확장, 런타임 스냅샷.
 
 python -X utf8 -m unittest test_connect   (tools/wowf_ask 폴더에서. 게임·claude 실행 없음, 로그인 시도 없음)"""
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import inspect
 import json
 import sys

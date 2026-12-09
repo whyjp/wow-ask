@@ -1,6 +1,8 @@
 """구독 사용량(docs/36h): 파서, 병합·판정, 저장소, 수집 조정, 줄 중계기, 슬롯 필드, GET /api/usage.
 
 python -X utf8 -m unittest test_usage   (tools/wowf_ask 폴더에서. 벤더 CLI 실행·로그인·모델 호출 없음: 수집기는 가짜)"""
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import io
 import json
 import os

@@ -4,6 +4,8 @@
 - RateLimit, CsrfToken, Audit, SettingsStore, SettingsApi, Frontend: 표로 못 하는 것(시간, 상태, 파일).
 변이 시험은 이 모듈이 실패하는지로 판정한다(보고서 참고).
 """
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import http.client
 import json
 import os

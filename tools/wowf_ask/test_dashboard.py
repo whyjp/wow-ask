@@ -1,4 +1,6 @@
 """대시보드 서버 테스트 (docs/12 5절). 실제 ThreadingHTTPServer를 임시 포트로 띄운다. 게임·claude 실행 없음."""
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import http.client
 import json
 import shutil

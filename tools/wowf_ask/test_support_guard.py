@@ -6,6 +6,8 @@ test_zz_vendor_cli_attempts 가 전체 실행 끝에 확인한다. 가짜 CLI �
 시험 모듈이 `import test_support_guard as testguard; testguard.install()` 로 켠다(파일 이름이 test_ 로 시작하는 것은 코드 폴더 최상위에 시험이 아닌 파일을 두지 않는 규칙 때문이다). 전체 실행에서는 test_00_vendor_cli_guard 가 가장 먼저 불러 켠다.
 """
 from __future__ import annotations
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 
 import os
 import re

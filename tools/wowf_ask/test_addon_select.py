@@ -2,6 +2,8 @@
 
 python -X utf8 -m unittest test_addon_select   (tools/wowf_ask 폴더에서. 게임·벤더 CLI 실행·로그인·모델 호출 없음: 런타임은 가짜 상태 캐시, 슬롯은 임시 폴더)
 """
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import inspect
 import json
 import os

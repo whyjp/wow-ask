@@ -3,6 +3,8 @@
 
 python -X utf8 -m unittest test_limits   (tools/wowf_ask 폴더에서. 실제 모델·CLI 를 부르지 않는다: agy 는 testdata/fake_cli 의 가짜, 나머지는 기록된 원시 문구)
 """
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import test_support_guard as testguard
 
 testguard.install()       # 실제 벤더 CLI 실행 시도를 막는다(단독 실행에서도)

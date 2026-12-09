@@ -3,6 +3,8 @@
 python -X utf8 -m unittest test_model_tiers   (tools/wowf_ask 폴더에서. 실제 codex·agy·claude 를 부르지 않는다: 목록은 주입한 함수나 가짜 스크립트가 준다)
 모델 id 는 시험 안에서만 쓰는 표본이다(제공자 목록의 모양을 따른다). 코드 쪽(models.py)에는 모델 id 가 없다.
 """
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import test_support_guard as testguard
 
 testguard.install()       # 실제 벤더 CLI 실행 시도를 막는다(단독 실행에서도)

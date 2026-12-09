@@ -1,4 +1,6 @@
 """경로×로컬DB 행렬(bench/eval_run.py 의 --route·--local-db, bench/eval_matrix.py) 시험. 실제 CLI·모델 호출 없이 가짜 실행기와 가짜 ask_fn 으로 돈다."""
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import json
 import shutil
 import sys

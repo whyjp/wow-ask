@@ -3,6 +3,8 @@
 러너는 모델 도구 호출 수(tool_counts)와 사전 조회 성공 수(prefetch.n_ok)로, 서비스는 기록된 도구 이벤트 수와 진행 추적기 수로 센다.
 두 입구는 같은 규칙(근거가 0 이고 conf 가 mid/high 면 low)을 쓰고 입력만 다르다.
 """
+import os as _os_agy
+_os_agy.environ.setdefault("WASK_ENABLE_AGY", "1")   # agy 경로는 기본 꺼짐(routes.OPT_IN). 시험은 켠 상태에서 돈다
 import sys
 import unittest
 from pathlib import Path
