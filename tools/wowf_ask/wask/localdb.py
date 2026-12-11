@@ -608,7 +608,7 @@ class LocalDb:
 
     # ---------- 자료 출처(애드온 '자료:' 줄). 값은 DB 필드에서만 온다(docs/11 19.4 표) ----------
     QUESTIE_ORIGINS = ("base", "delta", "traces", "fixes")   # QuestieDB 계층(NOTICE: origin 열)
-    CLIENT_PREFIXES = ("client-wdb@", "addon-tooltip@")       # 게임 클라이언트에서 얻은 한국어 이름(NOTICE 와 같은 표현)
+    CLIENT_PREFIXES = ("client-wdb@", "addon-tooltip@", "client-cache@", "addon-api@")       # 게임 클라이언트에서 얻은 한국어 이름(NOTICE 와 같은 표현)
     SOURCE_LABEL_MAX = 30
 
     def _source_meta(self) -> dict:
@@ -632,7 +632,7 @@ class LocalDb:
     def source_label(self, raw) -> str | None:
         """DB 출처 값(ko_source, locations.origin) → 표시 표기. None/QuestieDB 계층 → base_source(),
         `foreverdb` 계층 → `foreverdb@<meta.foreverdb_version>`, `wago` 계층과 `wago:<표>@빌드` → meta.wago_source,
-        클라이언트 값(`client-wdb@…`, `addon-tooltip@…`) → `게임 클라이언트@<@ 뒤 값>`, 그 밖은 값 그대로(30자)."""
+        클라이언트 값(`client-wdb@…`, `addon-tooltip@…`, `client-cache@…`, `addon-api@…`) → `게임 클라이언트@<@ 뒤 값>`, 그 밖은 값 그대로(30자)."""
         if raw is None or raw in self.QUESTIE_ORIGINS:
             return self.base_source()
         raw = str(raw)
@@ -694,7 +694,7 @@ class LocalDb:
 
 
 def _quest_alts_module():
-    """tools/wowf_db/quest_alts.py 를 sys.path 를 바꾸지 않고 읽는다(npc_names.py 의 client_wdb 와 같은 방식)."""
+    """tools/wowf_db/quest_alts.py 를 sys.path 를 바꾸지 않고 읽는다."""
     name = "wowf_db_quest_alts"
     spec = importlib.util.spec_from_file_location(name, wask_paths.wowf_db_dir() / "quest_alts.py")
     mod = importlib.util.module_from_spec(spec)

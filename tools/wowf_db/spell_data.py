@@ -1,4 +1,4 @@
-"""주문 수치 단계: wago.tools DB2 주문 테이블(포에버 1.60.1.71139) → spells 수치 열, spell_effects 표, 풀린 설명.
+"""주문 수치 단계: wago.tools DB2 주문 테이블(포에버 1.60.1.71346) → spells 수치 열, spell_effects 표, 풀린 설명.
 
 wago_transform.write 가 spells/talent_entries/items 를 만든 뒤에 돈다(build.apply_wago). 네트워크를 쓰지 않는다(캐시만).
 - spells 에 열을 더한다: 재사용 대기시간, 전역 대기시간, 충전, 지속시간, 시전 시간, 사거리, 자원 비용(JSON), 발동 확률,

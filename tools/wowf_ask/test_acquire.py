@@ -274,7 +274,7 @@ class ToolDefinitionTest(unittest.TestCase):
     def test_tool_names_unchanged(self):
         # acquire 는 기존 local_quest/local_item 응답에 키만 더한다. 도구 정의(sha256)는 test_sells_list.TOOLS_SHA256 이 지킨다.
         import test_sells_list as T
-        self.assertEqual(T.TOOLS_SHA256[:8], "7442b79b")
+        self.assertEqual(T.TOOLS_SHA256[:8], "a85d2c3c")
 
 
 if __name__ == "__main__":

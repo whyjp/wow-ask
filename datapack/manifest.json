@@ -10,34 +10,34 @@
  },
  "db": {
   "file": "local.sqlite",
-  "sha256": "7b1e434982ee9c6c0ee1da6380b632ffaa16e2f17e15031a371ddba23ec56b5f",
-  "bytes": 85958656
+  "sha256": "49b3b86283d51f3fb5c7f0085b39e95df710d2c5953640b32064a9e881267dfa",
+  "bytes": 92786688
  },
  "pack": {
   "file": "local.sqlite.xz",
-  "sha256": "21f6facc44c4fc1f0825ef71e8071d2cbf8cb7787db87e6042dfd37ea7f97506",
-  "bytes": 10907028
+  "sha256": "f4c739de0d47f95c582a36ada351a0effbae95eb74eac172ee52bef892b7ea1e",
+  "bytes": 11376836
  },
  "schema": {
   "meta_schema": "1",
   "user_version": 0
  },
- "sources_lock_sha256": "1dbb3cc898ce638fe08d6a903731283f51c9f250130d6c57b90489670cc564fe",
+ "sources_lock_sha256": "8e5e2288470ee958bd534049bcc1da5af7fb75e491320136c4c4d46f4482771e",
  "meta": {
   "schema": "1",
   "source_sha": "e1850586952b2968cfe17bc2382eb7ece3cdb5af",
-  "build": "1.60.1.71309",
-  "wago_build": "1.60.1.71139",
+  "build": "1.60.1.71346",
+  "wago_build": "1.60.1.71346",
   "foreverdb_version": "2026.12.03.70"
  },
  "licenses": [
   {
    "file": "Blizzard-WagoDB2.txt",
-   "sha256": "d1614e6c882b91713ddf9cdd93c9eb3e47aab8df8858ae0d446ca6e75ce01604"
+   "sha256": "c6115cbb3126872f0117de4bbfde83d15f1046966c74c3139384c6b4957a0548"
   },
   {
    "file": "CHANGES.txt",
-   "sha256": "2b9245330946388a608841c0d259d4647a3be04c65f49dfc24457257a7627b7d"
+   "sha256": "cced7c22211b988ad9ab142e0e071c623e08ff0d5914690e95678eb20506f9f8"
   },
   {
    "file": "ForeverDB-LICENSE-AllTheThings.txt",
@@ -81,7 +81,7 @@
   },
   {
    "file": "THIRD_PARTY.txt",
-   "sha256": "034f8b68de43720a93cd5316ed06faadace6d47387e2430719cb95619917c8b3"
+   "sha256": "0f9381d9ae29a5329b6cd81f2096352cb6c110b84f4af47812b4c2035b79c4e4"
   },
   {
    "file": "WhatsTraining-MIT.txt",

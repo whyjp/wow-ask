@@ -332,7 +332,7 @@ class TestWagoTools(unittest.TestCase):
                         call(5, "local_ability", {"name": "그림자 숨기", "race": "NightElf"}),
                         call(6, "local_spell", {"id": 116})])
         a = body(r[1])
-        self.assertEqual(a["source"], "wago.tools DB2@71139")
+        self.assertEqual(a["source"], "wago.tools DB2@71346")
         self.assertEqual([(x["spell_id"], x["learn_level"], x["rank_ko"]) for x in a["ranks"]],
                          [(116, 4, "1 레벨"), (205, 8, "2 레벨")])
         self.assertTrue(r[2]["result"]["isError"])                        # 반대 직업 기술 제외
@@ -760,7 +760,7 @@ class TestOpenMapTools(unittest.TestCase):
             self.assertEqual((e["ui_map_id"], e["x"], e["y"]), (1436, 38.16, 77.48))   # autolink {m:} 에 맞는 필드
             self.assertTrue(e["approx"])
             self.assertEqual(e["map_name_ko_of_entrance"], "서부 몰락지대")
-            self.assertEqual((e["max_players"], e["max_players_source"]), (10, "wago.tools DB2@71139"))
+            self.assertEqual((e["max_players"], e["max_players_source"]), (10, "wago.tools DB2@71346"))
             self.assertNotIn("level_note", d)
             self.assertEqual(d["encounters"][0]["name_ko"], "라크조르")                 # 기존 필드 유지
 

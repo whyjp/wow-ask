@@ -56,7 +56,8 @@ SAMPLE = {
                             {"ID": 2933, "DisplayName_lang": "Test Profession [DNT]", "CategoryID": 11, "ParentSkillLineID": 0, "SpellIconFileID": 0}],
     ("SkillLineAbility", "enUS"): [
         {"ID": 1, "SkillLine": 6, "Spell": 116, "MinSkillLineRank": 1, "ClassMask": 128, "SupercedesSpell": 0, "AcquireMethod": 0,
-         "TrivialSkillLineRankHigh": 0, "TrivialSkillLineRankLow": 0, "RaceMasks_0": -1, "RaceMasks_1": 0},
+         "TrivialSkillLineRankHigh": 0, "TrivialSkillLineRankLow": 0, "RaceMasks_0": -1, "RaceMasks_1": 0,
+         "CharacterPoints_0": 0, "CharacterPoints_1": 0},      # 71346 머리말 이름(71139 는 Field_5_5_4_67090_014_0/1)
         {"ID": 2, "SkillLine": 6, "Spell": 205, "MinSkillLineRank": 1, "ClassMask": 128, "SupercedesSpell": 116, "AcquireMethod": 0,
          "TrivialSkillLineRankHigh": 0, "TrivialSkillLineRankLow": 0, "RaceMasks_0": -1, "RaceMasks_1": 0},
         {"ID": 3, "SkillLine": 26, "Spell": 100, "MinSkillLineRank": 1, "ClassMask": 1, "SupercedesSpell": 0, "AcquireMethod": 0,
@@ -184,6 +185,16 @@ SAMPLE = {
          "RequiredLevel": 0, "RequiredSkill": 129, "RequiredSkillRank": 1, "ExpansionID": 0, "AllowableClass": -1},
         {"ID": 6454, "Display_lang": "Manual: Silk Bandage", "Description_lang": "", "OverallQualityID": 1, "ItemLevel": 20,
          "RequiredLevel": 0, "RequiredSkill": 129, "RequiredSkillRank": 80, "ExpansionID": 0, "AllowableClass": -1}],
+    # 핫픽스 내보내기: 기본 내보내기의 행(2589)에 핫픽스 전용 행이 더해진다. 3825 는 QuestieDB 표본에만 있는 아이템(핫픽스 전용),
+    # 99999 는 items 에 없는 핫픽스 전용 행(무시된다).
+    ("ItemSparse", "enUS.hotfix"): [
+        {"ID": 2589, "Display_lang": "Linen Cloth", "Description_lang": "", "OverallQualityID": 1, "ItemLevel": 5,
+         "RequiredLevel": 0, "RequiredSkill": 0, "RequiredSkillRank": 0, "ExpansionID": 0, "AllowableClass": -1},
+        {"ID": 3825, "Display_lang": "Elixir of Fortitude", "Description_lang": "", "OverallQualityID": 1, "ItemLevel": 99,
+         "RequiredLevel": 77, "RequiredSkill": 0, "RequiredSkillRank": 0, "ExpansionID": 0, "AllowableClass": -1,
+         "SellPrice": 11, "BuyPrice": 55, "Bonding": 1, "Stackable": 5, "MaxCount": 0, "InventoryType": 0},
+        {"ID": 99999, "Display_lang": "Ghost Item", "Description_lang": "", "OverallQualityID": 2, "ItemLevel": 9,
+         "RequiredLevel": 1, "RequiredSkill": 0, "RequiredSkillRank": 0, "ExpansionID": 0, "AllowableClass": -1}],
     ("Item", "enUS"): [{"ID": 2589, "IconFileDataID": 132889, "ClassID": 7, "SubclassID": 5},
                        {"ID": 1251, "IconFileDataID": 133688, "ClassID": 0, "SubclassID": 7},
                        {"ID": 3825, "IconFileDataID": 134800, "ClassID": 0, "SubclassID": 2}],
@@ -291,9 +302,9 @@ def csv_bytes(table: str, locale: str) -> bytes:
 def fake_wago(calls):
     def fetch(url):
         calls.append(url)
-        m = re.match(r"https://wago\.tools/db2/(\w+)/csv\?build=([\d.]+)(?:&locale=(\w+))?$", url)
+        m = re.match(r"https://wago\.tools/db2/(\w+)/csv\?build=([\d.]+)(?:&locale=(\w+))?(&useHotfixes=1)?$", url)
         assert m, url
-        return csv_bytes(m.group(1), m.group(3) or "enUS")
+        return csv_bytes(m.group(1), (m.group(3) or "enUS") + (".hotfix" if m.group(4) else ""))
     return fetch
 
 
@@ -317,8 +328,8 @@ class TestFetch(unittest.TestCase):
 
     def test_url_csv_only(self):
         self.assertEqual(W.url_for("SpellName", "koKR"),
-                         "https://wago.tools/db2/SpellName/csv?build=1.60.1.71139&locale=koKR")
-        self.assertEqual(W.url_for("Item", "enUS"), "https://wago.tools/db2/Item/csv?build=1.60.1.71139")
+                         "https://wago.tools/db2/SpellName/csv?build=1.60.1.71346&locale=koKR")
+        self.assertEqual(W.url_for("Item", "enUS"), "https://wago.tools/db2/Item/csv?build=1.60.1.71346")
         self.assertEqual(W.USER_AGENT, "wowf-db/1.0 (open-source data build)")
         self.assertNotIn("personal use", W.USER_AGENT)
         self.assertGreaterEqual(W.MIN_INTERVAL, 1.2)
@@ -532,17 +543,17 @@ class TestMergeAndNotices(unittest.TestCase):
         self.assertEqual(con.execute("SELECT name_ko, quality FROM items WHERE id=1251").fetchone(), ("리넨 붕대", 1))
         self.assertEqual(con.execute("SELECT icon_file_id FROM items WHERE id=3825").fetchone()[0], 134800)
         src = con.execute("SELECT source, license FROM sources WHERE entity_kind='item' AND entity_id=2589").fetchone()
-        self.assertIn("wago:ItemSparse@71139", src[0])
+        self.assertIn("wago:ItemSparse@71346", src[0])
         self.assertIn("QuestieDB", src[0])
         meta = dict(con.execute("SELECT key, value FROM meta"))
-        self.assertEqual(meta["wago_build"], "1.60.1.71139")
+        self.assertEqual(meta["wago_build"], "1.60.1.71346")
         self.assertIn("source_sha", meta)
         con.close()
 
     def test_notices(self):
         d = self.dir / "licenses"
         lic = (d / "Blizzard-WagoDB2.txt").read_text(encoding="utf-8")
-        self.assertIn("Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드 1.60.1.71139", lic)
+        self.assertIn("Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드 1.60.1.71346", lic)
         self.assertIn("오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다.", lic)
         self.assertIn("공개 DB2 CSV 내보내기에서 받아", lic)
         self.assertIn("데이터 팩(datapack/local.sqlite.xz)에 포함해 배포한다", lic)
@@ -562,9 +573,292 @@ class TestMergeAndNotices(unittest.TestCase):
                           fetch=TB.fake_fetch([]), wago_fetch=fake_wago(calls))
         self.assertEqual(calls, [])
         self.assertEqual(out["wago"]["fetch"]["requested"], 0)
+        self.assertGreater(out["item_hotfix"]["reverted"], 0)                    # forever-db 단계 뒤 핫픽스 채우기를 다시 한다(같은 결과)
+        self.assertEqual(out["item_hotfix"]["ignored_not_in_items"], 1)           # 99999
         con = sqlite3.connect(self.db)
         self.assertEqual(con.execute("SELECT COUNT(*) FROM spells").fetchone()[0], 21)
         con.close()
+
+
+# ---------------------------------------------------------------- 71346 머리말과 ItemSparse 핫픽스
+SLA_COLS = ["AbilityVerb_lang", "AbilityAllVerb_lang", "ID", "SkillLine", "Spell", "MinSkillLineRank", "ClassMask",
+            "SupercedesSpell", "AcquireMethod", "TrivialSkillLineRankHigh", "TrivialSkillLineRankLow", "Flags", "NumSkillUps",
+            "UniqueBit", "TradeSkillCategoryID", "SkillupSkillLineID", "{pts0}", "{pts1}", "RaceMasks_0", "RaceMasks_1"]
+
+
+class TestBuildHeaders(unittest.TestCase):
+    """SkillLineAbility 의 열 16·17 은 71139 에서 Field_5_5_4_67090_014_0/1, 71346 에서 CharacterPoints_0/1 이다.
+    변환은 두 열을 읽지 않으므로(REQ 에 없다) 별칭 표 없이 두 머리말이 모두 통과해야 한다."""
+
+    def _sla(self, pts0, pts1):
+        head = ",".join(c.format(pts0=pts0, pts1=pts1) for c in SLA_COLS)
+        return (head + "\n,,1,6,116,1,128,0,0,0,0,0,1,0,0,0,0,0,-1,0\n").encode("utf-8")
+
+    def test_skilllineability_renamed_columns_accepted(self):
+        d = Path(tempfile.mkdtemp(prefix="wowf_wago_h_"))
+        try:
+            for names in (("CharacterPoints_0", "CharacterPoints_1"), ("Field_5_5_4_67090_014_0", "Field_5_5_4_67090_014_1")):
+                p = W.cache_path(d, "SkillLineAbility", "enUS")
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(self._sla(*names))
+                rows = W.read_csv(d, "SkillLineAbility", "enUS", WT.REQ["SkillLineAbility"])
+                self.assertEqual((len(rows), rows[0]["Spell"], rows[0]["RaceMasks_0"]), (1, "116", "-1"), names)
+            self.assertFalse([c for c in WT.REQ["SkillLineAbility"] if "Field_5_5_4" in c or "CharacterPoints" in c])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_sample_uses_new_header_names(self):
+        head = csv_bytes("SkillLineAbility", "enUS").split(b"\n", 1)[0].decode("utf-8")
+        self.assertIn("CharacterPoints_0", head)             # 표본(→ 모든 변환 시험)이 71346 머리말을 쓴다
+        self.assertNotIn("Field_5_5_4", head)
+
+
+class TestHotfixFetch(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="wowf_wago_hf_"))
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_url_and_cache_name(self):
+        self.assertEqual(W.url_for("ItemSparse", "enUS.hotfix"),
+                         "https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71346&useHotfixes=1")
+        self.assertEqual(W.url_for("ItemSparse", "koKR.hotfix"),
+                         "https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71346&locale=koKR&useHotfixes=1")
+        self.assertEqual(W.url_for("ItemSparse", "enUS"), "https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71346")
+        self.assertEqual(W.split_locale("enUS.hotfix"), ("enUS", "hotfix"))
+        self.assertEqual(W.split_locale("koKR"), ("koKR", None))
+        with self.assertRaises(W.WagoError):
+            W.url_for("ItemSparse", "enUS.other")
+        self.assertEqual(W.cache_path(self.dir, "ItemSparse", "enUS.hotfix").name, "ItemSparse.enUS.hotfix.csv")
+        self.assertEqual(dict(W.WAGO_TABLES)["ItemSparse"], ("koKR", "enUS", "enUS.hotfix"))
+
+    def test_hotfix_requested_once_and_locked(self):
+        calls = []
+        res = W.fetch_tables({"build": W.WAGO_BUILD}, self.dir, fetch=fake_wago(calls), log=lambda *a: None)
+        hot = [u for u in calls if "useHotfixes" in u]
+        self.assertEqual(hot, ["https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71346&useHotfixes=1"])
+        ent = {(f["table"], f["locale"]): f for f in res["lock"]["files"]}
+        self.assertEqual(ent[("ItemSparse", "enUS.hotfix")]["url"], hot[0])
+        self.assertNotEqual(ent[("ItemSparse", "enUS.hotfix")]["sha256"], ent[("ItemSparse", "enUS")]["sha256"])
+        calls2 = []
+        W.fetch_tables(res["lock"], self.dir, fetch=fake_wago(calls2), log=lambda *a: None)
+        self.assertEqual(calls2, [])                                         # 캐시 재사용: 핫픽스 파일도 다시 받지 않는다
+
+    def test_hotfix_lock_hash_mismatch_fails_loudly(self):
+        res = W.fetch_tables({"build": W.WAGO_BUILD}, self.dir, fetch=fake_wago([]), log=lambda *a: None)
+        lock = res["lock"]
+        for f in lock["files"]:
+            if f["locale"] == "enUS.hotfix":
+                f["sha256"] = "0" * 64
+        with self.assertRaises(W.WagoError) as cm:                          # 캐시가 있을 때
+            W.fetch_tables(lock, self.dir, fetch=fake_wago([]), log=lambda *a: None)
+        self.assertIn("ItemSparse.enUS.hotfix.csv", str(cm.exception))
+        W.cache_path(self.dir, "ItemSparse", "enUS.hotfix").unlink()
+        with self.assertRaises(W.WagoError):                                # 다시 받은 파일이 잠금과 다를 때
+            W.fetch_tables(lock, self.dir, fetch=fake_wago([]), log=lambda *a: None)
+
+    def test_offline_build_needs_hotfix_cache(self):
+        """잠금에 핫픽스 파일이 있는데 캐시가 없으면 오프라인 wago 단계는 요청하지 않고 건너뛴다(기본 파일로 착각하지 않는다)."""
+        res = W.fetch_tables({"build": W.WAGO_BUILD}, self.dir, fetch=fake_wago([]), log=lambda *a: None)
+        W.cache_path(self.dir, "ItemSparse", "enUS.hotfix").unlink()
+        out = B.apply_wago({"wago": res["lock"]}, self.dir, self.dir / "x.sqlite", network=False, log=lambda *a: None)
+        self.assertIn("skipped", out)
+        self.assertFalse((self.dir / "x.sqlite").exists())
+
+
+def hot_row(i, name=None, **kw):
+    """ItemSparse CSV 행 하나 → item_hotfix 가 만드는 dict(item_attrs + name_en). 열 대응은 변환 코드 그대로 쓴다."""
+    r = {"ID": i, "Display_lang": name if name is not None else f"Hot {i}", "OverallQualityID": 3, "ItemLevel": 40,
+         "RequiredLevel": 30, "RequiredSkill": 0, "RequiredSkillRank": 0, "ExpansionID": 0, "AllowableClass": -1,
+         "SellPrice": 7, "BuyPrice": 35, "Bonding": 1, "Stackable": 1, "MaxCount": 0, "InventoryType": 5,
+         "ContainerSlots": 0, "ItemDelay": 0, "DamageType": 0, "ItemSet": 0, "MinFactionID": 0, "MinReputation": 0,
+         "RequiredPVPRank": 0}
+    r.update(kw)
+    d = WT.item_attrs(i, r)
+    d["name_en"] = r["Display_lang"]
+    return d
+
+
+def items_db(rows):
+    """rows: [{id, name_ko, name_en, quality, ...}] → items(+sources) 만 있는 메모리 DB."""
+    con = sqlite3.connect(":memory:")
+    con.execute("CREATE TABLE items(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, quality INTEGER, item_level INTEGER, "
+                "required_level INTEGER, ko_source TEXT, " + ", ".join(f"{c} INTEGER" for c in WT.ITEM_NEW_COLS) + ")")
+    con.execute("CREATE TABLE sources(entity_kind TEXT NOT NULL, entity_id INTEGER NOT NULL, source TEXT, sha TEXT, license TEXT, "
+                "PRIMARY KEY(entity_kind, entity_id))")
+    for r in rows:
+        con.execute(f"INSERT INTO items({', '.join(r)}) VALUES({', '.join('?' * len(r))})", list(r.values()))
+    return con
+
+
+def dump(con):
+    return (con.execute("SELECT * FROM items ORDER BY id").fetchall(),
+            sorted(con.execute("SELECT * FROM value_fills").fetchall()),
+            con.execute("SELECT * FROM sources ORDER BY entity_id").fetchall())
+
+
+class TestItemHotfixFill(unittest.TestCase):
+    POL = "item_fill_wago_hotfix"
+
+    def db(self, rows):
+        con = items_db(rows)
+        self.addCleanup(con.close)
+        return con
+
+    def fill(self, con, rows, sha=""):
+        return WT.fill_item_hotfix(con, rows, "71346", sha)
+
+    def test_fills_only_empty_cells(self):
+        con = self.db([
+            {"id": 1, "name_ko": "한글", "ko_source": "x@1"},                                   # 전부 빈 칸(name_ko 는 따로)
+            {"id": 2, "name_en": "Keep", "quality": 5, "item_level": 12, "sell_price": 123, "bonding": 9},   # 값이 있는 칸
+            {"id": 3, "name_en": ""}])                                                          # 빈 문자열도 빈 칸
+        st = self.fill(con, [hot_row(1), hot_row(2), hot_row(3)])
+        c = lambda i, f: con.execute(f"SELECT {f} FROM items WHERE id=?", (i,)).fetchone()[0]    # noqa: E731
+        self.assertEqual([c(1, f) for f in ("name_en", "quality", "item_level", "required_level", "sell_price", "buy_price",
+                                            "bonding", "inventory_type")], ["Hot 1", 3, 40, 30, 7, 35, 1, 5])
+        self.assertEqual((c(2, "name_en"), c(2, "quality"), c(2, "item_level"), c(2, "sell_price"), c(2, "bonding")),
+                         ("Keep", 5, 12, 123, 9))                                               # 덮어쓰지 않는다
+        self.assertEqual((c(2, "required_level"), c(2, "buy_price")), (30, 35))                  # 같은 행의 빈 칸은 채운다
+        self.assertEqual(c(3, "name_en"), "Hot 3")
+        self.assertIsNone(c(3, "name_ko"))                                                       # 빈 한국어 이름도 영어로 채우지 않는다
+        self.assertEqual(st["differs"]["quality"], 1)                                            # 다른 값은 세기만 한다
+        self.assertEqual(st["differs"]["sell_price"], 1)
+        self.assertEqual((c(1, "name_ko"), c(1, "ko_source")), ("한글", "x@1"))                  # 한국어 칸은 건드리지 않는다
+
+    def test_zero_is_a_value_like_the_base_step(self):
+        con = self.db([{"id": 1}])
+        self.fill(con, [hot_row(1, SellPrice=0, BuyPrice=0, Bonding=0, RequiredLevel=0, ItemSet=0, RequiredPVPRank=0)])
+        r = con.execute("SELECT sell_price, buy_price, bonding, required_level, item_set_id, required_pvp_rank FROM items").fetchone()
+        self.assertEqual(r, (0, 0, 0, 0, None, None))      # 0 은 값(item_attrs 규칙), 0 이 '없음'인 열은 NULL 그대로
+
+    def test_value_fills_rows_and_sources_tag(self):
+        con = self.db([{"id": 1, "name_en": "N"}, {"id": 2}, {"id": 3}])
+        con.execute("INSERT INTO sources VALUES('item', 1, 'QuestieDB@x', 'abc', 'GPL')")
+        con.execute("INSERT INTO sources VALUES('item', 3, 'QuestieDB@x + wago:ItemSparse@71346', 'abc', 'GPL | " + W.WAGO_LICENSE + "')")
+        st = self.fill(con, [hot_row(1), hot_row(3, name="N3")], sha="f" * 16)
+        rows = con.execute("SELECT table_name, row_id, field, value, source, policy_id, build_id FROM value_fills").fetchall()
+        self.assertEqual(len(rows), sum(st["filled"].values()))
+        self.assertEqual({r[5] for r in rows}, {self.POL})
+        self.assertEqual({r[6] for r in rows}, {"71346"})
+        self.assertEqual({r[4] for r in rows}, {"wago:ItemSparse+hotfix@71346 enUS"})
+        self.assertEqual({r[0] for r in rows}, {"items"})
+        for _, rid, f, v, *_ in rows:                                                          # 기록한 값이 칸의 값이다
+            self.assertEqual(str(con.execute(f"SELECT {f} FROM items WHERE id=?", (rid,)).fetchone()[0]), v)
+        self.assertNotIn("name_en", {r[2] for r in rows if r[1] == 1})                          # 있던 값은 기록하지 않는다
+        self.assertEqual(st["items_touched"], 2)
+        s1 = con.execute("SELECT source, license FROM sources WHERE entity_id=1").fetchone()
+        self.assertEqual(s1[0], "QuestieDB@x + wago:ItemSparse+hotfix@71346")
+        self.assertEqual(s1[1].count(W.WAGO_LICENSE), 1)
+        s3 = con.execute("SELECT source, license FROM sources WHERE entity_id=3").fetchone()
+        self.assertEqual(s3[0], "QuestieDB@x + wago:ItemSparse@71346 + wago:ItemSparse+hotfix@71346")
+        self.assertEqual(s3[1].count(W.WAGO_LICENSE), 1)                                        # 이미 있는 고지를 되풀이하지 않는다
+        self.assertEqual(con.execute("SELECT 1 FROM sources WHERE entity_id=2").fetchone(), None)   # 채운 칸이 없으면 sources 도 그대로
+
+    def test_idempotent(self):
+        con = self.db([{"id": 1}, {"id": 2, "quality": 5}, {"id": 3, "name_en": ""}])
+        con.execute("INSERT INTO sources VALUES('item', 1, 'QuestieDB@x', 'abc', 'GPL')")
+        rows = [hot_row(1), hot_row(2), hot_row(3)]
+        st1 = self.fill(con, rows)
+        first = dump(con)
+        self.assertGreater(len(first[1]), 0)
+        for _ in range(2):
+            st = self.fill(con, rows)
+            self.assertEqual(dump(con), first)                       # 칸, value_fills, sources 모두 같다
+            self.assertEqual(st["filled"], st1["filled"])
+        self.assertEqual(st1["reverted"], 0)
+        self.assertEqual(st["reverted"], sum(st1["filled"].values()))
+
+    def test_ids_not_in_items_are_ignored(self):
+        con = self.db([{"id": 1}])
+        st = self.fill(con, [hot_row(1), hot_row(404), hot_row(405)])
+        self.assertEqual(st["ignored_not_in_items"], 2)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM items").fetchone()[0], 1)           # 새 행을 만들지 않는다
+        self.assertEqual({r[0] for r in con.execute("SELECT row_id FROM value_fills")}, {1})
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM sources WHERE entity_id>1").fetchone()[0], 0)
+
+    def test_rerun_follows_new_hotfix_value_but_keeps_foreign_edits(self):
+        con = self.db([{"id": 1}, {"id": 2}])
+        self.fill(con, [hot_row(1, SellPrice=7), hot_row(2, SellPrice=7)])
+        con.execute("UPDATE items SET sell_price=99 WHERE id=2")                                # 이 단계 뒤에 다른 단계가 바꾼 칸
+        self.fill(con, [hot_row(1, SellPrice=8), hot_row(2, SellPrice=8)])
+        self.assertEqual(con.execute("SELECT sell_price FROM items ORDER BY id").fetchall(), [(8,), (99,)])
+        self.assertEqual(con.execute("SELECT value FROM value_fills WHERE field='sell_price' ORDER BY row_id").fetchall(), [("8",)])
+
+    def test_dev_names_do_not_fill_name_en(self):
+        con = self.db([{"id": 1}, {"id": 2}])
+        st = self.fill(con, [hot_row(1, name="Character Bank Tab Bag (DNT)"), hot_row(2, name="Plain Bag")])
+        self.assertEqual(con.execute("SELECT name_en FROM items ORDER BY id").fetchall(), [(None,), ("Plain Bag",)])
+        self.assertEqual(st["skipped_old_test_name"], 1)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM value_fills WHERE row_id=1 AND field='name_en'").fetchone()[0], 0)
+
+    def test_policy_declared(self):
+        import overrides as OV
+        ids = {r["id"] for r in OV.load_policy()["rules"]}
+        self.assertIn(WT.ITEM_HOTFIX_POLICY, ids)
+        self.assertEqual(WT.ITEM_HOTFIX_POLICY, self.POL)
+
+
+class TestItemHotfixPipeline(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = Path(tempfile.mkdtemp(prefix="wowf_wago_hp_"))
+        cls.db = make_wago_db(cls.dir)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def test_transform_reads_hotfix_rows(self):
+        raw = self.dir / "raw"
+        rows = {r["id"]: r for r in WT.transform(raw)["tables"]["items_hotfix"]}
+        self.assertEqual(sorted(rows), [2589, 3825, 99999])
+        self.assertEqual(rows[3825], dict(WT.item_attrs(3825, {
+            **{c: 0 for c in WT.ITEM_ATTR_COLS}, "OverallQualityID": 1, "ItemLevel": 99, "RequiredLevel": 77, "RequiredSkill": 0,
+            "RequiredSkillRank": 0, "AllowableClass": -1, "SellPrice": 11, "BuyPrice": 55, "Bonding": 1, "Stackable": 5}),
+            name_en="Elixir of Fortitude"))
+        W.cache_path(raw, "ItemSparse", "enUS.hotfix").rename(self.dir / "hf.bak")             # 핫픽스가 없던 잠금: 빈 목록
+        try:
+            self.assertEqual(WT.transform(raw)["tables"]["items_hotfix"], [])
+        finally:
+            (self.dir / "hf.bak").rename(W.cache_path(raw, "ItemSparse", "enUS.hotfix"))
+
+    def test_write_fills_hotfix_only_item(self):
+        con = sqlite3.connect(self.db)
+        r = con.execute("SELECT sell_price, buy_price, bonding, stackable, quality, item_level, required_level, name_ko "
+                        "FROM items WHERE id=3825").fetchone()
+        self.assertEqual(r[:4], (11, 55, 1, 5))                    # 핫픽스 전용 아이템의 빈 칸
+        self.assertEqual(r[4], 1)                                  # 품질은 핫픽스가 채움(QuestieDB 에는 없음)
+        self.assertEqual(r[5:7], (35, 25))                         # QuestieDB 값(템렙 35, 요구 레벨 25)은 핫픽스(99, 77)로 덮이지 않는다
+        self.assertEqual(r[7], "하급 인내의 비약")                  # 한국어 이름은 그대로
+        fills = {f: v for f, v in con.execute("SELECT field, value FROM value_fills WHERE policy_id='item_fill_wago_hotfix' "
+                                              "AND row_id=3825")}
+        self.assertEqual(fills["sell_price"], "11")
+        self.assertNotIn("item_level", fills)
+        self.assertIn("wago:ItemSparse+hotfix@71346", con.execute("SELECT source FROM sources WHERE entity_kind='item' AND "
+                                                                  "entity_id=3825").fetchone()[0])
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM items WHERE id=99999").fetchone()[0], 0)   # 없는 id 는 만들지 않는다
+        con.close()
+
+    def test_second_build_pass_is_the_same(self):
+        """build.apply_item_hotfix(forever-db 단계 뒤에 다시 한다)는 wago 단계가 한 채우기를 바꾸지 않는다."""
+        lock = B.load_lock(self.dir / "SOURCES.lock.json")
+        con = sqlite3.connect(self.db)
+        before = sorted(con.execute("SELECT * FROM value_fills WHERE policy_id='item_fill_wago_hotfix'").fetchall())
+        items_before = con.execute("SELECT * FROM items ORDER BY id").fetchall()
+        con.close()
+        out = B.apply_item_hotfix(lock, self.dir / "raw", self.db, log=lambda *a: None)
+        self.assertEqual(out["reverted"], len(before))
+        con = sqlite3.connect(self.db)
+        self.assertEqual(sorted(con.execute("SELECT * FROM value_fills WHERE policy_id='item_fill_wago_hotfix'").fetchall()), before)
+        self.assertEqual(con.execute("SELECT * FROM items ORDER BY id").fetchall(), items_before)
+        con.close()
+        W.cache_path(self.dir / "raw", "ItemSparse", "enUS.hotfix").rename(self.dir / "hf.bak")
+        try:
+            self.assertIn("skipped", B.apply_item_hotfix(lock, self.dir / "raw", self.db, log=lambda *a: None))
+        finally:
+            (self.dir / "hf.bak").rename(W.cache_path(self.dir / "raw", "ItemSparse", "enUS.hotfix"))
 
 
 if __name__ == "__main__":

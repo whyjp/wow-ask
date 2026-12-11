@@ -14,7 +14,7 @@
 | wowsims/forever `github.com/wowsims/forever` (MIT, 18절) | `assets/database/db.json`, `assets/database/leftover_db.json`(아이템 능력치·무기 피해), `proto/common.proto`(능력치 번호), 루트 `LICENSE` | `6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9` (2026-12-03T08:41:14Z, 취득 2026-12-03) | MIT, 사본 `licenses/wowsims-forever-MIT.txt` |
 | What's Training `github.com/fusionpit/WhatsTraining` (MIT, 21절) | `Classes/Camelot/<직업>.lua` 9개, `Classes/Camelot/QuestSpells.lua`, 루트 `LICENSE` | `59763c2105428ccf99926919824c23d850bfbaa4` (2026-11-26T14:56:35Z, 취득 2026-12-03) | MIT, 사본 `licenses/WhatsTraining-MIT.txt` |
 | forever-db `github.com/foreverfraddons/forever-db` (GPL-3.0, 22절, `docs/27`) | 릴리스 `latest`의 `forever.json.gz` + 같은 커밋의 `ForeverDB/LICENSE-*.txt` 4개 | 버전 `2026.12.03.70`, 커밋 `32fba96f…`, sha256 `19d9e348…`(취득 2026-12-03) | GPL-3.0(원천별 고지 사본 `licenses/ForeverDB-*.txt`) |
-| wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 72개 SHA-256 고정(취득 2026-12-03. ContentTuning·MapDifficulty·ItemExtendedCost, 주문 수치 표, TaxiNodes·TaxiPath 포함) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
+| wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71346`, 파일 80개 SHA-256 고정(취득 2026-12-11. ItemSparse 핫픽스 내보내기, ContentTuning·MapDifficulty·ItemExtendedCost, 주문 수치 표, TaxiNodes·TaxiPath 포함) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
 
 - 파일별 blob sha와 크기는 [`tools/wowf_db/SOURCES.lock.json`](../tools/wowf_db/SOURCES.lock.json)에 있다. 빌드는 그 sha의 파일만 받고(`gh api .../contents/<path>?ref=<sha>`, 순차), 받은 바이트의 git blob sha를 잠금과 대조한다. 다르면 중단한다.
 - 새 sha로 올리는 것은 `build --update`일 때뿐이다. 올린 뒤에는 이 문서의 sha와 README 표도 고친다.
@@ -186,7 +186,7 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
 - 실제 DB `[관찰]`: 받을 수 있는 퀘스트는 Human 2,863, NightElf 2,834, Orc 2,655, Tauren 2,675건이다(전체 4,244). 퀘스트 검색 "Tome"은 Human 24건(종족 제외 15), NightElf 4건(35), Orc 3건(36)이고, "텔드랏실"은 Human 1건, NightElf 2건, Orc 0건이다.
 - 한계: QuestieDB 보정을 적용하지 않은 원시 마스크다. 종족 제한 보정은 `conversion.json`의 `not_converted`에 "race-specific restrictions"로 적혀 있어 Forever 실제 제한과 다를 수 있다 `[미검증]`.
 
-## 11. wago.tools DB2 확장 (계약 19.6, 빌드 1.60.1.71139)
+## 11. wago.tools DB2 확장 (계약 19.6, 빌드 1.60.1.71346)
 
 사용자 결정(2026-12-03)에 따라 19.1에 예외를 두었다. 근거는 `docs/results/data-source-matrix.md`다. wago의 robots.txt와 llms.txt는 CSV 내보내기만 허용한다. 데이터에는 라이선스가 없고, 권리는 Blizzard에 있다.
 
@@ -197,27 +197,28 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
   - `build --wago --update`: 모두 다시 받아 잠금을 갱신한다.
   - 일반 `build`(QuestieDB 단계)는 SQLite를 새로 만든 뒤, wago 캐시가 잠금대로 있으면 **네트워크 없이** wago 표를 다시 적용한다.
 - 요청 규칙:
-  - `https://wago.tools/db2/<Table>/csv?build=1.60.1.71139[&locale=koKR]`만 요청한다(HTML `/db2` 금지). enUS는 locale 파라미터 없이 요청한다(사이트 기본값).
-  - 테이블·로케일당 1회, 순차, 요청 간격 1.25초 이상, UA는 `wowf-db/1.0 (open-source data build)`다. 잠금(`SOURCES.lock.json`)의 `user_agent` 는 그 파일들을 받을 때 실제로 보낸 값이며, 캐시만 읽는 재실행은 이 값을 바꾸지 않는다(`wago.recorded_user_agent`).
+  - `https://wago.tools/db2/<Table>/csv?build=1.60.1.71346[&locale=koKR][&useHotfixes=1]`만 요청한다(HTML `/db2` 금지). enUS는 locale 파라미터 없이 요청한다(사이트 기본값). `useHotfixes=1` 은 `ItemSparse` enUS 한 가지에만 쓴다(잠금과 캐시에서 로케일 키는 `enUS.hotfix`).
+  - 테이블·로케일당 1회, 순차, 요청 간격 1.25초 이상(현재 잠금의 파일은 2초 이상 간격으로 받았다). 코드의 기본 UA는 `wowf-db/1.0 (open-source data build)`다. 잠금(`SOURCES.lock.json`)의 `user_agent` 는 그 파일들을 받을 때 실제로 보낸 값(현재 `Mozilla/5.0 (compatible; wowf-ask)`)이며, 캐시만 읽는 재실행은 이 값을 바꾸지 않는다(`wago.recorded_user_agent`).
   - 응답이 `text/csv`가 아니면 실패한다(예: `{"errors":"Table not found."}`).
-- 캐시: `data/db/raw/wago/1.60.1.71139/<Table>.<locale>.csv`(gitignore).
+- 캐시: `data/db/raw/wago/1.60.1.71346/<Table>.<locale>.csv`(gitignore). 핫픽스 내보내기는 `ItemSparse.enUS.hotfix.csv`다.
 - 잠금: `SOURCES.lock.json`의 `wago.files`에 테이블, 로케일, URL, SHA-256, 크기, 줄 수를 적는다. 캐시나 다시 받은 파일의 SHA-256이 잠금과 다르면 실패한다.
 - 열 검증: `wago_transform.REQ`에 테이블별 기대 열을 적어 두었다. 하나라도 없으면 `WagoError`로 실패하고 값을 추측하지 않는다.
 - 실제 취득 `[관찰]`:
-  - 2026-12-03, 45개 파일, 26,646,860 B, 약 89초(요청 45회).
-  - 큰 파일: ItemSparse koKR 5.5MB, enUS 5.4MB, SpellEffect 3.9MB, SpellMisc 3.1MB, Spell koKR 2.7MB.
+  - 2026-12-11, 파일 80개, 35,813,211 B(2초 이상 간격, UA `Mozilla/5.0 (compatible; wowf-ask)`).
+  - 큰 파일: ItemSparse 핫픽스 7.2MB, koKR 5.5MB, enUS 5.4MB, SpellEffect 3.9MB, SpellMisc 3.1MB, Spell koKR 2.7MB.
   - 쓰지 않은 표: `ManifestInterfaceData`, `TextureFileData`. 아이콘은 fileID만 저장한다(게임이 `SetTexture(fileID)`로 그림).
 - 받은 테이블과 로케일:
   - koKR+enUS: `SpellName`, `SkillLine`, `TalentTab`, `SpellItemEnchantment`, `Achievement`, `Achievement_Category`, `Faction`, `ChrRaces`, `ChrClasses`, `LFGDungeons`, `DungeonEncounter`, `Map`, `AreaTable`, `UiMap`, `ItemSparse`
+  - enUS 핫픽스 변형(`useHotfixes=1`): `ItemSparse` 한 가지(26,045행, 기본 ItemSparse 19,403행을 모두 포함하고 6,642행이 더 있다). koKR 은 핫픽스 인자를 무시하므로 받지 않는다.
   - koKR만: `Spell`, `ChrSpecialization`
   - enUS만: `SpellMisc`, `SpellLevels`, `SkillLineAbility`, `SkillRaceClassInfo`, `Talent`, `TraitNode`, `TraitDefinition`, `TraitNodeEntry`, `TraitNodeXTraitNodeEntry`, `TraitEdge`, `TraitCond`, `TraitNodeGroupXTraitCond`, `TraitNodeGroupXTraitNode`, `SkillLineXTraitTree`, `SpellReagents`, `SpellEffect`, `ItemEffect`, `ItemXItemEffect`, `FactionTemplate`, `Item`
 
-- 특성 트리용 추가 취득 `[관찰]`(2026-12-03, 11.8절): 테이블당 1회, 요청 간격 1.25초 이상, CSV 경로만. 받은 것은 위 7개(합 약 10만 바이트)다. 이 빌드에서 `/db2/<Table>/csv`가 HTTP 400을 주는(=없는) 표는 `TraitTreeLoadout`, `TraitTreeLoadoutEntry`, `TraitNodeEntryXTraitCost`, `TraitNodeXTraitCond`, `TraitSubTree`다. 잠금은 52개 파일, 26,737,127 B.
+- 특성 트리용 추가 취득 `[관찰]`(11.8절): 테이블당 1회, CSV 경로만. 받은 것은 위 7개(합 약 10만 바이트)다. `/db2/<Table>/csv`가 HTTP 400을 주는(=없는) 표는 `TraitTreeLoadout`, `TraitTreeLoadoutEntry`, `TraitNodeEntryXTraitCost`, `TraitNodeXTraitCond`, `TraitSubTree`이며, 이 확인은 빌드 1.60.1.71139 기준이고 1.60.1.71346 에서는 확인하지 않았다 `[미검증]`. 잠금은 80개 파일, 35,813,211 B다.
 
 ### 11.2 걸러내기 규칙 `[미검증]`과 실제 건수
 | 규칙 | 내용 | 건수 |
 |---|---|---|
-| `old_test_name` | 영어 이름에 `(OLD)`, `(TEST)`, `(NYI)`, `(DND)`, `[DNT]`, `Deprecated`, 단어 `TEST`/`OLD`/`DND`/`DNT`, `zz` 접두가 있음(주문, 아이템, 마법부여, 업적, 평판). 그 주문을 쓰는 기술 행도 같이 뺀다 | 2,658 |
+| `old_test_name` | 영어 이름에 `(OLD)`, `(TEST)`, `(NYI)`, `(DND)`, `[DNT]`, `Deprecated`, 단어 `TEST`/`OLD`/`DND`/`DNT`, `zz` 접두가 있음(주문, 아이템, 마법부여, 업적, 평판). 그 주문을 쓰는 기술 행도 같이 뺀다 | 2,662 |
 | `ability_no_spell_name` | SkillLineAbility의 주문이 SpellName에 없음 | 1,127 |
 | `item_negative_expansion` | `ItemSparse.ExpansionID < 0`(클래식 잔존 추정) | 18 |
 | `skill_line_test` | SkillLine 이름이 `Test`/`[DNT]`(시험용 전문기술) | 3 |
@@ -231,13 +232,13 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
 ### 11.3 SQLite 추가 표 (실제 빌드의 행 수와 한국어 보유)
 | 표 | 주요 열 | 행 | 한국어 |
 |---|---|---|---|
-| `spells` | id, name_ko/en, rank_ko, description_ko(원문, `$` 변수 미해석), aura_description_ko, icon_file_id, school_mask, base_level/spell_level/max_level | 30,748 | 29,843 (97.1%) |
+| `spells` | id, name_ko/en, rank_ko, description_ko(원문, `$` 변수 미해석), aura_description_ko, icon_file_id, school_mask, base_level/spell_level/max_level | 30,778 | 29,872 (97.1%) |
 | `skill_lines` | id, name_ko/en, category(7 직업, 9 부가/종족, 11 전문기술), class_mask/race_mask/min_level(SkillRaceClassInfo) | 151 | - |
 | `abilities` | spell_id, name_ko/en, rank_ko, learn_level(=SpellLevels.BaseLevel), skill_line, class_mask, race_mask(64비트, 0=제한 없음), acquire_method, supersedes_spell, is_talent | 3,783 | 3,780 |
 | `recipes` | spell_id, name_ko/en, profession_ko/en, min_skill_line_rank(**습득 요구치 아님**), trivial_low/high, product_item_id/count, reagents `[[item,count]]`, taught_by_items(도안), learn_skill_rank(도안의 RequiredSkillRank) | 2,626 (결과 아이템 2,312, 도안 숙련 1,810) | 2,619 |
 | `talent_tabs`, `talents` | 트리, tier/column, ranks(주문 ID 목록), prereqs | 27 / 432 | 27 / 416 |
-| `talent_trees`, `talent_nodes`, `talent_entries`, `talent_edges` | Trait 계열을 평탄화한 특성 트리(11.8절) | 37 / 559 / 562 / 99 | 노드 555/559, 항목 559/562 |
-| `traits_raw` | TraitNode, TraitDefinition, ChrSpecialization 원본 행(JSON) | 1,234 | - |
+| `talent_trees`, `talent_nodes`, `talent_entries`, `talent_edges` | Trait 계열을 평탄화한 특성 트리(11.8절) | 37 / 556 / 559 / 99 | 노드 552/556, 항목 556/559 |
+| `traits_raw` | TraitNode, TraitDefinition, ChrSpecialization 원본 행(JSON) | 1,231 | - |
 | `enchants` | effects `[[type,arg,points]]`, required_skill_id/rank, source_spells(Effect 53) | 2,220 | 2,213 |
 | `achievements` | title/description/reward_ko, faction(Alliance/Horde/both), category, points | 474 | 403 |
 | `factions`, `faction_templates` | name/description_ko, reputation_index, parent, side(상위가 469면 Alliance, 67이면 Horde) | 249 / 454 | 243 |
@@ -247,10 +248,17 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
 | `areas` | kind(area/uimap), id, name_ko/en, parent, exploration_level | 1,464 | 1,411 |
 
 - `items` 병합:
-  - QuestieDB 행 10,072건은 값을 보존하고 NULL 칸(quality, icon_file_id, item_level, required_level, name_ko)만 채웠다.
-  - wago에만 있는 8,677건은 새 행으로 넣었다. Item 아이콘만 있는 4,796건은 아이콘을 채웠다.
-  - 결과: items 23,566행, 한국어 22,437행. `sources`에는 `… + wago:ItemSparse@71139`처럼 덧붙인다.
-- 다른 wago 엔티티의 `sources` 행: `source='wago:<Table>@71139'`, `sha`는 그 CSV의 SHA-256 앞 16자, `license='Blizzard Entertainment game data via wago.tools DB2 export; no open-source license claimed'`.
+  - QuestieDB 행은 값을 보존하고 NULL 칸(quality, icon_file_id, item_level, required_level, name_ko)만 채운다(wago 단계 보고서 `items_updated` 16,876건).
+  - wago에만 있는 1,873건은 새 행으로 넣고, Item 아이콘만 있는 6,544건은 아이콘을 채운다 `[관찰]`.
+  - forever-db 등 이후 단계까지 합친 결과: items 32,280행, 한국어 29,730행. `sources`에는 `… + wago:ItemSparse@71346`처럼 덧붙인다.
+- `items` 핫픽스 채우기(정책 `item_fill_wago_hotfix`, `tools/wowf_db/wago_transform.py::fill_item_hotfix`):
+  - 기본 ItemSparse 와 같은 열 대응(`item_attrs`)으로, 핫픽스 내보내기(`ItemSparse.enUS.hotfix.csv`)의 값을 **기존 items 행의 빈 칸(NULL·빈 문자열)에만** 넣는다. 값이 있는 칸은 덮지 않는다(0도 값이다). `name_ko`, `ko_source` 등 한국어 칸은 건드리지 않고, 새 행도 만들지 않는다. `(OLD)`·`(TEST)` 계열 영어 이름은 `name_en` 에 넣지 않는다.
+  - 채운 칸은 모두 `value_fills`(table `items`, policy `item_fill_wago_hotfix`, `build_id` 71346)에 남기고 `sources`에 `wago:ItemSparse+hotfix@71346`을 덧붙인다. 다시 실행하면 이전에 채운 칸 중 지금도 그 값인 칸만 비우고 다시 채우므로 결과가 같다(다른 단계가 바꾼 칸은 건드리지 않는다).
+  - 실행 위치: 기본 ItemSparse 속성·분류 단계 다음, 한국어 이름 색인 등 items 에서 파생되는 단계 앞. forever-db 단계가 items 행을 넣은 뒤 한 번 더 실행해 그 행의 빈 칸도 채운다(`build.apply_item_hotfix`). 핫픽스 캐시가 없으면 이 단계는 건너뛴다. 잠금의 핫픽스 SHA-256 이 다르면 `WagoError`로 실패한다.
+  - 핫픽스 ID 가 items 에 없으면 새 행을 만들지 않고 건수만 센다(전체 빌드 마지막 단계에서 0건).
+  - `[관찰]` 결과: 7,239개 아이템의 56,844칸(핫픽스 전용 6,642개 + 기본 ID 597개). 열별로 sell_price·buy_price·bonding·stackable·max_count·container_slots 7,239, quality 6,627, weapon_delay_ms·damage_type 1,243, allowable_class 1,240, item_set_id 1,198, required_pvp_rank 500, required_level 478, item_level 307, name_en 305, min_faction_id·min_reputation 100, required_skill_rank 35, required_skill 34. 핫픽스 전용 아이템 기준으로 0 인 값도 채운다(required_level 173, sell_price 275, buy_price 270, bonding 25). 0 이 아닌 값은 sell_price 6,367, buy_price 6,372, bonding 6,617, required_level 305다.
+  - `[관찰]` 적용하지 않는 차이(보고만 한다): 기본 ItemSparse 와 핫픽스의 RequiredLevel 이 다른 행 105개(예: 264056~264060 은 10 → 20), OverallQualityID 1개(251485 2 → 3), SellPrice·BuyPrice 5개, Bonding 4개. 핫픽스 이름이 items.name_en 과 다른 칸 154개 중 핫픽스 전용 ID 가 18개다(예: 9753 `Gypsy Buckler` / `Nomad Buckler`, 9756 `Gypsy Trousers` / `Nomad Trousers`). 나머지 136개는 기본 ItemSparse 에도 있는 ID 이고 items 의 영어 이름은 QuestieDB 값이다. 어느 쪽이 서버 기준인지는 확인하지 못했다 `[미검증]`.
+- 다른 wago 엔티티의 `sources` 행: `source='wago:<Table>@71346'`, `sha`는 그 CSV의 SHA-256 앞 16자, `license='Blizzard Entertainment game data via wago.tools DB2 export; no open-source license claimed'`.
 - `meta`에 `wago_build`, `wago_product`, `wago_acquired`, `wago_source`, `wago_report`를 넣는다.
 
 ### 11.4 특성: Talent/TalentTab 과 Trait 계열
@@ -270,7 +278,8 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
 
 ### 11.6 `wowlocal` 도구 추가와 직업 필터
 - 서버 인자 `--class <토큰>`과 도구 인자 `class`가 생겼다. 진영, 종족과 마찬가지로 서버 인자가 우선한다.
-- 모든 wago 도구 결과는 `source: "wago.tools DB2@71139"`이고, 12KB 상한이 적용된다.
+- 모든 wago 도구 결과는 `source: "wago.tools DB2@71346"`이고, 12KB 상한이 적용된다.
+- 출처 표기(빌드 번호)는 도구 정의 설명과 기본 프롬프트 상수(`LOCAL_PROMPT`, `FAST_LOCAL_PROMPT`)에 들어 있어 접두 캐시 지문이다. 지금 값: `TOOLS` 전체 sha256 앞 8자 `ba121ed2`, 맨 끝 5개를 뺀 앞부분 `a85d2c3c`(`test_sells_list` 가 여섯 단계 해시를 고정한다), 키 정렬 직렬화 `debfaf1d`, `SYSTEM_PROMPT` `62daab772287`(빌드 번호가 없어 그대로), 답 캐시 epoch `9dacf2afc9dd`(DB 없음·빈 위키 재료). 빌드 번호를 바꾸면 이 값들과 골든(`testdata/argv_golden.json`, `rawloop_golden.json`)을 `WASK_PRINT_HASHES=1`, `WASK_UPDATE_GOLDEN=1` 로 함께 고친다.
 
 | 도구 | 내용 | 필터 |
 |---|---|---|
@@ -292,15 +301,15 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
 - wowdb는 대량 수집하지 않는다(`docs/results/data-source-wowdb.md`). guide와 camp는 원천이 없으므로 wowdb 질의를 유지한다. legacy 특성 트리는 데이터(`talent_trees` 1187~1189)가 있으나 여는 도구가 없어 지금은 wowdb 질의로 답한다(18.7).
 
 ### 11.8 특성 트리 평탄화와 `local_talent` (Trait 계열)
-**표와 열 `[관찰]`** (wago.tools DB2 CSV, 빌드 1.60.1.71139):
+**표와 열 `[관찰]`** (wago.tools DB2 CSV, 빌드 1.60.1.71346):
 | 표 | 행 | 쓰는 열 |
 |---|---|---|
-| `TraitNode` | 559 | ID, TraitTreeID, PosX, PosY, Type(558개 0, 1개 1) |
-| `TraitNodeXTraitNodeEntry` | 562 | TraitNodeID, TraitNodeEntryID, _Index (노드 558개, 한 노드가 항목 5개, 항목 없는 노드 1개) |
+| `TraitNode` | 556 | ID, TraitTreeID, PosX, PosY, Type(555개 0, 1개 1) |
+| `TraitNodeXTraitNodeEntry` | 559 | TraitNodeID, TraitNodeEntryID, _Index (노드 555개, 한 노드가 항목 5개, 항목 없는 노드 1개) |
 | `TraitNodeEntry` | 666 | ID, TraitDefinitionID, MaxRanks(1·2·3·5), NodeEntryType |
 | `TraitDefinition` | 665 | ID, SpellID (이름·설명은 `SpellName`/`Spell` koKR. `OverrideName_lang`이 있는 행은 1개뿐이라 안 씀) |
 | `TraitEdge` | 99 | LeftTraitNodeID, RightTraitNodeID, Type(직업 트리는 전부 2) |
-| `TraitCond`, `TraitNodeGroupXTraitCond`, `TraitNodeGroupXTraitNode` | 171 / 171 / 2159 | 잠금 규칙: 그룹의 노드는 "다른 그룹에 SpentAmountRequired 만큼 썼을 때" 열린다 |
+| `TraitCond`, `TraitNodeGroupXTraitCond`, `TraitNodeGroupXTraitNode` | 171 / 171 / 2154 | 잠금 규칙: 그룹의 노드는 "다른 그룹에 SpentAmountRequired 만큼 썼을 때" 열린다 |
 | `SkillLineXTraitTree` | 9 | 직업 트리 9개의 주(primary) 표시: 1082, 1089, 1091, 1100, 1111, 1112, 1114, 1116, 1117 |
 - `TraitTree`에는 직업 열이 없다. 나머지 트리(1058 마법사 9노드, 1083 드루이드 36노드 등 7개)는 구형이거나 직업 없는 트리로 보이며 `is_primary=0`으로 둔다.
 
@@ -311,7 +320,7 @@ python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
 - 이름: `TraitDefinition.SpellID`의 koKR 이름, 없으면 영어 이름만 두고 `name_ko`는 비운다. 항목이 없거나 이름 규칙(OLD/TEST)에 걸린 노드는 이름 NULL 로 남긴다(지어내지 않는다).
 - 선택지: 한 노드에 항목이 여럿이면 `node_type='choice'`. `[관찰]` 직업 트리에는 선택 노드가 없다(`Type=1` 노드 1개는 직업 없는 트리 1188). 그래서 애드온이 선택된 entryID 를 보낼 필요가 없고, 최대 랭크는 DB 에서 온다.
 
-**실제 행 수 `[관찰]`**: `talent_trees` 37(트리×전문화), `talent_nodes` 559, `talent_entries` 562, `talent_edges` 99. 한국어 이름: 노드 555/559, 항목 559/562. 비어 있는 것은 모두 직업 트리 밖이거나 이름 없는 노드다(주문 없는 정의 2, 주문 22571 은 이름이 SpellName 에 없음 1, 항목 없는 노드 1). 직업 트리 9개(primary)에는 전문화 NULL 도 이름 NULL 도 없다.
+**실제 행 수 `[관찰]`**: `talent_trees` 37(트리×전문화), `talent_nodes` 556, `talent_entries` 559, `talent_edges` 99. 한국어 이름: 노드 552/556, 항목 556/559. 비어 있는 것은 모두 직업 트리 밖이거나 이름 없는 노드다(주문 없는 정의 2, 주문 22571 은 이름이 SpellName 에 없음 1, 항목 없는 노드 1). 직업 트리 9개(primary)에는 전문화 NULL 도 이름 NULL 도 없다.
 
 **`local_talent` 계약** (`wowlocal`):
 - 인자: `class`(토큰 또는 한국어/영어 직업 이름), `spec`(`tree`는 같은 뜻), `name`(특성 이름 부분 일치, 영어도 됨), `level`(남은 포인트 추정용). 서버 `--class`가 우선.
@@ -572,7 +581,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 ### 18.1 아이템 속성 `items` 열 (wago `ItemSparse`, 새 다운로드 없음)
 - 열(정수, 원 값 그대로): `sell_price`, `buy_price`(코퍼), `bonding`(0 없음 1 획득 2 착용 3 사용 4 퀘스트), `stackable`, `max_count`(고유 개수), `inventory_type`(착용 부위 열거값), `container_slots`, `weapon_delay_ms`(무기 속도), `damage_type`(무기일 때만), `item_set_id`, `required_skill`, `required_skill_rank`, `allowable_class`(-1/0 은 NULL).
 - `0`은 값이다(판매가 0 = 팔 수 없음). ItemSparse 에 없는 아이템만 NULL.
-- 걸러낸 ItemSparse 행(OLD/TEST, 음수 확장)도 QuestieDB 에 같은 ID 가 있으면 그 행의 빈 품질·속성을 채운다(새 행은 만들지 않음, `sources`에 `wago:ItemSparse@71139` 덧붙임).
+- 걸러낸 ItemSparse 행(OLD/TEST, 음수 확장)도 QuestieDB 에 같은 ID 가 있으면 그 행의 빈 품질·속성을 채운다(새 행은 만들지 않음, `sources`에 `wago:ItemSparse@71346` 덧붙임).
 - ItemSparse 에 없는 아이템의 `inventory_type`은 `Item.InventoryType`에서 채운다.
 - `[관찰]` 2026-12-03 빌드: 속성 18,806/25,845행(ItemSparse 19,403행이 덮는 범위). `inventory_type` 25,826행(Item 보강 7,020). 판매가가 0 보다 큰 것 11,548. 표본 3041(Bonding 2, SellPrice 3769), 4338(SellPrice 250)이 원격 값과 일치한다.
 - 템렙·요구 레벨은 클라이언트(ItemSparse) 값이 우선이다(사용자 결정 2026-12-03, 19절). ItemSparse 가 덮는 18,806행 중 QuestieDB 값과 달랐던 템렙 232행, 요구 레벨 418행을 클라이언트 값으로 바꾸고 원본을 `value_overrides`에 남겼다.
@@ -1708,18 +1717,18 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 이 수집은 로컬 개발자 전용 디버그 모드이며 배포하지 않고 사용자에게 설명하지 않습니다(사용자 결정 2026-12-05).
 - 애드온 코드는 개발 전용 애드온 `dev/WowAskDevTools`(`WowAskDevTools.toc`, `## OptionalDeps: WowAsk-dev, WowAsk`, dev 빌드가 있으면 `WowAskDev` 에 붙고 없으면 `WowAsk` 에 붙는다, SavedVariables `WowAskDevToolsDB`)에만 있습니다.
 배포 애드온 `dev/WowAsk` 는 바꾸지 않습니다. 개발 애드온이 공개 전역 `WowAsk` 의 함수(`Slash`, `CollectPoll`, `CollectSchedule`, `CollectStart`, `Emit`, `NoteService`)를 감싸서 붙습니다.
-- 서비스 쪽은 환경변수 `WASK_DEV=1` 인 서비스에서만 동작합니다(기본 꺼짐, 값이 정확히 `1` 일 때만).
-꺼져 있으면 CP 의 `nn` 을 무시하고, 학습 NAMES 의 `g<id>` 를 사이드카에 쓰지 않고, 서비스 시작 때 이름 사전 이관(`import_names_ko`)을 하지 않고, `nnd` 응답과 상태 파일도 없습니다.
-스위치는 파일을 남기지 않는 환경변수 하나로 두었습니다(저장소·`data/` 에 흔적이 없고 셸을 닫으면 꺼집니다).
+- 서비스 쪽은 개발 실행기 `python -X utf8 -m wask_dev serve`(`tools/wowf_ask_dev` 폴더에서, `docs/11` 53절)로 띄운 서비스에서만 동작합니다. 수집기는 제품 패키지 `wask` 가 아니라 개발 패키지 `wask_dev` 에 있습니다.
+`python -m wask serve` 로 띄운 서비스는 CP 의 `nn` 을 무시하고, 학습 NAMES 의 `g<id>` 를 사이드카에 쓰지 않고, 서비스 시작 때 이름 사전 이관(`import_names_ko`)을 하지 않고, `nnd` 응답과 상태 파일도 없습니다.
+실행기가 스위치라서 환경 변수나 설정 파일이 없고 저장소·`data/` 에 흔적이 남지 않습니다.
 - 설치 스크립트 `tools/wowf_ask/install.ps1`·`uninstall.ps1` 은 개발 애드온을 연결하지 않습니다. 패키징 규칙은 `docs/33` R2 에 있습니다.
 - 개발자가 직접 하는 준비(게임 폴더는 읽기 전용이라 이 저장소의 작업은 실행하지 않습니다):
   1. 게임 클라이언트를 끈 상태에서 개발 애드온을 연결합니다(PowerShell, `<repo>` 는 저장소 경로):
   `New-Item -ItemType Junction -Path 'C:\World of Warcraft\_forever_\Interface\AddOns\WowAskDevTools' -Target '<repo>\dev\WowAskDevTools'`
   연결을 지울 때는 `cmd /c rmdir "C:\World of Warcraft\_forever_\Interface\AddOns\WowAskDevTools"` 입니다(원본은 지워지지 않습니다).
-  2. 서비스를 띄울 셸에서 `$env:WASK_DEV = '1'` 을 설정한 뒤 서비스를 시작합니다. 시작 로그에 `[ask] 개발 모드: NPC 이름 수집` 줄이 나옵니다.
+  2. `tools/wowf_ask_dev` 폴더에서 `python -X utf8 -m wask_dev serve` 로 서비스를 시작합니다(옵션은 `python -m wask serve` 와 같습니다). 시작 로그에 `[ask] 개발 모드: NPC 이름 수집` 줄이 나옵니다.
   3. 새 애드온 폴더라 `/reload` 가 아니라 게임 클라이언트를 다시 시작합니다.
 - 게임 안 메시지는 `[dev]` 접두의 개발자용 문구입니다. 개발 애드온이 없으면 `/wask npc …` 는 알 수 없는 명령(사용법 줄)입니다.
-- 개발용 빈틈: 개발 애드온에서 수집을 켜고 제목 수집을 끈 채 `WASK_DEV` 없이 서비스를 띄우면 `nn=1;qc=0` CP 에 응답이 없습니다. 그 세션의 CP 는 `docs/11` 27.7절처럼 멈추고 게임 안 안내는 없습니다(개발 전용).
+- 개발용 빈틈: 개발 애드온에서 수집을 켜고 제목 수집을 끈 채 개발 실행기가 아닌 `python -m wask serve` 로 서비스를 띄우면 `nn=1;qc=0` CP 에 응답이 없습니다. 그 세션의 CP 는 `docs/11` 27.7절처럼 멈추고 게임 안 안내는 없습니다(개발 전용).
 
 ### 43.1 조사: 애드온이 NPC id 로 한국어 이름을 읽는 방법
 | 방법 | 근거 | 판정 |
@@ -1777,7 +1786,7 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 
 ### 43.4 전송 경로(새 채널 없음)
 ```
-/wask npc start → /wask npc yes (개발 애드온, WowAskDevToolsDB 에 저장. 서비스는 WASK_DEV=1)
+/wask npc start → /wask npc yes (개발 애드온, WowAskDevToolsDB 에 저장. 서비스는 개발 실행기로)
 애드온 CP(nn=1) ─▶ 서비스 npc_names.py ─ 슬롯 n..n+2(status="collect", kind="npc_names", ids=[≤500], more, left) ─▶ 개발 애드온 WowAskDevTools/NpcNames.lua
 애드온 ─ NAMES(nc=<cid>, g<id>=이름 ≤8개) · QS(start/pause/resume/done) ─▶ 서비스 → 사이드카(src addon-tooltip)
 build --npc-names-apply (또는 전체 build) → npcs.name_ko, names_ko, value_fills
@@ -1790,7 +1799,7 @@ build --npc-names-apply (또는 전체 build) → npcs.name_ko, names_ko, value_
 개발 애드온은 켜짐 여부(`WowAskDevToolsDB.npcNames`)와 속도(`WowAskDevToolsDB.npcRate`)만 저장합니다.
 
 ### 43.5 대상 id
-`tools/wowf_ask/wask/npc_names.py` 의 `default_npc_ids`(로컬 DB 읽기 전용):
+`tools/wowf_ask_dev/wask_dev/npc_names.py` 의 `default_npc_ids`(로컬 DB 읽기 전용):
 - `npcs.name_ko` 가 NULL 이거나 빈 문자열인 id.
 - 사이드카에 이미 이름이 있는 id 와 실패한 id 는 뺍니다.
 - 순서는 퀘스트 시작·완료 NPC, 좌표가 있는 NPC, 나머지이고 안에서는 id 순입니다.
@@ -1832,19 +1841,19 @@ QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니�
 - 명령: `python -X utf8 tools/wowf_db/build.py build --npc-names-apply` 는 사이드카만 적용하고 캐시를 읽지 않습니다(배포 후에도 쓰는 경로).
 전체 build 도 같은 적용을 합니다.
 `--npc-names` 는 지금처럼 캐시 학습(개발자 PC)과 적용을 함께 합니다.
-- 진행 보기: `python -X utf8 -m wask.npc_names`(상태 파일 요약), 대시보드 `GET /api/collect/status` 의 `npc_names`(개발 스위치가 켜진 서비스에서만 있습니다).
+- 진행 보기: `python -X utf8 -m wask_dev.npc_names`(상태 파일 요약, `tools/wowf_ask_dev` 폴더에서), 대시보드 `GET /api/collect/status` 의 `npc_names`(개발 실행기로 띄운 서비스에서만 있습니다).
 
 ### 43.7 시험
 - 개발 애드온 `python -X utf8 dev/WowAskDevTools/tests/run_dev_tests.py`(배포 애드온 시험 하네스 `dev/WowAsk/tests` 로 두 애드온을 같은 mock 세계에 로드합니다). `dev_toc`: TOC 의 의존·SavedVariables·로컬 디버그 표시. `dev_off`: 로드했지만 켜지 않았으면 CP 가 정확히 `cpid`·`slot`·`cv=1` 이고 제목 수집을 끄면 CP 가 없음, `npc` 명령만 개발 애드온이 받음. `npc_names`: 승인 전 CP 에 `nn` 없음, 승인 전 묶음 거부(`off`)와 조회 없음, `start` 없는 `yes` 와 60초 지난 `yes` 무효, 지연 이름(2회째 도착), 자리표시·영어·긴 이름·마크업·없는 id 를 보내지 않음과 시도 횟수, 이름 규칙(마크업·이모지·기호 거부, DB 에 있는 기호 모양 허용, 40자), 틱당 조회 상한(기본 2, `rate 1` 이면 1, 저장값 `npcRate=100` 이면 기본값), 다음 묶음 자동 이어받기와 다시 준 id 재조회(`skip=0`), 수집 루틴 오류가 `why=error` 로 묶음만 끝냄, 제목 수집을 끈 채 NPC 수집만 켠 CP(`nn=1`, `qc=0`)와 이름 전송, 수집 NAMES 뒤에 pump 없음, 새 전역은 스캔 툴팁 둘뿐, 전투·질문 중 정지와 재개, `stop` 중지와 다시 켜서 재개, `/reload` 뒤 켜짐 유지와 자동 CP 의 `nn=1`, 묶음 형식 검증(빈 목록, 0, 소수, 501개, 범위 밖), 툴팁을 만들 수 없을 때 `why=api`, 한국어 클라이언트가 아니면 `why=locale`, 서비스 무응답으로 CP 가 멈춘 세션에서도 `yes` 가 다시 묻기, `probe` 가 보내지 않음, `probe` 의 틱당 상한·전투·질문 중 정지·총 조회 수, 수집 중 `probe` 거부, `probe` 중 CP 없음.
 - 애드온 `run_tests.py --only dev_isolation`: 배포 TOC 가 개발 전용 파일을 가리키지 않음, `dev/WowAsk` 의 소스·문서에 `npc start`·`NpcNames`·`npcNames`·`addon-tooltip`·`WowAskDevTools` 가 없음(허용 목록은 `dev/WowAsk/tests` 뿐), 배포 애드온만 로드하면 전역 `WowAskDevTools` 없음, CP 필드가 정확히 `cpid`·`slot`·`cv=1`, 제목 수집을 끄면 CP 없음, `nnd=1` 응답에 반응 없음, `/wask npc …` 는 사용법 줄만, `npc_names` 레코드는 `why=kind`.
-- 서비스 `tools/wowf_ask/test_npc_names.py` `DevSwitchTest`·`InstallIsolationTest`: 스위치 값(정확히 `1` 만 켜짐), 꺼짐이면 `attach` 가 수집기를 만들지 않고 이관하지 않음, 꺼짐이면 `nn=1` CP 응답이 `nn` 없는 CP 와 같고 사이드카·상태 파일이 없고 학습 이름은 이름 사전에만 들어감, `attach` 를 거치지 않은 수집기도 꺼짐이면 모든 프레임 무시, 켜짐이면 수집기와 이관, 설치 스크립트와 설치 안내가 개발 애드온을 연결·언급하지 않음.
-- 서비스 `tools/wowf_ask/test_npc_names.py`(그 밖, 스위치를 켠 상태): 대상 순서, `nn` 없는 CP 무응답, 500개 묶음과 질문 우선, 이름 검증과 사이드카 반영, 실패 id 기록, 중간에 멈춘 묶음과 빠진 프레임의 되돌림, 리로드와 잃은 done, 깨진 사이드카 보존, 이름 사전 옮기기(사이드카에 없는 id 만, 29자), 실패 id 비우기(`--reset-failed`), 로그·상태 파일에 이름 없음, 서비스 통합(CP → 슬롯, 수집 NAMES 는 이름 사전 제외, `qc=0` 이면 제목 요청 없음), `skip` 이 있는 묶음을 실패로 세지 않음, DB 가 없거나 깨졌을 때 `nnd` 없이 다시 묻게 함, 학습·수집 프레임의 길이 상한, id 상한.
+- 서비스 `tools/wowf_ask_dev/test_npc_names.py` `DevSwitchTest`·`InstallIsolationTest`: 개발 확장을 붙이지 않은 서비스는 `nn=1` CP 응답이 `nn` 없는 CP 와 같고 사이드카·상태 파일이 없고 학습 이름은 이름 사전에만 들어감, 채널이 없으면 `attach` 가 아무것도 붙이지 않음, `enabled=False` 수집기는 모든 프레임 무시, 붙이면 수집기와 이관, 설치 스크립트와 설치 안내가 개발 애드온을 연결·언급하지 않음. 실행기 배선은 `tools/wowf_ask_dev/test_launcher.py`.
+- 서비스 `tools/wowf_ask_dev/test_npc_names.py`(그 밖, 수집기를 붙인 상태): 대상 순서, `nn` 없는 CP 무응답, 500개 묶음과 질문 우선, 이름 검증과 사이드카 반영, 실패 id 기록, 중간에 멈춘 묶음과 빠진 프레임의 되돌림, 리로드와 잃은 done, 깨진 사이드카 보존, 이름 사전 옮기기(사이드카에 없는 id 만, 29자), 실패 id 비우기(`--reset-failed`), 로그·상태 파일에 이름 없음, 서비스 통합(CP → 슬롯, 수집 NAMES 는 이름 사전 제외, `qc=0` 이면 제목 요청 없음), `skip` 이 있는 묶음을 실패로 세지 않음, DB 가 없거나 깨졌을 때 `nnd` 없이 다시 묻게 함, 학습·수집 프레임의 길이 상한, id 상한.
 - `tools/wowf_db/test_client_wdb.py` `VerifyTest`: 검증 보고의 항목별 판정(통과, 동일, l10n·wago 충돌, `alt` 충돌, 없는 id, 이름 규칙 거부), DB·사이드카를 바꾸지 않음, 목록의 id 순 정렬, 같은 입력으로 다시 적용했을 때 행 해시 동일, 규칙을 어긴 툴팁 항목을 `apply` 가 반영하지 않음.
 - `tools/wowf_db/test_client_wdb.py` `AddonSourceTest`: `merge_addon` 검증(마크업·기호 거부, DB 이름 모양 허용, `alt`), 깨진 사이드카, 툴팁 출처 적용, 두 출처가 섞였을 때 재실행 동일과 `reset`, 출처 간 충돌, 캐시 학습이 툴팁 항목을 보존, 사이드카의 자리표시 거부.
 `BuildPathTest.test_npc_names_apply_never_reads_cache`: `--npc-names-apply` 가 캐시를 읽지 않고 깨진 사이드카면 종료 코드 2.
 
 ### 43.8 게임 안 확인 절차 `[미검증: 게임 내 확인 전]`
-준비: 43.0 의 세 가지(개발 애드온 연결, `WASK_DEV=1` 로 서비스 시작, 클라이언트 재시작)를 합니다.
+준비: 43.0 의 세 가지(개발 애드온 연결, 개발 실행기로 서비스 시작, 클라이언트 재시작)를 합니다.
 1. 툴팁 조회 확인(보내지 않음). `probe` 는 id 를 0, 1.5, 4, 8초에 조회해 채팅창에 `id: 1차 / 2차 / 3차 / 4차` 로만 찍습니다.
    - 대조군 A(답을 아는, 캐시에 없는 NPC): `/wask npc probe 5360 6026 8123 11022`.
    DB 에 한국어 이름(QuestieDB l10n)과 좌표가 있고, 2026-12-05 의 `creaturecache.wdb`(131건)와 사이드카에 없는 id 입니다 `[관찰]`.
@@ -1860,9 +1869,9 @@ QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니�
 2. 시작: `/wask npc start` 로 안내 문구를 보고 60초 안에 `/wask npc yes` 를 입력합니다.
 채팅창에 `서비스에 대상 id 를 묻습니다` 가 나오고 서비스 로그에 `[NPC 이름] 대상 N개`, `묶음 전송: id 500개` 가 나오는지 봅니다.
 3. 진행률: `/wask npc` 로 `이번 묶음 x/500, 이름 a, 못 읽음 b, 남은 약 c개` 를 봅니다.
-서비스 쪽은 `python -X utf8 -m wask.npc_names` 로 `names_added`, `ids_left`, `ids_failed` 를 봅니다.
+서비스 쪽은 `python -X utf8 -m wask_dev.npc_names` 로 `names_added`, `ids_left`, `ids_failed` 를 봅니다.
 첫 묶음이 끝났는데 이름이 0 이면 `/wask npc stop` 으로 멈추고 알려 주세요.
-그 묶음의 id 는 실패로 기록되어 다시 요청되지 않으므로, 원인을 고친 뒤 서비스를 끄고 `python -X utf8 -m wask.npc_names --reset-failed` 로 비웁니다.
+그 묶음의 id 는 실패로 기록되어 다시 요청되지 않으므로, 원인을 고친 뒤 서비스를 끄고 `python -X utf8 -m wask_dev.npc_names --reset-failed` 로 비웁니다.
 4. 끊김: 첫 묶음 동안 화면 끊김, 프레임 저하, 연결 끊김이 있는지 봅니다.
 문제가 있으면 `/wask npc stop` 뒤 `/wask npc rate 1` 로 낮춥니다.
 5. 일시 중지: 전투에 들어가면 진행이 멈추고(`/wask npc` 에 `일시 중지: combat`) 전투가 끝나면 이어지는지, 질문을 하나 하면 그동안 멈추는지 봅니다.
@@ -1888,7 +1897,7 @@ QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니�
 - 와스크 창을 닫아도 수집은 멈추지 않습니다. 멈추려면 `/wask npc stop` 을 씁니다.
 - 승인은 개발 애드온의 계정 단위 SavedVariables(`WowAskDevToolsDB.npcNames`)에 저장되고 만료가 없습니다. 한 번 `yes` 하면 `stop` 하기 전까지 같은 계정의 모든 캐릭터에서 켜져 있고, `/reload`·재접속 뒤 자동 수집 확인(약 14초 뒤)에서 수집을 이어 갑니다. `start` 안내 문구에 이 내용이 있습니다.
 - 이름이 40자를 넘는 NPC 는 보내지 않아 실패로 남습니다. DB 의 한국어 NPC 이름 최대 길이는 39자입니다 `[관찰]`.
-- 한 번 실패로 기록된 id 는 다시 요청하지 않습니다. 다시 받으려면 서비스를 끄고 `python -X utf8 -m wask.npc_names --reset-failed` 를 실행합니다.
+- 한 번 실패로 기록된 id 는 다시 요청하지 않습니다. 다시 받으려면 서비스를 끄고 `python -X utf8 -m wask_dev.npc_names --reset-failed` 를 실행합니다.
 - 서비스가 묶음 끝(QS done)을 받지 못하면 그 묶음의 남은 id 는 다음 CP 에서 다시 줍니다.
 - 서비스가 사이드카를 쓰는 동안 `build --npc-names`(캐시 학습)를 동시에 돌리면 한쪽 쓰기가 사라질 수 있습니다. 수집 중에는 캐시 학습을 돌리지 않습니다.
 
@@ -1967,3 +1976,14 @@ DB 가 없는 환경(복제 직후, 배포 점검)에서는 1~5 만 본다. 다�
 - wago 값만 팩에서 빼는 빌드 옵션은 없다(`build --no-leatrix` 는 Leatrix 전용).
 - 제3자 공개 글의 작성자 닉네임, 글 제목, 주소는 팩과 위키·문서에 넣지 않는다. 위키 frontmatter 의 `author` 는 쓰지 않고(`wiki/README.md`), `curated.py` 가 `chains.sources_json` 에 `url, title, date, accessed` 만 옮긴다(`SOURCE_KEYS`, 시험 `test_curated`). 해당 글은 `local:third-party-public-guide-<구분 글자>` 중립 항목으로 표기한다. 개인 공개 글을 근거로 한 위키 문장과 단계의 `status`(community, conflict)는 그대로이고 근거 줄만 중립 표기다 `[관찰]`. `guides/korean-slang*.md` 의 용례 출처와 `forever-npc-spawns.md` 의 포럼 플레이어 글도 같은 중립 항목이고, 연퀘 단계 메모(`chain_steps.notes`)는 그런 글을 플랫폼 이름이나 연재 번호 대신 "공개 공략 글", "공개 후기 글"로 가리킨다 `[관찰]`. 공략 사이트, 언론 기사, 데이터베이스 사이트의 주소와 제목은 위키·문서에 있다 `[관찰]`.
 - 원격 `origin/main` 과 `v0.0.1` 태그(둘 다 같은 이력에 속한다)에는 이미 올라간 위키·문서의 식별 값이 있다. 이 저장소의 변경으로 회수되지 않고, 로컬 이력에도 이전 팩 blob 이 남을 수 있다 `[관찰 git ls-remote, git grep]`.
+
+## 45. 클라이언트 캐시·애드온 읽기 요청 이름 `client_cache` (사용자 결정 2026-12-11, docs/39)
+
+- 범위: 아이템·주문·퀘스트·게임 오브젝트의 한글 이름 빈 칸. NPC 는 41절·43절이 맡는다.
+- 원천 둘: ① 클라이언트 캐시 `Cache/ADB/koKR/DBCache.bin`(아이템 `0x919be54e`, 주문 이름 `0x46c66698`)과 `Cache/WDB/koKR/gameobjectcache.wdb`, ② 개발용 애드온 `WowAskDevTools` 의 읽기 요청 결과(SavedVariables `warm.names`). 두 원천 모두 읽기 전용이다. 게임 실행 중에는 일부 캐시 파일이 잠겨 있으므로 읽기는 게임 종료 뒤에 한다.
+- 경로: 개발자 PC 에서 `build --cache-names` 가 읽어 사이드카 `data/db/collected/cache_names_ko.json`(git 미추적)에 누적하고 빈 칸을 채운다. 전체 build 와 `--cache-names-apply` 는 사이드카만 적용한다(캐시를 읽지 않는다). `build cache-names-verify` 는 읽기 전용 보고다.
+- 규칙: 빈 칸만 채우고 덮어쓰지 않는다. 같은 칸에 캐시와 애드온 값이 모두 있으면 캐시를 쓴다. 정책 `ko_fill_client_cache`, `value_fills`·`names_ko` 반영, `items`·`objects` 의 `ko_source` 는 `client-cache@<빌드>` 또는 `addon-api@<날짜>`(표기는 `게임 클라이언트@…`)다. `quests`·`spells` 는 `ko_source` 를 쓰지 않는다. 재적용은 앞서 채운 칸을 먼저 되돌린다.
+- 한계: 캐시 상태 3(서버가 데이터를 주지 않음)은 이름 없음으로 읽고 삭제·표시에 쓰지 않는다. 주문 설명은 이 단계에서 채우지 않는다. 오브젝트는 id 로 요청하는 방식이 없다(게임 안 `warm probe objects` 후보 4가지 모두 0/10, `[관찰 2026-12-11]`). 오브젝트 이름은 플레이하며 `gameobjectcache.wdb` 에 쌓이는 것만 수확한다.
+- 관찰 `[관찰 2026-12-11]`: 현재 캐시로 items 902, objects 22 가 채워졌다. 상세와 운영 절차는 docs/39 10절.
+- 한글이 빈 행이 포에버에 있는지는 `build forever-presence`(읽기 전용, 표 없음)가 종류×`registry`×`origin`, 종류×`flag`(이름 문자열 휴리스틱), 종류×`ko` 건수로 보여 준다. 행 단위 `registry`·`ko`·`flags`·`evidence` 는 `forever_presence.compute()` 가 돌려준다. 서버가 레코드를 주지 않은 것을 "포에버에 없음"으로 읽지 않는다(docs/39 11절).
+

@@ -66,7 +66,7 @@ class TestTalentTool(unittest.TestCase):
     # ---- 평가 1: 클래스별 1포인트 질문(마법사 냉기, 전사). 이름을 읽어 찍을 수 있는 노드를 준다.
     def test_q1_mage_frost_one_point(self):
         d = self.tool({"class": "마법사", "spec": "냉기", "level": 15}, prof({6001: 2, 6002: 3}))
-        self.assertEqual((d["class"], d["status"], d["source"]), ("MAGE", "verified", "wago.tools DB2@71139"))
+        self.assertEqual((d["class"], d["status"], d["source"]), ("MAGE", "verified", "wago.tools DB2@71346"))
         n = self.nodes(d)
         self.assertEqual((n[6001]["name"], n[6001]["rank"], n[6001]["st"]), ("냉기의 수호", 2, "maxed"))
         self.assertEqual((n[6002]["rank"], n[6002]["st"]), (3, "partial"))

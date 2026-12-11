@@ -1,4 +1,4 @@
-"""계약 19.6: wago.tools DB2 CSV(포에버 1.60.1.71139) → SQLite 표. 네트워크를 쓰지 않는다(캐시만 읽음).
+"""계약 19.6: wago.tools DB2 CSV(포에버 1.60.1.71346) → SQLite 표. 네트워크를 쓰지 않는다(캐시만 읽음).
 
 - 기대 열이 없으면 wago.read_csv 가 실패한다(값을 추측하지 않는다). 없는 값은 NULL.
 - 걸러내기 규칙(OLD/TEST 이름, 비포에버 행)은 FILTER_RULES 와 docs/14-local-db.md 11절. 모두 `[미검증]`.
@@ -13,7 +13,7 @@ from pathlib import Path
 import overrides as OV
 import wago as W
 
-SRC = f"wago.tools DB2@{W.WAGO_BUILD.rsplit('.', 1)[-1]}"   # "wago.tools DB2@71139"
+SRC = f"wago.tools DB2@{W.WAGO_BUILD.rsplit('.', 1)[-1]}"   # "wago.tools DB2@71346"
 BUILD_SHORT = W.WAGO_BUILD.rsplit(".", 1)[-1]
 
 # 개발용/폐기 행: 영어 이름 기준(대소문자 구분). [미검증] 규칙.
@@ -300,6 +300,95 @@ def fill_client_names(con, names: dict, tag: str, build_id=None) -> dict:
             con.executemany("UPDATE names_ko SET name_ko=? WHERE kind=? AND id=?", [(v, kind, k) for k, v in fill])
         stats[table] = {"filled": len(fill), "replaced_foreverdb": over, "skipped_en_differs": en_diff}
     return stats
+
+
+# ---------------------------------------------------------------- ItemSparse 핫픽스 채우기
+# 핫픽스 내보내기(`ItemSparse.enUS.hotfix.csv`, `&useHotfixes=1`)는 기본 내보내기의 모든 행에 기본 내보내기에 없는 핫픽스 전용 아이템을 더한 표다.
+# 핫픽스 전용 아이템은 기본 단계(items_attrs)가 건드리지 않으므로 빈 칸이다. 빈 칸(NULL 이나 빈 문자열)만 채우고 값이 있는 칸은 덮어쓰지 않는다.
+# 열 대응은 기본 단계와 같다(item_attrs). 0 도 값이다(판매가 0 = 팔 수 없음). 한국어 이름(name_ko, ko_source)은 건드리지 않는다.
+ITEM_HOTFIX_POLICY = "item_fill_wago_hotfix"
+HOTFIX_LOCALE = f"enUS.{W.HOTFIX_VARIANT}"
+ITEM_HOTFIX_FIELDS = ITEM_NEW_COLS + ["quality", "item_level", "required_level", "name_en"]
+FILLS_SCHEMA = ("CREATE TABLE IF NOT EXISTS value_fills(table_name TEXT NOT NULL, row_id INTEGER NOT NULL, field TEXT NOT NULL, "
+                "value TEXT, source TEXT, policy_id TEXT, build_id TEXT)")
+
+
+def item_hotfix(L) -> list[dict]:
+    """ItemSparse 핫픽스 내보내기의 모든 행 → item_attrs + name_en. 캐시 파일이 없으면(핫픽스가 없던 잠금) 빈 목록, 열이 없으면 실패."""
+    if not W.cache_path(L.raw_dir, "ItemSparse", HOTFIX_LOCALE, L.build).is_file():
+        return []
+    out = []
+    for r in L.rows("ItemSparse", HOTFIX_LOCALE):
+        k = _i(r["ID"])
+        if k is not None:
+            d = item_attrs(k, r)
+            d["name_en"] = _s(r.get("Display_lang"))
+            out.append(d)
+    return out
+
+
+def _empty(v) -> bool:
+    return v is None or v == ""
+
+
+def _revert_item_hotfix(con) -> int:
+    """앞서 이 단계가 채운 칸(value_fills 의 이 정책 줄) 중 지금도 그 값인 칸을 비운다. 다른 단계가 그 뒤에 바꾼 칸은 건드리지 않는다.
+    출처 문자열(sources)의 핫픽스 표시는 되돌리지 않는다(채우기가 같은 표시를 다시 붙이지 않으므로 순서가 유지된다)."""
+    n = 0
+    for iid, field, val in con.execute("SELECT row_id, field, value FROM value_fills WHERE policy_id=? AND table_name='items'",
+                                       (ITEM_HOTFIX_POLICY,)).fetchall():
+        if field in ITEM_HOTFIX_FIELDS:
+            n += con.execute(f"UPDATE items SET {field}=NULL WHERE id=? AND CAST({field} AS TEXT)=?", (iid, val)).rowcount
+    con.execute("DELETE FROM value_fills WHERE policy_id=?", (ITEM_HOTFIX_POLICY,))
+    return n
+
+
+def fill_item_hotfix(con, rows: list[dict], build_short: str, sha16: str = "") -> dict:
+    """items 의 빈 칸을 핫픽스 행 값으로 채운다. rows: item_hotfix() 결과.
+    - 채운 칸마다 value_fills(policy_id=item_fill_wago_hotfix, build_id=빌드 번호)에 남기고, 그 아이템의 sources 에 `wago:ItemSparse+hotfix@<빌드>` 를 붙인다.
+    - 값이 있는 칸은 덮어쓰지 않는다. 다른 값이면 differs 로만 센다(예: 기본 내보내기와 요구 레벨이 다른 105건).
+    - items 에 없는 id 는 새 행을 만들지 않고 ignored 로 센다. name_en 이 개발용 이름(OLD/TEST 규칙)이면 채우지 않는다.
+    - 다시 돌리면 앞서 채운 칸을 비우고 다시 채우므로 결과가 같다(순서: 기본 ItemSparse 단계 다음, items 에서 파생하는 단계 앞)."""
+    con.execute(FILLS_SCHEMA)
+    reverted = _revert_item_hotfix(con)
+    cols = {c[1] for c in con.execute("PRAGMA table_info(items)")}
+    fields = [f for f in ITEM_HOTFIX_FIELDS if f in cols]
+    cur = {r[0]: dict(zip(fields, r[1:])) for r in con.execute(f"SELECT id, {', '.join(fields)} FROM items")}
+    st = {"hotfix_rows": len(rows), "ignored_not_in_items": 0, "skipped_old_test_name": 0, "reverted": reverted,
+          "filled": {f: 0 for f in fields}, "differs": {f: 0 for f in fields}}
+    fills, done = [], set()
+    for r in rows:
+        have = cur.get(r["id"])
+        if have is None:
+            st["ignored_not_in_items"] += 1
+            continue
+        for f in fields:
+            v = r.get(f)
+            if _empty(v) or (r["id"], f) in done:
+                continue
+            if not _empty(have[f]):
+                st["differs"][f] += have[f] != v
+            elif f == "name_en" and OLD_TEST_RE.search(v):
+                st["skipped_old_test_name"] += 1
+            else:
+                fills.append((r["id"], f, v))
+                done.add((r["id"], f))
+    tag = f"wago:ItemSparse+hotfix@{build_short}"
+    for iid, f, v in fills:
+        con.execute(f"UPDATE items SET {f}=? WHERE id=?", (v, iid))
+        st["filled"][f] += 1
+    con.executemany("INSERT INTO value_fills VALUES('items',?,?,?,?,?,?)",
+                    [(iid, f, str(v), f"{tag} enUS", ITEM_HOTFIX_POLICY, build_short) for iid, f, v in fills])
+    for iid in sorted({i for i, _, _ in fills}):
+        s = con.execute("SELECT source, license FROM sources WHERE entity_kind='item' AND entity_id=?", (iid,)).fetchone()
+        if s is None:
+            con.execute("INSERT INTO sources VALUES('item',?,?,?,?)", (iid, tag, sha16, W.WAGO_LICENSE))
+        elif tag not in (s[0] or ""):
+            lic = s[1] or ""
+            con.execute("UPDATE sources SET source=?, license=? WHERE entity_kind='item' AND entity_id=?",
+                        (f"{s[0]} + {tag}" if s[0] else tag, lic if W.WAGO_LICENSE in lic else f"{lic} | {W.WAGO_LICENSE}" if lic else W.WAGO_LICENSE, iid))
+    st["items_touched"] = len({i for i, _, _ in fills})
+    return st
 
 
 def item_sets(L) -> tuple[list, list]:
@@ -680,6 +769,7 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
     out["items_icon_only"] = icon_only
     # F1: ItemSparse 의 모든 행(걸러낸 행 포함)의 속성. 새 행은 만들지 않고 이미 있는 items 행만 채운다(write).
     out["items_attrs"] = [item_attrs(k, r) for k, r in isp_en.items()]
+    out["items_hotfix"] = item_hotfix(L)          # ItemSparse 핫픽스 내보내기의 모든 행(없으면 빈 목록). 빈 칸 채우기 전용(fill_item_hotfix)
     # 분류: Item 표(클라이언트)의 ClassID/SubclassID. 모든 Item 행(새 행은 만들지 않음, write 에서 클라이언트 값 우선)
     out["items_class"] = [{"id": k, "class_id": _i(r["ClassID"]), "subclass_id": _i(r["SubclassID"])} for k, r in it.items()]
     for k, v in out.items():
@@ -1103,6 +1193,9 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
         con.executemany("UPDATE items SET class_id=coalesce(?,class_id), subclass_id=coalesce(?,subclass_id) WHERE id=?",
                         [(r["class_id"], r["subclass_id"], r["id"]) for r in t.get("items_class", [])])
         class_null_after = con.execute("SELECT COUNT(*) FROM items WHERE class_id IS NULL").fetchone()[0]
+        # ItemSparse 핫픽스: 기본 ItemSparse 단계 다음, items 에서 파생하는 단계(names_ko 색인, 명예 계급 이름) 앞. 빈 칸만 채운다
+        hotfix_fill = fill_item_hotfix(con, t.get("items_hotfix", []), BUILD_SHORT,
+                                       (sha.get(("ItemSparse", HOTFIX_LOCALE)) or "")[:16])
         # 검색 색인(names_ko)에 새 아이템 이름 추가
         con.execute("CREATE TABLE IF NOT EXISTS names_ko(kind TEXT NOT NULL, id INTEGER NOT NULL, name_ko TEXT, "
                     "name_en TEXT, in_data INTEGER, PRIMARY KEY(kind, id))")
@@ -1120,7 +1213,7 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
         stats = {"pvp_rank_ko": pvp_fill, "client_name_ko": client_fill, "items_updated": upd, "items_inserted": ins, "items_icon_only_filled": icon_upd,
                  "items_attrs_updated": attr_upd, "items_inventory_type_from_item": inv_upd,
                  "quality_null_before_attrs": quality_before, "quality_null_after_attrs": quality_after,
-                 "level_overrides": level_audit, "class_overrides": class_audit,
+                 "level_overrides": level_audit, "class_overrides": class_audit, "item_hotfix": hotfix_fill,
                  "class_null_before": class_null, "class_null_after": class_null_after}
     finally:
         con.close()

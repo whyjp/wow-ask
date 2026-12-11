@@ -152,7 +152,7 @@ class LocalWagoToolsTest(unittest.TestCase):
         self.assertNotIn("wowdb", p)
 
     def test_deep_local_prompt_priorities(self):
-        for frag in ("wowlocal이 1순위", "포에버 빌드 71139", "습득 레벨과 플레이어 레벨을 대조",
+        for frag in ("wowlocal이 1순위", "포에버 빌드 71346", "습득 레벨과 플레이어 레벨을 대조",
                      "local_ability로 플레이어 레벨 이하의 최고 랭크", "다음 랭크의 습득 레벨",
                      "wowdb는 직업·레벨 가이드, 사냥터(camp), legacy"):
             self.assertIn(frag, cr.LOCAL_PROMPT)

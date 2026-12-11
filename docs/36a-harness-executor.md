@@ -457,8 +457,8 @@ docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남
 |---|---|---|
 | `SYSTEM_PROMPT` sha256 앞 12자 | `62daab772287`(3,347자) | **없음**. `docs/14` 1435행에만 있다 |
 | `local_mcp.TOOLS` 개수 | 29 | 있음 |
-| `TOOLS` sha256(`sort_keys=False`) | `296982fd…` | 있음(`test_sells_list.py` 30, 146-153) |
-| `TOOLS` sha256(`sort_keys=True`) | `33037393…` | **없음**. `docs/14` 1435행에만 있다 |
+| `TOOLS` sha256(`sort_keys=False`) | `ba121ed2…` | 있음(`test_sells_list.py` 30, 146-153) |
+| `TOOLS` sha256(`sort_keys=True`) | `debfaf1d…` | **없음**. `docs/14` 1435행에만 있다 |
 | `QUEST_HARNESS` 길이 | 994자 | 1000자 이하 검사(`test_prompt_budget.py` 38-40) |
 | `ZONE_QUEST_NOTICE` 길이 | 220자 | 220자 이하 검사(`test_giver_elsewhere.py` 469) |
 | `deep_system_prompt(local_mcp=True, wiki_mcp=True, wowdb=True)` 길이 | 10,320자 | 길이 상한 검사만 |

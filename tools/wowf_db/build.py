@@ -56,6 +56,8 @@ import validate as VD  # noqa: E402
 import roaming as RM  # noqa: E402
 import questxp as QX  # noqa: E402
 import client_wdb as CW  # noqa: E402
+import client_cache as CC  # noqa: E402
+import forever_presence as FP
 import packer as PK  # noqa: E402
 
 LOCK_PATH = HERE / "SOURCES.lock.json"
@@ -150,7 +152,7 @@ def update_lock(lock_path: Path = LOCK_PATH, log=print) -> dict:
 
 
 WAGO_DEFAULT = {
-    "checked": "2026-12-02", "product": "wowf", "client_build": "1.60.1.71139", "build_listed": True,
+    "checked": "2026-12-11", "product": "wowf", "client_build": "1.60.1.71346", "build_listed": True,
     "csv_endpoint": "https://wago.tools/db2/<Table>/csv?build=<build>", "used": False,
     "reason": "빌드는 목록에 있으나 이용 조건(terms)을 확인하지 못해 계약 19.1 에 따라 쓰지 않는다.",
 }
@@ -979,7 +981,7 @@ def wago_section(w: dict) -> str:
     rows = "\n".join(f"  {f['table']}.{f['locale']}  sha256 {f['sha256'][:16]}  {f['size']:,} B" for f in w["files"])
     return (f"[2] Blizzard 게임 데이터 / wago.tools DB2 공개 CSV 내보내기 (계약 19.6 예외)\n"
             f"    제품 {w['product']}, 빌드 {w['build']}, 로케일 koKR/enUS, 취득일 {w['acquired']}\n"
-            f"    URL 형식: https://wago.tools/db2/<Table>/csv?build={w['build']}[&locale=koKR]\n"
+            f"    URL 형식: https://wago.tools/db2/<Table>/csv?build={w['build']}[&locale=koKR][&useHotfixes=1(ItemSparse 영어 핫픽스만)]\n"
             f"    사용 테이블: {', '.join(tables)}\n{rows}\n"
             "    게임의 이름·텍스트·데이터에 대한 권리는 Blizzard Entertainment 에 있다. wago.tools 의 웹 UI·코드는\n"
             "    쓰지 않았고 공개 CSV 의 사실 값만 변환했다. 이 데이터에 오픈소스 라이선스가 부여됐다고 주장하지 않는다.\n"
@@ -1010,7 +1012,7 @@ def blizzard_notice(w: dict) -> str:
             "가공해 데이터 팩(datapack/local.sqlite.xz)에 포함해 배포한다. wago.tools 나 Blizzard Entertainment 가 재배포를 허락했는지는\n"
             "확인하지 못했다. 권리자가 요청하면 해당 내용을 뺀 새 버전을 낸다.\n\n"
             f"- 제품: {w['product']} (World of Warcraft Forever 클라이언트 DB2)\n"
-            f"- 받은 방법: https://wago.tools/db2/<Table>/csv?build={w['build']}[&locale=koKR] (CSV 경로만, 순차, "
+            f"- 받은 방법: https://wago.tools/db2/<Table>/csv?build={w['build']}[&locale=koKR][&useHotfixes=1(ItemSparse 영어 핫픽스만)] (CSV 경로만, 순차, "
             f"UA '{w.get('user_agent', '')}')\n"
             "- 파일별 SHA-256: tools/wowf_db/SOURCES.lock.json 의 wago.files\n"
             "- 사용 테이블: " + ", ".join(sorted({f['table'] for f in w['files']})) + "\n"
@@ -1330,6 +1332,24 @@ def apply_wago(lock: dict, raw_dir: Path, db_path: Path, update: bool = False, f
             "spell_data": spells, "seconds": round(time.time() - t0, 1)}
 
 
+def apply_item_hotfix(lock: dict, raw_dir: Path, db_path: Path, log=print) -> dict:
+    """ItemSparse 핫픽스 채우기를 다시 한다(wago_transform.fill_item_hotfix, wago 단계 안에서 하는 것과 같은 함수).
+    forever-db 단계가 wago 뒤에 포에버 전용 행(origin='foreverdb')을 넣으므로 그 행의 빈 칸도 채운다. 다시 해도 결과가 같다.
+    핫픽스 캐시가 없으면(핫픽스가 없던 잠금) 건너뛴다."""
+    w = lock.get("wago") or {}
+    build = w.get("build", W.WAGO_BUILD)
+    if not W.cache_path(raw_dir, "ItemSparse", WT.HOTFIX_LOCALE, build).is_file():
+        return {"skipped": "ItemSparse 핫픽스 캐시 없음"}
+    sha = next((f["sha256"] for f in w.get("files", []) if (f["table"], f["locale"]) == ("ItemSparse", WT.HOTFIX_LOCALE)), "")
+    rows = WT.item_hotfix(WT.Loader(raw_dir, build))
+    con = sqlite3.connect(str(db_path))
+    try:
+        with con:
+            return WT.fill_item_hotfix(con, rows, WT.BUILD_SHORT, sha[:16])
+    finally:
+        con.close()
+
+
 def apply_npc_names(db_path: Path, log=print) -> dict:
     """배포 경로의 사이드카 적용(41절). 사이드카·DB 입력 문제(WdbError, sqlite3.Error, OSError, ValueError)로는 build 전체가
     멈추지 않게 오류를 기록하고 넘어간다. TypeError·KeyError 같은 프로그래밍 오류는 잡지 않아 트레이스백과 종료 코드 1로 드러난다
@@ -1341,13 +1361,22 @@ def apply_npc_names(db_path: Path, log=print) -> dict:
         return {"error": f"{type(ex).__name__}: {str(ex)[:120]}"}
 
 
+def apply_client_cache(db_path: Path, log=print) -> dict:
+    """배포 경로의 클라이언트 캐시·애드온 수집 사이드카 적용(docs/39). 입력 문제로는 build 전체가 멈추지 않게 오류를 기록하고 넘어간다."""
+    try:
+        return CC.apply(db_path, None, log)
+    except (CC.CacheError, sqlite3.Error, OSError, ValueError) as ex:
+        log(f"  client-cache: 적용 실패, 건너뜀: {type(ex).__name__}: {str(ex)[:120]}")
+        return {"error": f"{type(ex).__name__}: {str(ex)[:120]}"}
+
+
 def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH,
               licenses_dir: Path = LICENSES_DIR, lock_path: Path = LOCK_PATH, log=print, fetch=None,
               wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False, openmap: bool = False,
               leatrix: bool = False, game_root=None, no_leatrix: bool = False, titles: bool = False,
               titles_path: Path | None = None, wowsims: bool = False, training: bool = False,
               foreverdb: bool = False, questxp: bool = False, npc_names: bool = False,
-              npc_names_apply: bool = False) -> dict:
+              npc_names_apply: bool = False, cache_names: bool = False, cache_names_apply: bool = False) -> dict:
     """build: QuestieDB 단계(+ wago 캐시가 잠금대로 있으면 오프라인으로 wago 재적용 + 위키 chain 재적용) → 데이터 고지(licenses/).
     build --wago: wago 단계만(기존 SQLite 에 추가, 필요한 CSV 만 받음) → 데이터 고지.
     build --curated: 위키 chain 블록만 기존 SQLite 에 다시 적용(네트워크·고지 없음).
@@ -1363,6 +1392,10 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
       전체 build, build --wago, build --foreverdb 는 캐시를 읽지 않고 사이드카만 적용한다(docs/14 41절).
     build --npc-names-apply: 사이드카(캐시 학습분과 애드온 툴팁 수집분, docs/14 43절)만 기존 SQLite 에 적용한다. 캐시를 읽지 않는다
       (배포 후에도 쓰는 경로). 사이드카가 깨졌으면 짧은 오류와 종료 코드 2.
+    build --cache-names: 개발자 PC 의 학습 단계(docs/39). 클라이언트 DB2 캐시(DBCache.bin)·gameobjectcache.wdb 와 개발용 애드온의
+      SavedVariables 가 가진 아이템·주문·오브젝트·퀘스트 한글 이름을 사이드카(data/db/collected/cache_names_ko.json)에 누적하고
+      빈 한글 이름 칸을 채운다(게임 폴더는 읽기만, 네트워크 없음). 캐시를 읽는 경로는 이것뿐이다.
+    build --cache-names-apply: 그 사이드카만 기존 SQLite 에 적용한다(캐시를 읽지 않는다. 전체 build 도 끝에서 한다).
     build --only notices: 잠금 파일과 원본 캐시로 데이터 고지(licenses/)만 다시 만든다(SQLite 를 읽지 않는다)."""
     t0 = time.time()
     out: dict = {}
@@ -1379,6 +1412,17 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         side = CW.sidecar_path_for(db_path)
         out["harvest"] = CW.harvest(side, game_root, log=log)
         out["npc_names"] = CW.apply(db_path, side, log, strict=True)
+        out["seconds"] = round(time.time() - t0, 1)
+        return out
+    if cache_names:
+        side = CC.sidecar_path_for(db_path)
+        out["harvest"] = CC.harvest(side, game_root, log=log)
+        out["cache_names"] = CC.apply(db_path, side, log, strict=True)
+        out["seconds"] = round(time.time() - t0, 1)
+        return out
+    if cache_names_apply:
+        out["verify"] = CC.verify(db_path)
+        out["cache_names"] = CC.apply(db_path, None, log, strict=True)
         out["seconds"] = round(time.time() - t0, 1)
         return out
     if npc_names_apply:
@@ -1404,7 +1448,9 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["fetch"] = fetch_sources(lock, raw_dir, log, fetch)         # 대부분 캐시. forever-db 라이선스 4개
         out["npc_names_reset"] = CW.reset(db_path)                      # 전체 build 와 같은 순서가 되게 사이드카 채움을 먼저 되돌림
         out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
+        out["item_hotfix"] = apply_item_hotfix(lock, raw_dir, db_path, log)   # forever-db 가 넣은 행의 빈 칸도 핫픽스로 채운다
         out["npc_names"] = apply_npc_names(db_path, log)            # forever-db 채움 다음(41절, 사이드카만)
+        out["cache_names"] = apply_client_cache(db_path, log)         # 클라이언트 캐시·애드온 수집 이름 사이드카(있으면, docs/39). 캐시는 읽지 않는다
         out["travel"] = apply_travel(lock, raw_dir, db_path, log)
         out["reward_links"] = RL.apply(db_path, log=log)
         out["overrides"] = OV.apply_sync(db_path)
@@ -1446,7 +1492,9 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         write_json(lock_path, lock)
         out["wowsims"] = apply_wowsims(lock, raw_dir, db_path, log)
         out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
+        out["item_hotfix"] = apply_item_hotfix(lock, raw_dir, db_path, log)   # forever-db 가 넣은 행의 빈 칸도 핫픽스로 채운다
         out["npc_names"] = apply_npc_names(db_path, log)            # wago·forever-db 채움 다음(41절, 사이드카만)
+        out["cache_names"] = apply_client_cache(db_path, log)         # 클라이언트 캐시·애드온 수집 이름 사이드카(있으면, docs/39). 캐시는 읽지 않는다
         out["training"] = apply_training(lock, raw_dir, db_path, log)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
@@ -1471,6 +1519,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["wago"] = apply_wago(lock, raw_dir, db_path, False, None, log, network=False)
         out["wowsims"] = apply_wowsims(lock, raw_dir, db_path, log)
         out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
+        out["item_hotfix"] = apply_item_hotfix(lock, raw_dir, db_path, log)   # forever-db 가 넣은 행의 빈 칸도 핫픽스로 채운다
         out["training"] = apply_training(lock, raw_dir, db_path, log)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
@@ -1478,6 +1527,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["curated"] = CU.apply(db_path, wiki_dir, log)          # 위키 chain 블록(docs/14 13절)
         out["titles"] = DL.apply_titles(db_path, titles_path, log)   # 한국어 제목 사이드카(있으면)
         out["npc_names"] = apply_npc_names(db_path, log)            # NPC 이름 사이드카(있으면, 41절). 캐시는 읽지 않는다
+        out["cache_names"] = apply_client_cache(db_path, log)         # 클라이언트 캐시·애드온 수집 이름 사이드카(있으면, docs/39). 캐시는 읽지 않는다
         out["reward_links"] = RL.apply(db_path, log=log)           # 수동 보상 연결(사용자 승인 목록, items 를 다시 쓴 뒤여야 한다)
         out["overrides"] = OV.apply_sync(db_path)                  # delta_overrides(계층, 제목, l10n 정정) → value_overrides
         out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)   # 교차 검증(docs/26 5절)
@@ -1729,6 +1779,8 @@ def main(argv=None) -> int:
     b.add_argument("--titles", action="store_true", help="한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 병합")
     b.add_argument("--npc-names", action="store_true", help="개발자 PC 학습 단계: 클라이언트 캐시(WDB) koKR NPC 이름을 사이드카(data/db/collected/npc_names_ko.json)에 누적하고 npcs.name_ko 에 채움(게임 폴더 읽기 전용, 배포 빌드는 캐시를 읽지 않음)")
     b.add_argument("--npc-names-apply", action="store_true", help="NPC 이름 사이드카(data/db/collected/npc_names_ko.json: 캐시 학습분 + 애드온 툴팁 수집분)만 npcs.name_ko 에 적용(캐시를 읽지 않음, docs/14 43절)")
+    b.add_argument("--cache-names", action="store_true", help="개발자 PC 학습 단계(docs/39): 클라이언트 DB2 캐시·gameobjectcache·개발용 애드온 SavedVariables 의 아이템·주문·오브젝트·퀘스트 한글 이름을 사이드카(data/db/collected/cache_names_ko.json)에 누적하고 빈 칸을 채움")
+    b.add_argument("--cache-names-apply", action="store_true", help="그 사이드카만 빈 한글 이름 칸에 적용(캐시를 읽지 않음)")
     b.add_argument("--foreverdb", action="store_true", help="forever-db(GPL-3.0) 릴리스로 드롭 확률·판매처·이동망·포에버 전용 행만 적용(--update: latest 로 재고정)")
     b.add_argument("--training", action="store_true", help="What's Training(MIT) 포에버 교관 주문·전문기술 비용·레벨만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     b.add_argument("--wowsims", action="store_true", help="wowsims/forever(MIT) 아이템 능력치·무기 피해만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
@@ -1743,11 +1795,14 @@ def main(argv=None) -> int:
     sub.add_parser("validate", help="교차 검증(value_conflicts) 다시 계산해 규칙별 상태와 예시 출력(DB 를 쓰지 않음)")
     sub.add_parser("overrides", help="override 감사 표 요약, 정책 검사, 의심 목록(suspect_client_value) 상위 20")
     sub.add_parser("stats")
+    sub.add_parser("cache-names-verify", help="클라이언트 캐시·애드온 수집 이름 사이드카 → DB 반영 전 보고(읽기 전용: 종류별 채움·같음·기존 값과 다름·DB 에 없는 id, docs/39)")
+    fpp = sub.add_parser("forever-presence", help="포에버 존재 근거 열(registry·ko·flag)을 DB 와 wago CSV 에서 계산해 보고(읽기 전용, 표를 만들지 않음, docs/39 11절)")
+    fpp.add_argument("--raw", default=str(RAW_DIR / "wago" / "1.60.1.71346"), help="wago CSV 폴더(Item·ItemSparse·ItemSparse 핫픽스·QuestV2, 기본 raw/wago/1.60.1.71346)")
     sub.add_parser("npc-names-verify", help="NPC 이름 사이드카 → DB 반영 전 검증 보고(읽기 전용: 없는 id, 이름 규칙, l10n·wago 충돌, 같은 id 충돌, docs/14 43.6)")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
-            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims, training=a.training, foreverdb=a.foreverdb, questxp=a.questxp, npc_names=a.npc_names, npc_names_apply=a.npc_names_apply), ensure_ascii=False, indent=1))
+            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims, training=a.training, foreverdb=a.foreverdb, questxp=a.questxp, npc_names=a.npc_names, npc_names_apply=a.npc_names_apply, cache_names=a.cache_names, cache_names_apply=a.cache_names_apply), ensure_ascii=False, indent=1))
         elif a.cmd == "validate":
             vok, vmsgs, rep_ = check_validation()
             print("\n".join(vmsgs))
@@ -1757,6 +1812,18 @@ def main(argv=None) -> int:
             r = cmd_overrides()
             print(json.dumps(r, ensure_ascii=False, indent=1))
             return 0 if r["ok"] else 1
+        elif a.cmd == "cache-names-verify":
+            r = CC.verify(DB_PATH)
+            print(json.dumps(r, ensure_ascii=False, indent=1))
+            return 2 if "error" in r else 0
+        elif a.cmd == "forever-presence":
+            try:
+                r = FP.run(DB_PATH, Path(a.raw))
+            except FP.PresenceError as e:
+                print(json.dumps({"error": str(e)}, ensure_ascii=False))
+                return 2
+            print(json.dumps(r, ensure_ascii=False, indent=1))
+            return 0
         elif a.cmd == "npc-names-verify":
             r = CW.verify(DB_PATH)
             print(json.dumps(r, ensure_ascii=False, indent=1))

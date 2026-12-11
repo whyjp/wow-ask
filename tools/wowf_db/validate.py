@@ -269,7 +269,7 @@ def chk_client_name_ko(ctx, rule):
             continue
         n += 1
         if mine.replace(" ", "") != c[1].replace(" ", ""):
-            rows.append((tb, i, "name_ko", mine, f"{tb}.name_ko", c[1], f"wago:{rule['db2']}@71139 koKR", None))
+            rows.append((tb, i, "name_ko", mine, f"{tb}.name_ko", c[1], f"wago:{rule['db2']}@{W.WAGO_BUILD.rsplit('.', 1)[-1]} koKR", None))
     return {"compared": n, "source_rows": len(names)}, rows
 
 

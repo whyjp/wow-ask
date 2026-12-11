@@ -1,6 +1,8 @@
 """계약 19.6: wago.tools DB2 공개 CSV 내보내기(포에버 빌드 고정) 받기와 잠금.
 
 - CSV 경로만(`/db2/<Table>/csv?build=...&locale=...`). HTML(`/db2`) 은 요청하지 않는다.
+- 핫픽스 변형: 로케일 뒤에 `.hotfix` 를 붙인 키(`enUS.hotfix`)는 같은 표의 핫픽스 적용 내보내기(`&useHotfixes=1`)다. 캐시 파일은
+  `<Table>.enUS.hotfix.csv`. 기본 내보내기에 없는 핫픽스 전용 행이 더 들어 있다. koKR 는 useHotfixes 를 무시하므로 enUS 만 받는다.
 - 테이블·로케일당 1회, 순차, 요청 간격 >= 1.2초, UA `wowf-db/1.0 (open-source data build)`. 받은 파일은 캐시를 재사용한다.
   잠금의 `user_agent` 는 그 파일들을 실제로 받을 때 보낸 값이다(이미 받은 파일을 캐시로만 읽을 때는 바꾸지 않는다).
 - 파일별 SHA-256 을 SOURCES.lock.json 의 `wago.files` 에 고정한다. 잠금과 다르면 실패한다.
@@ -16,13 +18,14 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-WAGO_BUILD = "1.60.1.71139"
+WAGO_BUILD = "1.60.1.71346"
 WAGO_PRODUCT = "wowf"
 WAGO_BASE = "https://wago.tools/db2/{table}/csv"
 # 데이터 팩을 만들 때 보내는 요청의 식별 문자열(사실 기반). 사용자 PC 의 아이콘 캐시(iconstore.py)는 따로 쓴다.
 USER_AGENT = "wowf-db/1.0 (open-source data build)"
 MIN_INTERVAL = 1.25
 WAGO_LICENSE = "Blizzard Entertainment game data via wago.tools DB2 export; no open-source license claimed"
+HOTFIX_VARIANT = "hotfix"      # 로케일 키 접미사(`enUS.hotfix`): `&useHotfixes=1` 로 받은 같은 표
 
 # (테이블, 로케일들). enUS 는 locale 파라미터 없이 요청(사이트 기본값).
 WAGO_TABLES: list[tuple[str, tuple[str, ...]]] = [
@@ -76,7 +79,7 @@ WAGO_TABLES: list[tuple[str, tuple[str, ...]]] = [
     ("AreaTable", ("koKR", "enUS")),
     ("UiMap", ("koKR", "enUS")),
     ("UiMapAssignment", ("enUS",)),                 # OpenMap 던전 입구 대륙 야드 → 존 지도 좌표
-    ("ItemSparse", ("koKR", "enUS")),
+    ("ItemSparse", ("koKR", "enUS", "enUS.hotfix")),    # enUS.hotfix: 핫픽스 전용 아이템의 영어 이름·속성(wago_transform.fill_item_hotfix)
     ("Item", ("enUS",)),
     ("ContentTuning", ("enUS",)),                   # 던전 조율 레벨(LFGDungeons/MapDifficulty.ContentTuningID)
     ("MapDifficulty", ("enUS",)),                   # 인스턴스 지도 ↔ ContentTuningID, 입장 레벨 문구
@@ -118,9 +121,19 @@ def nonblank(v):
     return v if isinstance(v, str) and v.strip() else None
 
 
+def split_locale(locale: str) -> tuple[str, str | None]:
+    """`enUS.hotfix` → ("enUS", "hotfix"). 접미사가 없으면 변형은 None."""
+    base, _, variant = locale.partition(".")
+    return base, (variant or None)
+
+
 def url_for(table: str, locale: str, build: str = WAGO_BUILD) -> str:
+    base, variant = split_locale(locale)
+    if variant not in (None, HOTFIX_VARIANT):
+        raise WagoError(f"모르는 로케일 변형: {locale}")
     u = WAGO_BASE.format(table=table) + f"?build={build}"
-    return u + (f"&locale={locale}" if locale != "enUS" else "")
+    u += f"&locale={base}" if base != "enUS" else ""
+    return u + ("&useHotfixes=1" if variant else "")
 
 
 def cache_path(raw_dir: Path, table: str, locale: str, build: str = WAGO_BUILD) -> Path:

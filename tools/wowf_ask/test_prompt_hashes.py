@@ -115,13 +115,13 @@ EXPECTED_JSON = """
  "prompt.CONF_DESC": "66:0d335984ceaeb5da3ea8b83cd3e9df89e88f71ccfd1a3b266052858d2177c129",
  "prompt.DEEP_POLICY_PROMPT": "1751:2d29a09d297e1d74bd790263262a480c18b8bcee665e442529292408120be2f7",
  "prompt.EVIDENCE_PROMPT": "352:8acf195d3c1dcda269f1eb767ea5a1be1b297c1c20fee465c2a291c75f90b784",
- "prompt.FAST_LOCAL_PROMPT": "1481:58517459cc3df4030982aedc38a25f7069212a815e6773dd9666df6791619ce5",
+ "prompt.FAST_LOCAL_PROMPT": "1481:f69da2713b4d342b87eeadb7e98c9496a8e5216c02e7b17747ce8970601f7ade",
  "prompt.FAST_PROMPT": "2399:36f2c7c63e8cbbedb13a2b059a5fb80ab65a0dd18c9f37d064f28e1ec0d95a88",
  "prompt.FAST_STATE_PROMPT": "142:3058d5e18a29d5d5dbf4bfaefff98db66bd9d4319d5b4b2a692b230a559dc775",
  "prompt.FAST_WIKI_PROMPT": "540:36680457033947ded9ec4908c7295cf923057305fcfca599a77c77849b1d0a26",
  "prompt.GAME_PROMPT": "1561:3e7480173f0b951157b4a566d202bf8023df82c3be0084bc413e9c3786a2cb9f",
  "prompt.LOCAL_ONLY_PROMPT": "183:78c6b9215808ba92e1738ede59b92962b47169a7099987fa98a20c65156cb8c4",
- "prompt.LOCAL_PROMPT": "3695:7a6164d6e94b4c681d00e3ca3b1ded9a97da8678f80dc3f1a2773dc7311746db",
+ "prompt.LOCAL_PROMPT": "3695:f2a8e63746061e36610be6c0e190661c4f02f552051e2e536e73cb5b3868582f",
  "prompt.MEMORY_PROMPT": "290:231cb27bd67dfabf52d7aa952cebe6a1f125a566b47fc025a8fd4625663ca903",
  "prompt.PERSONA_PROMPT": "258:d87da2ff362942f670b4ec447cbc819ad3997aec520617cf6e0238dac1d2fd05",
  "prompt.PREFETCH_PROMPT": "257:113c2499fdf0c632b38803cb05f0a1324861a5cf620fca325c1fe8457d1655e5",
@@ -130,22 +130,22 @@ EXPECTED_JSON = """
  "prompt.SYSTEM_PROMPT": "3347:62daab77228786f55008ce483f4629e8f857b22d592bd480cba418fbeaf3994b",
  "prompt.TONE_PROMPT": "124:48a8b1d7f70344b2f3d6a61ec3d7d8567324c6d113e5e766b3fdc9473ecc7bd0",
  "prompt.VERIFY_PROMPT": "400:5ea965b6d0d81fc79fbce58119079c4d7191477854d7662e60619969905c0b1f",
- "prompt.WIKI_PROMPT": "504:38f7bbc84cdcb62b0b1c03d08541823769ec95eeb5e0992c049c7f6ec808eb37",
  "prompt.WEB_OFF_PROMPT": "159:b0e508eb0edc80127511084ea9b4cb336ac80fa0c603a9a42239bd64180ec6dc",
+ "prompt.WIKI_PROMPT": "504:38f7bbc84cdcb62b0b1c03d08541823769ec95eeb5e0992c049c7f6ec808eb37",
  "prompt.WOWDB_DOWN_PROMPT": "160:6f0f58339af1c2757cc78194e87ebc657ef5501656a477b92d43ec98d0f252ba",
  "schema.FAST_SCHEMA": "367:302ca1bcedbb55691b425fa7710205d830b4bea1f8089409aa2282e6e5dec1ff",
  "schema.SALVAGE_SCHEMA": "315:4bbf1962ed731bd0bea515075eef6cf5c9aab859d383509db067677a23ed2aa7",
  "schema.SCHEMA": "949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d",
  "schema.VERIFY_SCHEMA": "216:b8bd41439388a579d393347588cf38da0536f858e1acfed461c6e09073007e23",
- "system.deep_all": "12518:3f446dd5929dc7c67a55f918c4693fc1de1a5796dfc6c2e0c4a4c09c587cdeee",
+ "system.deep_all": "12518:46ea569cad753307e43f5519a48f8332faecb7b3861dd8d3fe71cb5094441cfc",
  "system.deep_bare": "6121:9294a307a3cd7924a82ec0a78e9c562fd43d923cbc144a4fa5ebd399dc505fc9",
- "system.deep_local_only": "10503:c09fe558dbbf911bbbb908404a710fd2a9bdebb733268662aa0770b85d6530d5",
- "system.deep_local_wiki_wowdb": "10320:6ac8026f31a0aebca8f463fb379635be7629ee42549de1645821a6a9f38ce81c",
- "system.deep_persona": "10578:4229102716ef4fd7e85bdc98e0d39e766cc0b2c250e00ce554e05c05f9abeb14",
- "system.deep_wowdb_down": "9976:7c7f7370a1edc380d37c5e4b9a8e7c81d1f83202beec67b9db49539856de542b",
- "system.fast_all": "4686:c95da43939bf36cbe65a933779057f1b240487b51e4efe05dc83aca6dbcea8f5",
+ "system.deep_local_only": "10503:386303406ccdf943855d364f65900ba3e813962f44957fc1152c378cb10b7cef",
+ "system.deep_local_wiki_wowdb": "10320:5ee8a830b486cd1ecb589cd72e53a521c8df40d7aa0b041edfa1173a6840507e",
+ "system.deep_persona": "10578:97c624298d6680944e59b3bc1106a80ea0d6cbb714c59b7e248350936f95b953",
+ "system.deep_wowdb_down": "9976:64703d1f63d96b9d124be263ad9c99f1c2dd05a2ba8a646e6aa02a839ea26d19",
+ "system.fast_all": "4686:e1380bfbfcb50a9ee33ecadd6cdc04e33e39a58d3ee6298260516d52c2b5f505",
  "system.fast_bare": "2523:c7ad615e2e35e3654fa1258c9f093cce52e1e5521867c94b7a8d5a294ab55648",
- "system.fast_persona": "4262:6fae706ff6d13046bcb459e66990ebcffd2dc4715a3e70c5479ccc3d5fdbf261",
+ "system.fast_persona": "4262:752edc9cc85f2bed42ff8a5652e4445e2f312ba8fe81f376f9cd243dfb0bdf1a",
  "system.salvage_persona0": "758:9a505289e69479ac05350f9c18ab460ccdb04d28cb141478f590a82fcf525a3c",
  "system.salvage_persona1": "1016:6620ed828f6e4d8a865bc5b74ec97579e7feb74413e9a35a6c591c95b20503ec",
  "toollist.FAST_STATE_TOOLS": "3:5c1e8dcaf91fbedd317346c8dacc9f0218c689cabb480491e1ad7b1218491469",
@@ -159,8 +159,8 @@ EXPECTED_JSON = """
  "tools.game.sorted": "f0ffd86b06ecf930eea3bf517736248f2432ecbe52aff611c70a586cdadf25eb",
  "tools.game.unsorted": "836384b32fe13fbcfb2ce3034a46c466097e93bfde671cf79d2aae6b545fbafc",
  "tools.local.count": "29",
- "tools.local.sorted": "33037393562d66f77fa7f70a79f8263897d090ca62477ec02b75bc5154355606",
- "tools.local.unsorted": "296982fdca96634a2ebe9209af3261e0fe2f745890ca3f2f50b5df79d5c643c6",
+ "tools.local.sorted": "debfaf1dfcd80a3b9b4b6c81f5a7b05fae85a4ccfb18789be2e4e3acdc852a39",
+ "tools.local.unsorted": "ba121ed2ee161a1096119299383a99c17fd61b46d2599a2a14865522f8331e82",
  "tools.state.count": "6",
  "tools.state.sorted": "ddfd1ac29da148d14f993d5d31c501a27a7c16dde05ddd1cc46aa67eaa90f37c",
  "tools.state.unsorted": "f7fe9d094ad704d8613172b74af7f28dca5355bb32511eed5e3a100f0e158f16",
@@ -185,8 +185,8 @@ class PromptHashesTest(unittest.TestCase):
         """docs/36 1.4절과 9.3절이 적은 값."""
         self.assertEqual(h12(cr.SYSTEM_PROMPT), "62daab772287")
         self.assertEqual(len(local_mcp.TOOLS), 29)
-        self.assertEqual(hashlib.sha256(jdump(local_mcp.TOOLS).encode()).hexdigest()[:8], "296982fd")
-        self.assertEqual(hashlib.sha256(jdump(local_mcp.TOOLS, sort_keys=True).encode()).hexdigest()[:8], "33037393")
+        self.assertEqual(hashlib.sha256(jdump(local_mcp.TOOLS).encode()).hexdigest()[:8], "ba121ed2")
+        self.assertEqual(hashlib.sha256(jdump(local_mcp.TOOLS, sort_keys=True).encode()).hexdigest()[:8], "debfaf1d")
         self.assertEqual(len(cat.QUEST_HARNESS), 994)
         self.assertEqual(len(cat.ZONE_QUEST_NOTICE), 220)
         self.assertEqual(len(cr.deep_system_prompt(local_mcp=True, wiki_mcp=True, wowdb=True)), 10320)

@@ -63,44 +63,44 @@
     집계가 섞여 있고, 그 재배포 권리는 QuestieDB 고지로 정리되지 않았다(미검증).
 
 [2] Blizzard 게임 데이터 / wago.tools DB2 공개 CSV 내보내기 (계약 19.6 예외)
-    제품 wowf, 빌드 1.60.1.71139, 로케일 koKR/enUS, 취득일 2026-12-03
-    URL 형식: https://wago.tools/db2/<Table>/csv?build=1.60.1.71139[&locale=koKR]
+    제품 wowf, 빌드 1.60.1.71346, 로케일 koKR/enUS, 취득일 2026-12-11
+    URL 형식: https://wago.tools/db2/<Table>/csv?build=1.60.1.71346[&locale=koKR][&useHotfixes=1(ItemSparse 영어 핫픽스만)]
     사용 테이블: Achievement, Achievement_Category, AreaTable, ChrClasses, ChrRaces, ChrSpecialization, ContentTuning, Creature, DungeonEncounter, Faction, FactionTemplate, GameObjects, Item, ItemEffect, ItemExtendedCost, ItemSet, ItemSetSpell, ItemSparse, ItemXItemEffect, LFGDungeons, Map, MapDifficulty, SkillLine, SkillLineAbility, SkillLineXTraitTree, SkillRaceClassInfo, Spell, SpellAuraOptions, SpellCastTimes, SpellCategories, SpellCategory, SpellCooldowns, SpellDescriptionVariables, SpellDuration, SpellEffect, SpellItemEnchantment, SpellLevels, SpellMisc, SpellName, SpellPower, SpellProcsPerMinute, SpellRadius, SpellRange, SpellReagents, SpellTargetRestrictions, SpellXDescriptionVariables, Talent, TalentTab, TaxiNodes, TaxiPath, TraitCond, TraitDefinition, TraitEdge, TraitNode, TraitNodeEntry, TraitNodeGroupXTraitCond, TraitNodeGroupXTraitNode, TraitNodeXTraitNodeEntry, UiMap, UiMapAssignment
-  SpellName.koKR  sha256 ba8095a0cb7598b8  929,616 B
-  SpellName.enUS  sha256 02128e7f52b8741d  851,618 B
-  Spell.koKR  sha256 435a2040e81fcae4  2,653,918 B
-  SpellMisc.enUS  sha256 f57f7cd3c95d829a  3,086,607 B
-  SpellLevels.enUS  sha256 f7a4ee0244a9363e  316,187 B
+  SpellName.koKR  sha256 0c2b0d3063d9cff5  930,612 B
+  SpellName.enUS  sha256 974e658c82e1ff04  852,523 B
+  Spell.koKR  sha256 9b3382423f7196f5  2,656,501 B
+  SpellMisc.enUS  sha256 d5b59a0d170e78bb  3,090,365 B
+  SpellLevels.enUS  sha256 44a0cee399e12036  316,411 B
   SkillLine.koKR  sha256 24fbf5b9fc919eeb  15,729 B
   SkillLine.enUS  sha256 f3867d43ab42d1f5  14,266 B
-  SkillLineAbility.enUS  sha256 ecdc96fca011a722  407,585 B
+  SkillLineAbility.enUS  sha256 01be997e6dbf1c4d  407,573 B
   SkillRaceClassInfo.enUS  sha256 18ea77eac96dcc3a  5,246 B
   Talent.enUS  sha256 ef5518c5a3aaa745  31,447 B
   TalentTab.koKR  sha256 8e7a3fb74c36d99b  1,483 B
   TalentTab.enUS  sha256 9539a388c0e69738  1,555 B
   ChrSpecialization.koKR  sha256 5894fe4c0efc0ba1  699 B
-  TraitNode.enUS  sha256 f7f37eead7e7641c  15,742 B
-  TraitDefinition.enUS  sha256 4c29bf0710067d94  15,176 B
-  TraitNodeEntry.enUS  sha256 dccff303039c45dc  13,369 B
-  TraitNodeXTraitNodeEntry.enUS  sha256 7e9fb84e12564347  14,071 B
+  TraitNode.enUS  sha256 b464b5ce83bee1ab  15,654 B
+  TraitDefinition.enUS  sha256 2f5ed7e34ff6b2d6  15,177 B
+  TraitNodeEntry.enUS  sha256 b8af8d51dcee7f47  13,369 B
+  TraitNodeXTraitNodeEntry.enUS  sha256 707904b63bcf5908  13,996 B
   TraitEdge.enUS  sha256 f9ca4c42cfa671c7  2,528 B
   TraitCond.enUS  sha256 a31a62336d785cc8  8,912 B
   TraitNodeGroupXTraitCond.enUS  sha256 14e3713a9108330a  3,110 B
-  TraitNodeGroupXTraitNode.enUS  sha256 4919292c550a0d90  48,110 B
+  TraitNodeGroupXTraitNode.enUS  sha256 8f3c52a658fef996  47,998 B
   SkillLineXTraitTree.enUS  sha256 e6774240ba1fda84  167 B
-  SpellReagents.enUS  sha256 be6e987755f70973  291,447 B
-  SpellEffect.enUS  sha256 970158fb0ea34695  3,928,646 B
-  SpellDuration.enUS  sha256 422876b9cca2c40f  2,846 B
+  SpellReagents.enUS  sha256 12f41a3abe439c23  291,445 B
+  SpellEffect.enUS  sha256 5553a57fd5025121  3,932,811 B
+  SpellDuration.enUS  sha256 6c1f9c6888c769c7  2,871 B
   SpellRange.enUS  sha256 30734ead3acfb44c  2,736 B
   SpellRadius.enUS  sha256 0012d7de3a0c45f2  770 B
   SpellCastTimes.enUS  sha256 f94e1e3a3495d11a  982 B
-  SpellCooldowns.enUS  sha256 8057a49fd5c0e627  120,626 B
+  SpellCooldowns.enUS  sha256 00bc60aef48ea984  120,641 B
   SpellPower.enUS  sha256 d43b0717da328aee  141,590 B
-  SpellAuraOptions.enUS  sha256 f59b1df836030d61  402,154 B
-  SpellTargetRestrictions.enUS  sha256 1d3152bbc6474589  132,319 B
-  SpellCategories.enUS  sha256 3581bb0723f3064f  345,413 B
+  SpellAuraOptions.enUS  sha256 d6ff158bcf28d3f9  401,166 B
+  SpellTargetRestrictions.enUS  sha256 f384f791ddea65cd  132,378 B
+  SpellCategories.enUS  sha256 6bc9089052d51692  345,758 B
   SpellCategory.enUS  sha256 1b1739a4f7a8c114  9,137 B
-  SpellDescriptionVariables.enUS  sha256 20529a59a5c63257  12,105 B
+  SpellDescriptionVariables.enUS  sha256 79df159a5e88db24  12,113 B
   SpellXDescriptionVariables.enUS  sha256 107b3d23691955ed  3,089 B
   SpellProcsPerMinute.enUS  sha256 19c84bbe18e54200  123 B
   ItemEffect.enUS  sha256 91cb8d9389de3088  412,728 B
@@ -111,8 +111,8 @@
   Achievement.enUS  sha256 e09cd2f75442aff9  62,820 B
   Achievement_Category.koKR  sha256 588e2b8b9be50531  1,318 B
   Achievement_Category.enUS  sha256 b0499710a4e9d2e2  1,270 B
-  Faction.koKR  sha256 ce4237491f000d4b  38,271 B
-  Faction.enUS  sha256 8d83f21f58cd2835  34,942 B
+  Faction.koKR  sha256 c73b71c23289748c  38,273 B
+  Faction.enUS  sha256 e2751652e3c5047f  34,944 B
   FactionTemplate.enUS  sha256 edeb93c741ec2f97  23,392 B
   ChrRaces.koKR  sha256 1f6849506e5a0909  21,104 B
   ChrRaces.enUS  sha256 8d61c45ec7d23535  18,653 B
@@ -120,19 +120,20 @@
   ChrClasses.enUS  sha256 e08c2f00e1652ff6  5,164 B
   LFGDungeons.koKR  sha256 817060303eb1afb8  7,484 B
   LFGDungeons.enUS  sha256 5e41c3350d315d90  7,190 B
-  DungeonEncounter.koKR  sha256 6235ec2dd0ec1294  20,817 B
-  DungeonEncounter.enUS  sha256 8e0b39eacaef229c  19,410 B
-  Map.koKR  sha256 b568ef2dfebf21d0  13,212 B
-  Map.enUS  sha256 a4fa6474f5bba3dc  12,296 B
+  DungeonEncounter.koKR  sha256 749afceb39cadd8c  21,028 B
+  DungeonEncounter.enUS  sha256 94dc2cf194436b4c  19,600 B
+  Map.koKR  sha256 d78a4cd4cf32d47b  13,428 B
+  Map.enUS  sha256 0f5440c01cdf570d  12,517 B
   AreaTable.koKR  sha256 f5d8f0795b550aa5  155,907 B
   AreaTable.enUS  sha256 9aac5960ef4b8f3c  152,398 B
   UiMap.koKR  sha256 5e802c62cfb9dd45  3,275 B
   UiMap.enUS  sha256 1f4aac70eaac015b  3,097 B
   UiMapAssignment.enUS  sha256 79267e8be8034e47  6,778 B
-  ItemSparse.koKR  sha256 73e43a54e1f2d4ba  5,512,415 B
-  ItemSparse.enUS  sha256 04ef3ef49aed8f98  5,367,694 B
-  Item.enUS  sha256 0f3a75bdd765a213  1,443,879 B
-  ContentTuning.enUS  sha256 80e55df31266c51f  4,779 B
+  ItemSparse.koKR  sha256 42b2e3500f6527be  5,512,397 B
+  ItemSparse.enUS  sha256 ee39b661e1d932df  5,367,676 B
+  ItemSparse.enUS.hotfix  sha256 634b2faeb322d2a4  7,175,507 B
+  Item.enUS  sha256 6b1531b7bae6c08d  1,443,864 B
+  ContentTuning.enUS  sha256 f20f1a962867b021  4,868 B
   MapDifficulty.enUS  sha256 18efa9c5823859f0  5,242 B
   ItemExtendedCost.enUS  sha256 935925ea4d56b7a4  73,567 B
   TaxiNodes.enUS  sha256 4360793e0edfbb8d  12,546 B

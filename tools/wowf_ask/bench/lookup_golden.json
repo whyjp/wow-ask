@@ -1,5 +1,5 @@
 {
- "_doc": "조회 정답 세트. 형식과 검사 연산은 lookup_golden.py 머리말. 기대값은 이 PC의 local.sqlite(포에버 빌드 71139, forever-db 반영)에서 확인한 값이다.",
+ "_doc": "조회 정답 세트. 형식과 검사 연산은 lookup_golden.py 머리말. 기대값은 이 PC의 local.sqlite(포에버 빌드 71346, forever-db 반영)에서 확인한 값이다.",
  "items": [
   {
    "id": "rank-heal-lv20",
@@ -850,7 +850,7 @@
     [
      "contains",
      "effect_resolved_ko",
-     "280~360"
+     "350~450"
     ],
     [
      "eq",
@@ -3046,7 +3046,7 @@
     [
      "eq",
      "ko_source",
-     "wago:Creature@71139"
+     "wago:Creature@71346"
     ]
    ]
   },
@@ -3589,7 +3589,7 @@
   },
   {
    "id": "sells-12777-rank-items-first",
-   "trap": "266행(품질 NULL 218)에서 계급 아이템(품질 3)이 상한에서 밀리던 문제: 계급 행이 앞, 나머지는 sells_omitted",
+   "trap": "266행에서 계급 아이템(품질 3)이 상한에서 밀리던 문제: 계급 행이 앞, 나머지는 sells_omitted",
    "tool": "local_npc",
    "args": {
     "id": 12777
@@ -3603,7 +3603,7 @@
     [
      "eq",
      "sells_summary.quality_ge3",
-     48
+     266
     ],
     [
      "exists",
@@ -3659,7 +3659,7 @@
   },
   {
    "id": "sells-230319-high-quality",
-   "trap": "144행 전부 고품질: 절반 자르기(30행)가 아니라 예산까지, 빠진 행은 품질·부위별 요약",
+   "trap": "144행 전부 고품질: 절반 자르기(72행)가 아니라 바이트 예산까지(행마다 가격 문구가 붙어 25행 이상), 빠진 행은 품질·부위별 요약",
    "tool": "local_npc",
    "args": {
     "id": 230319
@@ -3673,7 +3673,7 @@
     [
      "ge",
      "sells",
-     40
+     25
     ],
     [
      "exists",

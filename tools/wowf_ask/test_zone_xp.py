@@ -429,7 +429,7 @@ class Compatibility(Base):
     def test_other_tools_do_not_mention_zone_xp_and_prefix_is_unchanged(self):
         import hashlib
         h = hashlib.sha256(json.dumps(LM.TOOLS[:-5], ensure_ascii=False, sort_keys=False).encode()).hexdigest()      # local_npc_absent(33절), local_recipe_range(34절), local_quest_series(36절), wowf_io_lookup(37절)이 local_zone_xp 뒤에 붙었다
-        self.assertEqual(h, "7442b79bafc8b44028d271fb6ebeaee36d91567a62e8d8895409692fb282a3bf")
+        self.assertEqual(h, "a85d2c3caaf749385eb32c5d3378aec47f2c95c648c2688590a841a5824b19f7")
 
 
 @unittest.skipUnless(os.environ.get("WOWF_ZONE_XP_DB"), "WOWF_ZONE_XP_DB(quest_xp 가 들어간 DB 사본)가 없으면 건너뜀")

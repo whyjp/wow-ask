@@ -108,7 +108,10 @@ class AddonFieldsTest(unittest.TestCase):
         self.assertEqual(L.source_label("addon-tooltip@2026-12-05"), "게임 클라이언트@2026-12-05")
         self.assertEqual([L.coord_source("g", i) for i in (1217, 240)], ["QuestieDB@08d2eaa", "foreverdb@2026.12.03.70"])
         for bad in ("addon-tooltip", "client-wdb", "NPC 이름 수집", "WowAskDevTools"):
-            self.assertNotIn(bad, L.source_label("addon-tooltip@x") + L.source_label("client-wdb@1"))
+            self.assertNotIn(bad, L.source_label("addon-tooltip@x") + L.source_label("client-wdb@1")
+                             + L.source_label("client-cache@71346") + L.source_label("addon-api@2026-12-11"))
+        self.assertEqual(L.source_label("client-cache@71346"), "게임 클라이언트@71346")
+        self.assertEqual(L.source_label("addon-api@2026-12-11"), "게임 클라이언트@2026-12-11")
 
     def test_no_meta_no_label(self):
         """meta 에 원천 이름이 없으면 출처 표기를 만들지 않는다(값을 지어내지 않는다)."""

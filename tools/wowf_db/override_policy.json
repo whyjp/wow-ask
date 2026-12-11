@@ -11,7 +11,7 @@
       "table": "items",
       "field": "item_level",
       "sources_in_priority_order": [
-        "wago:ItemSparse@71139 (ItemLevel)",
+        "wago:ItemSparse@71346 (ItemLevel)",
         "QuestieDB itemLevel (base + delta/traces/fixes 계층)",
         "wowsims/forever (scalingOptions.0.ilvl)"
       ],
@@ -32,7 +32,7 @@
       "table": "items",
       "field": "required_level",
       "sources_in_priority_order": [
-        "wago:ItemSparse@71139 (RequiredLevel, 0 = 요구 없음)",
+        "wago:ItemSparse@71346 (RequiredLevel, 0 = 요구 없음)",
         "QuestieDB requiredLevel (base + delta/traces/fixes 계층)",
         "wowsims/forever (reqLvl)"
       ],
@@ -53,7 +53,7 @@
       "table": "items",
       "field": "class_id, subclass_id",
       "sources_in_priority_order": [
-        "wago:Item@71139 (ClassID, SubclassID)",
+        "wago:Item@71346 (ClassID, SubclassID)",
         "QuestieDB class, subClass (base + delta/traces/fixes 계층)"
       ],
       "rule": "client_wins",
@@ -71,7 +71,7 @@
       "table": "items",
       "field": "quality",
       "sources_in_priority_order": [
-        "wago:ItemSparse@71139 (OverallQualityID)",
+        "wago:ItemSparse@71346 (OverallQualityID)",
         "wowsims/forever (quality)"
       ],
       "rule": "fill_only",
@@ -92,7 +92,7 @@
       "sources_in_priority_order": [
         "QuestieDB l10n/Forever/lookupOverrides.lua koKR",
         "QuestieDB l10n/Forever/lookupItems/koKR.lua",
-        "wago:ItemSparse@71139 koKR (Display_lang, 번역이 있을 때)"
+        "wago:ItemSparse@71346 koKR (Display_lang, 번역이 있을 때)"
       ],
       "rule": "override_file_then_fill",
       "reason": "QuestieDB 가 이름 정정 파일을 따로 둔다. wago 이름은 빈 칸만 채운다.",
@@ -149,8 +149,8 @@
       "table": "items",
       "field": "inventory_type",
       "sources_in_priority_order": [
-        "wago:ItemSparse@71139 (InventoryType)",
-        "wago:Item@71139 (InventoryType)"
+        "wago:ItemSparse@71346 (InventoryType)",
+        "wago:Item@71346 (InventoryType)"
       ],
       "rule": "fill_only",
       "reason": "두 표 모두 클라이언트 값이다. ItemSparse 에 없는 아이템만 Item 표로 채운다.",
@@ -161,6 +161,26 @@
       ],
       "audit": false,
       "audit_reason": "빈 칸만 채운다."
+    },
+    {
+      "id": "item_fill_wago_hotfix",
+      "table": "items",
+      "field": "name_en, quality, item_level, required_level, sell_price, buy_price, bonding, stackable, max_count, inventory_type, container_slots, weapon_delay_ms, damage_type, item_set_id, min_faction_id, min_reputation, required_pvp_rank, required_skill, required_skill_rank, allowable_class",
+      "sources_in_priority_order": [
+        "이미 있는 값(기본 ItemSparse 단계, QuestieDB, forever-db, wowsims 가 채운 값. 덮어쓰지 않음)",
+        "wago:ItemSparse+hotfix@71346 enUS (핫픽스 적용 내보내기 `&useHotfixes=1`, 빈 칸만)"
+      ],
+      "rule": "fill_only",
+      "reason": "핫픽스 내보내기에는 기본 내보내기에 없는 핫픽스 전용 아이템(6,642건)이 있고 그 속성은 기본 단계가 채우지 못한다. 빈 칸(NULL 이나 빈 문자열)만 같은 열 대응(item_attrs)으로 채운다. 0 도 값이다(판매가 0 = 팔 수 없음). 기본 내보내기와 값이 다른 칸(요구 레벨 105건 등)은 덮어쓰지 않고 건수만 센다. 한국어 이름(name_ko, ko_source)은 건드리지 않고, 개발용 영어 이름(OLD/TEST 규칙)은 name_en 으로 채우지 않는다.",
+      "decided_by": "user",
+      "date": "2026-12-11",
+      "impl": [
+        "tools/wowf_db/wago_transform.py fill_item_hotfix",
+        "tools/wowf_db/wago_transform.py item_hotfix",
+        "tools/wowf_db/build.py apply_item_hotfix"
+      ],
+      "audit": false,
+      "audit_reason": "빈 칸 채움이라 value_overrides 대신 value_fills 에 칸마다 남긴다(policy_id 이 규칙, build_id 는 wago 빌드 번호). 다시 돌리면 이 단계가 채운 칸을 비우고 다시 채운다."
     },
     {
       "id": "dungeon_level_range_source",
@@ -265,12 +285,12 @@
       "table": "npcs, objects",
       "field": "npcs.name_ko, objects.name_ko",
       "sources_in_priority_order": [
-        "클라이언트 DB2 koKR: wago Creature, GameObjects(포에버 빌드 71139)",
+        "클라이언트 DB2 koKR: wago Creature, GameObjects(포에버 빌드 71346)",
         "QuestieDB l10n koKR(고정 sha, 이미 있는 값은 건드리지 않음)",
         "forever-db koKR(이 규칙이 승격해 덮어쓸 수 있음)"
       ],
       "rule": "fill_only",
-      "reason": "우리 한국어 이름이 비었거나 forever-db 로 채운 값일 때, 같은 id 의 클라이언트 DB2 영어 이름이 우리 name_en 과 같으면 클라이언트 한국어 이름을 쓴다. 클라이언트 값이라 클래식 번역이 섞이지 않고, 영어가 다르면(포에버에서 바뀐 NPC) 쓰지 않는다. 채운 행은 ko_source='wago:<표>@71139'. (근거 결정일 2026-12-03, 구현 2026-12-04)",
+      "reason": "우리 한국어 이름이 비었거나 forever-db 로 채운 값일 때, 같은 id 의 클라이언트 DB2 영어 이름이 우리 name_en 과 같으면 클라이언트 한국어 이름을 쓴다. 클라이언트 값이라 클래식 번역이 섞이지 않고, 영어가 다르면(포에버에서 바뀐 NPC) 쓰지 않는다. 채운 행은 ko_source='wago:<표>@71346'. (근거 결정일 2026-12-03, 구현 2026-12-04)",
       "decided_by": "기존 구현: 사용자 규칙 ko_fill_foreverdb_delta_only의 1순위 '클라이언트' 출처 구현(사용자 확인 2026-12-04)",
       "date": "2026-12-03",
       "impl": [
@@ -371,8 +391,8 @@
       "check": "inventory_type_itemsparse_vs_item",
       "table": "items",
       "field": "inventory_type",
-      "stored": "wago:ItemSparse@71139",
-      "other": "wago:Item@71139",
+      "stored": "wago:ItemSparse@71346",
+      "other": "wago:Item@71346",
       "other_class": "first_party",
       "tolerance": {
         "kind": "exact"
@@ -497,7 +517,7 @@
       "check": "trainer_level_vs_spell_level",
       "table": "trainer_spells",
       "field": "level",
-      "stored": "wago:SpellLevels@71139 (spells.base_level)",
+      "stored": "wago:SpellLevels@71346 (spells.base_level)",
       "other": "What's Training Camelot(MIT)",
       "other_class": "derived",
       "tolerance": {
@@ -518,7 +538,7 @@
       "check": "profession_creates_vs_recipe_product",
       "table": "recipes",
       "field": "product_item_id",
-      "stored": "wago:SkillLineAbility+SpellEffect@71139 (recipes.product_item_id)",
+      "stored": "wago:SkillLineAbility+SpellEffect@71346 (recipes.product_item_id)",
       "other": "What's Training Camelot 전문기술(MIT)",
       "other_class": "derived",
       "tolerance": {
@@ -604,7 +624,7 @@
       "db2": "Creature",
       "field": "name_ko",
       "stored": "QuestieDB l10n koKR(또는 forever-db koKR)",
-      "other": "클라이언트 DB2 Creature koKR(wago, 빌드 71139)",
+      "other": "클라이언트 DB2 Creature koKR(wago, 빌드 71346)",
       "other_class": "first_party",
       "tolerance": {
         "kind": "text_norm",
@@ -626,7 +646,7 @@
       "db2": "GameObjects",
       "field": "name_ko",
       "stored": "QuestieDB l10n koKR(또는 forever-db koKR)",
-      "other": "클라이언트 DB2 GameObjects koKR(wago, 빌드 71139)",
+      "other": "클라이언트 DB2 GameObjects koKR(wago, 빌드 71346)",
       "other_class": "first_party",
       "tolerance": {
         "kind": "text_norm",
@@ -710,7 +730,7 @@
       "check": "foreverdb_vendor_price",
       "table": "items",
       "field": "buy_price",
-      "stored": "wago:ItemSparse@71139 BuyPrice",
+      "stored": "wago:ItemSparse@71346 BuyPrice",
       "other": "forever-db 관측 판매 가격(vp, vendx)",
       "other_class": "derived",
       "tolerance": {

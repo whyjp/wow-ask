@@ -16,18 +16,18 @@ sys.path.insert(0, str(HERE))
 import wask.local_mcp as LM  # noqa: E402
 
 # local_mcp.TOOLS 바이트 해시(도구 설명·스키마·순서). 바꾸면 도구 정의 캐시 접두가 깨진다(docs/28). master fdf3c33 에서 계산한 값.
-TOOLS_SHA256 = "7442b79bafc8b44028d271fb6ebeaee36d91567a62e8d8895409692fb282a3bf"
+TOOLS_SHA256 = "a85d2c3caaf749385eb32c5d3378aec47f2c95c648c2688590a841a5824b19f7"
 # local_zone_xp 를 맨 끝에 하나 더한 전체 해시(2026-12-04, feat/zone-quest-xp). 앞의 기존 도구 정의 바이트는 위 값 그대로다.
 # 새 도구는 끝에만 붙인다: 앞 도구들의 접두 캐시가 유지되고, 도구 정의 한 번 바뀌는 비용은 첫 질의에서만 낸다(docs/28 캐시 원칙).
-TOOLS_SHA256_WITH_ZONE_XP = "bb2f8c4f9a40bc18441fc1be7c4609aa2b4bb8c4071d06d4f85e91a84ee7551f"
+TOOLS_SHA256_WITH_ZONE_XP = "1eb5e818f60a408059843d919e7fffba7c2f4830552f20ca449c35be641fa220"
 # local_npc_absent 를 그 뒤 맨 끝에 하나 더한 전체 해시(2026-12-04, feat/npc-absent). 앞의 두 해시는 그대로다.
-TOOLS_SHA256_WITH_NPC_ABSENT = "28f0888163adb890c16900381ace511e5685590b51615102bbb5815dc4889dfd"
+TOOLS_SHA256_WITH_NPC_ABSENT = "6c2b712a87352bc64b146ba77d3d21af4df3f6a8070be4e16362029d633e471b"
 # local_recipe_range 를 그 뒤 맨 끝에 하나 더한 전체 해시(feat/profession-tiers, cursor 인자 포함 정의). 앞의 세 해시는 그대로다.
-TOOLS_SHA256_WITH_RECIPE_RANGE = "8d06958bc7b266c2f62f0256dbc178e107942b36df5f785f373b802f636a00ad"
+TOOLS_SHA256_WITH_RECIPE_RANGE = "f3c894e4d89d6d252d994d08ca5b0ad8f2dfcfc396f2b0b4186eca4c213dfc28"
 # local_quest_series(연퀘 자동 도출, docs/14 36절)를 그 뒤 맨 끝에 하나 더한 전체 해시(feat/quest-series). 앞의 네 해시는 그대로다.
-TOOLS_SHA256_WITH_QUEST_SERIES = "59d702505a933943e070b56c5cd8cb11e21b9e0c44233f96f4fcd7fe758ceb24"
+TOOLS_SHA256_WITH_QUEST_SERIES = "7a8f98c540b1cce187c3d7e01fbb224e603f19c5e3ef6c003f81bf7a0ffc21ab"
 # wowf_io_lookup(wowf.io 질문별 소량 조회, docs/14 37절)을 local_quest_series 뒤 맨 끝에 하나 더한 전체 해시(fix/mount-cost-harness). 앞의 다섯 해시는 그대로다.
-TOOLS_SHA256_WITH_WOWF_IO = "296982fdca96634a2ebe9209af3261e0fe2f745890ca3f2f50b5df79d5c643c6"
+TOOLS_SHA256_WITH_WOWF_IO = "ba121ed2ee161a1096119299383a99c17fd61b46d2599a2a14865522f8331e82"
 
 SCHEMA = """
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES('source_sha','abcdef0');
@@ -348,7 +348,9 @@ class RealDb(unittest.TestCase):
                 continue
             if "평판 요구 단계는" in json.loads(LM.LocalServer(self.db).local_npc({"id": n}))["sells_note"]:
                 got.add(n)
-        self.assertEqual(got, {13216, 13217, 13218, 13219, 14753, 14754, 14828, 14846})
+        # 평판 상점인데 단계가 없는 고품질 행이 있는 상인만이다. 빌드 71346 의 아이템 핫픽스가 품질 빈 칸을 채워서(은빛 병참장교 셋, 메일로쉬 등)
+        # 평판 보상 행으로 인식되는 상인이 일곱 늘었다. 그래도 전체 상인 가운데 열다섯 명뿐이다.
+        self.assertEqual(got, {10856, 10857, 11036, 11536, 11557, 13216, 13217, 13218, 13219, 14753, 14754, 14828, 14846, 15734, 15736})
         err, t = self.call("local_item", {"id": 19030})
         self.assertIn("standing_note", json.loads(t))
         err, t = self.call("local_item", {"id": 5655})            # 적토마 마구(종족 탈것 장비): 평판 단계와 무관

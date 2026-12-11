@@ -5,7 +5,7 @@
 - 원천: github.com/wowsims/forever 의 고정 커밋. `assets/database/db.json`(장비 아이템), `assets/database/leftover_db.json`
   (그 밖의 장비), `proto/common.proto`(능력치 번호 → 이름, `enum Stat`), 루트 `LICENSE`(MIT).
 - [관찰] wowsims 는 포에버 클라이언트(`tools/database/generator-settings.json` 의 Product `wowf`)의 DB2 에서 db.json 을 만든다.
-  어느 클라이언트 빌드인지는 저장소에 남지 않는다 `[미검증]`. 그래서 wago ItemSparse@71139 와 겹치는 아이템의 품질·템렙·요구
+  어느 클라이언트 빌드인지는 저장소에 남지 않는다 `[미검증]`. 그래서 wago ItemSparse@71346 와 겹치는 아이템의 품질·템렙·요구
   레벨이 같은지 세어 보고한다(report.agree, build.apply_wowsims 가 ItemSparse 캐시를 넘길 때).
 - 쓰는 값: 기본 수치(`scalingOptions["0"]`)의 능력치(stats), 무기 최소·최대 피해와 초당 피해, 무기 속도, 그리고 비어 있는 품질
   보정. `sources`, `phase`, `procRate` 같은 wowsims 자체 판단·다른 원천(AtlasLoot, Questie, wowhead) 값은 쓰지 않는다.
