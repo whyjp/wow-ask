@@ -26,7 +26,8 @@ def toc_files(root: Path) -> list[str]:
 
 def build_id(root: Path = ADDON) -> str:
     h = hashlib.sha256()
-    for rel in ["WowAsk.toc"] + [f for f in toc_files(root) if f != OUT_REL]:
+    # 이름표(Data\\Names_*.lua)는 로컬 DB 에서 뽑는 빌드 산출물(git 미추적)이라 해시에 넣지 않는다: DB 가 바뀌어도 코드 빌드 번호는 그대로다
+    for rel in ["WowAsk.toc"] + [f for f in toc_files(root) if f != OUT_REL and not f.startswith("Data\\")]:
         data = (root / Path(*rel.split("\\"))).read_bytes().replace(b"\r\n", b"\n")
         h.update(rel.encode("utf-8") + b"\n" + data + b"\n")
     return h.hexdigest()[:7]

@@ -191,13 +191,13 @@ def _paths(resource_dir, data_dir, variant=None) -> "wask_paths.Paths":
 
 
 # ---------------------------------------------------------------- serve
-def cmd_serve(rest: list) -> int:
+def cmd_serve(rest: list, prog: str = "wask serve") -> int:
     """서비스(wask.service.main)를 부른다. 먼저 서비스 파서로 인자를 검사한다(잘못된 인자면 아무것도 풀지 않고 같은 오류로 끝난다).
     설치 환경이면 `--resource-dir` 를 붙이고 데이터를 먼저 푼다. 풀지 못하거나 스키마가 맞지 않으면 안내를 보이고
     `--no-local` 로 시작한다(36c 4절). 삭제만 하는 실행(`--forget*`)은 풀지 않는다."""
     import wask.service as service
     rest = list(rest)
-    sys.argv[0] = "wask serve"                       # 서비스 파서의 prog(도움말과 오류 문구)
+    sys.argv[0] = prog                               # 서비스 파서의 prog(도움말과 오류 문구). 다른 실행기가 같은 진입을 부를 때 자기 이름을 준다
     a = service.build_parser().parse_args(rest)      # -h 는 도움말을 찍고, 잘못된 인자는 오류로 여기서 끝난다
     explicit_res = a.resource_dir
     explicit_repo = a.repo != str(service.REPO)

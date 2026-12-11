@@ -4,7 +4,7 @@
 
 모듈 경로: 문서에 접두 없이 적힌 서비스 모듈 이름(`claude_runner.py`, `executors/` 등)은 `tools/wowf_ask/wask/` 아래 파일로 읽는다.
 
-명령: 설치 환경은 `wask <하위 명령>`(`serve`, `install`, `doctor`), 개발 체크아웃은 `tools/wowf_ask` 폴더에서 `python -X utf8 -m wask serve`, `python -X utf8 -m wask.<이름>`(`slots`, `report`, `iconstore`, `npc_names`)으로 적는다.
+명령: 설치 환경은 `wask <하위 명령>`(`serve`, `install`, `doctor`), 개발 체크아웃은 `tools/wowf_ask` 폴더에서 `python -X utf8 -m wask serve`, `python -X utf8 -m wask.<이름>`(`slots`, `report`, `iconstore`)으로 적는다. 개발 전용 수집기(NPC 이름 수집, 한국어 이름 워머)는 이웃 패키지 `wask_dev`(`tools/wowf_ask_dev/`)에 있고 `tools/wowf_ask_dev` 폴더에서 `python -X utf8 -m wask_dev serve` 로 띄운다.
 
 | 페이지 | 내용 |
 |---|---|
@@ -38,6 +38,7 @@
 | [36h-subscription-usage](36h-subscription-usage.md) | 구독 사용량 표시(2026-12-08 지시): 제공자별 값의 출처(claude 질의 중 `rate_limit_event`, codex `app-server` `account/rateLimits/read`, agy `usage --json`, oauth·SIWC 후보), 통일 창 스키마·binding·stale·리셋 지남 처리, 슬롯 필드 `usage`(계약 11 46절) 전달, 애드온 막대, 대시보드 `GET /api/usage`, 개인정보 판단, 시험 계획, 작업 묶음 U1~U4 |
 | [36i-addon-model-select](36i-addon-model-select.md) | 애드온 채팅창 모델 선택(2026-12-09 지시, 구현됨): 현 창 레이아웃·슬롯 운반·사용량 줄·`selection` 조사, 공유 `selection` 하나와 게임 입구(`SEL` 프레임, CP 방식 예약 슬롯, 응답 `status="sel"`), 상태별 동작·호환·진행 중 질의·답 캐시, UI 후보 비교와 사용량 줄 팝업 선택안(목업·문구 koKR/enUS), 변경 파일·시험·단계 S1~S5, 미검증·위험, 결정 D1 |
 | [37-curseforge-release](37-curseforge-release.md) | CurseForge 릴리스(정식 애드온 `WowAsk` 만): 프로젝트 사실(Project ID, 실험 프로젝트, 게임 버전 id), 저장소 안 zip 빌드·검사 스크립트를 택한 이유, 워크플로(`v*` 태그와 수동 dry-run, 시크릿 `CF_API_KEY`), 태그·버전 규칙과 절차, 시크릿 등록·토큰 재발급, 롤백과 Aside·사용자의 몫. 영어 등록 문안 [curseforge-listing](curseforge-listing.md). 정식·dev 이름은 [36c](36c-packaging.md) 14절 |
+| [39-db-fill-research](39-db-fill-research.md) | 로컬 DB 빈 칸 채우기: 한글 이름·속성 빈 칸 현황, 클라이언트 DB2 캐시 `DBCache.bin` 형식과 채움 양, 개발용 애드온 워머(`/wask warm`), 결정과 구현(10절)·운영 절차 |
 | [32-agent-session-and-boot-cost-research](32-agent-session-and-boot-cost-research.md) | 에이전트 세션 유지와 CLI 기동 비용 조사: 질의 시간 분해(기동·모델·도구·종료 대기), 세션 방식 후보 비교(예비 프로세스, 상주 다중 턴, SDK 재검토), 구독 로그인 제공자별 상주 프로토콜, Supervisor 설계안, 파일럿 실험 계획 |
 | [23-question-categories-harness](23-question-categories-harness.md) | 질문 범주 분류와 범주별 하네스, 선행 퀘스트(gate), 좌표 비표시 정책, 파이프라인 화면과 로컬 우선 모드, 두 세대 기억 |
 | [26-godjohnson-data-inventory](26-godjohnson-data-inventory.md) | 갓존슨·Questie·Leatrix 설치본 데이터 인벤토리(라이선스, 우리 DB 대비 공백·충돌), 공백 우선순위, 취합 교차 검증 설계(후보 ①②③과 교차 검증은 구현, ④는 받아 고정만) |

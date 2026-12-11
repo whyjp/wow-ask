@@ -79,8 +79,9 @@ local function shiftDown()
   return ok and v == true
 end
 
--- 칩/본문 링크 공통: 퀘스트에 좌표가 있으면 오른쪽 또는 Shift+왼쪽 = 지도, 그 밖은 기본 동작
+-- 칩/본문 링크 공통: Alt+왼쪽(맥은 Option) = 입력줄 커서 위치에 링크로 넣기(UI/InputLink.lua), 퀘스트에 좌표가 있으면 오른쪽 또는 Shift+왼쪽 = 지도, 그 밖은 기본 동작
 function A.OnRefActivate(r, button)
+  if button ~= "RightButton" and A.AltDown() then return A.InsertRef(r) end
   if r.k == "q" and r.map and r.x and r.y and (button == "RightButton" or shiftDown()) then
     if A.InCombat() then A.Notice(L("전투 중에는 사용할 수 없습니다")); return end
     return A.MapToRef(r)
@@ -206,6 +207,7 @@ function A.ShowRefTooltip(owner, r)
     end
   end
   if r.k == "i" then A.RefName(r) end   -- 아이템 툴팁은 SetItemByID 라 이름을 따로 그리지 않는다: 자료 줄 판단용
+  if type(A.InsertRef) == "function" then call(tt, "AddLine", L("Alt+클릭: 입력줄에 넣기 (맥: Option+클릭)"), 0.5, 0.8, 1) end   -- 계약 50.1
   local srcLine = A.SourceLine()
   if srcLine then call(tt, "AddLine", srcLine, 0.6, 0.6, 0.6) end   -- 출처 (19.4)
   call(tt, "Show")

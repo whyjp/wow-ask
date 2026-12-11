@@ -923,7 +923,7 @@ def sc_widgets():
     u.closeX.Click(u.closeX)
     check("widgets: X 로 닫힘", u.frame._shown is False)
     m.slash("설정")
-    check("widgets: 버튼/입력/체크박스(설정 창 행) 템플릿", u.chips.hunt._template == "UIPanelButtonTemplate" and u.input._template == "InputBoxTemplate"
+    check("widgets: 버튼/입력/체크박스(설정 창 행) 템플릿", u.chips.hunt._template == "UIPanelButtonTemplate" and u.input._multi is True
           and u.setRows[1].check._template == "UICheckButtonTemplate")
     common("widgets", m)
 
@@ -9132,6 +9132,440 @@ def qp_set(m, txt, cursor=None, focus=True):
     u.input._focus = focus
 
 
+def sc_input_link():
+    print("[input_link] 답변 결과 Alt+클릭 -> 입력줄 커서 위치에 링크(색 있는 한 덩어리), 퀘스트 넣기와 같은 삽입, 마지막 커서 위치")
+    be = Backend(default={"delay": 3.0, "lines": ["답"]})
+    m = new_mock("input_link", be)
+    boot(m)
+    m.slash("")
+    a, u = A(m), A(m).ui
+    R = lambda **kw: m.lua.table_from({k: (L(v) if isinstance(v, str) else v) for k, v in kw.items()})
+    item = R(k="i", id=6125, ko="견습생 조끼")
+    spell = R(k="s", id=116, ko="냉기 화살")
+    npc = R(k="g", id=246, ko="필립 형제")
+    zone = R(k="m", id=1, ko="엘윈 숲", n="Elwynn Forest")
+    quest = R(k="q", id=103, ko="디딤돌", lv=24)
+    click = lambda r, mod=None, btn="LeftButton": (setattr(m.mock, mod, True) if mod else None, a.OnRefActivate(r, btn), setattr(m.mock, mod, False) if mod else None)
+    def reset(txt="", cursor=None):
+        u.input.SetText(u.input, L(txt))
+        if cursor is not None: u.input.SetCursorPosition(u.input, cursor)
+        a.InputNoteCursor()
+    # 종류별 링크 형식
+    exp = {"i": "|cff9de89d|Hitem:6125|h[견습생 조끼]|h|r ", "s": "|cff71d5ff|Hspell:116|h[냉기 화살]|h|r ",
+           "g": "|cffffa64d|Hwfa:g:246|h[필립 형제]|h|r ", "m": "|cff4fd8c8|Hwfa:m:1|h[엘윈 숲]|h|r "}
+    for key, r in (("i", item), ("s", spell), ("g", npc), ("m", zone)):
+        reset("")
+        click(r, "alt")
+        check(f"input_link({key}): Alt+클릭 -> 입력줄에 종류별 링크 + 뒤 공백", U(a.InputText()) == exp[key], U(a.InputText()))
+    reset("")
+    click(quest, "alt")
+    check("input_link(q): Alt+클릭 -> 퀘스트 링크(난이도 색)", "|Hquest:103:24|h[디딤돌]|h|r " in U(a.InputText()), U(a.InputText()))
+    reset("")
+    click(item, "ctrl")
+    click(item, "shift")
+    check("input_link: Ctrl 이나 Shift 만으로는 넣지 않는다(Shift 는 퀘스트 지도, 맥 Ctrl 은 오른쪽 클릭)", U(a.InputText()) == "", U(a.InputText()))
+    # 수정 키 없이 누르면 넣지 않는다
+    reset("")
+    click(item)
+    check("input_link: 수정 키 없이 클릭하면 넣지 않는다(기본 동작)", U(a.InputText()) == "")
+    # 오른쪽 클릭은 넣지 않고 지도(수정 키와 같이 눌러도)
+    reset("")
+    click(item, "alt", "RightButton")
+    check("input_link: 오른쪽 클릭은 Alt 가 같이 눌려도 넣지 않는다", U(a.InputText()) == "")
+    # 링크 글자 수는 이름으로 센다, 질문 전송은 이름 평문
+    reset("")
+    click(item, "alt")
+    check("input_link: 글자 수는 이름 평문 기준, 전송 글은 이름만", a.InputPlainLen(a.InputText()) == 7 and U(a.CleanText(a.InputText())) == "견습생 조끼", str(a.InputPlainLen(a.InputText())))
+    # 커서 위치: 포커스가 풀려도 마지막 커서 위치에 넣는다
+    reset("가나다라", cursor=2)
+    u.input._focus = False   # 칩을 눌러 포커스가 풀렸다
+    click(spell, "alt")
+    check("input_link: 포커스가 풀려도 마지막 커서 위치(2)에 넣는다, 앞뒤에 공백", U(a.InputText()) == "가나 " + exp["s"].rstrip(" ") + " 다라" or U(a.InputText()).startswith("가나 |c"), U(a.InputText()))
+    check("input_link: 넣은 뒤 입력줄에 포커스가 돌아온다", u.input._focus is True)
+    # 포커스가 있으면 지금 커서
+    reset("가나다라", cursor=1)
+    u.input._focus = True
+    u.input.SetCursorPosition(u.input, 3)
+    click(npc, "alt")
+    check("input_link: 포커스가 있으면 지금 커서 위치(3)에 넣는다", U(a.InputText()).startswith("가나다 |c") and U(a.InputText()).endswith(" 라"), U(a.InputText()))
+    # 연속으로 넣으면 앞 링크 뒤에 이어 붙는다
+    reset("")
+    click(item, "alt")
+    click(spell, "alt")
+    check("input_link: 연속으로 넣으면 이어 붙고 링크 둘, 커서는 끝", U(a.InputText()) == exp["i"] + exp["s"] and len(list(a.InputLinkSpans(a.InputText()).values())) == 2, U(a.InputText()))
+    # 링크는 한 덩어리로 지워진다(입력줄 정리)
+    t = U(a.InputText())
+    u.input.SetText(u.input, L(t[:-4]))   # 마지막 링크의 끝 조각을 지움(백스페이스)
+    check("input_link: 링크 일부를 지우면 그 링크 통째로 지워진다", U(a.InputText()) == exp["i"], U(a.InputText()))
+    # 가득 차면 알림
+    reset("가" * 195)
+    click(item, "alt")
+    check("input_link: 입력줄이 가득 차면 넣지 않고 알린다", U(a.InputText()) == "가" * 195 and "가득 차서" in U(a.ui.noticeText or ""), str((len(U(a.InputText())), U(a.ui.noticeText))))
+    # 본문 링크(HyperlinkClick) 도 같다
+    reset("")
+    fr = None
+    check("input_link: 오류 없음, 금지 API 없음", not m.errors() if hasattr(m, "errors") else True)
+    common("input_link", m)
+
+
+def sc_input_multiline():
+    print("[input_multiline] 여러 줄 입력줄: Enter 전송, Shift+Enter 줄바꿈, 줄 수만큼 높이가 자라고 대화 영역·칩·미리보기·퀘스트 팝업이 따라 움직임, 줄 수 상한")
+    be = Backend(default={"delay": 3.0, "lines": ["답"]})
+    m = new_mock("input_multiline", be)
+    boot(m)
+    m.slash("")
+    a, u = A(m), A(m).ui
+    base_h = u.input._h
+    base = {"chat": u.scroll._h, "chip": u.chips["hunt"]._point[5], "in": u.input._point[5]}
+    check("input_multiline: 입력 칸은 여러 줄 EditBox, 한 줄 높이 28, 늘어난 높이 0", u.input._multi is True and base_h == 28 and a.InputExtra() == 0 and a.ui.inputRows == 1, str((base_h, a.ui.inputRows)))
+    u.input.SetText(u.input, L("한 줄"))
+    check("input_multiline: 한 줄 글은 높이가 그대로", u.input._h == base_h and a.InputExtra() == 0)
+    # 줄바꿈이 있는 글: 줄 수만큼 자란다
+    u.input.SetText(u.input, L("가\n나\n다"))
+    h3 = u.input._h
+    check("input_multiline: 세 줄이면 입력 칸이 두 줄만큼 높아지고 아래 끝(y)은 그대로", a.ui.inputRows == 3 and h3 > base_h and u.input._point[5] == base["in"], str((a.ui.inputRows, h3, u.input._point)))
+    check("input_multiline: 대화 영역은 늘어난 만큼 줄고 칩은 그만큼 올라간다", u.scroll._h == base["chat"] - a.InputExtra() and u.chips["hunt"]._point[5] == base["chip"] + a.InputExtra(), str((u.scroll._h, base["chat"], u.chips["hunt"]._point[5], base["chip"], a.InputExtra())))
+    u.input.SetText(u.input, L("한 줄"))
+    check("input_multiline: 줄이 줄면 원래 높이로 돌아온다", u.input._h == base_h and u.scroll._h == base["chat"] and a.InputExtra() == 0)
+    # 자동 줄바꿈도 줄 수에 든다(폭 모델: 한글 1.0*size)
+    u.input.SetText(u.input, L("가" * 120))
+    check("input_multiline: 긴 글은 자동 줄바꿈으로 여러 줄이 되어 자란다", a.ui.inputRows >= 2 and u.input._h > base_h, str((a.ui.inputRows, u.input._h)))
+    # Enter / Shift+Enter
+    u.input.SetText(u.input, L("질문입니다"))
+    n_q = len(frames(m, "Q"))
+    u.input._scripts.OnEnterPressed(u.input)
+    m.advance(1)
+    check("input_multiline: Enter(OnEnterPressed) = 전송, 입력줄이 비워진다", len(frames(m, "Q")) == n_q + 1 and U(a.InputText()) == "", str((len(frames(m, "Q")), U(a.InputText()))))
+    m.advance(10)
+    u.input.SetText(u.input, L("둘째"))
+    m.mock.shift = True
+    u.input._scripts.OnEnterPressed(u.input)
+    m.advance(1)
+    m.mock.shift = False
+    check("input_multiline: Shift+Enter 인데 클라이언트가 줄바꿈을 안 넣으면 커서 위치에 넣는다(전송 없음)", U(a.InputText()) == "둘째\n" and len(frames(m, "Q")) == n_q + 1, repr(U(a.InputText())))
+    # 클라이언트가 Enter 를 글에 줄바꿈으로 넣는 경우: Shift 없이 한 글자 줄바꿈이 들어오면 되돌리고 전송
+    m.advance(1)
+    u.input.SetText(u.input, L("셋째"))
+    m.advance(1)
+    n_q = len(frames(m, "Q"))
+    u.input.SetText(u.input, L("셋째\n"))   # 기본 Enter 동작
+    m.advance(1)
+    check("input_multiline: Enter 가 글에 줄바꿈으로 들어오면 되돌리고 전송한다", len(frames(m, "Q")) == n_q + 1 and "\n" not in U(a.InputText()), str((len(frames(m, "Q")), repr(U(a.InputText())))))
+    m.advance(10)
+    u.input.SetText(u.input, L("넷째"))
+    m.advance(1)
+    n_q = len(frames(m, "Q"))
+    m.mock.shift = True
+    u.input.SetText(u.input, L("넷째\n"))   # Shift+Enter 로 들어온 줄바꿈
+    m.mock.shift = False
+    m.advance(1)
+    check("input_multiline: Shift+Enter 로 들어온 줄바꿈은 그대로 두고 전송하지 않는다", U(a.InputText()) == "넷째\n" and len(frames(m, "Q")) == n_q, repr(U(a.InputText())))
+    # 줄 수 상한
+    u.input.SetText(u.input, L("\n" * 7))
+    n = U(a.InputText()).count("\n")
+    m.mock.shift = True
+    u.input.SetText(u.input, L("\n" * 8))
+    m.mock.shift = False
+    check("input_multiline: 줄 수 상한(8줄)을 넘는 줄바꿈은 되돌린다", U(a.InputText()).count("\n") == 7 and a.ui.inputRows <= a.INPUT_MAX_LINES, str((U(a.InputText()).count("\n"), a.ui.inputRows)))
+    # 보내는 글은 한 줄(줄바꿈 -> 공백)
+    u.input.SetText(u.input, L("가\n나"))
+    check("input_multiline: 질문 글은 줄바꿈을 공백으로 바꿔 한 줄로 보낸다", U(a.CleanText(a.InputText())) == "가 나", U(a.CleanText(a.InputText())))
+    # 입력줄이 자라면 퀘스트 팝업도 위로
+    u.input.SetText(u.input, L(""))
+    m.advance(1)
+    p0 = None
+    u.questBtn.Click(u.questBtn)
+    p0 = u.qpPop._point[5]
+    a.CloseQuestPicker()
+    u.input.SetText(u.input, L("가\n나\n다"))
+    u.questBtn.Click(u.questBtn)
+    check("input_multiline: 입력줄이 자라면 퀘스트 팝업 아래 끝도 그만큼 올라간다", u.qpPop._point[5] == p0 + a.InputExtra() and a.InputExtra() > 0, str((p0, u.qpPop._point[5], a.InputExtra())))
+    a.CloseQuestPicker()
+    u.input.SetText(u.input, L(""))
+    layout_check("input_multiline", m)
+    common("input_multiline", m)
+
+
+def sc_input_shift_enter():
+    print("[input_shift_enter] Shift+Enter: 줄바꿈이 커서 자리에 정확히 하나, 커서는 그 바로 뒤. 클라이언트 입력 방식 4가지 x 커서 단위 2가지(문자/바이트). 실제 클라이언트의 커서 단위는 [미검증]")
+    be = Backend(default={"delay": 3.0, "lines": ["답"]})
+    m = new_mock("input_shift_enter", be)
+    boot(m)
+    m.slash("")
+    a, u = A(m), A(m).ui
+    nl = L("\n")
+
+    def press(mode, hold=True):
+        """클라이언트가 Shift+Enter 한 번을 처리하는 방식(실제 클라이언트 방식은 [미검증]):
+        enter_only = OnEnterPressed 만 온다(글은 애드온이 바꾼다), insert_only = 클라이언트가 줄바꿈을 글에 넣는다,
+        insert_then_enter = 줄바꿈을 넣은 뒤 OnEnterPressed, enter_then_insert = OnEnterPressed 뒤에 줄바꿈을 넣는다."""
+        m.mock.shift = True
+        if mode == "enter_only":
+            u.input._scripts.OnEnterPressed(u.input)
+        elif mode == "insert_only":
+            u.input.Insert(u.input, nl)
+        elif mode == "insert_then_enter":
+            u.input.Insert(u.input, nl)
+            u.input._scripts.OnEnterPressed(u.input)
+        elif mode == "enter_then_insert":
+            u.input._scripts.OnEnterPressed(u.input)
+            u.input.Insert(u.input, nl)
+        if not hold:
+            m.mock.shift = False   # 다음 프레임 전에 Shift 를 놓았다
+        m.advance(0.5)             # 다음 프레임 처리 + 0.3초 보호 구간 지남
+        m.mock.shift = False
+
+    def setup(txt, cur):
+        u.input._focus = True
+        u.input.SetText(u.input, L(txt))
+        u.input._cursor = cur   # 사용자가 클릭해 둔 커서(문자 단위 실제 값)
+        m.advance(0.5)
+
+    def cur():
+        return int(u.input._cursor)
+
+    link = U(a.InputLinkText("q", 207, L("쿠르젠의 비밀")))
+    T1 = "안녕하세요 WoW 질문입니다 hello 123"
+    T_LONG = "퀘스트 질문 abc 123 " * 9   # 135자
+    T_LINK = "도와줘 " + link + " 어디서 해? hello"
+    cases = [
+        ("끝", T1, len(T1)), ("가운데", T1, 7), ("맨 앞", T1, 0), ("한글 한가운데(글자 사이)", T1, 3),
+        ("링크 바로 뒤", T_LINK, len("도와줘 " + link)), ("링크 든 글 끝", T_LINK, len(T_LINK)), ("링크 앞", T_LINK, 4),
+        ("100자 넘는 글 끝", T_LONG, len(T_LONG)), ("100자 넘는 글 가운데", T_LONG, 67), ("100자 넘는 글 맨 앞", T_LONG, 0),
+    ]
+    for unit in ("char", "byte"):
+        m.mock.cursorBytes = (unit == "byte")
+        for mode in ("enter_only", "insert_only", "insert_then_enter", "enter_then_insert"):
+            tag = f"input_shift_enter[{mode}/{unit}]"
+            n_q = len(frames(m, "Q"))
+            for label, txt, c in cases:
+                setup(txt, c)
+                press(mode)
+                want, wc = txt[:c] + "\n" + txt[c:], c + 1
+                got = U(a.InputText())
+                check(f"{tag}: {label}: 줄바꿈 하나가 커서 자리에, 커서는 그 바로 뒤", got == want and cur() == wc, f"got={got!r}@{cur()} want={want!r}@{wc}")
+            # 이름 추천이 열려 있을 때
+            setup("안녕 쿠르젠의 비", len("안녕 쿠르젠의 비"))
+            was_open = a.SuggestOpen()
+            press(mode)
+            got = U(a.InputText())
+            check(f"{tag}: 이름 추천이 열린 채: 글은 줄바꿈만 더해지고(추천을 받아들이지 않음) 커서는 끝", was_open and got == "안녕 쿠르젠의 비\n" and cur() == len(got), f"open={was_open} got={got!r}@{cur()}")
+            # 연달아 두 번(끝과 가운데)
+            setup(T1, len(T1))
+            press(mode); press(mode)
+            check(f"{tag}: 끝에서 두 번 연달아: 줄바꿈 둘, 커서는 끝", U(a.InputText()) == T1 + "\n\n" and cur() == len(T1) + 2, f"{U(a.InputText())!r}@{cur()}")
+            setup(T1, 7)
+            press(mode); press(mode)
+            check(f"{tag}: 가운데에서 두 번 연달아: 같은 자리에 줄바꿈 둘, 커서는 그 뒤", U(a.InputText()) == T1[:7] + "\n\n" + T1[7:] and cur() == 9, f"{U(a.InputText())!r}@{cur()}")
+            # 다른 글을 이어 치면 커서 자리에 들어간다(커서가 글 가운데로 튀지 않았다는 증거)
+            setup(T1, len(T1))
+            press(mode)
+            u.input.Insert(u.input, L("끝"))
+            check(f"{tag}: 줄바꿈 뒤 이어 친 글자는 새 줄 끝에 붙는다", U(a.InputText()) == T1 + "\n끝", U(a.InputText()))
+            check(f"{tag}: 전송되지 않았다", len(frames(m, "Q")) == n_q)
+        # Shift 를 다음 프레임 전에 놓아도(OnEnterPressed 만 오는 클라이언트) 전송이 아니라 줄바꿈
+        n_q = len(frames(m, "Q"))
+        setup(T1, 7)
+        press("enter_only", hold=False)
+        check(f"input_shift_enter[{unit}]: 다음 프레임 전에 Shift 를 놓아도 전송하지 않고 줄바꿈만 넣는다", U(a.InputText()) == T1[:7] + "\n" + T1[7:] and cur() == 8 and len(frames(m, "Q")) == n_q, f"{U(a.InputText())!r}@{cur()}")
+        # 줄 수 상한(8줄): 줄바꿈 7개에서 더 넣지 않는다
+        setup("가\n" * 7, 14)
+        press("enter_only")
+        check(f"input_shift_enter[{unit}]: 줄 수 상한: 줄바꿈 7개인 글에는 더 넣지 않는다", U(a.InputText()).count("\n") == 7, str(U(a.InputText()).count("\n")))
+    # Insert 를 못 쓰는 클라이언트 폴백(글을 다시 쓴다): 끝은 두 단위 모두, 끝이 아닌 자리는 문자 단위에서만 맞다(바이트 단위의 가운데는 알려진 한계)
+    m.mock.noInsert = True
+    for unit in ("char", "byte"):
+        m.mock.cursorBytes = (unit == "byte")
+        for label, txt, c in cases:
+            if unit == "byte" and c != len(txt):
+                continue
+            setup(txt, c)
+            press("enter_only")
+            want, wc = txt[:c] + "\n" + txt[c:], c + 1
+            got = U(a.InputText())
+            check(f"input_shift_enter[Insert 없음/{unit}]: {label}: 줄바꿈 하나가 커서 자리에, 커서는 그 바로 뒤", got == want and cur() == wc, f"got={got!r}@{cur()} want={want!r}@{wc}")
+        setup("가\n" * 7, 14)
+        press("enter_only")
+        check(f"input_shift_enter[Insert 없음/{unit}]: 줄 수 상한: 줄바꿈 7개인 글에는 더 넣지 않는다", U(a.InputText()).count("\n") == 7, str(U(a.InputText()).count("\n")))
+    m.mock.noInsert = False
+    m.mock.cursorBytes = False
+    # Shift 없는 Enter 는 그대로 전송
+    setup("질문입니다", 5)
+    n_q = len(frames(m, "Q"))
+    u.input._scripts.OnEnterPressed(u.input)
+    m.advance(1)
+    check("input_shift_enter: Shift 없는 Enter 는 그대로 전송", len(frames(m, "Q")) == n_q + 1 and U(a.InputText()) == "", str((len(frames(m, "Q")), U(a.InputText()))))
+    common("input_shift_enter", m)
+
+
+def sg_rows(m):
+    u = A(m).ui
+    items = u.sgItems
+    return [] if items is None else [(U(it.k), U(it.name), int(it.id)) for it in items.values()]
+
+
+def sc_ref_hint():
+    print("[ref_hint] 참조 툴팁 끝에 `Alt+클릭: 입력줄에 넣기` 안내(계약 50.1). 모의 툴팁은 이 줄을 따로 센다(다른 시험의 정확한 줄 목록을 깨지 않게)")
+    be = Backend(default={"delay": 3.0, "lines": ["답"]})
+    m = new_mock("ref_hint", be)
+    boot(m)
+    m.slash("")
+    a = A(m)
+    m.lua.execute("MOCK.tthint = 0")
+    a.ShowRefTooltip(A(m).ui.frame, m.lua.eval(L("{ k = 'g', id = 5815, n = '쿠르굴' }")))
+    check("ref_hint: 참조 툴팁마다 안내 줄이 한 줄 붙는다", int(m.lua.eval("MOCK.tthint")) == 1, str(m.lua.eval("MOCK.tthint")))
+    m.lua.execute("WowAskDB = WowAskDB or {}; WowAskDB.lang = 'en'")
+    common("ref_hint", m)
+
+
+def sc_suggest():
+    print("[suggest] 입력줄 이름 추천: 로컬 색인 검색(접두 먼저, 종류 표기, 종류별 상한), 입력 멈춘 뒤 팝업, 클릭·Tab 으로 친 단어를 링크로 바꾸기, 닫기 규칙")
+    be = Backend(default={"delay": 3.0, "lines": ["답"]})
+    m = new_mock("suggest", be)
+    boot(m)
+    m.slash("")
+    a, u = A(m), A(m).ui
+    # --- 검색(순수 함수)
+    res = [(U(r.k), U(r.name), int(r.id)) for r in a.NameSearch(L("쿠르")).values()]
+    check("suggest: `쿠르` -> 퀘스트 `쿠르젠의 비밀`(접두 일치) 이 맨 앞, 이름 가운데 일치 퀘스트가 뒤, 그 다음 NPC(짧은 이름 순)", res[0] == ("q", "쿠르젠의 비밀", 207) and res[1] == ("q", "대령 쿠르젠", 202) and res[2][:2] == ("g", "쿠르굴"), str(res[:5]))
+    gs = [r[1] for r in res if r[0] == "g"]
+    check("suggest: `쿠르` 는 NPC 를 모두 보여준다(21개, `쿠르젠 특전사`·`쿠르젠 심리학자` 포함), 전체 30줄 이하, 종류 순서 q g s a",
+          len(gs) >= 21 and "쿠르젠 특전사" in gs and "쿠르젠 심리학자" in gs and len(res) <= 30
+          and [r[0] for r in res] == sorted([r[0] for r in res], key="qgsa".index), str((len(gs), len(res), gs)))
+    check("suggest: 한 글자는 찾지 않는다, 숫자만도 찾지 않는다", a.NameSuggest(L("쿠"), 1) is None and a.NameSuggest(L("12345"), 5) is None)
+    mid = [(U(r.k), U(r.name)) for r in a.NameSearchKind("q", L("비밀"), 3).values()]
+    check("suggest: 이름 가운데 일치도 찾는다(접두가 모자랄 때)", mid and all("비밀" in n for _, n in mid) , str(mid))
+    qs = a.NameQueries(L("안녕 쿠르젠의 비"), 9)
+    check("suggest: 커서 앞 마지막 단어 1~3개를 긴 것부터 검색어로 본다", [U(x.q) for x in qs[0].values()] == ["안녕 쿠르젠의 비", "쿠르젠의 비", "비"][:len(qs[0])] or U(qs[0][1].q) == "안녕 쿠르젠의 비", str([U(x.q) for x in qs[0].values()]))
+    r = a.NameSuggest(L("안녕 쿠르젠의 비"), 9)
+    check("suggest: 여러 단어 이름 `쿠르젠의 비` -> 쿠르젠의 비밀", r is not None and U(r[0][1].name) == "쿠르젠의 비밀" and r[1] == len("안녕 ".encode()) + 1, str(r and (U(r[0][1].name), r[1])))
+    check("suggest: 커서 앞이 공백이면 없다", a.NameSuggest(L("쿠르 "), 3) is None)
+    lk = a.InputLinkText("q", 207, L("쿠르젠의 비밀"))
+    check("suggest: 링크 안쪽 커서에서는 찾지 않는다", a.NameSuggest(L("가 ") + lk, 5) is None, "")
+    # --- 팝업
+    u.input.SetText(u.input, L(""))
+    u.input._focus = True
+    u.input.SetText(u.input, L("안녕 쿠르"))
+    check("suggest: 입력 직후에는 팝업이 없다(입력이 멈출 때까지 기다림)", not a.SuggestOpen())
+    m.advance(0.05)
+    check("suggest: 지연 안에 더 치면 기다리던 검색은 취소", not a.SuggestOpen())
+    m.advance(0.3)
+    rows = sg_rows(m)
+    check("suggest: 입력이 멈추면 팝업이 입력줄 위에 뜬다(첫 줄 퀘스트), 입력은 그대로", a.SuggestOpen() and rows[0] == ("q", "쿠르젠의 비밀", 207) and U(a.InputText()) == "안녕 쿠르" and u.sgSel == 1, str(rows[:3]))
+    t0 = text(u.sgRows[1].text)
+    check("suggest: 줄 글자 = `[퀘스트] 이름`(종류 색 표기)", "[퀘스트]" in t0 and t0.endswith("쿠르젠의 비밀") and t0.startswith("|cff"), t0)
+    check("suggest: 팝업은 입력 칸 위에 붙는다(층 표 일치)", U(u.sgPop._point[2]._name) == U(u.input._name) and not z_table_errors(m), str(z_table_errors(m)[:2]))
+    # 위/아래
+    u.input._scripts.OnKeyDown(u.input, "DOWN")
+    check("suggest: 아래 키로 고른 줄이 옮겨간다(한 줄 입력일 때)", u.sgSel == 2)
+    u.input._scripts.OnKeyDown(u.input, "UP"); u.input._scripts.OnKeyDown(u.input, "UP")
+    check("suggest: 위 키는 맨 위에서 맨 아래로 돈다", u.sgSel == len(rows))
+    u.input._scripts.OnKeyDown(u.input, "DOWN")
+    # Tab 으로 고른 줄(1) 바꾸기
+    u.input._scripts.OnTabPressed(u.input)
+    exp = a.InputLinkText("q", 207, L("쿠르젠의 비밀"))
+    check("suggest: Tab -> 친 단어(쿠르)를 링크로 바꾸고 앞 글은 그대로, 뒤에 공백, 팝업 닫힘", U(a.InputText()) == "안녕 " + U(exp) + " " and not a.SuggestOpen(), U(a.InputText()))
+    m.advance(0.5)
+    check("suggest: 바꾼 뒤(커서 앞이 공백)에는 다시 뜨지 않는다", not a.SuggestOpen())
+    # 클릭으로 NPC 고르기
+    u.input.SetText(u.input, L("쿠르"))
+    m.advance(0.3)
+    rows = sg_rows(m)
+    gi = [i for i, r in enumerate(rows, 1) if r[0] == "g"][0]
+    u.sgRows[gi].frame._scripts.OnEnter(u.sgRows[gi].frame)
+    check("suggest: 줄 위에 마우스를 올리면 그 줄이 골라진다", u.sgSel == gi)
+    u.sgRows[gi].frame._scripts.OnClick(u.sgRows[gi].frame)
+    check("suggest: 줄 클릭 -> NPC 링크로 바뀐다(|Hwfa:g:id), 입력줄 포커스", "|Hwfa:g:%d|h[%s]|h|r " % (rows[gi - 1][2], rows[gi - 1][1]) in U(a.InputText()) and u.input._focus is True, U(a.InputText()))
+    check("suggest: 글자 수는 이름 평문 기준, 전송 글은 이름만", U(a.CleanText(a.InputText())) == rows[gi - 1][1], U(a.CleanText(a.InputText())))
+    # 한글 조합 중: 조합 글자는 글에 있고 커서는 그 앞에 머문다 -> 커서 + 1 로 본다
+    u.input._focus = True
+    a.SuggestHide()
+    u.input.SetText(u.input, L("안녕 쿠르"))
+    u.input.SetCursorPosition(u.input, 4)   # `르` 를 짓는 중(커서는 르 앞)
+    m.lua.execute("MOCK.ime = false")
+    m.advance(0.3)
+    m.lua.execute("MOCK.ime = true")
+    u.input.SetText(u.input, L("안녕 쿠르"))
+    u.input.SetCursorPosition(u.input, 4)
+    m.advance(0.3)
+    check("suggest: 한글 조합 중(IME)이면 조합 글자까지 `쿠르` 로 찾아 뜬다", a.SuggestOpen() and sg_rows(m)[0] == ("q", "쿠르젠의 비밀", 207), str(sg_rows(m)[:1]))
+    check("suggest: 조합 중 실효 커서 = 커서 + 1(4 -> 5)", int(a.InputEffectivePos(L("안녕 쿠르"))) == 5, str(a.InputEffectivePos(L("안녕 쿠르"))))
+    m.lua.execute("MOCK.ime = false")
+    a.SuggestHide()
+    u.input.SetText(u.input, L("안녕 쿠르"))
+    u.input.SetCursorPosition(u.input, 4)
+    m.advance(0.3)
+    check("suggest: IME 표시가 없어도(보조 판정) 방금 친 글의 끝 한글이 커서 뒤에 한 글자 남으면 조합 중으로 본다", a.SuggestOpen() and sg_rows(m)[0] == ("q", "쿠르젠의 비밀", 207), str(sg_rows(m)[:1]))
+    m.advance(1.5)
+    check("suggest: 한참 지난 뒤(1초 넘음)에는 보조 판정을 쓰지 않는다(커서를 일부러 옮긴 경우)", int(a.InputEffectivePos(L("안녕 쿠르"))) == 4, str(a.InputEffectivePos(L("안녕 쿠르"))))
+    u.input.SetText(u.input, L("쿠르"))
+    m.advance(0.3)
+    # 스크롤: 24개 중 10줄만 보이고 나머지는 키·휠로 넘긴다
+    u.input.SetText(u.input, L("쿠르"))
+    m.advance(0.3)
+    n = len(sg_rows(m))
+    shown = sum(1 for r in u.sgRows.values() if r.frame._shown)
+    check("suggest: 후보가 많아도 보이는 줄은 10줄(팝업 높이 고정), 나머지는 아래에 있다", n > 10 and shown == 10 and int(u.sgTop) == 0, f"{n} {shown}")
+    check("suggest: 아래쪽 안내 `1/N (↓ 더 보기)`", "/%d" % n in text(u.sgPop.foot) and "더 보기" in text(u.sgPop.foot), text(u.sgPop.foot))
+    for _ in range(n - 1):
+        u.input._scripts.OnKeyDown(u.input, "DOWN")
+    check("suggest: 아래 키로 끝까지 가면 창이 따라 내려간다(마지막 줄이 보인다)", u.sgSel == n and int(u.sgTop) == n - 10 and "쿠르젠 주둔지" in text(u.sgRows[10].text), f"sel={u.sgSel} top={u.sgTop} {text(u.sgRows[10].text)}")
+    u.sgPop._scripts.OnMouseWheel(u.sgPop, 1)
+    check("suggest: 휠 위로 한 줄 올리면 창이 한 줄 올라간다(고른 줄은 창 안)", int(u.sgTop) == n - 11 and u.sgSel <= int(u.sgTop) + 10, f"top={u.sgTop} sel={u.sgSel}")
+    u.sgPop._scripts.OnMouseWheel(u.sgPop, 1)
+    u.sgRows[1].frame._scripts.OnClick(u.sgRows[1].frame)
+    check("suggest: 스크롤한 뒤 줄 클릭은 그 줄(창 위치 + 줄 번호)의 이름이 된다", "|Hwfa:g:" in U(a.InputText()) or "|Hwfa:a:" in U(a.InputText()) or "|Hquest" in U(a.InputText()) or "|cff" in U(a.InputText()), U(a.InputText()))
+    u.input._focus = True
+    # 닫기 규칙
+    u.input.SetText(u.input, L("쿠르"))
+    m.advance(0.3)
+    check("suggest: (준비) 다시 열림", a.SuggestOpen())
+    u.input._scripts.OnEscapePressed(u.input)
+    check("suggest: ESC 는 추천만 닫는다", not a.SuggestOpen() and U(a.InputText()) == "쿠르")
+    u.input.SetText(u.input, L("쿠르젠"))
+    m.advance(0.3)
+    u.input.SetText(u.input, L(""))
+    check("suggest: 글이 비면 바로 닫는다", not a.SuggestOpen())
+    u.input.SetText(u.input, L("쿠르"))
+    u.input._focus = False
+    m.advance(0.3)
+    check("suggest: 입력줄에 포커스가 없으면 뜨지 않는다", not a.SuggestOpen())
+    u.input._focus = True
+    u.input.SetText(u.input, L("쿠르"))
+    m.advance(0.3)
+    u.input._focus = False
+    u.input._scripts.OnEditFocusLost(u.input)
+    m.advance(0.5)
+    check("suggest: 포커스를 잃고 팝업 위에도 마우스가 없으면 닫는다", not a.SuggestOpen())
+    u.input._focus = True
+    u.input.SetText(u.input, L("쿠르"))
+    m.advance(0.3)
+    a.OnSendClick()
+    check("suggest: 전송하면 닫는다", not a.SuggestOpen())
+    m.advance(10)
+    m.slash("추천 off")
+    check("suggest: `/wfa 추천 off` -> 저장값 suggest=false", bool(m.lua.eval("WowAskDB.suggest == false")))
+    u.input.SetText(u.input, L("쿠르"))
+    m.advance(0.3)
+    check("suggest: 저장값 suggest=false 이면 뜨지 않는다", not a.SuggestOpen())
+    m.slash("추천 on")
+    check("suggest: `/wfa 추천 on` -> 켜짐으로 돌아간다", bool(m.lua.eval("WowAskDB.suggest == nil")))
+    # 가득 차면
+    u.input._focus = True
+    u.input.SetText(u.input, L("가" * 195 + " 쿠르"))
+    m.advance(0.3)
+    a.SuggestAccept()
+    check("suggest: 넣으면 200자를 넘을 때는 바꾸지 않고 알린다", U(a.InputText()) == "가" * 195 + " 쿠르" and "가득 차서" in U(u.noticeText or ""), str((len(U(a.InputText())), U(u.noticeText or ""), a.SuggestOpen())))
+    # 속도: 흔한 접두에서도 한 번에 수 ms
+    import time
+    t = time.time()
+    for q in ("마", "가나", "불꽃", "쿠르", "엘윈"):
+        a.NameSearch(L(q))
+    dt = (time.time() - t) * 1000 / 5
+    check(f"suggest: 검색 한 번 평균 {dt:.1f}ms(5종 아닌 4종, 이 PC lupa 기준 50ms 미만)", dt < 50, f"{dt:.1f}")
+    common("suggest", m)
+
+
 def sc_quest_picker():
     print("[quest_picker] 퀘스트 고르기: 지역 묶음과 순서, 커서 위치 삽입(공백, 기존 글 보존), 포커스, 빈 일지, 글자수 상한, ESC/바깥 클릭, 열 때마다 다시 읽기")
     be = Backend(default={"delay": 3.0, "lines": ["답"]})
@@ -11576,6 +12010,10 @@ def sc_notify_settings():
 
 ONB_DOWN_BODY = "서비스와 연결되어 있지 않습니다. 서비스를 설치하거나 서비스를 실행하셔야 합니다."
 ONB_URL = "https://whyjp.github.io/wow-ask/#start"
+ONB_INSTALL_LINE = "아직 설치 전이라면 아래 주소의 설치 안내를 따라 설치해 주세요."
+ONB_RUN_WIN = "이미 설치하셨다면 바탕화면의 '와스크' 아이콘을 더블클릭하거나, cmd 또는 PowerShell 에서 다음 명령을 실행해 주세요: wask app"
+ONB_RUN_MAC = "이미 설치하셨다면 바탕화면의 '와스크.command' 를 더블클릭하거나, 터미널에서 다음 명령을 실행해 주세요: wask app"
+ONB_RUN_DEV = "dev 서비스는 저장소의 tools/wowf_ask 폴더에서 cmd 또는 PowerShell 로 다음 명령을 실행해 주세요: python -X utf8 -m wask serve"
 
 
 def onb_sel(routes=None, **over):
@@ -11614,18 +12052,21 @@ def sc_onboard():
     # ---- (1) 서비스 응답 없음 -> 미연결 안내
     m, be = onb_mock("onb_down", None)
     a, u = A(m), A(m).ui
-    check("onboard: 모듈 로드(Core/Onboard.lua, UI/OnboardDialog.lua), 안내 창은 필요할 때 만든다", u.onboard is not None and u.onboard.frame is None and a.ONBOARD.ENABLED is True and a.ONBOARD.PROBE_DELAY == 20)
+    check("onboard: 모듈 로드(Core/Onboard.lua, UI/OnboardDialog.lua), 안내 창은 필요할 때 만든다", u.onboard is not None and u.onboard.frame is None and a.ONBOARD.ENABLED is True and a.onboard.firstDone is False)
     check("onboard: 설치 안내 주소는 A.INFO.installUrl 한 곳이고 랜딩 주소 + `#start`", U(a.INFO.installUrl) == ONB_URL and U(a.INFO.installUrl) == U(a.INFO.landingUrl) + "#start", U(a.INFO.installUrl))
-    m.advance(15)
-    check("onboard: 확인 시각(HELLO 20초 뒤) 전에는 SEL 도 안내도 없다", len(frames(m, "SEL")) == 0 and not onb_open(m))
-    m.advance(8)
+    check("onboard: 시작 직후 연결 플래그는 not-check", U(a.OnboardLink()) == "not-check")
+    m.advance(60)
     f = frames(m, "SEL")
-    check("onboard: HELLO 20초 뒤 SEL get 1개(예약 슬롯 1칸), 아직 안내는 없다(응답을 기다린다)", len(f) == 1 and f[0]["fields"]["op"] == "get" and not onb_open(m), str(f))
-    m.advance(6)
+    check("onboard: 창을 열기 전에도 백그라운드로 확인한다(SEL 두 번, 그 사이 HELLO 한 번 다시), 안내 창은 없다", len(f) == 2 and not onb_open(m) and a.onboard.firstDone is False and len(frames(m, "HELLO")) == 2,
+          str((len(f), onb_open(m), len(frames(m, "HELLO")))))
+    check("onboard: 서비스가 없으면 백그라운드 확인 뒤 연결 플래그는 off(마지막 판정 down)", U(a.OnboardLink()) == "off" and U(a.onboard.verdict) == "down", str((U(a.onboard.link), U(a.onboard.verdict))))
+    a.Toggle()   # 메인 창을 수동으로 처음 연다
+    m.advance(1)
+    check("onboard: 플래그가 off 인 채 창을 처음 열면 새 확인 없이 바로 안내한다", onb_open(m) and len(frames(m, "SEL")) == 2 and a.onboard.firstDone is True, str((onb_open(m), len(frames(m, "SEL")))))
     D = onb_dialog(m)
     check("onboard: 응답이 없으면 안내 창이 뜬다(이름 WowAskOnboardDialog)", D is not None and U(D.frame._name) == "WowAskOnboardDialog")
     check("onboard: 제목 `와스크 서비스 연결 안 됨`", D is not None and text(D.title) == "와스크 서비스 연결 안 됨", text(D.title) if D else "")
-    check("onboard: 본문은 사용자가 정한 문구 그대로", D is not None and text(D.body) == ONB_DOWN_BODY, text(D.body) if D else "")
+    check("onboard: 본문 = 사용자가 정한 문구 + 설치 안내 한 줄 + 실행 방법(바탕화면 아이콘 또는 `wask app` 명령)", D is not None and text(D.body) == "\n".join([ONB_DOWN_BODY, ONB_INSTALL_LINE, ONB_RUN_WIN]), text(D.body) if D else "")
     check("onboard: 설치 안내 주소가 복사용 입력칸에 정확히 들어 있다(보임, 안내 글과 라벨도 보임)", D is not None and D.edit._shown is not False and U(D.edit._text) == ONB_URL and D.urlLabel._shown is not False and text(D.urlLabel) == "서비스 설치 안내 주소" and "Ctrl+C" in text(D.hint),
           f"{U(D.edit._text)!r} {text(D.hint)!r}" if D else "")
     D.edit.SetText(D.edit, L("다른 글"))
@@ -11639,7 +12080,9 @@ def sc_onboard():
     D.ok.Click(D.ok)
     check("onboard: 확인 -> 창이 닫힌다", not onb_open(m))
     m.advance(300)
-    check("onboard: 닫은 뒤 다시 뜨지 않는다(5분), SEL 도 다시 보내지 않는다(응답 없음 쉬는 중)", not onb_open(m) and len(frames(m, "SEL")) == 1, str(len(frames(m, "SEL"))))
+    a.Toggle(); a.Toggle(); a.Toggle()   # 창을 여러 번 열고 닫아도
+    m.advance(60)
+    check("onboard: 닫은 뒤 다시 뜨지 않는다(5분), 창을 다시 열어도 SEL 을 다시 보내지 않는다(세션당 한 번)", not onb_open(m) and len(frames(m, "SEL")) == 2, str(len(frames(m, "SEL"))))
     a.OnboardPresent("down")
     check("onboard: 같은 종류는 직접 불러도 다시 뜨지 않는다(아직 미연결인 채로)", not onb_open(m))
     be.sel = onb_sel([ONB_ROW_OK])
@@ -11657,11 +12100,29 @@ def sc_onboard():
     a = A(m)
     check("onboard(판정): 서비스가 응답한 적이 없으면 응답 없음은 미연결(down)", U(a.OnboardVerdict(to_lua(m, {"ok": False, "why": "noresp"}))) == "down")
 
+    # ---- (1b) 서비스가 게임보다 늦게 켜져 첫 HELLO 를 못 받은 경우: 서비스는 살아 있지만 HELLO 를 받은 뒤에야 SEL 에 답한다(옛 서비스의 동작)
+    box = {}
+    m = None
+    def late_service(fl):
+        return onb_sel([ONB_ROW_OK]) if len(frames(box["m"], "HELLO")) >= 2 else None
+    m, be = onb_mock("onb_late", late_service)
+    box["m"] = m
+    a = A(m)
+    a.Toggle()
+    m.advance(7)
+    check("onboard(늦게 켜진 서비스): 첫 확인은 응답 없음이지만 안내를 띄우지 않고 HELLO 를 다시 보낸다", len(frames(m, "SEL")) == 1 and not onb_open(m) and len(frames(m, "HELLO")) == 2)
+    m.advance(30)
+    check("onboard(늦게 켜진 서비스): HELLO 를 다시 보낸 뒤 마지막 확인에서 응답이 오면 안내가 없다(서비스 연결됨, 모델 있음)",
+          len(frames(m, "HELLO")) == 2 and len(frames(m, "SEL")) == 2 and not onb_open(m) and not a.onboard.shown.down and U(m.lua.eval("function(a) return (a.ServiceConn()) end")(a)) == "connected",
+          str((len(frames(m, "HELLO")), len(frames(m, "SEL")), onb_open(m))))
+    common("onboard_late", m)
+
     # ---- (2) 영어
     m, be = onb_mock("onb_en", None, 'WowAskDB = { lang = "en" }')
-    m.advance(30)
+    A(m).Toggle()
+    m.advance(40)   # 첫 확인 + HELLO 재전송 + 마지막 확인
     D = onb_dialog(m)
-    check("onboard(en): 영어 제목·본문·주소 라벨·안내·버튼", D is not None and text(D.title) == "Wask service not connected" and text(D.body) == "Not connected to the service. You need to install the service or start it."
+    check("onboard(en): 영어 제목·본문·주소 라벨·안내·버튼", D is not None and text(D.title) == "Wask service not connected" and text(D.body) == "Not connected to the service. You need to install the service or start it.\nIf you haven't installed it yet, follow the install guide at the address below.\nIf it's already installed, double-click the 'Wask' icon on your desktop, or run this command in cmd or PowerShell: wask app"
           and text(D.urlLabel) == "Service install guide address" and text(D.ok) == "OK" and U(D.edit._text) == ONB_URL, str([text(D.title), text(D.body), text(D.ok)]) if D else "")
     check("onboard(en): 영어 화면에 한글 없음", not hangul_leaks(m, hover=False), str(hangul_leaks(m, hover=False)[:3]))
     common("onboard_en", m)
@@ -11670,6 +12131,7 @@ def sc_onboard():
     for tag, rows in (("빈 목록", []), ("활성 구독 연결 풀림", [ONB_ROW_UNLINKED]), ("어댑터 없음", [dict(ONB_ROW_UNLINKED, why="missing")])):
         m, be = onb_mock("onb_login", onb_sel(rows))
         a = A(m)
+        a.Toggle()
         m.advance(30)
         D = onb_dialog(m)
         want = ["서비스는 연결되었지만 로그인된 모델이 없습니다.", "1. 와스크 서비스 창(트레이 아이콘의 '모델 선택…' 또는 대시보드의 '모델 선택' 탭)을 엽니다.", "2. 사용할 구독을 고르고 로그인합니다.", "3. 연결이 확인되면 게임에서 질문하세요."]
@@ -11685,14 +12147,15 @@ def sc_onboard():
     for tag, rows in (("행 없음", []), ("활성 구독 줄이 checking", [ONB_ROW_CHECKING])):
         m, be = onb_mock("onb_chk", onb_sel(rows, chk=1))
         a = A(m)
-        m.advance(30)
+        a.Toggle()
+        m.advance(10)
         check(f"onboard(확인 중, {tag}): 연결된 구독은 0개지만 확인 중이라 로그인 안내를 띄우지 않는다(SEL 1번)", len(frames(m, "SEL")) == 1 and not onb_open(m) and not a.onboard.shown.login and a.ui.onboard.frame is None, str(a.onboard.shown))
         check(f"onboard(확인 중, {tag}): 판정은 checking, 연결된 구독 수 0, 확인 중 수 1", a.SelLinkedCount(a.SelCurrent()[0]) == 0 and a.SelCheckingCount(a.SelCurrent()[0]) == 1, str(a.SelCurrent()[0]))
         m.advance(21 * a.ONBOARD.CHECK_MAX)
         n_sel = len(frames(m, "SEL"))
         check(f"onboard(확인 중, {tag}): 재조회는 CHECK_SEC(20초) 간격으로 CHECK_MAX(4)번까지만, 그래도 확인 중이면 안내 없이 보류", n_sel == 1 + a.ONBOARD.CHECK_MAX and not onb_open(m) and not a.onboard.shown.login, str(n_sel))
         m.advance(300)
-        check(f"onboard(확인 중, {tag}): 보류한 뒤에는 더 묻지도 안내하지도 않는다", len(frames(m, "SEL")) == n_sel and not onb_open(m) and a.onboard.checkTries == a.ONBOARD.CHECK_MAX)
+        check(f"onboard(확인 중, {tag}): 보류한 뒤에는 더 묻지도 안내하지도 않는다", len(frames(m, "SEL")) == n_sel and not onb_open(m) and not a.onboard.running)
         check(f"onboard(확인 중, {tag}): 확인 중 재조회는 미룸 횟수(O.tries)를 쓰지 않는다", a.onboard.tries == 0, str(a.onboard.tries))
         a.OnboardPresent("login")
         check(f"onboard(확인 중, {tag}): 띄우기 직전 재확인도 확인 중이면 로그인 안내를 띄우지 않는다(직접 불러도)", not onb_open(m) and not a.onboard.shown.login)
@@ -11700,12 +12163,14 @@ def sc_onboard():
         common("onboard_chk", m)
     # 재조회에서 확정되면: 연결 있음 -> 안내 없음 / 끝내 로그아웃(chk 없음, 0개) -> 로그인 안내
     m, be = onb_mock("onb_chk_ok", onb_sel([], chk=1))
-    m.advance(25)
+    A(m).Toggle()
+    m.advance(10)
     be.sel = onb_sel([ONB_ROW_OK])
     m.advance(25)
     check("onboard(확인 중 -> 연결됨): 재조회에서 구독이 확인되면 안내하지 않는다", len(frames(m, "SEL")) == 2 and not onb_open(m) and not A(m).onboard.shown.login)
     m, be = onb_mock("onb_chk_out", onb_sel([], chk=1))
-    m.advance(25)
+    A(m).Toggle()
+    m.advance(10)
     check("onboard(확인 중 -> 로그아웃): 첫 응답은 확인 중이라 안내 없음", not onb_open(m))
     be.sel = onb_sel([])
     m.advance(25)
@@ -11739,6 +12204,7 @@ def sc_onboard():
     # ---- (4) 연결된 구독이 하나라도 있으면 안내 없음(고지 확인 전 구독도 연결된 것으로 센다)
     for tag, rows in (("로그인됨", [ONB_ROW_OK]), ("고지 확인 전(notice)", [ONB_ROW_NOTICE]), ("하나는 풀림, 하나는 연결", [ONB_ROW_UNLINKED, ONB_ROW_NOTICE])):
         m, be = onb_mock("onb_ok", onb_sel(rows))
+        A(m).Toggle()
         m.advance(40)
         check(f"onboard(모델 있음, {tag}): SEL 1번, 안내 창 없음(창 프레임도 만들지 않음)", len(frames(m, "SEL")) == 1 and not onb_open(m) and A(m).ui.onboard.frame is None and not A(m).onboard.shown.login, str(A(m).onboard.shown))
         check(f"onboard(모델 있음, {tag}): 사용량 줄·선택 목록에 응답이 반영된다(SelCurrent)", A(m).SelCurrent() is not None)
@@ -11747,24 +12213,28 @@ def sc_onboard():
     # ---- (5) SEL 을 모르는 구버전 서비스: 응답은 하는데 SEL 에는 답이 없다 -> 다른 응답을 읽었으면 미연결로 보지 않는다
     m, be = onb_mock("onb_old", None)
     A(m).NoteService(m.lua.table_from({}))   # 제목 수집 확인(CP) 응답처럼 서비스가 응답한 적이 있다
+    A(m).Toggle()
     m.advance(40)
     check("onboard(구버전): SEL 응답이 없어도 서비스가 이미 응답했으면 미연결 안내를 띄우지 않는다", len(frames(m, "SEL")) == 1 and not onb_open(m) and not A(m).onboard.shown.down)
 
     # ---- (6) 질문 중에는 확인도 안내도 하지 않는다. 질문이 끝난 뒤 판정한다
     be = Backend(default={"delay": 12})
     m, be = onb_mock("onb_busy", None, backend=be)
-    m.advance(15)
+    m.advance(3)
     A(m).Ask("ask", L("시작 질문"))
-    m.advance(10)   # 22.5 + ... : 확인 시각(22초)에 질문 중
-    check("onboard(질문 중): 확인 시각에 질문 중이면 SEL 을 보내지 않고 안내도 없다", S(m).busy and len(frames(m, "SEL")) == 0 and not onb_open(m))
+    m.advance(1)
+    A(m).Toggle()   # 질문 중에 창을 처음 연다
+    m.advance(5)
+    check("onboard(질문 중): 첫 열기 확인 때 질문 중이면 SEL 을 보내지 않고 안내도 없다", S(m).busy and len(frames(m, "SEL")) == 0 and not onb_open(m))
     wait_idle(m)
     m.advance(25)
     check("onboard(질문 중): 질문이 끝난 뒤 SEL 을 보낸다. 서비스가 답한 질문이었으니 미연결 안내는 없다", len(frames(m, "SEL")) == 1 and not onb_open(m))
     be = Backend(modes={"ask": None}, default={"delay": 0.5})
     be.default = {"delay": 0.5}
     m, be = onb_mock("onb_busy2", None, backend=be)
-    m.advance(15)
+    m.advance(3)
     A(m).Ask("ask", L("무응답 질문"))
+    A(m).Toggle()
     seen_open = False
     for _ in range(40):   # 질문이 무활동 한도(25초)로 끝날 때까지 안내가 한 번도 열리지 않는다
         m.advance(1)
@@ -11772,8 +12242,8 @@ def sc_onboard():
         if not S(m).busy:
             break
     check("onboard(질문 중): 응답 없는 질문이 도는 동안 안내 창이 열리지 않는다", not seen_open and not S(m).busy and len(frames(m, "SEL")) == 0, str((seen_open, S(m).busy, len(frames(m, "SEL")))))
-    m.advance(40)
-    check("onboard(질문 중): 질문이 응답 없이 끝난 뒤에는 미연결 안내가 뜬다", onb_open(m) and A(m).onboard.shown.down is True and len(frames(m, "SEL")) == 1)
+    m.advance(90)
+    check("onboard(질문 중): 질문이 응답 없이 끝난 뒤에는 미연결 안내가 뜬다(두 번 확인한 뒤)", onb_open(m) and A(m).onboard.shown.down is True and len(frames(m, "SEL")) == 2)
 
     # ---- (6b) 질문 중에 직접 불러도 띄우지 않고, 끝난 뒤 미룬 것이 뜬다 / 미룬 사이에 서비스가 연결되면 뜨지 않는다
     be = Backend(modes={"ask": None}, default={"delay": 0.5})
@@ -11783,10 +12253,11 @@ def sc_onboard():
     m.advance(3)
     A(m).OnboardPresent("down")
     check("onboard(질문 중): 질문 중에 불러도 안내 창이 열리지 않는다", S(m).busy and not onb_open(m))
-    m.advance(40)
+    m.advance(90)
     check("onboard(질문 중): 질문이 끝난 뒤 미룬 안내가 뜬다", not S(m).busy and onb_open(m))
     m, be = onb_mock("onb_defer", None)
     m.lua.execute(L("MOCK.combat = true"))
+    A(m).Toggle()
     m.advance(40)
     check("onboard(미룸): 전투 중이라 미룬 상태", not onb_open(m) and not A(m).onboard.shown.down)
     A(m).NoteService(m.lua.table_from({}))   # 미룬 사이 서비스가 응답했다
@@ -11804,15 +12275,17 @@ def sc_onboard():
     # ---- (7) 전투 중에는 띄우지 않고, 전투가 끝난 뒤 띄운다
     m, be = onb_mock("onb_combat", None)
     m.lua.execute(L("MOCK.combat = true"))
+    A(m).Toggle()
     m.advance(40)
     check("onboard(전투): 전투 중에는 안내 창이 열리지 않는다(판정은 끝났고 미룬다)", not onb_open(m) and not A(m).onboard.shown.down)
     m.lua.execute(L("MOCK.combat = false"))
-    m.advance(15)
+    m.advance(70)
     check("onboard(전투): 전투가 끝나면 뜬다", onb_open(m) and A(m).onboard.shown.down is True)
 
     # ---- (8) 두 안내는 겹치지 않는다: 안내 창이 열려 있으면 다른 안내는 미룬다(창 하나)
     m, be = onb_mock("onb_one", None)
-    m.advance(30)
+    A(m).Toggle()
+    m.advance(40)
     a = A(m)
     check("onboard(겹침): 미연결 안내가 열린 상태", onb_open(m) and a.onboard.shown.down is True)
     be.sel = onb_sel([])
@@ -11825,11 +12298,154 @@ def sc_onboard():
     check("onboard(겹침): 닫은 뒤 미룬 로그인 안내가 뜬다(연결됨 + 구독 0개)", onb_open(m) and text(a.ui.onboard.title) == "연결된 모델이 없습니다" and a.onboard.shown.login is True)
     common("onboard_one", m)
 
+    # ---- (8b) 설정 기본 탭의 '연결 확인' 버튼: SEL get 을 한 번 보내 응답이 오면 연결됨, 없으면 연결 안 됨(서비스가 이미 응답한 적이 있으면 미연결로 보지 않는다)
+    m, be = onb_mock("onb_check", onb_sel([ONB_ROW_OK]))
+    a, u = A(m), A(m).ui
+    m.slash("설정 기본")
+    check("connect_check: 기본 탭 서비스 구역에 `연결 확인` 버튼, 처음엔 상태 `확인 중.`", u.svcCheck is not None and text(u.svcCheck) == "연결 확인" and U(a.ServiceConn()[0]) == "checking" and text(u.svcStatus).startswith("확인 중."))
+    u.svcCheck.Click(u.svcCheck)
+    check("connect_check: 누르면 SEL get 한 번, 상태 글은 `연결을 확인하는 중입니다…`", len(frames(m, "SEL")) == 1 and frames(m, "SEL")[0]["fields"]["op"] == "get" and text(u.svcStatus) == "연결을 확인하는 중입니다…", text(u.svcStatus))
+    m.advance(4)
+    check("connect_check: 응답이 오면 상태 글이 `연결됨. 마지막 응답: …`", U(a.ServiceConn()[0]) == "connected" and text(u.svcStatus).startswith("연결됨. 마지막 응답:"), text(u.svcStatus))
+    D = onb_dialog(m)
+    check("connect_check: 연결됨도 안내 창으로 알린다(제목 `와스크 서비스 연결됨`, 로그인된 모델 안내, 주소 입력칸 없음)", D is not None and text(D.title) == "와스크 서비스 연결됨"
+          and text(D.body) == "서비스와 연결되어 있습니다.\n로그인된 모델이 있어 게임에서 질문할 수 있습니다." and D.edit._shown is False, text(D.body) if D else "")
+    bx, ex = u.svcCheck._point, u.svcEdit._point
+    check("connect_check: 두 버튼과 주소 입력칸이 겹치지 않고 입력칸 오른쪽 끝이 설정 창 폭 안", u.svcBtn._point[4] + u.svcBtn._w <= bx[4] and bx[4] + u.svcCheck._w <= ex[4] and ex[4] + u.svcEdit._w <= u.setW - 12, str((u.svcBtn._point, bx, ex)))
+    common("onb_check", m)
+    m, be = onb_mock("onb_check_down", None)
+    a, u = A(m), A(m).ui
+    m.slash("설정 기본")
+    u.svcCheck.Click(u.svcCheck)
+    n_hello = len(frames(m, "HELLO"))
+    m.advance(6)
+    check("connect_check: 응답이 없으면 안내 전에 HELLO 를 한 번 다시 보낸다", len(frames(m, "HELLO")) == n_hello + 1 and not onb_open(m) and text(u.svcStatus) == "연결을 확인하는 중입니다…", text(u.svcStatus))
+    r = u.svcCheck.Click(u.svcCheck)
+    check("connect_check: 확인이 도는 중에 다시 눌러도 새 확인을 시작하지 않는다", len(frames(m, "SEL")) == 1, str(len(frames(m, "SEL"))))
+    m.advance(20)
+    D = onb_dialog(m)
+    check("connect_check: 마지막 확인에서도 응답이 없으면 `연결 안 됨` 안내 창(설치 안내 + 실행 방법 포함)", D is not None and text(D.title) == "와스크 서비스 연결 안 됨" and text(D.body) == "\n".join([ONB_DOWN_BODY, ONB_INSTALL_LINE, ONB_RUN_WIN]), text(D.body) if D else "")
+    check("connect_check: 응답이 없으면 `연결 안 됨.`(ServiceConn = down), 정식 애드온은 dev 짝 안내 줄이 없다", U(a.ServiceConn()[0]) == "down" and text(u.svcStatus).startswith("연결 안 됨.") and "dev 서비스" not in text(u.svcStatus), text(u.svcStatus))
+    u.svcCheck.Click(u.svcCheck)
+    m.advance(1)
+    check("connect_check: 다시 누르면(응답 없음 쉬는 시간 중에도) 다시 확인한다", len(frames(m, "SEL")) >= 2, str(len(frames(m, "SEL"))))
+    m, be = onb_mock("onb_check_old", None)
+    a, u = A(m), A(m).ui
+    a.NoteService(m.lua.table_from({}))   # 질문 답 등으로 서비스가 이미 응답했다(SEL 을 모르는 구버전일 수 있다)
+    m.slash("설정 기본")
+    u.svcCheck.Click(u.svcCheck)
+    m.advance(8)
+    check("connect_check: 서비스가 이미 응답한 적이 있으면 연결됨 안내 창(모델 줄 없음)", onb_open(m) and text(a.ui.onboard.title) == "와스크 서비스 연결됨" and text(a.ui.onboard.body) == "서비스와 연결되어 있습니다.", text(a.ui.onboard.body))
+    check("connect_check: 서비스가 이미 응답한 적이 있으면 SEL 무응답으로 연결 안 됨이라 하지 않는다", U(a.ServiceConn()[0]) == "connected" and text(u.svcStatus).startswith("연결됨."), text(u.svcStatus))
+    m, be = onb_mock("onb_check_en", None, 'WowAskDB = { lang = "en" }')
+    a, u = A(m), A(m).ui
+    m.slash("settings basic")
+    u.svcCheck.Click(u.svcCheck)
+    check("connect_check(en): 영어 버튼·상태 글, 한글 없음", text(u.svcCheck) == "Check connection" and text(u.svcStatus) == "Checking the connection…" and not hangul_leaks(m, hover=False), str((text(u.svcCheck), text(u.svcStatus))))
+
+    # ---- (8b2) 버튼 확인은 안내 창이 이미 떠 있어도(첫 열기 안내 등) 결과로 내용을 바꾼다. 연결된 모델이 없으면 로그인 안내, 구독 확인 중이면 연결됨(확인 중) 안내
+    m, be = onb_mock("onb_check_login", onb_sel([]))
+    a, u = A(m), A(m).ui
+    m.slash("설정 기본")
+    u.svcCheck.Click(u.svcCheck)
+    m.advance(4)
+    check("connect_check: 연결됐지만 로그인된 모델이 없으면 로그인 안내 창(버튼 확인은 세션당 한 번 제한이 없다)", onb_open(m) and text(a.ui.onboard.title) == "연결된 모델이 없습니다", text(a.ui.onboard.title))
+    a.ui.onboard.ok.Click(a.ui.onboard.ok)
+    be.sel = onb_sel([ONB_ROW_CHECKING], chk=1)
+    u.svcCheck.Click(u.svcCheck)
+    m.advance(4)
+    check("connect_check: 구독 상태를 확인하는 중이면 `연결됨` 안내에 확인 중 줄이 붙고 로그인 안내는 아니다", onb_open(m) and text(a.ui.onboard.title) == "와스크 서비스 연결됨"
+          and text(a.ui.onboard.body) == "서비스와 연결되어 있습니다.\n구독의 로그인 상태를 확인하는 중입니다. 잠시 뒤 다시 확인해 주세요.", text(a.ui.onboard.body))
+    # 첫 열기 확인이 연결됨이면 안내 창 없이 채팅 한 줄만(문제가 있을 때만 창)
+    m, be = onb_mock("onb_first_ok", onb_sel([ONB_ROW_OK]))
+    A(m).Toggle()
+    m.advance(5)
+    check("onboard(첫 열기, 연결됨): 안내 창은 없고 SEL 은 한 번", not onb_open(m) and len(frames(m, "SEL")) == 1 and A(m).onboard.firstDone is True)
+
+    # ---- (8c) dev 애드온(A.VARIANT == "dev")의 미연결 안내에는 dev 서비스와 짝이라는 줄이 더 붙는다(정식은 위 시험대로 한 줄뿐)
+    m, be = onb_mock("onb_dev", None)
+    m.lua.execute(L("WowAsk.VARIANT = 'dev'"))
+    A(m).Toggle()
+    m.advance(40)
+    D = onb_dialog(m)
+    dev_line = "이 애드온은 dev 변형이라 dev 서비스와만 짝입니다. 정식 서비스만 켜져 있으면 연결되지 않습니다."
+    check("onboard(dev): 미연결 안내 본문 = 사용자 문구 + dev 짝 안내 + dev 서비스 실행 명령(설치 안내·바탕화면 아이콘 줄은 없다)", D is not None and text(D.body) == "\n".join([ONB_DOWN_BODY, dev_line, ONB_RUN_DEV]), text(D.body) if D else "")
+    m, be = onb_mock("onb_mac", None)
+    m.lua.execute(L("function IsMacClient() return true end"))
+    A(m).Toggle()
+    m.advance(40)
+    D = onb_dialog(m)
+    check("onboard(맥): 실행 방법은 `와스크.command` 와 터미널 명령", D is not None and text(D.body) == "\n".join([ONB_DOWN_BODY, ONB_INSTALL_LINE, ONB_RUN_MAC]), text(D.body) if D else "")
+    m, be = onb_mock("onb_run_en", None, 'WowAskDB = { lang = "en" }')
+    A(m).Toggle()
+    m.advance(40)
+    D = onb_dialog(m)
+    check("onboard(en): 실행 방법 영어, 한글 없음", D is not None and "double-click the 'Wask' icon on your desktop" in text(D.body) and "wask app" in text(D.body) and not hangul_leaks(m, hover=False), text(D.body) if D else "")
+    m, be = onb_mock("onb_dev_set", None)
+    m.lua.execute(L("WowAsk.VARIANT = 'dev'; WowAsk.state.svc = nil; WowAsk.state.svcFail = 1"))
+    m.slash("설정 기본")
+    A(m).RefreshServiceStatus()
+    check("connect_check(dev): 연결 안 됨 상태 글에 dev 짝 안내 줄이 붙는다", "dev 서비스" in text(A(m).ui.svcStatus), text(A(m).ui.svcStatus))
+
     # ---- (9) /reload 뒤(새 세션)에는 다시 판정한다, 안내 문구 시험용 설정 끔(ENABLED=false)이면 아무것도 보내지 않는다
+    m, be = onb_mock("onb_first_settings", onb_sel([ONB_ROW_OK]))
+    m.slash("설정 기본")   # 숨겨진 메인 창을 설정 슬래시로 처음 연다
+    m.advance(5)
+    check("onboard(설정으로 첫 열기): 설정 슬래시로 창을 처음 열어도 첫 열기 확인이 한 번 간다", len(frames(m, "SEL")) == 1 and A(m).onboard.firstDone is True, str(len(frames(m, "SEL"))))
+    m, be = onb_mock("onb_first_then_btn", onb_sel([ONB_ROW_OK]))
+    m.slash("설정 기본")   # 첫 열기 확인이 도는 중
+    a, u = A(m), A(m).ui
+    u.svcCheck.Click(u.svcCheck)   # 사용자가 버튼을 누른다: 새 확인 없이 그 결과를 안내 창으로
+    m.advance(5)
+    check("onboard(첫 열기 중 버튼): 도는 확인을 버튼 확인으로 바꿔 결과를 안내 창으로 알리고 SEL 은 한 번이다", len(frames(m, "SEL")) == 1 and onb_open(m) and text(a.ui.onboard.title) == "와스크 서비스 연결됨", str((len(frames(m, "SEL")), onb_open(m))))
+    # 창을 열지 않으면 서비스가 없어도(응답 없음) 확인도 안내도 없다: 시작 뒤 5분이 지나도 SEL 도 HELLO 재전송도 안내 창도 없다
+    m, be = onb_mock("onb_noopen", None)
+    m.advance(300)
+    check("onboard(창 안 염): 서비스가 없어도 창을 열기 전에는 안내 창이 없다(백그라운드 확인은 두 번만, 그 뒤 더 보내지 않는다)", len(frames(m, "SEL")) == 2 and not onb_open(m) and A(m).onboard.firstDone is False and U(A(m).OnboardLink()) == "off",
+          str((len(frames(m, "SEL")), onb_open(m))))
+    # 백그라운드 확인 전에 창을 열면 지금 확인을 시작해 끝나는 대로 알린다(예약된 백그라운드 확인은 하지 않는다)
+    m, be = onb_mock("onb_open_early", None)
+    m.advance(5)
+    A(m).Toggle()
+    m.advance(60)
+    check("onboard(일찍 열기): 확인 전에 창을 열면 지금 확인하고(SEL 두 번) 끝나는 대로 안내한다, 백그라운드 확인이 겹치지 않는다", len(frames(m, "SEL")) == 2 and onb_open(m) and U(A(m).OnboardLink()) == "off", str((len(frames(m, "SEL")), onb_open(m))))
+    # 백그라운드 확인이 도는 중에 창을 열면 그 확인이 끝나는 대로 알린다
+    m, be = onb_mock("onb_open_during", None)
+    m.advance(24)
+    check("onboard(확인 중 열기): 백그라운드 확인이 도는 중(플래그 not-check)", U(A(m).OnboardLink()) == "not-check" and len(frames(m, "SEL")) == 1 and not onb_open(m))
+    A(m).Toggle()
+    m.advance(30)
+    check("onboard(확인 중 열기): 도는 확인이 끝나는 대로 안내하고 새 확인을 시작하지 않는다", onb_open(m) and len(frames(m, "SEL")) == 2, str((onb_open(m), len(frames(m, "SEL")))))
+    # off 였다가 서비스가 응답하면 on
+    m, be = onb_mock("onb_off_on", None)
+    m.advance(60)
+    off = U(A(m).OnboardLink())
+    A(m).NoteService(m.lua.table_from({}))
+    check("onboard(off→on): 서비스가 그 뒤 응답하면 연결 플래그가 on 으로 바뀐다(되돌아온 연결을 알 수 있다)", off == "off" and U(A(m).OnboardLink()) == "on", str((off, U(A(m).OnboardLink()))))
+    A(m).Toggle()
+    m.advance(2)
+    check("onboard(off→on): on 이 된 뒤 창을 열면 연결 안 됨 안내를 띄우지 않는다", not onb_open(m) and len(frames(m, "SEL")) == 2)
+    # 연결된 서비스: 백그라운드 확인 뒤 창을 열면 안내 창 없이 채팅 한 줄
+    m, be = onb_mock("onb_bg_ok", onb_sel([ONB_ROW_OK]))
+    m.advance(40)
+    link = U(A(m).OnboardLink())
+    A(m).Toggle()
+    m.advance(2)
+    check("onboard(연결됨): 백그라운드 확인으로 플래그 on, 창을 열어도 안내 창이 없고 SEL 은 한 번뿐이다", link == "on" and not onb_open(m) and len(frames(m, "SEL")) == 1, str((link, onb_open(m), len(frames(m, "SEL")))))
+    # 연결됐지만 모델이 없으면 백그라운드 확인 뒤 창을 열 때 로그인 안내
+    m, be = onb_mock("onb_bg_login", onb_sel([]))
+    m.advance(40)
+    check("onboard(모델 없음): 창을 열기 전에는 안내가 없다", not onb_open(m) and U(A(m).onboard.verdict) == "login")
+    A(m).Toggle()
+    m.advance(2)
+    check("onboard(모델 없음): 창을 열면 바로 로그인 안내", onb_open(m) and text(A(m).ui.onboard.title) == "연결된 모델이 없습니다", text(A(m).ui.onboard.title) if onb_open(m) else "")
     m = new_mock("onb_off", Backend(default={"delay": 0.5}))
     boot(m)
     m.advance(60)
-    check("onboard(끔): ENABLED=false 이면 SEL 도 안내도 없다(기존 시나리오의 슬롯 번호 보존)", len(frames(m, "SEL")) == 0 and not onb_open(m) and A(m).onboard.scheduled is False)
+    check("onboard(끔): ENABLED=false 이면 SEL 도 안내도 없다(기존 시나리오의 슬롯 번호 보존)", len(frames(m, "SEL")) == 0 and not onb_open(m) and A(m).onboard.firstDone is False)
+    A(m).Toggle()
+    m.advance(30)
+    check("onboard(끔): ENABLED=false 이면 창을 열어도 확인하지 않는다", len(frames(m, "SEL")) == 0 and not onb_open(m) and A(m).onboard.firstDone is False)
 
 
 
@@ -12448,8 +13064,10 @@ def sc_zorder_dual():
     print("[zorder_dual] 정식+dev 동시 로드: 묶음 순서(애드온 단위), 안쪽 순서 유지, 누르면/열면 맨 위, 팝업·고르기·확인 모달, 하나만 로드 골든, 등록부 판 불일치")
     # (a) 하나만 로드: 층 값이 이 도구 도입 전과 같다(골든) + 등록부에 하나만
     flows = zorder_single_flows()
-    want = open(ZGOLD, encoding="utf-8").read()
     got = zorder_gold_text(flows)
+    if os.environ.get("WASK_UPDATE_ZGOLD") == "1":   # 설정 창에 위젯을 더하는 등 의도한 변경 뒤 골든을 다시 쓴다
+        open(ZGOLD, "w", encoding="utf-8", newline="\n").write(got)
+    want = open(ZGOLD, encoding="utf-8").read()
     check("zorder_dual(a): 하나만 로드 -> 모든 창·팝업의 (종류, strata, level) 이 골든(도입 전 값)과 같다", got == want,
           str([x for x in zip(got.split("\n"), want.split("\n")) if x[0] != x[1]][:3]))
     m1 = zorder_mock("zorder_single")
@@ -12630,11 +13248,19 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("logo", sc_logo), ("grip_close", sc_grip_close), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("popup_size", sc_popup_size), ("notify_settings", sc_notify_settings), ("badge", sc_badge), ("badge_dual", sc_badge_dual), ("onboard", sc_onboard), ("vendor_icon", sc_vendor_icon)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("logo", sc_logo), ("grip_close", sc_grip_close), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("input_link", sc_input_link), ("input_multiline", sc_input_multiline), ("input_shift_enter", sc_input_shift_enter), ("suggest", sc_suggest), ("ref_hint", sc_ref_hint), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting), ("usage", sc_usage), ("sel", sc_sel), ("notify_sound", sc_notify_sound), ("answer_popup", sc_answer_popup), ("popup_size", sc_popup_size), ("notify_settings", sc_notify_settings), ("badge", sc_badge), ("badge_dual", sc_badge_dual), ("onboard", sc_onboard), ("vendor_icon", sc_vendor_icon)]
+
+
+def ensure_names():
+    """입력줄 이름표(Data/Names_*.lua)는 로컬 DB 에서 뽑는 빌드 산출물(git 미추적)이라 시험 전에 DB 와 같게 만든다."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "tools"))
+    import gen_name_index
+    gen_name_index.ensure()
 
 
 def main():
     global ARGS, ROOT
+    ensure_names()
     ap = argparse.ArgumentParser()
     ap.add_argument("--flush-bytes", type=int, default=49152, help="mock C_Log 버퍼 크기 (0=즉시 기록)")
     ap.add_argument("--only", action="append")

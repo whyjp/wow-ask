@@ -7,6 +7,7 @@
 |---|---|
 | A (애드온) | `dev/WowAsk/**` |
 | B (백엔드) | `tools/wowf_ask/**` (서비스 패키지 `wask`), `dev/WowAskSlots/**`(생성물, gitignore. 생성은 `tools/wowf_ask/wask/slots.py`) |
+| B (백엔드, 개발 전용) | `tools/wowf_ask_dev/**` (개발 패키지 `wask_dev`: 개발 수집기 둘과 개발 실행기. 제품 패키지 `wask` 는 이 폴더를 모르고 배포하지 않는다, 53절) |
 | 메인 | `tools/wowf_ask/install.ps1`, `uninstall.ps1`, 통합 테스트, 이 문서 |
 
 문서의 담당 표지: (A) 애드온, (B) 서비스, (D) 대시보드, (Q) 러너·하네스, (E) 프로필, (F) API 카탈로그. 백엔드 단위 시험은 게임과 `claude` 를 실행하지 않고 가짜 runner 와 mock 으로 돌린다.
@@ -595,7 +596,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 | DB 필드 | 값 | 표기 |
 |---|---|---|
 | NPC·아이템 이름: `npcs/items.ko_source` = `foreverdb@<버전>` | forever-db 가 채운 이름 | 값 그대로 (예 `foreverdb@2026.12.03.70`) |
-| NPC·아이템 이름: `ko_source` = `wago:<표>@<빌드>` | wago.tools DB2 가 채운 이름 | `meta.wago_source` (예 `wago.tools DB2@71139`) |
+| NPC·아이템 이름: `ko_source` = `wago:<표>@<빌드>` | wago.tools DB2 가 채운 이름 | `meta.wago_source` (예 `wago.tools DB2@71346`) |
 | NPC 이름: `ko_source` = `client-wdb@<빌드>` 또는 `addon-tooltip@<날짜>` | 게임 클라이언트에서 얻은 한국어 이름(`NOTICE.md`) | `게임 클라이언트@<@ 뒤 값>` |
 | 퀘스트 제목: `quest_titles_ko`(게임 클라이언트 제목 사이드카) 값과 같음 | 게임 클라이언트 제목(`tools/wowf_db/delta.py` `apply_titles` 가 `quests.name_ko` 를 쓴다) | `게임 클라이언트@<meta.titles_ko_build>` |
 | 퀘스트 제목: 그 밖. `quests.ko_source` 는 목표 문장(`objectives_ko`)을 채운 표시라 제목 출처로 쓰지 않는다 | 행의 `origin` | `foreverdb` → `foreverdb@<meta.foreverdb_version>`, `wago` → `meta.wago_source`, 그 밖(QuestieDB 계층) → `<meta.source>@<sha7>` |
@@ -656,8 +657,8 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 
 ### 19.6 예외: wago.tools DB2 (결정 2026-12-03)
 19.1 의 "라이선스를 확인하지 못하면 쓰지 않는다"에 대한 **명시적 예외**. 사용자 결정: 갓존슨이 하는 방식(출처와 권리 고지 명시)으로 wago.tools DB2 공개 내보내기를 포에버 빌드 기준으로 쓴다. 근거 문서 `docs/results/data-source-matrix.md`(wago `robots.txt`/`llms.txt`: CSV 내보내기는 허용된 예외, 같은 테이블을 반복 요청하지 말고 재사용). 조건:
-1. **CSV 경로만**(`/db2/<Table>/csv?...`), HTML 페이지(`/db2`) 요청 금지. 테이블·로케일당 1회, 순차, 요청 간격 ≥ 1.2초, 식별 가능한 사용자 에이전트(`wowf-db/1.0 (open-source data build)`; 잠금의 `user_agent` 는 그 파일을 받을 때 실제로 보낸 값), 받은 파일은 캐시를 재사용.
-2. 빌드 `1.60.1.71139`(제품 `wowf`) 고정, 파일별 SHA-256 잠금(`SOURCES.lock.json`), 열 이름 검증(기대 열이 없으면 실패하고 값을 추측하지 않는다).
+1. **CSV 경로만**(`/db2/<Table>/csv?...`), HTML 페이지(`/db2`) 요청 금지. 테이블·로케일당 1회, 순차, 요청 간격 ≥ 1.2초, 식별 가능한 사용자 에이전트(코드 기본값 `wowf-db/1.0 (open-source data build)`; 잠금의 `user_agent` 는 그 파일을 받을 때 실제로 보낸 값이며 현재 `Mozilla/5.0 (compatible; wowf-ask)`), 받은 파일은 캐시를 재사용. 핫픽스 인자(`useHotfixes=1`)는 `ItemSparse` enUS 한 가지에만 쓰고, 그 값은 items 의 빈 칸에만 채운다(14절 11.3).
+2. 빌드 `1.60.1.71346`(제품 `wowf`) 고정, 파일별 SHA-256 잠금(`SOURCES.lock.json`), 열 이름 검증(기대 열이 없으면 실패하고 값을 추측하지 않는다).
 3. 원본 `local.sqlite` 와 생성기 출력(`data/db/`)은 gitignore 이고, 압축 데이터 팩 `datapack/local.sqlite.xz` 는 커밋·배포한다(19.2). `licenses/`에 `Blizzard-WagoDB2.txt`: `Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드, 취득일). 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 이 데이터는 wago.tools 의 공개 DB2 CSV 내보내기에서 받아 가공해 데이터 팩에 포함해 배포한다. wago.tools 나 Blizzard Entertainment 가 재배포를 허락했는지는 확인하지 못했다. 권리자가 요청하면 해당 내용을 뺀 새 버전을 낸다.` 재배포 허락 확인은 열린 항목이다(`docs/release-audit.md` 15항).
 4. 값이 없으면 NULL 로 두고 추측하지 않는다(`ItemSparse` 누락이 많음). OLD/TEST 행과 클래식 잔존 행을 걸러내는 규칙을 문서화하고 `[미검증]` 표시.
 5. wowdb 는 대량 수집 금지(이용 약관 §4, `docs/results/data-source-wowdb.md`): 가져오지 않는다. guide, camp/legacy 종류는 원천이 없어 wowdb 질의 유지.
@@ -1780,7 +1781,7 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 - 배포 애드온 `dev/WowAsk` 에는 이 기능의 코드·문구·확장 지점이 없다. 개발 애드온은 공개 전역 `WowAsk` 의 함수(`Slash`, `CollectPoll`, `CollectSchedule`, `CollectStart`, `Emit`, `NoteService`)를 감싸서 붙는다.
 - 배포 애드온만 로드하면 CP 는 27.2절 그대로 `cpid`, `slot`, `cv=1` 뿐이고(`nn`·`qc` 없음), 제목 수집을 끄면 CP 를 보내지 않으며, `/wask npc …` 는 알 수 없는 명령(사용법 줄)이고, `kind="npc_names"` 레코드는 27.7절대로 `why=kind`(제목 수집이 꺼져 있으면 `why=off`)로 거부한다.
 개발 애드온을 로드했어도 켜기 전에는 CP 가 같다(배포 쪽 `dev/WowAsk/tests/run_tests.py --only dev_isolation`, 개발 쪽 `dev/WowAskDevTools/tests/run_dev_tests.py --only dev_off`).
-- 서비스 쪽은 로컬 개발 스위치(`docs/14` 43절)가 켜졌을 때만 이 절대로 동작한다. 꺼져 있으면 `nn` 을 무시하고 사이드카·이름 사전 이관·`nnd` 응답이 없다.
+- 서비스 쪽은 개발 실행기(`python -X utf8 -m wask_dev serve`, 53절)로 띄운 서비스에서만 이 절대로 동작한다. `python -m wask serve` 로 띄운 서비스는 `nn` 을 무시하고 사이드카·이름 사전 이관·`nnd` 응답이 없다.
 
 개발 지시(2026-12-05): 로컬 DB 의 모든 NPC 중 한국어 이름이 빈 것을 애드온 API 로 채운다.
 조사·설계·적용 규칙은 `docs/14` 43절에 있다.
@@ -1822,8 +1823,8 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 - 툴팁을 만들 수 없으면 `why=api`, 루틴 오류는 `A.ReportError` 뒤 `why=error` 로 그 묶음만 끝낸다. 게임 동작은 막지 않는다.
 - 새 전역은 `WowAskNpcScanTip`, `WowAskNpcScanTipTextLeft1` 뿐이다.
 
-### 43.4 서비스 (`tools/wowf_ask/wask/npc_names.py`, `NpcNameCollector`, 개발 스위치가 켜졌을 때만)
-- 서비스 시작 때 `npc_names.attach` 가 개발 스위치를 보고 켜져 있을 때만 수집기를 만든다. 수집기도 스위치가 꺼져 있으면 모든 프레임을 무시한다.
+### 43.4 서비스 (`tools/wowf_ask_dev/wask_dev/npc_names.py`, `NpcNameCollector`, 개발 실행기로 띄운 서비스에서만)
+- 개발 실행기의 시작 훅(`wask_dev.extension.attach`)이 서비스를 시작할 때 수집기를 만들어 서비스 확장으로 붙인다(53절). 수집기를 `enabled=False` 로 만들면 모든 프레임을 무시한다.
 - `nn=1` CP 에만 답한다(없으면 제목 수집 관리자 차례). 대상은 첫 `nn=1` CP 때 로컬 DB(읽기 전용)에서 고른다(`docs/14` 43.5).
 - 묶음 500개(레코드 약 4KB, 슬롯 상한 24KB). 4,866개면 10묶음, 묶음마다 CP 슬롯 1~2칸이라 슬롯 20칸 안쪽이다(27.5절의 남은 64칸 예약은 그대로).
 - 받은 `g<id>` 는 `client_wdb.merge_addon` 으로 사이드카 `data/db/collected/npc_names_ko.json` 에 넣는다(5초마다·묶음 끝·종료 때 저장).
@@ -1832,8 +1833,8 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 단 `skip` 이 0 보다 크면(건너뛰는 구버전 애드온) 이름이 없는 id 를 실패로 세지 않고 다음 HELLO 까지 다시 주지 않는다.
 - 학습 NAMES 의 `g<id>` 는 29자, 수집 NAMES 는 40자까지 받는다. id 는 1~99,999,999. 서비스 시작 때 이름 사전의 `g:<id>` 는 사이드카에 없는 id 만 옮긴다.
 그 밖의 이유(`off`, `limit`, `error` 등)나 프레임이 빠졌으면 실패로 세지 않고 큐 앞으로 되돌린다. HELLO(리로드)와 done 을 잃은 채 온 다음 CP 도 같다.
-- 상태 `data/ask/collect/npc_names_status.json`(건수와 실패 id 목록, 이름 없음), `GET /api/collect/status` 의 `npc_names`, `python -X utf8 -m wask.npc_names`.
-실패 id 를 다시 요청하려면 서비스를 끄고 `python -X utf8 -m wask.npc_names --reset-failed`.
+- 상태 `data/ask/collect/npc_names_status.json`(건수와 실패 id 목록, 이름 없음), `GET /api/collect/status` 의 `npc_names`, `python -X utf8 -m wask_dev.npc_names`(tools/wowf_ask_dev 폴더에서).
+실패 id 를 다시 요청하려면 서비스를 끄고 `python -X utf8 -m wask_dev.npc_names --reset-failed`.
 - DB 반영은 서비스가 하지 않는다. `python -X utf8 tools/wowf_db/build.py build --npc-names-apply` 또는 전체 build 가 한다(`docs/14` 43.6).
 반영 전 검증 보고(읽기 전용)는 `python -X utf8 tools/wowf_db/build.py npc-names-verify` 다(`docs/14` 43.6).
 
@@ -1844,7 +1845,7 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 - 학습 NAMES 의 형식과 pump 규칙은 그대로다. 구버전 서비스는 `nc` 필드를 이름 키 규칙(`^[siqgm]\d{1,8}$`)에서 버리고 `g<id>` 는 이름 사전에 넣는다.
 
 ### 43.6 시험과 인게임 확인
-- `python -X utf8 dev/WowAskDevTools/tests/run_dev_tests.py`(배포 애드온 시험 하네스로 두 애드온을 같은 mock 세계에 로드한다), `python -X utf8 dev/WowAsk/tests/run_tests.py --only dev_isolation`, `tools/wowf_ask/test_npc_names.py`, `tools/wowf_db/test_client_wdb.py`(`AddonSourceTest`, `test_npc_names_apply_never_reads_cache`). 항목은 `docs/14` 43.7.
+- `python -X utf8 dev/WowAskDevTools/tests/run_dev_tests.py`(배포 애드온 시험 하네스로 두 애드온을 같은 mock 세계에 로드한다), `python -X utf8 dev/WowAsk/tests/run_tests.py --only dev_isolation`, `tools/wowf_ask_dev/test_npc_names.py`, `tools/wowf_db/test_client_wdb.py`(`AddonSourceTest`, `test_npc_names_apply_never_reads_cache`). 항목은 `docs/14` 43.7.
 - `[미검증: 게임 내 확인 전]` 인게임 확인 목록(절차는 `docs/14` 43.8): (1) `probe` 로 캐시에 없는 NPC 의 이름이 2차 이후에라도 나오는지, (2) `start` → `yes` 로 시작되고 서비스 로그에 묶음 전송이 보이는지, (3) `/wask npc` 진행률, (4) 첫 묶음 동안 끊김·프레임 저하·연결 끊김, (5) 전투·질문 중 일시 정지와 재개, (6) `stop` 과 다시 켜서 재개, (7) `/reload` 뒤 자동 재개, (8) 끝난 뒤 `build --npc-names-apply` 의 채움 건수와 남은 NULL 수.
 
 ## 44. 개정 v13.19: 하네스와 실행기 경계 (2026-12-06, 프로토콜·슬롯 필드·답 캐시 키 변경 없음)
@@ -2033,11 +2034,11 @@ WowAskSlotData["005"] = {
 
 ## 49. 개정 v13.24: 시작 안내(서비스 미연결, 연결된 모델 없음) (2026-12-09, 프레임 변경 없음, 애드온과 대시보드. 응답의 `chk`·`checking` 은 47.2절)
 
-로그인 뒤 서비스와 모델 상태를 한 번 확인해 필요한 안내를 세션당 한 번만 띄운다. 새 신호를 만들지 않고 이미 있는 `SEL get`(47절)을 쓴다. 인게임 동작은 `[미검증: 게임 내 확인 전]`이다(오프라인 mock 시험만 통과).
+서비스와 모델 상태는 백그라운드에서 확인해 두고 메인 창이 열릴 때 알린다. 확인은 로그인 `A.ONBOARD.BG_DELAY`(20초) 뒤 한 번 백그라운드로 하고(`A.OnboardSchedule`, 알리지 않는다) 결과를 **연결 플래그** `A.onboard.link`(`not-check` → `off` → `on`)와 마지막 판정 `A.onboard.verdict`(`down`·`login`·`ok`·`okmodel`·`okchk`)에 적어 둔다. `off` 라도 서비스가 그 뒤 응답하면 `A.OnboardLink` 가 `on` 으로 바꿔, 확인한 적이 있는지와 다시 연결됐는지를 한 곳에서 알 수 있다. 안내는 두 경우뿐이다: (1) 애드온 시작 뒤 메인 창을 처음 수동으로 열 때(`A.OnboardFirstOpen`, `A.Toggle`과 설정 슬래시 `A.ToggleSettings`가 부른다. 세션당 한 번): 플래그가 `off` 면 새 확인 없이 바로 `연결 안 됨` 안내, `on` 이고 판정이 `login` 이면 로그인 안내, 그 밖의 `on` 이면 채팅 한 줄, `not-check` 이면 도는 백그라운드 확인이 끝나는 대로 알리고 확인 전이면 지금 확인을 시작해 알린다, (2) 설정 기본 탭의 `연결 확인` 버튼(누를 때마다 지금 확인하고 결과를 안내 창으로 알린다).
 
 ### 49.1 판정 (`Core/Onboard.lua`)
 
-- 확인 시각: HELLO 20초 뒤(`A.ONBOARD.PROBE_DELAY`). 제목 수집 확인(CP, HELLO 12초 뒤, 늦어도 17초에 끝)이 예약 슬롯을 읽는 시간과 겹치지 않게 그 뒤로 잡았다. `SEL get` 1개를 보내고(47.4절 규칙 그대로) 결과로 정한다.
+- 확인 시각: 백그라운드 확인은 로그인 20초 뒤(질문 중이면 10초 뒤 다시), 창을 일찍 열면 그때, 버튼은 누를 때다. `SEL get` 1개를 보내고(47.4절 규칙 그대로, 응답 없음 쉬는 시간은 따르지 않는다) 결과로 정한다.
 - 응답이 있고 `A.SelLinkedCount`(연결이 풀린 `unlinked`·어댑터 없는 `missing`·아직 확인하지 못한 `checking` 줄을 뺀 구독 수. 구독·모델 메뉴의 `연결된 구독이 없습니다` 배너와 같은 함수)가 0 이고 `A.SelCheckingCount`(응답의 `chk`)도 0 이면 **연결된 모델 없음**. 1 이상이면(고지 확인 전 `notice` 구독도 센다) 안내 없음.
 - 연결된 구독이 0 이어도 `chk` 가 1 이상이면(서비스가 상태를 아직 확인하지 못했다: 로그아웃이 아니라 알 수 없음) **안내하지 않는다.** `A.ONBOARD.CHECK_SEC`(20초) 간격으로 `SEL get` 을 다시 보내고(`CHECK_MAX` 4번, 미룸 횟수 `RETRY_MAX` 와 따로 센다), 그래도 확인 중이면 이번 세션은 조용히 보류한다(안내도 추가 `SEL` 도 없다). 재조회에서 구독이 확인되면 안내 없음, 모두 확정적으로 미연결이면 그때 안내한다. 띄우기 직전의 재확인도 `chk` 가 0 일 때만 통과한다. 구독·모델 메뉴는 이 상태에서 `연결된 구독이 없습니다` 대신 `연결 상태를 확인하는 중입니다`(힌트 `잠시 뒤 다시 열어 주세요`)를 보이고 활성 구독 줄의 사유 문구도 같다.
 - 응답이 없고(`noresp`: 보낸 칸과 다음 칸을 읽어도 없음) 이 세션에 서비스가 응답한 적이 없으면(`A.ServiceConn() ~= "connected"`) **서비스 미연결**. 서비스가 이미 응답했으면(예: CP 응답) SEL 을 모르는 구버전으로 보고 안내하지 않는다. `lost`·`bad` 는 근거가 없어 판정하지 않고 다시 본다.
@@ -2052,7 +2053,7 @@ WowAskSlotData["005"] = {
 ### 49.3 안내 창 (`UI/OnboardDialog.lua`, 이름 `WowAskOnboardDialog`)
 
 - 자체 프레임(블리자드 StaticPopup 을 쓰지 않는다): 폭 440, 층 `A.Z.onboard`(FULLSCREEN_DIALOG 40, 설정 창 위. 이 파일이 로드될 때 층 표에 스스로 등록), 보호 프레임이 없어 전투 중에도 뜨고 닫힌다. 제목, 본문, (미연결만) 주소 라벨·읽기 전용 복사용 입력칸(`K.lockEdit`)·안내 한 줄, `확인` 버튼. 입력칸에 포커스를 주지 않는다. 확인 또는 ESC(`UISpecialFrames`)로 닫힌다.
-- 미연결: 제목 `와스크 서비스 연결 안 됨`, 본문 `서비스와 연결되어 있지 않습니다. 서비스를 설치하거나 서비스를 실행하셔야 합니다.`, 주소 `A.INFO.installUrl`(= `landingUrl` + `#start`, 랜딩 페이지 `설치와 시작` 절. 주소가 바뀌면 `Core/Info.lua` 의 이 줄만 바꾼다), 안내 `입력칸을 눌러 Ctrl+C 로 복사한 뒤 브라우저에 붙여 넣으세요. 게임 안에서는 링크를 열 수 없습니다.`
+- 미연결: 제목 `와스크 서비스 연결 안 됨`, 본문 `서비스와 연결되어 있지 않습니다. 서비스를 설치하거나 서비스를 실행하셔야 합니다.` 에 이어 설치 안내 한 줄(`아직 설치 전이라면 아래 주소의 설치 안내를 따라 설치해 주세요.`)과 OS 에 맞는 실행 방법 한 줄(Windows: 바탕화면의 `와스크` 아이콘 더블클릭 또는 cmd·PowerShell 에서 `wask app`, macOS(`IsMacClient`): 바탕화면의 `와스크.command` 또는 터미널에서 `wask app`, dev 애드온: 설치 안내 줄 대신 dev 짝 안내, 실행은 `tools/wowf_ask` 에서 `python -X utf8 -m wask serve`), 주소 `A.INFO.installUrl`(= `landingUrl` + `#start`, 랜딩 페이지 `설치와 시작` 절. 주소가 바뀌면 `Core/Info.lua` 의 이 줄만 바꾼다), 안내 `입력칸을 눌러 Ctrl+C 로 복사한 뒤 브라우저에 붙여 넣으세요. 게임 안에서는 링크를 열 수 없습니다.`
 - 연결된 모델 없음: 제목 `연결된 모델이 없습니다`, 본문 네 줄(서비스는 연결되었지만 로그인된 모델이 없다. 1. 와스크 서비스 창(트레이 아이콘의 `모델 선택…` 또는 대시보드의 `모델 선택` 탭)을 연다. 2. 구독을 고르고 로그인한다. 3. 연결이 확인되면 게임에서 질문한다). 대시보드 주소는 포트가 동적(18000~)이라 넣지 않는다.
 - 영어는 `Locale/En_UI.lua`.
 
@@ -2060,8 +2061,119 @@ WowAskSlotData["005"] = {
 
 첫 실행 가드(36e 5.2)가 `모델 선택` 보기로 보낸 화면에 3단계 시작 안내 카드를 보이고, 닫기와 다시 열기를 둔다. 서비스·API 변경 없음.
 
+### 49.5a 연결 확인의 두 번 확인, 서비스의 늦은 합류, 연결 확인 버튼, 대시보드 연결 표시
+
+- **서비스가 게임보다 늦게 켜진 경우.** 서비스는 시작할 때 `General.log` 의 끝에서부터 읽으므로 그 전에 게임이 보낸 HELLO 를 받지 못해 현재 세션 id 가 비어 있다. 질문(Q)은 세션 id 와 무관하게 처리되지만 `SEL` 은 현재 세션의 것만 응답하므로, 서비스가 떠 있어도 시작 확인이 응답을 못 받는다. 서비스는 HELLO 를 한 번도 못 받은 상태에서 `SEL` 을 받으면 그 프레임의 세션에 합류한다(`AskService._join_late_session`, 슬롯은 리셋하지 않고 로그에 한 줄 남긴다). 이미 HELLO 를 받은 서비스가 다른 세션 id 의 `SEL` 을 받으면 옛 세션의 것이라 계속 버린다.
+- **미연결 안내는 두 번 확인한 뒤에만 뜬다.** 첫 확인에서 응답이 없으면(49.1의 `noresp`) 바로 안내하지 않고 질문 중이 아니면 HELLO 를 한 번 다시 보내(합류 기능이 없는 서비스도 세션을 잡는다) `A.ONBOARD.REHELLO_WAIT`(8초) 뒤 `SEL get` 을 한 번 더 보낸다. 이때도 응답이 없을 때만 안내한다(열기부터 대략 15초 뒤). 서비스가 응답한 적이 있으면(`A.ServiceConn() == "connected"`) 띄우지 않는다.
+- **dev 애드온은 dev 서비스와만 짝이다.** 정식 서비스(`WowAskService`, 프레임 `WFA`)와 dev 서비스(`WowAskService-dev`, 프레임 `WFD`)는 서로의 프레임을 읽지 않으므로 dev 애드온(`WowAsk-dev`)은 정식 서비스만 켜져 있으면 연결되지 않는다. dev 애드온의 미연결 안내와 설정의 연결 안 됨 문구는 이 사실을 한 줄 더 적는다(`A.VARIANT == "dev"`). 정식 애드온 문구는 그대로다.
+- **설정 기본 탭 `연결 확인` 버튼**(`A.ServiceCheckNow` → `A.ConnectionCheck{manual}`): 서비스 구역의 `설치 방법` 옆. 누르면 위 두 번 확인을 거쳐 결과를 상태 글과 안내 창으로 알린다: `연결됨`(모델 있음, 또는 구독 확인 중이면 그 줄), `연결된 모델이 없습니다`, `연결 안 됨`. 서비스가 이미 응답한 적이 있으면 무응답으로 연결 안 됨이라 하지 않는다(SEL 을 모르는 구버전). 첫 열기 확인이 도는 중에 누르면 그 확인을 버튼 확인으로 바꿔 결과를 안내 창으로 알리고(새 확인은 시작하지 않는다), 버튼 확인이 도는 중에 다시 눌러도 새로 시작하지 않는다. 메인 창을 여는 경로(`A.Toggle`, 설정 슬래시 `A.ToggleSettings`)는 모두 첫 열기 확인을 부른다.
+- **대시보드 연결 표시**: `/api/state` 에 `addon` 요약이 있다(`state` `linked`|`waiting`, `via` `hello`|`late_join`, 짝 애드온 이름과 버전, 세션 시작·마지막 신호 나이, 받은 프레임 수, 짝이 아닌 변형의 표지가 보이면 그 애드온 이름과 나이 `foreign`). 상단 배지는 최근 120초 안에 신호가 있으면 `게임 연결됨`, 신호는 없지만 세션을 알면 `게임 세션 있음 · 마지막 신호 N분 전`(경고 아님: 애드온은 이벤트가 있을 때만 신호를 보낸다), 세션 신호가 한 번도 없으면 `게임 신호 없음`(경고, 짝이 아닌 애드온의 신호만 보이면 그 사실과 짝 이름을 같이 알린다). `게임 연결과 슬롯` 블록 맨 위에 같은 내용이 행으로 보인다. `addon` 이 없는 옛 서비스는 기존 판정(최근 120초 신호)만 쓴다.
+- 시험: `run_tests.py --only onboard`(늦게 켜진 서비스, 연결 확인 버튼, dev 문구), `tools/wowf_ask/test_addon_select.py`(합류, 짝이 아닌 표지), `test_dashboard.py`(`addonLinkModel`).
+
 ### 49.5 새 TOC 파일과 시험
 
 - 새 TOC 파일 `Core/Onboard.lua`, `UI/OnboardDialog.lua` 는 `/reload` 만으로는 로드되지 않는다(클라이언트 완전 재시작). 없으면 안내만 빠진다(`Core/Main.lua` 가 함수 유무를 본다).
 - 시험: `run_tests.py --only onboard`(미연결 안내 문구·주소·읽기 전용·확인·한 번만·서비스 뒤늦은 연결, 영어, 모델 0개 세 경우, 모델 있음 세 경우, 구버전, 질문 중, 전투 중, 겹침, 끔). mock 은 기본으로 자동 확인을 끈다(`MockWoW(onboard=False)`: 기존 시나리오의 슬롯 번호 보존). `python -X utf8 -W ignore -m unittest tools.wowf_ask.test_dashboard`(`test_onboard_*`).
 - `[미검증: 게임 내 확인 전]`: (1) 서비스를 끈 채 로그인하면 약 25초 뒤 안내가 뜨는지, (2) 입력칸 클릭 뒤 Ctrl+C 복사가 되는지, (3) 서비스는 켜고 로그인한 모델이 없을 때 로그인 안내가 뜨는지, (4) 두 안내가 설정 창 위에 보이는지, (5) 영어 클라이언트의 문구 폭.
+
+## 50. 입력줄: 결과 넣기와 여러 줄 (`UI/InputLink.lua`, `UI/Window.lua`)
+
+### 50.1 Shift/Alt/Ctrl+클릭으로 입력줄에 넣기
+- 답변의 참조 칩과 본문 링크(`wfa:<k>:<id>`)를 Alt(맥은 Option)를 누르고 왼쪽 클릭하면 그 참조를 입력줄 커서 위치에 링크로 넣는다(`A.OnRefActivate` → `A.InsertRef`). 수정 키는 Alt 하나다: Shift+왼쪽은 좌표가 있는 퀘스트의 지도 바로가기이고 맥의 Ctrl+클릭은 오른쪽 클릭으로 바뀌어 쓰지 않는다. 수정 키 없는 왼쪽 클릭은 기본 동작(퀘스트 보기·지도)이고, 오른쪽 클릭은 좌표가 있는 퀘스트의 지도이며 Alt 와 함께여도 넣지 않는다. 투명 모드에서는 넣지 않는다. 메인 창이 닫혀 있으면(답변 팝업에서 누름) 연다.
+- 넣을 글(`A.RefLinkMake`): 이름이 없으면 넣지 않고 알린다. 퀘스트는 `A.QuestLinkMake`(난이도 색), 아이템·기술은 게임이 주는 링크(품질색·`GetSpellLink`)를 우선하고 없으면 `|c<참조색>|Hitem:<id>|h[이름]|h|r`·`|Hspell:<id>|h`, NPC·지도는 `|Hwfa:g:<id>|h`·`|Hwfa:m:<id>|h`. 이름에 `|` 가 있으면 이름 평문이다. 같은 이름의 다른 종류·id 는 링크의 id 로 구분된다.
+- 삽입(`A.InputInsert`, 퀘스트 고르기와 공통): 앞 글자가 공백이 아니면 앞 공백, 뒤가 공백이 아니면 뒤 공백, 평문 200자와 원문 `A.INPUT_RAW_MAX` 를 넘으면 넣지 않고 상태 줄에 알린다. 링크 안쪽 커서는 링크 뒤로 옮긴다. 넣은 뒤 입력줄에 포커스를 돌려주고 선택을 푼다.
+- 넣을 위치: 퀘스트 팝업이 열릴 때 읽은 위치(글이 그대로일 때) > 포커스가 있으면 지금 커서 > 마지막으로 적어 둔 커서(`OnCursorChanged`·`OnEditFocusLost`, 글이 그대로일 때) > 맨 끝.
+- 참조 툴팁 끝에 안내 줄 `Alt+클릭: 입력줄에 넣기 (맥: Option+클릭)` 이 붙는다(`A.ShowRefTooltip`).
+- 링크는 입력줄 정리(`A.InputRepair`)가 한 덩어리로 다룬다(일부만 지우면 통째로 지움). 서비스로 가는 글은 `A.CleanText` 의 이름 평문뿐이다.
+
+### 50.2 여러 줄 입력
+- 입력 칸은 여러 줄 EditBox 다. Enter 는 전송, Shift+Enter 는 줄바꿈이다. 줄바꿈이 글에 직접 들어오는 클라이언트와 `OnEnterPressed` 만 오는 클라이언트를 모두 견딘다(`A.InputEnter`, `A.InputNewline`): Shift 없이 한 글자 줄바꿈이 들어오면 되돌리고 전송, Shift+Enter 에서 줄바꿈이 안 들어오면 다음 프레임에 커서 위치에 넣는다. 같은 키 입력의 두 처리기는 0.3초 안에 한 번만 처리한다.
+- 줄 수(줄바꿈 + 자동 줄바꿈)를 숨긴 글자로 재서 `1..A.INPUT_MAX_LINES`(8) 줄이고, 늘어난 높이(`A.InputExtra`)만큼 대화 영역이 줄고 칩·미리보기·퀘스트 팝업이 올라간다. 대화 영역은 최소 120 을 남긴다. 줄바꿈이 상한을 넘으면 되돌리고 알린다.
+- 전송 글은 줄바꿈을 공백으로 바꾼 한 줄이다(`A.CleanText`). 서비스 규약은 바뀌지 않는다.
+- `[미검증: 게임 내 확인 전]`: (1) 칩을 눌러도 입력줄 커서 위치가 유지되는지, (2) Enter·Shift+Enter 가 위 두 방식 중 어느 쪽으로 오는지, (3) `|Hwfa:g:…|h` 같은 사용자 정의 링크가 입력줄에 표시되는지, (4) 템플릿 없는 입력 칸의 모양.
+- 새 TOC 파일 `UI/InputLink.lua` 는 `/reload` 만으로 로드되지 않는다. 시험: `run_tests.py --only input_link`, `--only input_multiline`.
+
+## 51. 입력줄 이름 추천 (`Core/NameSearch.lua`, `UI/Suggest.lua`, `Data/Names_*.lua`)
+
+입력줄에 단어를 치면 로컬 DB 의 이름에서 후보를 찾아 입력줄 위 팝업으로 보인다. 서비스·백엔드를 부르지 않는 애드온 단독 기능이다.
+
+### 51.1 DB 와 이름표
+- DB 는 하나다: 서비스가 쓰는 `data/db/local.sqlite`(없으면 저장소의 `datapack/local.sqlite.xz` 를 풀어 쓴다). 게임 안 Lua 는 SQLite 를 읽을 수 없어 같은 DB 에서 Lua 표 `Data/Names_<종류>.lua` 를 뽑아 애드온 폴더에 둔다. 이 표는 따로 유지하는 DB 가 아니라 빌드 산출물이다: git 이 추적하지 않고(`.gitignore` 의 `dev/WowAsk/Data/`), 손으로 고치지 않는다.
+- 만드는 곳은 `tools/gen_name_index.py` 한 곳(`ensure()`)이다. zip 빌드(`tools/build_addon_zip.py`), dev 배포(`tools/addon_deploy.py`), 애드온 시험(`run_tests.py`)이 필요할 때 부르고, 내용이 같으면 파일을 쓰지 않는다. `--check` 는 파일이 DB 와 같은지만 본다. 코드 빌드 번호(`Core/BuildInfo.lua`)는 이름표를 해시에 넣지 않는다.
+- 종류와 범위(코드 `A.NAME_KINDS`): `q` 퀘스트, `g` NPC, `s` 기술(능력과 효과 설명이 있는 주문), `a` 지역(지역과 던전). 아이템은 게임 안 적재 시간·메모리를 재 본 뒤에 넣는다. 한 줄은 `이름\t최소id` 이고 이름은 UTF-8 바이트순으로 정렬한다. 2자 미만, 숫자만, `|`·탭·줄바꿈이 든 이름은 뺀다.
+
+### 51.2 검색 (`A.NameSearch`)
+- 검색어는 커서 앞 마지막 단어 1~3개(긴 것부터)다. 한 글자·숫자만·커서 뒤가 공백이면 찾지 않고, 링크 안쪽 커서에서도 찾지 않는다(`A.NameQueries`).
+- 종류마다 접두 일치를 먼저, 모자라면 이름 가운데 일치를 짧은 이름 순으로 찾는다(`A.NameSearchKind`). 종류당 최대 `A.NAME_PER_KIND`(30), 전체 `A.NAME_MAX_ROWS`(30)개를 찾는다(종류당 후보는 `CAND_MAX` 300까지 모은 뒤 짧은 이름 순으로 자른다). 종류를 돌아가며 채운 뒤 종류 순서(q g s a)로 묶는다. 팝업은 `A.SUGGEST_VIEW`(10)줄씩 보이고 더 있으면 아래에 `n/N (↓ 더 보기)` 를 보이며 위/아래 키와 마우스 휠로 넘긴다. 같은 이름도 종류가 다르면 `[퀘스트] 이름`, `[NPC] 이름` 처럼 종류를 붙여 따로 보인다.
+
+### 51.3 팝업 (`UI/Suggest.lua`)
+- 입력이 `A.SUGGEST_DELAY`(0.12초) 멈추면 찾고, 입력줄에 포커스가 있을 때만 뜬다. 입력 글은 그대로 두고 팝업은 입력줄 위에 붙는다.
+- 고르기: 위/아래 키, 마우스 올리기. 바꾸기: Tab 또는 줄 클릭 → 친 단어(span)를 그 이름의 링크(50.1 과 같은 형식, 뒤에 공백)로 바꾼다(`A.InputReplace`, 200자·원문 한도를 넘으면 바꾸지 않고 알린다). ESC 는 추천만 닫고 한 번 더 누르면 평소 동작이다. 전송, 글이 빔, 포커스 잃음(팝업 위에도 마우스 없음), 고스트 모드 진입에서도 닫는다.
+- 한글 조합(IME) 중에는 조합 중인 글자가 글에는 있고 커서는 그 앞에 머문다. 추천은 조합 중인 글자까지 친 것으로 본다(`A.InputEffectivePos`: IME 표시 `IsInIMECompositionMode` 가 참이면 커서 + 1, 표시를 믿지 못하는 클라이언트를 위해 방금 1초 안에 글이 바뀌었고 커서가 글 끝에서 한 글자 모자라며 마지막 글자가 한글이면 같은 판정). 그래서 받침을 끝내거나 Enter 를 누르기 전에도 입력이 멈추면 찾는다. 진단: `/wfa 추천 진단` 을 켜 두면 검색마다 글·커서·IME 값을 채팅에 한 줄 보인다(다시 부르면 끔).
+- 끄기: `/wfa 추천 off`(`A.DB().suggest = false`).
+- `[미검증: 게임 내 확인 전]`: 로그인 시간 증가(기준 30ms 이하)와 메모리(5MB 이하), 한글 IME 조합 중 이벤트, 맥. 새 TOC 파일은 클라이언트 완전 재시작이 필요하다. 시험: `run_tests.py --only suggest`. wago 기원 이름의 애드온 zip 재배포 허락은 확인되지 않았다 `[미검증]`(36d).
+
+## 52. 개정 v13.25: 한국어 이름 워머를 서비스가 구동한다 (2026-12-11, 개발 전용 확장 계약, 슬롯 레코드 `kind="warm_names"`, NAMES 필드 추가, 새 프레임 없음)
+
+**이 절은 43절과 같은 개발 전용 계약이다.** 배포 애드온에는 코드·문구·확장 지점이 없고, 서비스는 개발 실행기(`python -X utf8 -m wask_dev serve`, 53절)로 띄웠을 때만 동작한다. 43절의 모든 격리 규칙(배포 애드온만 로드하면 `kind="warm_names"` 레코드는 27.7절대로 `why=kind` 로 거부된다, 개발 애드온을 로드했어도 CP 필드는 그대로다)이 그대로다.
+동기(사용자 지시 2026-12-11): `docs/39` 의 워머(`/waskdev warm …`)는 게임 안에서 사람이 명령을 입력해야 했다. 이 절은 `wask` 의 기존 입출력(CP → 슬롯 레코드, NAMES·QS 로그 프레임)으로 서비스가 id 묶음을 내려주고 결과를 받게 해, 게임 안 입력 없이 채움과 디버깅을 진행한다.
+
+### 52.1 켜는 조건 (게임 안 입력 없음, 세 가지가 모두 필요하다)
+1. 서비스가 개발 실행기로 떠 있다.
+2. 개발자가 서비스 쪽에 요청을 두었다: `data/ask/collect/warm_request.json`(52.5절) 또는 `python -X utf8 -m wask_dev.warm_names --request items,spells,quests`(tools/wowf_ask_dev 폴더에서).
+3. 게임에 개발 애드온(`dev/WowAskDevTools`)이 로드되어 있고 저장 값 `WowAskDevToolsDB.warmAuto` 가 `false` 가 아니다(기본 켜짐). 끄기: `/waskdev warm auto off`, 켜기 `on`, 상태 `auto`.
+- CP 는 바뀌지 않는다(새 필드 없음, `dev_off`·`dev_isolation` 시험이 계속 통과해야 한다). 워머 레코드는 보통 CP(`nn` 없음)에 대한 응답으로 온다. 제목 수집이 꺼져 있으면 CP 자체가 없으므로 워머도 없다.
+- 요청은 다음 CP 에서 시작한다: 게임 시작 12초 뒤, 600초, 1800초(27.1절). 서비스를 게임보다 먼저 두고 요청을 만들어 두면 접속 12초 뒤에 시작한다. 새 CP 를 만들려고 idle 폴링을 하지 않는다(슬롯은 1회용, 풀 256).
+- 개발 애드온이 없는 세션이 첫 묶음을 `QS done why=kind` 로 거부하면 서비스는 그 세션(sid)에 더 보내지 않는다.
+
+### 52.2 CP 응답 순서와 슬롯 레코드
+- 한 CP 에는 응답자가 하나다. 순서: ① NPC 수집기(43절, `nn=1`) ② 워머(이 절, 대기열이 있고 질문 중이 아닐 때) ③ 제목 수집 관리자(27절). 이 순서는 개발 확장(`wask_dev.extension.DevExtension`)이 정한다(53절). 워머가 대기열이 없으면 None 을 돌려 다음 차례가 답한다. 질문 중이면 워머는 답하지 않는다(idle 도 쓰지 않는다).
+- 레코드: `{ status = "collect", qid = <cpid>, cid = <8자 16진>, kind = "warm_names", wk = "items"|"spells"|"quests", ids = { … }, more = 0|1, left = <남은 수>, rate = 1..4(선택), t = <epoch> }`.
+`ids` 는 정수 1..99999999, 1~500개. 한 묶음은 한 종류다(`wk`).
+- 애드온 검증: `warmAuto=false` 면 `QS done why=off`, 한국어 클라이언트가 아니면 `why=locale`, 형식이 틀리면 `why=bad`(요청 없음), 이미 도는 중이면 `why=busy`, 그 종류의 요청·읽기 API 가 없으면 `why=api`. `kind` 를 모르면(배포 애드온) `why=kind`.
+- 묶음이 끝나고 `more=1` 이면 3초 뒤 애드온이 CP 를 한 번 더 보낸다(43절과 같다). 묶음은 서비스가 `wk` 별로 이어서 준다(items → spells → quests).
+- 대기열을 모두 보냈고 끝난 묶음의 결과도 다 받으면 이후 CP 에는 응답하지 않는다(None).
+
+### 52.3 애드온 → 서비스 (기존 NAMES, QS 재사용, 모두 `nc=<cid>` 로 묶음에 묶인다)
+- `NAMES`(13.4절) 수집 프레임: 첫 필드 `nc=<cid>`, 그 뒤:
+  - 이름: `i<id>=<이름>`(items), `s<id>=<이름>`(spells), `q<id>=<이름>`(quests). 키 글자는 묶음의 `wk` 와 같아야 하고 다르면 서비스가 버린다. 이름은 이스케이프(3절)만 하고 자르지 않는다. 한 프레임에 이름은 8개까지이고 이스케이프 뒤 3500바이트를 넘지 않게 나눈다.
+  - 결과 코드: `o2=<id,id,…>`(서버가 데이터를 주지 않음, 최종), `o3=<id,id,…>`(응답 없음, 다시 시도 가능), `o4=<id,id,…>`(응답은 왔으나 이름으로 쓸 수 없음: 한글 없음·내부 이름 등, 최종). 한 필드 id 40개까지. 이름이 온 id 는 코드 1 로 보며 `o*` 에 넣지 않는다.
+- 이름 규칙(애드온·서비스 공통): `tools/wowf_db/client_cache.py check_name` 과 같다(한글 음절 필요, 마크업·제어 문자·자리표시 거부, 아이템·주문 80자, 퀘스트 100자). 40자 제한(43절)은 쓰지 않는다. 학습 NAMES 경로(`names_ko.json`)에는 절대 넣지 않는다.
+- `QS`(27.2절): `start`(`ids`=묶음 id 수, `api`=애드온이 확인한 기능 목록: `req`(요청 함수), `ev`(결과 이벤트 등록), `rd`(읽기 함수)를 `req,ev,rd` 식 쉼표 목록으로, 없는 것은 빼고 보낸다), `pause`/`resume`(43절과 같음), `done`(`why`=`done`/`off`/`locale`/`bad`/`busy`/`kind`/`limit`/`pause_limit`/`nosend`/`error`/`api`, `ok`=이름을 보낸 수, `none`=코드 2 수, `rej`=코드 4 수, `to`=코드 3 수, `fr`=보낸 NAMES 프레임 수, `rs`=거부된 원문 표본 최대 3개를 `<id>:<이유>:<원문 40자 이하>` 로 `~` 로 이어 붙인 것(디버깅용)).
+- 서비스는 `done` 의 `ok+none+rej+to` 가 받은 이름·코드 수와 맞는지, `fr` 가 맞는지 확인하고, 모자라면 못 받은 id 를 코드 3 처럼 다시 줄 수 있는 상태로 둔다.
+- 요청·이벤트·읽기 규칙, 틱당 상한, 중지 규칙(질문·전투·로딩·월드 진입 8초), 활동 한도는 `dev/WowAskDevTools/Warm.lua` 의 기존 엔진이 그대로 쓴다(`docs/39` 10.2). 서비스가 `rate` 를 주면 그 값을(1~4) 쓴다.
+
+### 52.4 서비스 (`tools/wowf_ask_dev/wask_dev/warm_names.py`, `WarmCollector`)
+- 대상: 로컬 DB(`data/db/local.sqlite`, 읽기 전용)에서 한글 이름이 빈 `items`·`spells`·`quests` id. 영어 이름이 실제 이름처럼 보이는 행을 앞에, 내부·시험용처럼 보이는 행, 영어 이름이 없는 행 순으로 둔다(`tools/gen_warm_ids.py rank` 와 같은 규칙, 모듈 하나가 원천이고 다른 쪽이 가져다 쓴다).
+- 상태 `data/ask/collect/warm_state.json`: 종류별 `done`(id → 코드 1/2/4)와 `attempts`(id → 코드 3 횟수, 3회가 되면 `give_up`으로 다시 주지 않음). 요청의 `reset` 이 지운다.
+- 사이드카 `data/db/collected/warm_names_ko.json`: `{"_meta":{"source":"addon-api"},"items":{"<id>":{"name":…,"seen":"YYYY-MM-DD"}},"spells":{…},"quests":{…}}`. 서비스만 쓴다(원자적, 5초마다·묶음 끝·종료 때 저장). `build --cache-names`·`--cache-names-apply` 는 이 파일을 읽어(쓰지 않음) 캐시 사이드카와 합쳐 반영한다(`docs/39` 10절). 같은 칸에 캐시와 애드온 값이 모두 있으면 캐시 우선이다.
+- 상태 `data/ask/collect/warm_status.json`(1초 이상 간격, 원자적): `state`(`idle`/`queued`/`running`/`done`/`error`), 종류별 `total`·`sent`·`named`·`none`·`rejected`·`timeout`·`left`, `batches`, `last_batch`(시각·종류·건수), `api`(마지막 `QS start` 의 `api`), `rejected_samples`(최근 10개: `done` 의 `rs` 를 모은 것), `session_supported`, `last_error`. `GET /api/collect/status` 의 `warm` 에도 같은 값(표본 제외). 로그에는 건수만 남기고 이름은 남기지 않는다(표본은 상태 파일에만, 이름이 아니라 거부된 원문이다).
+- 요청 파일 `data/ask/collect/warm_request.json`(서비스가 2초마다 감시, 처리하면 `warm_request.done.json` 으로 바꿈, 형식 오류는 `.bad.json`): `{"action":"start"|"stop"|"reset","kinds":["items","spells","quests"],"rate":1..4}`. `start` 는 대기열을 만들고(`kinds` 생략 시 세 종류 모두), `stop` 은 대기열을 비우고 진행 중 묶음은 끝나길 기다리며, `reset` 은 상태를 지운 뒤 `start` 한다. 명령줄 `python -X utf8 -m wask_dev.warm_names --request items,spells,quests [--rate N] | --stop | --reset | --status`(tools/wowf_ask_dev 폴더에서, 환경 변수 없이 요청 파일만 쓴다).
+- 서비스 재시작·게임 리로드(HELLO)면 진행 중이던 묶음은 끊기고, 결과를 못 받은 id 는 코드 3 처럼 대기열 앞으로 돌아간다.
+
+### 52.5 시험과 인게임 확인
+- 서비스: `tools/wowf_ask_dev/test_warm_names.py`(CP 응답 순서, 묶음 분할·`more`·`left`, NAMES·결과 코드·`done` 검증, 상태·사이드카·요청 파일, 수집기를 끄거나 확장을 붙이지 않으면 아무것도 하지 않음, 질문 중 응답 없음, `why=kind` 세션 제외, 코드 3 재시도 3회), `tools/wowf_ask_dev/test_launcher.py`(실행기 배선).
+- 애드온: `dev/WowAskDevTools/tests/run_dev_tests.py` 에 서비스 구동 시나리오, 그리고 `run_tests.py --only dev_isolation`·`dev_off` 가 그대로 통과.
+- `[미검증: 게임 내 확인 전]`: 서비스 레코드로 묶음이 시작되는지, 요청·이벤트·읽기 함수와 이벤트 이름(`QS start` 의 `api` 로 확인), 끊김.
+
+
+## 53. 서비스 확장 지점과 개발 실행기 (2026-12-11, 프레임·슬롯 필드·레코드 변경 없음, 서비스 내부 구조)
+
+제품 패키지 `wask`(`tools/wowf_ask/wask/`)는 개발 전용 수집기(43절 NPC 이름 수집, 52절 한국어 이름 워머)를 모른다. 개발 수집기는 이웃 패키지 `wask_dev`(`tools/wowf_ask_dev/wask_dev/`)에 있고, 의존은 `wask_dev` → `wask` 한 방향이다.
+`wask_dev` 는 wheel·sdist 에 들어가지 않는다(`docs/36c`). 두 패키지는 `wask.extensions` 의 확장 지점으로만 만난다.
+
+### 53.1 확장 지점 (`wask/extensions.py`, `AskService.add_extension`, `wask.service.EXTENSIONS`)
+- 확장은 아래를 **선택적으로** 가진 객체다. `ext.frame_handlers`: `{프레임 종류: handler(fr) -> bool}`(종류는 `service.KINDS` 의 것, PUMP 제외). `ext.status() -> dict`. `ext.tick()`. `ext.close()`.
+- 프레임 처리기는 서비스의 해당 종류 처리기보다 먼저, 붙인 순서대로 불린다. `True` 를 돌려주면 그 프레임을 먹은 것이라 뒤 확장과 서비스의 처리기는 건너뛴다. `HELLO` 는 먹을 수 없다(세션 시작은 늘 서비스가 처리하고 모든 확장이 받는다).
+처리기가 예외를 내면 `stats["errors"]` 로 세고 로그에 적고 먹은 것으로 본다(`HELLO` 는 먹지 않은 것으로 본다). 처리기는 부를 때마다 다시 찾는다.
+- `status()` 의 dict 는 `AskService.collect_status()`(`GET /api/collect/status`)에 합쳐진다. `tick()` 은 서비스 실행 루프가, `close()` 는 서비스가 끝날 때 한 번 부른다. 이 셋의 예외는 서비스를 멈추지 않고(`tick`·`status` 는 한 번만 알린다) 로그에 적는다.
+- `wask.service.EXTENSIONS` 는 시작 훅 목록이다(기본 빈 목록). 서비스를 띄우는 실행기가 서비스를 시작하기 전에 `hook(svc, paths, channel, db_path)` 를 넣으면, `_serve` 가 서비스 객체·경로·수집 채널(`CollectManager` 의 채널)·로컬 DB 경로를 준비한 뒤(제목 수집 안내 줄 다음) 차례로 부르고, 훅은 `svc.add_extension(ext)` 로 확장을 붙인다.
+수집 채널이 없는 배치(`--no-collect`, 설치 환경 배치)에서는 `channel` 이 `None` 이다. 훅의 예외는 서비스 시작 실패로 이어진다.
+- 확장이 하나도 없으면 서비스의 동작은 확장 지점이 없던 때와 같다(`python -m wask serve`).
+
+### 53.2 개발 확장과 개발 실행기 (`wask_dev`)
+- `wask_dev.extension.DevExtension` 이 두 수집기를 갖고 프레임 순서를 정한다: CP 는 NPC 이름 수집기(`nn=1`) → 워머 → (서비스의) 제목 수집 관리자, QS·NAMES 는 워머 → NPC 이름 수집기 → (서비스의) 기본 처리(NPC 수집기가 모든 `nc` 프레임을 먹으므로 워머를 먼저 묻는다), HELLO 는 둘 다. `status()` 는 `npc_names` 와 `warm` 을 준다.
+`wask_dev.extension.attach(svc, paths, channel, db_path)` 가 단일 배선이다(수집기 둘을 만들어 `svc.add_extension`, 이름 사전의 `g:<id>` 를 사이드카로 한 번 옮긴다. 채널이 없으면 아무것도 하지 않는다). 시작 훅 `start_hook` 과 시험이 같은 함수를 부른다.
+- 실행기: `python -X utf8 -m wask_dev serve [서비스 옵션 …]`(`tools/wowf_ask_dev` 폴더에서). `start_hook` 을 `wask.service.EXTENSIONS` 에 넣고 `python -m wask serve` 와 같은 진입(`wask.cli.cmd_serve`)을 같은 인자로 부른다. **실행기가 개발 스위치다**: 환경 변수는 없고, 이 실행기로 뜬 서비스만 개발 수집기를 갖는다.
+- 시작 로그에 `[ask] 개발 모드: NPC 이름 수집 …`, `[ask] 개발 모드: 한국어 이름 워머 …` 줄이 나온다. 개발 서비스도 같은 변형·단일 실행 락·포트 규칙을 따르므로 같은 변형·같은 쓰기 위치의 `wask serve` 가 떠 있으면 종료 코드 3 으로 끝난다(먼저 그 서비스를 끈다, `docs/36c` 14.6). 포트는 `--dashboard-port auto|N` 이다.
+- 시험: `tools/wowf_ask/test_extensions.py`(확장 지점: 처리기 순서·먹음·HELLO·예외, 상태 합침, tick·close, 시작 훅 인자, 확장 없는 서비스), `tools/wowf_ask_dev/test_launcher.py`(실행기 인자 전달, 개발 서비스에만 수집기, `wask` 가 개발 패키지를 읽지 않음), `tools/wowf_ask/test_wask_package.py` 의 `DevSeparationTest`(제품 소스에 개발 어휘 없음), `tools/wowf_ask/test_wheel.py`(wheel 에 개발 패키지 없음).

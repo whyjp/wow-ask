@@ -246,17 +246,38 @@ A.SettingsBasicSections[#A.SettingsBasicSections + 1] = { id = "lang", build = b
 local SVC_BTN_W, SVC_EDIT_MAX = 96, 200
 local SVC_STATUS = {
   connected = { "ok", N("연결됨. 마지막 응답: %s.") },
-  down = { "warn", N("연결 안 됨. 서비스가 응답하지 않았습니다. 서비스를 켜고 질문을 한 번 해 보세요.") },
-  checking = { "dim", N("확인 중. 서비스를 켜 두고 질문을 한 번 하면 표시됩니다.") },
+  down = { "warn", N("연결 안 됨. 서비스가 응답하지 않았습니다. 서비스를 켜고 '연결 확인' 버튼을 눌러 보세요.") },
+  checking = { "dim", N("확인 중. '연결 확인' 버튼을 누르거나, 서비스를 켜 두고 질문을 한 번 하면 표시됩니다.") },
 }
+-- dev 애드온은 dev 서비스와만 짝이다(Core/Onboard.lua 의 DEV_PAIR 와 같은 사실). 연결 안 됨일 때 한 줄 더한다.
+local SVC_DEV_DOWN = N("이 애드온은 dev 변형이라 dev 서비스와만 짝입니다. 정식 서비스만 켜져 있으면 연결되지 않습니다.")
+local SVC_PROBING = N("연결을 확인하는 중입니다…")
+local SVC_NOPROBE = N("지금은 확인할 수 없습니다(질문 중이거나 잠시 뒤 다시). 잠시 뒤 다시 눌러 주세요.")
 
 function A.ServiceStatusText()
+  if U.svcProbe == "probing" then return L(SVC_PROBING), "dim" end
+  if U.svcProbe == "busy" then return L(SVC_NOPROBE), "warn" end
   local st, info = "checking", nil
   if type(A.ServiceConn) == "function" then st, info = A.ServiceConn() end
   local e = SVC_STATUS[st] or SVC_STATUS.checking
   local msg = L(e[2])
   if st == "connected" then msg = string.format(msg, K.ago(info and info.at)) end
+  if st == "down" and A.VARIANT == "dev" then msg = msg .. "\n" .. L(SVC_DEV_DOWN) end
   return msg, e[1]
+end
+
+-- '연결 확인' 버튼: 서비스에 SEL get 을 보내(읽기 전용) 결과를 상태 글과 안내 창(Core/Onboard.lua A.ConnectionCheck)으로 알린다.
+-- 응답이 없으면 HELLO 를 한 번 다시 보내고 마지막으로 확인한 뒤 `연결 안 됨` 안내를 띄운다. 서비스가 이미 응답한 적이 있으면 무응답으로 연결 안 됨이라 하지 않는다.
+function A.ServiceCheckNow()
+  if type(A.ConnectionCheck) ~= "function" then return false end
+  U.svcProbe = "probing"
+  local ok, why = A.ConnectionCheck({ manual = true, done = function(kind)
+    U.svcProbe = (kind == "busy") and "busy" or nil
+    A.RefreshServiceStatus()
+  end })
+  if not ok and why ~= "running" then U.svcProbe = nil end   -- 이미 도는 확인이 있으면 그 결과를 기다린다
+  A.RefreshServiceStatus()
+  return ok
 end
 
 -- 상태 글만 다시 쓴다(주소 입력칸은 건드리지 않는다: 다시 쓰면 선택이 풀린다). 서비스 응답 상태가 바뀔 때 Query.lua 가 부른다.
@@ -284,7 +305,7 @@ local function buildService(body, y)
   call(U.svcStatus, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -(y + 24))
   call(U.svcStatus, "SetWidth", PW - 24)
   call(U.svcStatus, "SetWordWrap", true)
-  local by = y + 56
+  local by = y + 56 + (A.VARIANT == "dev" and 26 or 0)   -- dev 는 연결 안 됨 문구가 한 줄 더 길다(정식 짝 서비스 안내)
   U.svcBtn = makeButton(body, A.GName("InstallGuide"), L("설치 방법"), SVC_BTN_W, 24)
   call(U.svcBtn, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -by)
   call(U.svcBtn, "SetScript", "OnClick", function() A.ShowInstallUrl() end)
@@ -297,7 +318,19 @@ local function buildService(body, y)
     end
   end)
   call(U.svcBtn, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
-  local ex = 12 + SVC_BTN_W + 10
+  U.svcCheck = makeButton(body, A.GName("ServiceCheck"), L("연결 확인"), SVC_BTN_W, 24)
+  call(U.svcCheck, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12 + SVC_BTN_W + 6, -by)
+  call(U.svcCheck, "SetScript", "OnClick", function() A.ServiceCheckNow() end)
+  call(U.svcCheck, "SetScript", "OnEnter", function(self)
+    local g = A.G("GameTooltip")
+    if g then
+      call(g, "SetOwner", self, "ANCHOR_TOP")
+      call(g, "SetText", L("서비스에 확인 신호를 한 번 보내 응답이 오는지 봅니다. 게임 상태는 바뀌지 않습니다."))
+      call(g, "Show")
+    end
+  end)
+  call(U.svcCheck, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
+  local ex = 12 + SVC_BTN_W + 6 + SVC_BTN_W + 10
   U.svcHint = makeText(body, FONT_SMALL, "dim")
   call(U.svcHint, "SetPoint", "TOPLEFT", body, "TOPLEFT", ex, -(by + 6))
   call(U.svcHint, "SetWidth", PW - ex - 12)
@@ -690,6 +723,7 @@ function A.ToggleSettings(tab)
   if not winShown then
     -- 창이 숨겨져 있었으면 창만 열고 설정도 연다(설정이 열린 채 창이 닫혔어도 토글로 닫지 않는다)
     call(f, "Show")
+    if type(A.OnboardFirstOpen) == "function" then A.OnboardFirstOpen() end   -- 설정으로 창이 처음 열려도 수동으로 처음 여는 것이다(Toggle 과 같다)
   else
     local ok, sh = call(p, "IsShown")
     if ok and sh then

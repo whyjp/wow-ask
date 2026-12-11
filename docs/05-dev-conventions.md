@@ -1,7 +1,7 @@
 # 05. 개발용 애드온 규약
 
 ## 위치/배포
-- 소스: 이 repo `dev/<AddonName>/`(`dev/WowAsk`, 개발 전용 `dev/WowAskDevTools`). 게임 폴더로는 `tools/addon_deploy.py` 가 링크(Windows 는 정션, 관리자 불필요) 또는 복사로 `AddOns\<AddonName>` 에 놓는다(`docs/36c` 14절).
+- 소스: 이 repo `dev/<AddonName>/`(`dev/WowAsk`, 개발 전용 `dev/WowAskDevTools`). 개발 전용 애드온의 서버 쪽 수집기는 배포 서비스 패키지 `wask` 가 아니라 `tools/wowf_ask_dev/`(`wask_dev`)에 두고, 개발 실행기 `python -X utf8 -m wask_dev serve`(`tools/wowf_ask_dev` 폴더에서)로 서비스를 띄운다(`docs/11` 53절). 게임 폴더로는 `tools/addon_deploy.py` 가 링크(Windows 는 정션, 관리자 불필요) 또는 복사로 `AddOns\<AddonName>` 에 놓는다(`docs/36c` 14절).
 - 폴더명 = TOC 파일명 (`<AddonName>/<AddonName>.toc`). CurseForge 매칭 패턴과 게임 모두 충족한다 (`02`).
 - 접두 `GodJohnson*` 사용 금지 (CurseForge 업데이트가 덮어쓸 수 있음).
 
@@ -16,7 +16,7 @@
 ```
 - `Interface` 는 현재 클라이언트 값 **16001** (갓존슨은 `16001,120105` 쉼표 다중 지정). 빌드가 바뀌면 다시 확인한다.
 - 한글 TOC/Lua 는 **UTF-8(BOM 없음 권장)**. 갓존슨 TOC도 UTF-8로 정상 읽힘(`utf-8-sig`).
-- LoadOnDemand 데이터 애드온 분리 패턴: 대용량 데이터는 `## LoadOnDemand: 1` + `## Dependencies: 본체`. 와스크 애드온은 데이터 애드온을 두지 않는다. 정적 데이터는 서비스 로컬 DB 에 있고 서비스가 슬롯 refs 에 채운다(계약 19.4). 데이터 애드온을 만들 일이 생기면 갓존슨 사례(`docs/03` 2-2절)에서 아래를 따른다.
+- LoadOnDemand 데이터 애드온 분리 패턴: 대용량 데이터는 `## LoadOnDemand: 1` + `## Dependencies: 본체`. 와스크 애드온은 데이터 애드온을 두지 않는다(입력줄 이름 추천용 이름표 `Data/Names_*.lua` 만 본체 폴더에 두며, 서비스와 같은 로컬 DB 에서 빌드 때 뽑는 산출물이다, 계약 51절). 정적 데이터는 서비스 로컬 DB 에 있고 서비스가 슬롯 refs 에 채운다(계약 19.4). 데이터 애드온을 만들 일이 생기면 갓존슨 사례(`docs/03` 2-2절)에서 아래를 따른다.
 
   | 따를 것 | 따르지 않을 것 |
   |---|---|

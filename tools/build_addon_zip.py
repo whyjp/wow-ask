@@ -17,12 +17,16 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gen_name_index as GNI  # noqa: E402
+
 ADDON = REPO / "dev" / "WowAsk"
 NAME = "WowAsk"
 LICENSE = REPO / "LICENSE"
@@ -82,8 +86,25 @@ def _is_link(p: Path) -> bool:
     return p.is_symlink() or bool(getattr(st, "st_file_attributes", 0) & 0x400)   # 0x400: Windows 재분석 지점(junction)
 
 
+def is_generated(rel: str) -> bool:
+    """빌드 산출물(git 이 추적하지 않는다): 입력줄 이름표 `Data/Names_<종류>.lua`(tools/gen_name_index.py)."""
+    return bool(re.fullmatch(r"Data/Names_[qgsa]\.lua", rel))
+
+
+def ensure_generated(addon: Path = ADDON) -> None:
+    """이름표를 로컬 DB(없으면 데이터 팩)에서 만든다. 원본 폴더가 아닌 사본(시험)이면 원본 폴더의 이름표를 복사한다."""
+    if Path(addon).resolve() == ADDON.resolve():
+        GNI.ensure(ADDON / "Data")
+        return
+    GNI.ensure(ADDON / "Data")
+    dst = Path(addon) / "Data"
+    dst.mkdir(parents=True, exist_ok=True)
+    for f in (ADDON / "Data").glob("Names_*.lua"):
+        shutil.copyfile(f, dst / f.name)
+
+
 def included(addon: Path = ADDON, tracked: set[str] | None = None) -> list[tuple[str, Path]]:
-    """(zip 안 경로, 원본) 목록. 경로순. 제외 규칙 밖의 파일은 추적 파일이고 허용 확장자이며 링크가 아니어야 한다."""
+    """(zip 안 경로, 원본) 목록. 경로순. 제외 규칙 밖의 파일은 추적 파일(또는 빌드 산출물 이름표)이고 허용 확장자이며 링크가 아니어야 한다."""
     tracked = tracked_files(addon) if tracked is None else tracked
     out, bad = [], []
     for dp, dns, fns in os.walk(addon, followlinks=False):
@@ -104,7 +125,7 @@ def included(addon: Path = ADDON, tracked: set[str] | None = None) -> list[tuple
                 bad.append(f"링크: {rel}")
             elif p.suffix.lower() not in ALLOWED_SUFFIXES:
                 bad.append(f"허용하지 않는 형식: {rel}")
-            elif rel not in tracked:
+            elif rel not in tracked and not is_generated(rel):
                 bad.append(f"추적하지 않는 파일: {rel}")
             else:
                 out.append((f"{NAME}/{rel}", p))
@@ -117,6 +138,7 @@ def included(addon: Path = ADDON, tracked: set[str] | None = None) -> list[tuple
 def build(out_dir: Path, addon: Path = ADDON, tracked: set[str] | None = None) -> Path:
     m = meta(addon)
     toc = (addon / f"{NAME}.toc").read_text(encoding="utf-8")
+    ensure_generated(addon)
     entries = included(addon, tracked)
     names = {n for n, _ in entries}
     missing = [f for f in toc_files(toc) if f"{NAME}/{f}" not in names]

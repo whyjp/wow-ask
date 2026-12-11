@@ -161,6 +161,7 @@ local function noteNoResponse()
   S.svcFail = A.Epoch()
   statusRefresh()
 end
+A.NoteNoResponse = noteNoResponse   -- 설정 기본 탭의 '연결 확인' 버튼이 응답 없음을 기록한다(UI/Settings.lua)
 
 -- 반환: "connected" | "down" | "checking", 연결됨일 때 { at }(마지막 응답 시각)
 function A.ServiceConn()

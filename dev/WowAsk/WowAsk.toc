@@ -52,6 +52,13 @@ UI\Ghost.lua
 UI\Popup.lua
 UI\Threads.lua
 UI\QuestPicker.lua
+UI\InputLink.lua
 UI\SelectMenu.lua
 UI\OnboardDialog.lua
+Data\Names_q.lua
+Data\Names_g.lua
+Data\Names_s.lua
+Data\Names_a.lua
+Core\NameSearch.lua
+UI\Suggest.lua
 Core\Main.lua

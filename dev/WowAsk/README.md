@@ -133,6 +133,18 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - `UI/QuestPicker.lua` 가 로드되지 않아도 창은 만들어지고 `퀘스트` 버튼과 팝업만 빠진다(`Window.lua` 의 `qpCall`).
 - 시험: `python -X utf8 dev/WowAsk/tests/run_tests.py --only quest_picker`, `--only quest_tag`(난이도 구간, 링크 문자열, 평문 변환, 정리 함수, 200자, 전송 글). 게임 안 동작(입력줄 포커스, 커서 위치 단위, ESC, 입력줄의 링크 그리기, 클라이언트의 링크 백스페이스)은 `[미검증: 게임 내 확인 전]`, 확인 항목은 계약 40.4절과 40.5절.
 
+## 입력줄: 결과 넣기와 여러 줄 (계약 50절) — 새 파일 `UI/InputLink.lua`
+- **Alt+왼쪽 클릭**(맥은 Option+클릭, 칩·본문 링크): 참조(아이템, 퀘스트, 지역, NPC, 기술)를 입력줄 **커서 위치**에 링크로 넣는다(`A.OnRefActivate` → `A.InsertRef`). 다른 수정 키와 겹치지 않게 Alt 하나만 쓴다: Shift+클릭은 퀘스트 지도 바로가기이고, 맥의 Ctrl+클릭은 오른쪽 클릭으로 바뀐다. 그냥 왼쪽 클릭은 기본 동작(퀘스트 보기, 지도), 오른쪽 클릭은 지도(좌표가 있는 퀘스트)이며 Alt 가 같이 눌려도 넣지 않는다 `[미검증: 맥]`.
+- **링크 형식**: `|c<색>|H…|h[이름]|h|r` 한 덩어리. 아이템은 `GetItemInfo` 링크(품질색)·기술은 `GetSpellLink`, 못 얻으면 `Theme.SEMANTIC.ref` 색의 `|Hitem:id|h`, `|Hspell:id|h`, NPC·지도는 `|Hwfa:g|m:id|h`, 퀘스트는 난이도 색 `|Hquest:id:lv|h`. 퀘스트 고르기와 같은 삽입(`A.InputInsert`)을 쓰므로 앞뒤 공백, 글자 수(이름 평문 200자), 지울 때 통째로 사라짐(`A.InputRepair`)이 같다. 전송 글은 이름 평문이다(id 는 서비스로 가지 않는다).
+- **커서 위치**: 퀘스트 팝업이 열릴 때 읽어 둔 위치 > 포커스가 있으면 지금 커서 > 마지막으로 적어 둔 위치(`OnCursorChanged`, `OnEditFocusLost`, 글이 그대로일 때) > 맨 끝. 칩을 눌러 포커스가 풀려도 마지막 위치에 넣는다 `[미검증: 클라이언트]`.
+- **여러 줄**: 입력 칸은 여러 줄 EditBox(`SetMultiLine`, 템플릿 대신 와스크 테두리)다. **Enter = 전송, Shift+Enter = 줄바꿈**. 숨긴 글자로 줄 수(줄바꿈 + 자동 줄바꿈)를 재서 줄 수만큼 높이가 자라고(최대 `A.INPUT_MAX_LINES` 8줄, 대화 영역은 최소 120 남긴다) 대화 영역·칩·미리보기·퀘스트 팝업이 그만큼 올라간다. 전송 글은 줄바꿈을 공백으로 바꾼 한 줄이다.
+  클라이언트가 Enter 를 글에 줄바꿈으로 넣는 경우(Shift 없이 한 글자 줄바꿈이 들어옴)는 되돌리고 전송하고, `OnEnterPressed` 만 오는 경우는 Shift+Enter 에서 다음 프레임에 줄바꿈을 직접 넣는다 `[미검증: 어느 쪽인지]`.
+- 새 TOC 파일 `UI/InputLink.lua` 는 `/reload` 만으로는 로드되지 않는다(클라이언트 완전 재시작). 시험: `run_tests.py --only input_link`, `--only input_multiline`.
+
+## 입력줄 이름 추천 (계약 51절) — 새 파일 `Core/NameSearch.lua`, `UI/Suggest.lua`
+- 입력줄에 두 글자 이상 치면 입력이 멈춘 뒤 입력줄 위에 `[퀘스트] 이름`, `[NPC] 이름`, `[기술] 이름`, `[지역] 이름` 후보(최대 10줄)가 뜬다. 위/아래로 고르고 **Tab 이나 클릭**으로 친 단어를 링크로 바꾼다. ESC 는 추천만 닫는다. 끄기: `/wfa 추천 off`.
+- 이름표 `Data/Names_*.lua` 는 서비스와 같은 로컬 DB 에서 뽑는 빌드 산출물이다(git 미추적). 만들기: `python -X utf8 tools/gen_name_index.py`(zip 빌드·dev 배포·시험이 알아서 부른다). 새 TOC 파일이므로 클라이언트를 완전히 다시 켠다.
+
 ## v13.16 설정 > 정보 탭, 기본 탭의 서비스 연결 (계약 41~42절) — `Core/Info.lua`, `UI/InfoTab.lua`
 - 설정 창 탭은 7개다(기본, 페르소나, 연동, 알림, 기억, 라이선스, 정보). 정보 탭 열기: 탭 버튼, `/wask 설정 정보`(별칭 `info`). `/wask 설정 설치` 는 알 수 없는 탭 안내가 된다.
 - **정보 탭**: 이름, 버전(`A.VERSION`), 개발자 이메일, GitHub 저장소, CurseForge. 값은 `Core/Info.lua` 의 `A.INFO` 한곳이다. 이메일과 주소는 읽기 전용 복사용 입력칸(눌러서 Ctrl+C, `UI/Kit.lua` 의 `K.lockEdit`/`K.setLocked`)이고, 주소가 http 로 시작하지 않으면 글자만 보인다(저장소는 `준비 중`, CurseForge 는 `아직 없음`). 저장소 주소는 `https://github.com/whyjp/wow-ask` 이고 CurseForge 주소는 `https://www.curseforge.com/wow/addons/wowask` 이다(`curseUrl`. 설치 안내 원천 `tools/site/install_steps.json` 의 addon 단계 `link.url` 과 같은 값이며 시험이 확인한다).
@@ -622,8 +634,10 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 - 시험: `--only badge`(정의·해소 규칙 전부, 99+, 설정, 복원, 마우스 통과, 영어, 폴백), `--only badge_dual`(정식+dev 각자 세기, 층·SPAN).
 
 ## 시작 안내 (계약 49절) — 새 파일 `Core/Onboard.lua`, `UI/OnboardDialog.lua`
-- 로그인 20초 뒤 `SEL get` 1개로 서비스 상태를 확인한다(HELLO 20초 뒤, 제목 수집 확인 CP 뒤). 응답이 없고 서비스가 응답한 적도 없으면 **서비스 미연결** 안내, 응답이 있고 연결된 구독(`A.SelLinkedCount`)이 0 이고 서비스가 아직 상태를 확인하지 못한 구독(`A.SelCheckingCount`, 응답의 `chk`)도 0 이면 **연결된 모델 없음** 로그인 안내를 한 번만 띄운다. 확인 중(`chk`≥1)이면 안내하지 않고 20초 간격으로 최대 4번 다시 묻고(`CHECK_SEC`·`CHECK_MAX`, 미룸 횟수와 별개), 그래도 확인 중이면 조용히 보류한다. 구독·모델 메뉴는 확인 중이면 `연결 상태를 확인하는 중입니다` 를 보인다.
-- 안내 창(`WowAskOnboardDialog`, 층 `A.Z.onboard` = FULLSCREEN_DIALOG 40)은 하나뿐이다. 미연결은 사용자가 정한 문구, 복사용 읽기 전용 입력칸의 설치 안내 주소(`A.INFO.installUrl` = 랜딩 + `#start`), `확인` 버튼. 연결된 모델 없음은 서비스 창에서 구독을 고르고 로그인하는 3단계 문구(주소 없음).
+- 확인은 로그인 20초 뒤 백그라운드로 한 번 해 두고(알리지 않는다) 결과를 연결 플래그 `A.onboard.link`(`not-check` → `off` → `on`)에 적는다. 안내는 시작 뒤 메인 창을 처음 수동으로 열 때(`A.OnboardFirstOpen`, 슬래시·런처·설정 슬래시 어느 쪽이든 세션당 한 번)와 설정 기본 탭 `연결 확인` 버튼에서만 한다. 처음 열 때 플래그가 `off` 면 바로 `연결 안 됨` 안내, `on` 이고 모델이 없으면 로그인 안내, `on` 이면 채팅 한 줄이다. `off` 라도 서비스가 나중에 응답하면 `on` 으로 바뀐다. 판정은 `SEL get` 1개로 한다: 응답이 없고 서비스가 응답한 적도 없으면 **서비스 미연결**, 응답이 있고 연결된 구독(`A.SelLinkedCount`)이 0 이고 확인 중인 구독(`A.SelCheckingCount`)도 0 이면 **연결된 모델 없음**.
+- 안내 창(`WowAskOnboardDialog`, 층 `A.Z.onboard` = FULLSCREEN_DIALOG 40)은 하나뿐이다. 미연결은 사용자가 정한 문구 + 설치 안내 줄 + OS 별 실행 방법 줄(바탕화면 `와스크` 아이콘 또는 `wask app`), 복사용 읽기 전용 입력칸의 설치 안내 주소(`A.INFO.installUrl` = 랜딩 + `#start`), `확인` 버튼. 연결된 모델 없음은 서비스 창에서 구독을 고르고 로그인하는 3단계 문구(주소 없음).
 - 세션당 종류별 1회(띄운 때 표시, `/reload` 는 새 세션), 질문 중·전투 중·다른 안내 열림이면 10초 뒤 다시 본다(최대 6번). 서비스가 나중에 연결돼도 닫거나 다시 띄우지 않는다. 다시 보지 않기 없음.
+- 미연결은 두 번 확인한 뒤에만 안내한다: 첫 확인에서 응답이 없으면 HELLO 를 한 번 다시 보내고 8초 뒤 한 번 더 확인한다(서비스가 게임보다 늦게 켜져 HELLO 를 놓쳤을 수 있다, 계약 49.5a). dev 애드온(`WowAsk-dev`) 안내에는 dev 서비스와 짝이라는 줄이 더 붙는다.
+- 설정 기본 탭의 `연결 확인` 버튼(`A.ServiceCheckNow`)이 `SEL get` 을 한 번 보내 연결됨·연결 안 됨을 바로 보여 준다.
 - 새 TOC 파일이라 /reload 만으로는 로드되지 않는다(클라이언트 재시작). 없으면 안내만 빠진다.
 - 시험: `--only onboard`. mock 은 기본으로 이 자동 확인을 끈다(`MockWoW(onboard=False)`, 기존 시나리오의 슬롯 번호 보존).

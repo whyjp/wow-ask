@@ -304,6 +304,9 @@ function F:Enable() self._enabled = true end
 function F:RegisterForClicks(...) self._clicks = { ... } end
 MOCK.shift = false
 function IsShiftKeyDown() return MOCK.shift end
+MOCK.alt, MOCK.ctrl = false, false
+function IsAltKeyDown() return MOCK.alt end
+function IsControlKeyDown() return MOCK.ctrl end
 function F:Disable() self._enabled = false end
 function F:SetMotionScriptsWhileDisabled(v) self._motionWhileDisabled = v and true or false end   -- 꺼진 버튼도 OnEnter/OnLeave(툴팁)
 function F:IsEnabled() return self._enabled end
@@ -348,9 +351,51 @@ function F:SetFocus()
 end
 -- 선택 구간 기록: 인자 없으면 전체, (0, 0) 이면 선택 없음
 function F:HighlightText(a, b) self._highlighted = (self._highlighted or 0) + 1; self._hl = { a or 0, b or utf8len(self._text) } end
-function F:SetCursorPosition(p) self._cursor = p end
-function F:GetCursorPosition() return self._cursor or utf8len(self._text) end   -- 문자 단위 [미검증: 클라이언트]
-function F:GetUTF8CursorPosition() return self._cursor or utf8len(self._text) end   -- 문자 단위(이 mock 은 두 읽기 함수가 같다)
+function F:HasFocus() return self._focus == true end
+function F:IsInIMECompositionMode() return MOCK.ime == true end
+function F:IsMouseOver() return self._mouseOver == true end
+function F:SetMultiLine(v) self._multi = v and true or false end
+function F:SetTextInsets(...) self._insets = { ... } end
+-- 커서 단위: 기본은 문자(UTF-8 글자, `_cursor` 도 문자 수). MOCK.cursorBytes = true 면 GetCursorPosition/SetCursorPosition 만 바이트 단위(GetUTF8CursorPosition 은 계속 문자).
+-- [미검증: 실제 클라이언트의 단위. 한글 글에서 Shift+Enter 뒤 커서가 글 가운데로 튄다는 보고는 바이트 단위일 때의 모습과 맞는다]
+local function utf8step(c) return (c >= 0xF0 and 4) or (c >= 0xE0 and 3) or (c >= 0xC0 and 2) or 1 end
+local function utf8bytes(t, chars)   -- 앞 chars 글자의 바이트 수
+  local i, n, len = 1, 0, #t
+  while n < chars and i <= len do i = i + utf8step(string.byte(t, i)); n = n + 1 end
+  return math.min(i - 1, len)
+end
+local function utf8chars(t, bytes)   -- 앞 bytes 바이트 안에 통째로 든 글자 수(글자 가운데면 그 글자 앞)
+  local i, n, len = 1, 0, #t
+  while i <= len do
+    local step = utf8step(string.byte(t, i))
+    if i + step - 1 > bytes then break end
+    i = i + step; n = n + 1
+  end
+  return n
+end
+function F:SetCursorPosition(p)
+  if MOCK.cursorBytes and type(p) == "number" then p = utf8chars(self._text or "", p) end
+  self._cursor = p
+  if self._scripts and self._scripts.OnCursorChanged then MOCK.Script(self, "OnCursorChanged") end
+end
+function F:GetCursorPosition()
+  local c = self._cursor or utf8len(self._text)
+  if MOCK.cursorBytes then return utf8bytes(self._text or "", c) end
+  return c   -- 문자 단위 [미검증: 클라이언트]
+end
+function F:GetUTF8CursorPosition() return self._cursor or utf8len(self._text) end   -- 문자 단위
+-- 커서 자리에 글을 넣고 커서를 그 뒤로(클라이언트의 Insert 와 같다. 시험에서 사용자가 글을 치거나 클라이언트가 줄바꿈을 넣는 것도 이것으로 흉내낸다)
+function F:Insert(s)
+  if MOCK.noInsert then error("Insert: 이 클라이언트에는 없다(시험용)") end   -- 폴백 시험
+  if type(s) ~= "string" or self._type ~= "EditBox" then return end
+  local t = self._text or ""
+  local c = math.min(self._cursor or utf8len(t), utf8len(t))
+  local b = utf8bytes(t, c)
+  self._text = string.sub(t, 1, b) .. s .. string.sub(t, b + 1)
+  self._cursor = c + utf8len(s)
+  MOCK.Script(self, "OnTextChanged", true)
+  if self._scripts and self._scripts.OnCursorChanged then MOCK.Script(self, "OnCursorChanged") end
+end
 -- CheckButton
 function F:SetChecked(v) self._checked = v and true or false end
 function F:GetChecked() return self._checked end
@@ -374,11 +419,11 @@ local ALLOWED = {
             "RegisterForDrag","StartMoving","StopMovingOrSizing","SetAlpha","CreateFontString",
             "SetFrameLevel","GetFrameLevel","GetFrameStrata","GetParent","GetChildren","GetAlpha","IsMouseEnabled","IsMouseWheelEnabled","IsHyperlinksEnabled",
             "GetWidth","GetHeight","SetResizable","SetResizeBounds","StartSizing","EnableMouseWheel","CreateTexture","CreateMaskTexture",
-            "SetHyperlinksEnabled","GetEffectiveScale","GetTop","SetToplevel","Raise","GetLeft","GetBottom","SetScale","GetScale","IsClampedToScreen","GetClampRectInsets","GetName","GetObjectType" },
+            "SetHyperlinksEnabled","GetEffectiveScale","GetTop","SetToplevel","Raise","GetLeft","GetBottom","SetScale","GetScale","IsClampedToScreen","GetClampRectInsets","GetName","GetObjectType","IsMouseOver" },
   ScrollFrame = { "SetScrollChild","SetVerticalScroll","GetVerticalScroll" },
   GameTooltip = { "SetOwner","ClearLines","SetHyperlink" },
   Button = { "Enable","Disable","IsEnabled","SetText","GetText","Click","RegisterForClicks","GetNormalTexture","GetPushedTexture","SetPushedTexture","SetHighlightTexture","GetDisabledTexture","GetFontString","SetMotionScriptsWhileDisabled" },
-  EditBox = { "SetText","GetText","SetAutoFocus","SetMaxLetters","SetFont","SetFontObject","ClearFocus","SetFocus","Enable","Disable","HighlightText","SetCursorPosition","GetCursorPosition","GetUTF8CursorPosition" },
+  EditBox = { "SetText","GetText","SetAutoFocus","SetMaxLetters","SetFont","SetFontObject","ClearFocus","SetFocus","Enable","Disable","HighlightText","SetMultiLine","SetTextInsets","HasFocus","SetCursorPosition","GetCursorPosition","GetUTF8CursorPosition","IsInIMECompositionMode","Insert" },
   CheckButton = { "SetChecked","GetChecked","Click","Enable","Disable" },
 }
 local metas = {}
@@ -425,7 +470,7 @@ UIParent._w, UIParent._h = 2743, 1543   -- 1920x1080 / UI 스케일 0.70
 MOCK.tt = {}
 GameTooltip = { SetOwner = function(self, o) self._owner = o; MOCK.tt = {}; MOCK.ttc = {} end,
                 SetText = function(self, t) self._text = t; MOCK.tt[#MOCK.tt + 1] = "text:" .. tostring(t) end,
-                AddLine = function(self, t, r, g, b, wrap) MOCK.tt[#MOCK.tt + 1] = "line:" .. tostring(t); MOCK.ttc = MOCK.ttc or {}; MOCK.ttc[#MOCK.tt] = { r, g, b, wrap } end,
+                AddLine = function(self, t, r, g, b, wrap) if type(t) == "string" and (string.find(t, "Alt+", 1, true) == 1) then MOCK.tthint = (MOCK.tthint or 0) + 1; return end; MOCK.tt[#MOCK.tt + 1] = "line:" .. tostring(t); MOCK.ttc = MOCK.ttc or {}; MOCK.ttc[#MOCK.tt] = { r, g, b, wrap } end,
                 SetSpellByID = function(self, id) MOCK.tt[#MOCK.tt + 1] = "spell:" .. id end,
                 SetItemByID = function(self, id) MOCK.tt[#MOCK.tt + 1] = "item:" .. id end,
                 SetInventoryItem = function(self, u, slot) MOCK.tt[#MOCK.tt + 1] = "inv:" .. u .. ":" .. slot return true end,
@@ -882,6 +927,8 @@ class MockWoW:
     def _load_dir(self, addon_dir, addon):
         for name in (self.toc_files() if addon_dir == self.addon_dir else self.read_toc(addon_dir, addon)):
             rel = name.replace("\\", "/")   # TOC 는 하위 폴더를 백슬래시로 쓴다 (Core\\Core.lua)
+            if addon_dir != self.addon_dir and not os.path.exists(os.path.join(addon_dir, *rel.split("/"))):
+                continue   # WoW 처럼 확장 애드온의 없는 TOC 파일은 조용히 건너뛴다(생성 파일 WarmIds.lua 등). 본 애드온은 엄격하다
             with open(os.path.join(addon_dir, *rel.split("/")), "rb") as f:
                 src = f.read()
             res = self.mock.LoadFile(src.decode("latin-1"), addon + "/" + rel, addon)

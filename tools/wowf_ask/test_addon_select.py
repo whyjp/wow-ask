@@ -156,6 +156,37 @@ class WireTest(unittest.TestCase):
         self.env.svc.poll_once()
         self.assertEqual(ts_.read_slot(self.env.tmp / "slots", 9), before)
 
+    def test_late_started_service_joins_the_session_and_answers(self):
+        """서비스가 게임 세션 시작(HELLO) 뒤에 켜지면 HELLO 를 못 받는다. 그래도 SEL 에는 응답해야 애드온 시작 확인이 미연결로 오판하지 않는다."""
+        self.env.svc.addon_select = self.h
+        self.assertEqual(self.env.svc.addon_link_state()["state"], "waiting")
+        self.sel(sq=f"{SID}-s1", slot=5, op="get")        # HELLO 없이 바로 SEL
+        self.env.svc.poll_once()
+        data = ts_.read_slot(self.env.tmp / "slots", 5)
+        self.assertIn('status = "sel"', data)
+        self.assertIn(f'qid = "{SID}-s1"', data)
+        link = self.env.svc.addon_link_state()
+        self.assertEqual((link["state"], link["via"]), ("linked", "late_join"))
+        # 합류한 뒤에도 다른 sid 의 SEL 은 옛 세션의 것이라 버린다
+        before = ts_.read_slot(self.env.tmp / "slots", 9)
+        self.env.frame("SEL", sid="Other999", sq="Other999-s1", slot=9, op="get")
+        self.env.svc.poll_once()
+        self.assertEqual(ts_.read_slot(self.env.tmp / "slots", 9), before)
+        # 이후 HELLO 가 오면 정상 세션이 된다
+        self.env.frame("HELLO", sid="NewSess01", ver="0.1.1")
+        self.env.svc.poll_once()
+        link = self.env.svc.addon_link_state()
+        self.assertEqual((link["state"], link["via"], link["version"]), ("linked", "hello", "0.1.1"))
+
+    def test_addon_link_state_reports_foreign_variant_marker(self):
+        """정식 서비스에 dev 애드온 프레임만 오면(짝이 아님) 대시보드가 그 사실을 보여 줄 수 있어야 한다."""
+        self.assertIsNone(self.env.svc.addon_link_state()["foreign"])
+        self.env.svc.handle_line("12/10 19:47:37.417  [N][Lua] WFD|1|AbCdEfGh|1|HELLO|build=1")
+        link = self.env.svc.addon_link_state()
+        self.assertEqual(link["state"], "waiting")
+        self.assertEqual(list(link["foreign"]), ["WowAsk-dev"])
+        self.assertEqual(link["pair"], "WowAsk")
+
     def test_sel_does_not_disturb_questions_or_counters(self):
         self.env.svc.addon_select = self.h
         self.env.frame("HELLO", sid=SID)

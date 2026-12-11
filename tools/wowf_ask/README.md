@@ -15,7 +15,7 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 - 데이터 사용: `profiles`, `collect`, `localdb`
 - 하네스 조립: `entities`, `claude_runner`(파사드), `harness_run`, `watchdog`, `prefetch`, `executors/`(실행기 어댑터, `wask.executors`)
 - 서비스와 대시보드: `service`, `dashboard_server`, `memory`, `retention`, `wowdb`, `progress`, `rpc_bridge`
-- 명령줄 도구: `slots`, `report`, `iconstore`, `npc_names`(`python -X utf8 -m wask.<이름>`), 명령 진입 `cli`(`wask`, `python -m wask`), 데이터 팩 해제 `datapack`, 게임 AddOns 연결 `addon_link`
+- 명령줄 도구: `slots`, `report`, `iconstore`(`python -X utf8 -m wask.<이름>`), 명령 진입 `cli`(`wask`, `python -m wask`), 데이터 팩 해제 `datapack`, 게임 AddOns 연결 `addon_link`, 서비스 확장 지점 `extensions`(프레임 처리기·상태·시작 훅. 개발 전용 수집기가 이웃 패키지 `tools/wowf_ask_dev/` 에서 붙는 자리, `docs/11` 53절)
 - 게임 API 카탈로그: `api_catalog`(+ `api_deny_ident.json`)
 - 앱 셸(`waskw`, `wask app`, docs/36c 10절): `app`(흐름과 폴백), `app_window`(pywebview 창, 지연 import), `app_lock`(창 뮤텍스), `webview2`, `window_state`, `file_log`. `cli` 가 `app` 명령 안에서만 불러오고 `wask serve` 경로는 import 하지 않는다
 - 트레이(`wask app` 의 기본 동작, docs/36c 11절): `tray`(pystray·Pillow 를 지연 import 하는 유일한 모듈), `tray_app`(메뉴 동작, 종료 순서, 첫 실행 안내. 필요한 함수는 `cli` 가 주입), `service_control`(서비스가 읽는 제어 파일 `control.json`), `proc_identity`(프로세스의 생성 시각·실행 파일 경로. `종료` 가 pid 재사용으로 남의 프로세스를 건드리지 않게 한다)

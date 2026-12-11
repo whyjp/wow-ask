@@ -271,7 +271,7 @@ def mcp_command(name: str, *args) -> dict:
 
 
 def wowf_db_dir() -> Path:
-    """`tools/wowf_db/` 의 파일을 경로로 읽는 곳(localdb 의 quest_alts, 개발 전용 npc_names 의 client_wdb). wheel 에는 `quest_alts.py`
+    """`tools/wowf_db/` 의 파일을 경로로 읽는 곳(localdb 의 quest_alts, 개발 도구 패키지가 읽는 client_wdb). wheel 에는 `quest_alts.py`
     하나만 `wask/resources/wowf_db/` 로 실린다(36c 3.3.7). 그 폴더가 있으면 그것, 없으면(개발 체크아웃) 저장소의 `tools/wowf_db/`."""
     packaged = RESOURCES_DIR / "wowf_db"
     return packaged if packaged.is_dir() else CODE_DIR.parent / "wowf_db"

@@ -54,7 +54,6 @@
   // ------------------------------------------------------------------ 개발 모드(UI 스위치)와 하단 줄
   // 브라우저별 스위치(localStorage `wask.devmode`, 기본 꺼짐). 켜짐일 때만 모델 단계·추론 깊이를 고르는 컨트롤이 보인다(모델 선택 화면, playground).
   // 꺼짐이면 경로 선택·로그인은 그대로이고 지금 적용되는 모델·깊이가 읽기 전용 문구로만 보인다. 서비스 API 는 바뀌지 않는다: 이 스위치는 화면 한정이며 보안 경계가 아니다.
-  // 서비스 쪽 NPC 이름 수집용 환경 변수 스위치(wask/npc_names.py 의 dev_mode)와 별개다.
   // @pure-start devmode  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM 을 쓰지 않는다. localStorage 는 lsGet/lsSet 만 거친다)
   const DEV_KEY = 'wask.devmode';              // '1' 이면 켜짐, 그 밖은 꺼짐
   const CONTACT_EMAIL = 'whyj.park@gmail.com';  // 하단 줄의 문의 메일(한 곳)
@@ -70,6 +69,48 @@
     };
   }
   // @pure-end devmode
+  // 게임 애드온 연결 표시(상단 배지와 '슬롯과 세션' 블록이 같은 모델을 쓴다). 서비스가 주는 `/api/state` 의 addon(연결 상태)과 game(최근 120초 신호)만 읽는다.
+  // 애드온은 이벤트가 있을 때만 신호를 보내므로 신호가 한동안 없다는 것만으로 끊김이라 하지 않는다: 세션(HELLO 또는 합류)을 알고 있으면 '세션 있음' 으로 보인다.
+  // @pure-start addonlink  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM 을 쓰지 않는다)
+  function linkAgo(sec) {
+    if (typeof sec !== 'number' || !isFinite(sec) || sec < 0) return '-';
+    if (sec < 60) return `${Math.floor(sec)}초 전`;
+    if (sec < 3600) return `${Math.floor(sec / 60)}분 전`;
+    return `${Math.floor(sec / 3600)}시간 전`;
+  }
+  function addonLinkModel(state) {
+    const a = state && state.addon && typeof state.addon === 'object' ? state.addon : null;
+    const live = !!(state && state.game && state.game.connected);
+    if (!a) {   // addon 요약이 없는 옛 서비스: 최근 신호만으로 판정한다
+      return { cls: live ? 'on' : 'warn', label: live ? '게임 연결됨' : '게임 응답 없음', rows: [], hint: live ? '최근 120초 안에 게임에서 신호(프레임)를 받았습니다' : '최근 120초 동안 게임에서 온 신호(프레임)가 없습니다' };
+    }
+    const pair = typeof a.pair === 'string' && a.pair !== '' ? a.pair : 'WowAsk';
+    const kind = /-dev$/.test(pair) ? 'dev' : '정식';   // 서비스가 알려 주는 짝 애드온 이름(WowAsk-dev 면 dev 변형)
+    const foreign = a.foreign && typeof a.foreign === 'object' ? Object.keys(a.foreign) : [];
+    const wrong = foreign.length ? `${foreign.join(', ')} 애드온의 신호가 보입니다. 이 서비스는 ${kind} 변형이라 짝은 ${pair} 입니다(짝이 아닌 애드온은 이 서비스와 연결되지 않습니다).` : '';
+    const rows = [];
+    let cls; let label; let hint;
+    if (a.state === 'linked') {
+      cls = live ? 'on' : '';
+      label = live ? '게임 연결됨' : `게임 세션 있음 · 마지막 신호 ${linkAgo(a.last_frame_age_s)}`;
+      hint = live ? '최근 120초 안에 게임에서 신호(프레임)를 받았습니다' : '게임이 신호를 보내는 것은 이벤트가 있을 때뿐입니다. 세션은 알고 있고, 최근 120초 동안 새 신호가 없었습니다';
+      rows.push(['애드온 연결', live ? '연결됨' : '세션 있음(최근 신호 없음)']);
+    } else {
+      cls = 'warn';
+      label = '게임 신호 없음';
+      hint = '이 서비스가 시작한 뒤로 게임(애드온)에서 온 세션 신호가 없습니다. 게임에서 캐릭터로 로그인하면 연결됩니다.' + (wrong ? ` ${wrong}` : '');
+      rows.push(['애드온 연결', '아직 신호 없음']);
+    }
+    rows.push(['짝 애드온', `${pair}${a.version ? ` ${a.version}` : ''}`]);
+    if (a.state === 'linked') {
+      const how = a.via === 'late_join' ? '서비스가 게임보다 늦게 켜져 중간에 합류' : '게임이 시작 신호(HELLO)를 보냄';
+      rows.push(['세션 시작', `${linkAgo(a.since_s)} (${how})`]);
+    }
+    if (typeof a.last_frame_age_s === 'number') rows.push(['마지막 신호', linkAgo(a.last_frame_age_s)]);
+    if (wrong) rows.push(['주의', wrong]);
+    return { cls, label, rows, hint };
+  }
+  // @pure-end addonlink
   // 서비스 변형 표시: dev 변형(`/api/state` 의 variant 가 'dev', 서비스 WowAskService-dev)에서만 이름 옆에 (dev) 가 붙는다. 정식은 아무것도 붙지 않는다.
   // 변형은 서비스가 주는 값 그대로 쓴다(이 화면이 정하지 않는다). 상태를 받기 전에는 정식 모양이다.
   // @pure-start brand  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM 을 쓰지 않는다)
@@ -1158,16 +1199,13 @@
   // ------------------------------------------------------------------ 상단 바
   function renderTopbar() {
     const st = S.state;
-    const conn = $('conn');
-    const wait = !S.connected && S.connecting;
-    conn.textContent = S.connected ? '와스크 서비스 연결됨 ●' : wait ? '연결 중' : '와스크 서비스 연결 끊김 ○';
-    conn.className = `badge ${S.connected ? 'badge-on' : 'badge-off'}`;
-    conn.title = S.connected ? '서비스와 실시간 연결 중' : wait ? '서비스에 연결하는 중입니다' : '서비스와 연결이 끊겼습니다. 자동으로 다시 연결합니다';
+    // 대시보드는 서비스가 내보내는 화면이라 이 화면이 보인다는 것이 서비스와 대시보드의 연결이다. 상단 배지는 애드온(게임)과 서비스의 연결 하나만 보인다.
     const game = $('game');
     if (st && st.game) {
-      game.textContent = st.game.connected ? '게임 연결됨' : '게임 응답 없음';
-      game.className = `badge ${st.game.connected ? 'badge-on' : 'badge-warn'}`;
-      game.title = st.game.connected ? '최근 120초 안에 게임에서 신호(프레임)를 받았습니다' : '최근 120초 동안 게임에서 온 신호(프레임)가 없습니다';
+      const lm = addonLinkModel(st);
+      game.textContent = lm.label;
+      game.className = `badge${lm.cls ? ` badge-${lm.cls}` : ''}`;
+      game.title = lm.hint;
     }
     if (st && st.queue) {
       $('running').textContent = `진행 중 ${st.queue.running || 0}건 / 대기 ${st.queue.pending || 0}건`;
@@ -2567,6 +2605,7 @@
     let left = num(sess.slots_left);
     if (left === null && total !== null && num(sess.slots_used) !== null) left = Math.max(0, total - sess.slots_used);
     const slotItems = [];
+    for (const row of addonLinkModel(st).rows) slotItems.push(row);   // 맨 위: 게임 애드온 연결 상태
     if (total !== null) slotItems.push(['슬롯 전체', `${total}칸`]);
     if (left !== null) slotItems.push(['남은 슬롯', `${left}칸`]);
     if (sess.sid6) slotItems.push(['세션', str(sess.sid6)]);
@@ -2577,7 +2616,7 @@
     if (num(cache.entries) !== null) slotItems.push(['저장된 답 개수', `${cache.entries}개`]);
     if (num(st.uptime_s) !== null) slotItems.push(['서비스 가동 시간', fmtDur(st.uptime_s)]);
 
-    const block = h('div', { class: 'block' }, h('h3', { class: 'block-title', title: '게임으로 답을 보낼 때 쓰는 슬롯의 사용 현황과 현재 세션 정보입니다' }, '슬롯과 세션'));
+    const block = h('div', { class: 'block' }, h('h3', { class: 'block-title', title: '게임 애드온과의 연결 상태, 게임으로 답을 보낼 때 쓰는 슬롯의 사용 현황과 현재 세션 정보입니다' }, '게임 연결과 슬롯'));
     if (total !== null && left !== null && total > 0) {
       const used = Math.min(1, Math.max(0, (total - left) / total));
       const W = 300;

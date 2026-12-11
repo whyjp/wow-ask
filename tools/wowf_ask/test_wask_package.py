@@ -88,7 +88,7 @@ def _imports(path: Path) -> list:
 
 # 명령줄 진입이 있는 패키지 모듈. 안내의 시작 명령은 `wask serve`(서비스), `wask install`(설치 환경의 슬롯), 개발 체크아웃에서는
 # `python -X utf8 -m wask.<이름>`(tools/wowf_ask 폴더에서)이다. tools/wowf_ask 바로 아래에 같은 이름의 시작 파일을 두지 않는다(36c 3.3.7).
-MODULE_ENTRIES = ("service", "slots", "report", "iconstore", "npc_names")
+MODULE_ENTRIES = ("service", "slots", "report", "iconstore")
 
 
 ENTRY_MODULES = ("wask.cli", "wask.__main__")
@@ -231,6 +231,66 @@ class EntryCommandTest(unittest.TestCase):
                                capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(r.returncode, 0, (name, r.stderr[-800:]))
             self.assertIn("usage:", r.stdout, name)
+
+
+# 개발 도구 패키지(`wask_dev`, tools/wowf_ask_dev/)의 이름과 어휘. 제품 소스(wask/, dashboard/)에는 하나도 없어야 한다(의존은 wask_dev → wask 한 방향이다).
+# 맨 낱말 `warm` 은 넣지 않는다: wask/iconstore.py 의 `warm`(아이콘 미리 받기 명령)은 다른 기능이다.
+DEV_VOCABULARY = ("wask_dev", "wowf_ask_dev", "warm_names", "npc_names", "WASK_DEV", "npcn", "WarmCollector", "NpcNameCollector", "WowAskDevTools")
+SHIPPED_DIRS = (PKG, HERE / "dashboard")                      # wheel 의 `wask/` 와 `wask/resources/dashboard/` 가 되는 소스
+TEXT_SUFFIXES = {".py", ".js", ".json", ".html", ".css", ".md", ".txt", ".toml", ".svg"}
+
+
+def dev_vocabulary_hits(texts: dict) -> list:
+    """{이름: 글} 에서 개발 어휘가 든 (이름, 어휘) 목록."""
+    return sorted((name, w) for name, t in texts.items() for w in DEV_VOCABULARY if w in t)
+
+
+def shipped_texts() -> dict:
+    out = {}
+    for root in SHIPPED_DIRS:
+        for p in sorted(root.rglob("*")):
+            if p.is_file() and "__pycache__" not in p.parts and p.suffix.lower() in TEXT_SUFFIXES:
+                out[str(p.relative_to(REPO)).replace("\\", "/")] = p.read_text(encoding="utf-8", errors="replace")
+    return out
+
+
+class DevSeparationTest(unittest.TestCase):
+    """제품 패키지 `wask` 에는 개발 도구(NPC 이름 수집, 한국어 이름 워머)의 코드·이름·환경 변수가 없다. 개발 도구는 이웃 패키지 `wask_dev` 에 있다."""
+
+    def test_shipped_sources_have_no_dev_vocabulary(self):
+        texts = shipped_texts()
+        self.assertGreater(len(texts), 80)                                 # 훑는 대상이 비어 있지 않다
+        self.assertEqual(dev_vocabulary_hits(texts), [])
+
+    def test_the_scan_catches_every_word_and_ignores_clean_text(self):
+        """변이: 낱말마다 잡히고, 아이콘 미리 받기의 `warm` 같은 무관한 글은 잡지 않는다."""
+        for w in DEV_VOCABULARY:
+            self.assertEqual(dev_vocabulary_hits({"x": f"앞 {w} 뒤"}), [("x", w)], w)
+        self.assertEqual(dev_vocabulary_hits({"x": "python -m wask.iconstore warm --from-profile p  # warm 명령"}), [])
+
+    def test_nothing_in_wask_imports_the_dev_package(self):
+        bad = [(f.name, line) for f in pkg_files() for line, name, _ in _imports(f) if name == "wask_dev"]
+        self.assertEqual(bad, [])
+
+    def test_the_dev_code_lives_in_the_sibling_package_not_in_wask(self):
+        dev = REPO / "tools" / "wowf_ask_dev" / "wask_dev"
+        for name in ("__init__", "__main__", "launcher", "extension", "npc_names", "warm_names"):
+            self.assertTrue((dev / f"{name}.py").is_file(), name)
+            self.assertFalse((PKG / f"{name}.py").exists() and name not in ("__init__", "__main__"), name)
+        self.assertFalse((HERE / "test_npc_names.py").exists() or (HERE / "test_warm_names.py").exists())
+
+    def test_the_dev_package_is_not_in_the_build_configuration(self):
+        """wheel(only-include, sources)과 sdist 가 이웃 폴더 tools/wowf_ask_dev 를 가리키지 않는다."""
+        txt = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+        for w in ("wowf_ask_dev", "wask_dev"):
+            self.assertNotIn(w, txt)
+
+    def test_the_dev_package_depends_only_on_wask(self):
+        """의존 방향: wask_dev 의 모듈은 wask 를 가져온다(제품이 개발 도구를 가져오는 방향이 아니다)."""
+        dev = REPO / "tools" / "wowf_ask_dev" / "wask_dev"
+        imported = {name for f in dev.glob("*.py") for _, name, _ in _imports(f)}
+        self.assertIn("wask", imported)
+        self.assertNotIn("service", imported)
 
 
 if __name__ == "__main__":

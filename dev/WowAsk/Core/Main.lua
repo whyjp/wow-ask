@@ -45,8 +45,8 @@ if ok and ev then
         A.BuildLauncher()
         A.After(2, function()
           if A.CanSend() then A.SendHello() end
+          if type(A.OnboardSchedule) == "function" then A.OnboardSchedule() end   -- 서비스 연결 백그라운드 확인(알리지 않고 플래그만, 49절)
           if type(A.CollectSchedule) == "function" then A.CollectSchedule() end   -- 수집 확인 CP 예약 (27절)
-          if type(A.OnboardSchedule) == "function" then A.OnboardSchedule() end   -- 시작 안내(서비스 미연결·모델 0개) 확인 예약 (49절)
           A.RefreshSafe()
         end)
       end
@@ -82,6 +82,14 @@ function A.Slash(msg)
     if arg == "off" then A.CollectSetEnabled(false); A.Print(L("제목 수집을 껐습니다 (/wfa collect on 으로 켭니다)"))
     elseif arg == "on" then A.CollectSetEnabled(true); A.Print(L("제목 수집을 켰습니다"))
     else A.Print(A.CollectStatusText()) end
+  elseif string.match(cmd, "^(%S+)") == "추천" or string.match(cmd, "^(%S+)") == "suggest" then
+    local arg = A.Trim(string.match(cmd, "^%S+%s*(.*)$") or "")   -- 입력줄 이름 추천 (on | off)
+    if arg == "off" then A.DB().suggest = false; if A.SuggestHide then A.SuggestHide() end; A.Print(L("이름 추천을 껐습니다 (/wfa 추천 on 으로 켭니다)"))
+    elseif arg == "on" then A.DB().suggest = nil; A.Print(L("이름 추천을 켰습니다"))
+    elseif arg == "진단" or arg == "debug" then   -- 한글 조합 중 글·커서 값을 검색마다 채팅에 한 줄로 보인다(다시 부르면 끔)
+      A.ui.sgDebug = not A.ui.sgDebug
+      A.Print(A.ui.sgDebug and "suggest debug on: text / cursor / ime / effective" or "suggest debug off")
+    else A.Print(L(A.DB().suggest == false and "이름 추천: 꺼짐 (/wfa 추천 on)" or "이름 추천: 켜짐 (/wfa 추천 off)")) end
   elseif string.match(cmd, "^(%S+)") == "설정" or string.match(cmd, "^(%S+)") == "options" or string.match(cmd, "^(%S+)") == "settings" then
     -- 설정 창. 탭 이름을 주면 그 탭으로 연다: /wfa 설정 연동 (기본, 페르소나, 연동, 알림, 기억, 라이선스, 정보)
     local arg = A.Trim(string.match(cmd, "^%S+%s*(.*)$") or "")

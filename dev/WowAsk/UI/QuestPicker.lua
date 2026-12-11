@@ -189,50 +189,13 @@ end
 ---------------------------------------------------------------------------
 -- 입력줄에 넣기
 ---------------------------------------------------------------------------
--- 커서 위치(문자 수). 문자 단위인 GetUTF8CursorPosition 이 있으면 그것을 먼저 쓴다(바이트 단위일 수 있는 GetCursorPosition 은 폴백) [미검증]
-local function cursorPos()
-  local getter = K.has(U.input, "GetUTF8CursorPosition") and "GetUTF8CursorPosition" or "GetCursorPosition"
-  local ok, p = call(U.input, getter)
-  if ok then return num(true, p) end
-  return nil
-end
-
--- 선택(블록) 풀기: InputBoxTemplate 은 포커스를 얻을 때 글 전체를 선택한다(OnEditFocusGained). 그대로 두면 다음 글자가 글 전체를 덮어쓴다.
-local function clearHighlight(input)
-  call(input, "HighlightText", 0, 0)
-end
-
 -- 퀘스트(팝업 줄 항목 { name, id, lv, esc } 또는 이름 문자열)를 입력줄 커서 위치에 넣고 입력줄에 포커스를 돌려준다(전송은 하지 않는다). 반환: 넣었는지
--- ID 가 있으면 퀘스트 링크(색 있는 한 덩어리), 없으면 이름 평문. 선택 영역이 있어도 대체하지 않는다: 글을 통째로 다시 써서(SetText) 선택이 풀리고,
--- 읽은 커서 위치에 끼운다. 삽입 뒤 선택을 풀고 커서는 넣은 글(링크 + 뒤 공백) 바로 뒤.
+-- ID 가 있으면 퀘스트 링크(색 있는 한 덩어리), 없으면 이름 평문. 삽입은 UI/InputLink.lua 의 A.InputInsert 와 같다.
 function A.QuestPickerInsert(q)
-  local input = U.input
   local name = type(q) == "table" and q.name or q
-  if not input or type(name) ~= "string" then return false end
+  if not U.input or type(name) ~= "string" then return false end
   local ins = type(q) == "table" and A.QuestLinkMake(q.id, q.lv, name, q.esc) or name
-  local text = A.InputText()
-  -- 팝업을 열 때 읽어 둔 커서 위치: 열린 동안 글이 안 바뀌었으면 그 값(버튼을 눌러 포커스가 풀린 클라이언트에서 위치가 바뀌었을 수 있다 [미검증])
-  local pos = (U.qpText == text and U.qpPos ~= nil) and U.qpPos or cursorPos()
-  local new, newPos = A.QuestPickerCompose(text, pos, ins, A.TEXT_MAX_CHARS)
-  local why = new == nil and newPos or nil
-  A.CloseQuestPicker()
-  if not new then
-    if not U.ghost then call(input, "SetFocus"); clearHighlight(input) end
-    if why == "raw" then A.Notice(L("입력줄에 퀘스트 링크가 많아 더 넣지 못했습니다 (링크를 지우고 다시 넣으세요)"))
-    else A.Notice(L("입력줄이 가득 차서 퀘스트 이름을 넣지 못했습니다 (최대 %d자)", A.TEXT_MAX_CHARS)) end
-    return false
-  end
-  U.inputPrev = new   -- 이 SetText 는 정리(A.InputRepair) 대상이 아니다: 새 링크가 기존 링크와 같은 `|c` 로 시작해 비교가 링크 안에서 갈린다
-  call(input, "SetText", new)
-  if not U.ghost then
-    call(input, "SetFocus")   -- 포커스가 없으면 다음 글자가 게임 키 입력으로 간다
-    clearHighlight(input)
-    -- 포커스 처리기가 한 프레임 늦게 선택하는 클라이언트 대비: 글이 그대로면 다음 프레임에 한 번 더 푼다 [미검증]
-    A.After(0, function() if A.InputText() == new then clearHighlight(input) end end)
-  end
-  -- 맨 끝에 넣었으면 SetText 가 커서를 끝에 두므로 위치를 따로 정하지 않는다(커서 단위를 몰라도 이어서 쓰는 글이 넣은 글 뒤에 붙는다)
-  if newPos < A.Utf8Len(new) then call(input, "SetCursorPosition", newPos) end
-  return true
+  return A.InputInsert(ins, { quest = true })
 end
 
 ---------------------------------------------------------------------------
@@ -322,7 +285,7 @@ end
 
 -- 한 번에 보이는 줄 수: 입력줄 위에서 제목 줄 아래까지 들어가는 만큼(최소 3줄)
 local function maxRows()
-  local avail = (U.h or A.WIN_H) - SHIELD_TOP - (Y_INPUT + ROW_INPUT + 4) - 6
+  local avail = (U.h or A.WIN_H) - SHIELD_TOP - (Y_INPUT + ROW_INPUT + 4 + A.InputExtra()) - 6
   local note = U.qpCollapsed and NOTE_H or 0
   return math.max(MIN_ROWS, math.floor((avail - TITLE_H - POP_PAD - note) / ROW_H))
 end
@@ -358,7 +321,7 @@ function A.LayoutQuestPicker()
   call(U.qpCatch, "SetPoint", "TOPLEFT", f, "TOPLEFT", 1, -SHIELD_TOP)
   call(U.qpCatch, "SetSize", w - 2, h - SHIELD_TOP - 1)
   call(U.qpPop, "ClearAllPoints")
-  call(U.qpPop, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, Y_INPUT + ROW_INPUT + 4)
+  call(U.qpPop, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, Y_INPUT + ROW_INPUT + 4 + A.InputExtra())
   if A.QuestPickerOpen() then A.RefreshQuestPicker() end
 end
 
@@ -443,7 +406,7 @@ function A.OpenQuestPicker()
     U.qpTitleText = L("진행 중 퀘스트 %d개", count)
   end
   U.qpItems, U.qpOffset = items, 0
-  U.qpText, U.qpPos = A.InputText(), cursorPos()
+  U.qpText, U.qpPos = A.InputText(), A.InputCursorPos()
   A.ReapplyZ()
   A.LayoutQuestPicker()
   A.RefreshQuestPicker()

@@ -1298,7 +1298,7 @@ class ThemeLogicNodeTests(unittest.TestCase):
         import subprocess
         if not self.node:
             self.skipTest("node 없음")
-        self.assertEqual(set(self.blocks), {"color", "devmode", "brand", "mode", "question", "detail", "write", "registry", "guard"})
+        self.assertEqual(set(self.blocks), {"color", "devmode", "brand", "addonlink", "mode", "question", "detail", "write", "registry", "guard"})
         script = (
             "const store = %s;\n"
             "const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };\n"
@@ -1483,6 +1483,39 @@ class ThemeLogicNodeTests(unittest.TestCase):
             r = subprocess.run([self.node, str(f)], cwd=d, capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
+
+    def _link(self, state):
+        import subprocess
+        if not self.node:
+            self.skipTest("node 없음")
+        script = "%s\nprocess.stdout.write(JSON.stringify(addonLinkModel(%s)));\n" % (self.blocks["addonlink"], json.dumps(state))
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "case.js"
+            f.write_text(script, encoding="utf-8")
+            r = subprocess.run([self.node, str(f)], cwd=d, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_addon_link_model(self):
+        """게임 애드온 연결 표시: 신호가 한동안 없어도 세션을 알면 끊김이 아니고, 신호가 한 번도 없으면 경고, 짝이 아닌 애드온 신호는 알려 준다."""
+        base = {"state": "linked", "via": "hello", "variant": "prod", "pair": "WowAsk", "since_s": 125.0, "last_frame_age_s": 3.0, "version": "0.1.1", "foreign": None}
+        live = self._link({"addon": base, "game": {"connected": True}})
+        self.assertEqual((live["cls"], live["label"]), ("on", "게임 연결됨"))
+        self.assertIn(["짝 애드온", "WowAsk 0.1.1"], live["rows"])
+        self.assertIn(["세션 시작", "2분 전 (게임이 시작 신호(HELLO)를 보냄)"], live["rows"])
+        idle = self._link({"addon": dict(base, last_frame_age_s=548.3), "game": {"connected": False}})
+        self.assertEqual(idle["cls"], "")                                  # 경고가 아니다
+        self.assertEqual(idle["label"], "게임 세션 있음 · 마지막 신호 9분 전")
+        late = self._link({"addon": dict(base, via="late_join"), "game": {"connected": True}})
+        self.assertIn("서비스가 게임보다 늦게 켜져 중간에 합류", dict(late["rows"])["세션 시작"])
+        wait = self._link({"addon": {"state": "waiting", "via": None, "variant": "prod", "pair": "WowAsk", "since_s": None, "last_frame_age_s": None, "foreign": {"WowAsk-dev": 2.0}},
+                           "game": {"connected": False}})
+        self.assertEqual((wait["cls"], wait["label"]), ("warn", "게임 신호 없음"))
+        self.assertIn("WowAsk-dev 애드온의 신호가 보입니다", wait["hint"])
+        self.assertIn("짝은 WowAsk 입니다", wait["hint"])
+        old = self._link({"game": {"connected": False}})                    # addon 요약이 없는 옛 서비스
+        self.assertEqual((old["cls"], old["label"], old["rows"]), ("warn", "게임 응답 없음", []))
+        self.assertEqual(self._link(None)["label"], "게임 응답 없음")
 
     def test_devmode_switch_defaults_off_and_footer_model(self):
         """개발 모드는 브라우저별 localStorage `wask.devmode` 가 '1' 일 때만 켜짐(기본·알 수 없는 값은 꺼짐). 하단 줄 문구는 현재 상태를 말한다."""

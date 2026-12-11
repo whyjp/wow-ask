@@ -224,11 +224,25 @@ class WheelContentsTest(unittest.TestCase):
 
     def test_nothing_dev_only(self):
         bad = [n for n in self.names if re.search(r"(^|/)(test_[^/]*\.py|tests/|testdata/|bench/|eval_[^/]*|__pycache__/|[^/]*\.pyc)$|"
-                                                   r"WowAskDevTools|dev_mock\.py|check_layout_stability\.py|gen_rpc_deny\.py|"
+                                                   r"WowAskDevTools|wask_dev|wowf_ask_dev|npc_names|warm_names|"
+                                                   r"dev_mock\.py|check_layout_stability\.py|gen_rpc_deny\.py|"
                                                    r"persona_cases\.py|install\.ps1|uninstall\.ps1|/_user/", n)]
         self.assertEqual(bad, [])
         tops = {n.split("/")[0] for n in self.names}
         self.assertEqual(tops, {"wask", f"{DIST}.dist-info"})           # site-packages 에 놓이는 최상위 이름은 wask 하나
+
+    def test_no_dev_tools_package_in_the_wheel(self):
+        """개발 도구 패키지(`wask_dev`, NPC 이름 수집·한국어 이름 워머·개발 실행기)의 파일이 없고, 코드 파일(py·js·json·lua·toc)에 그 이름과 환경 변수도 없다.
+        제품 패키지 `wask` 가 개발 패키지를 가져오지 않는다는 것의 wheel 쪽 증거다(소스 쪽은 test_wask_package.DevSeparationTest)."""
+        words = ("wask_dev", "wowf_ask_dev", "warm_names", "npc_names", "WASK_DEV", "WarmCollector", "NpcNameCollector")
+        self.assertEqual([n for n in self.names if re.search(r"wask_dev|wowf_ask_dev|npc_names|warm_names|WowAskDevTools", n)], [])
+        hits = []
+        with zipfile.ZipFile(self.whl) as z:
+            for n in self.names:
+                if Path(n).suffix.lower() in {".py", ".js", ".json", ".lua", ".toc"}:
+                    text = z.read(n).decode("utf-8", "replace")
+                    hits += [(n, w) for w in words if w in text]
+        self.assertEqual(hits, [])
 
     def test_no_personal_data_in_text_files(self):
         """(3) 글 파일 전부에서 개인정보 패턴 0건. 이 PC 의 사용자 이름(환경 변수)과 저장소 금지 값 목록도 본다(값은 출력하지 않는다)."""
@@ -312,7 +326,7 @@ class SdistTest(unittest.TestCase):
         for must in ("pyproject.toml", "LICENSE", "NOTICE.md", "datapack/local.sqlite.xz", "datapack/manifest.json",
                      "datapack/api/catalog.json", "tools/wowf_db/build.py", "tools/wowf_db/packer.py", "tools/wowf_db/SOURCES.lock.json"):
             self.assertIn(must, self.files)
-        self.assertFalse([n for n in self.files if n.startswith(("data/", "docs/", "site/", "dev/WowAskDevTools/")) or "/_user/" in n
+        self.assertFalse([n for n in self.files if n.startswith(("data/", "docs/", "site/", "dev/WowAskDevTools/", "tools/wowf_ask_dev/")) or "/_user/" in n
                           or n.endswith(".sqlite")])
 
 
@@ -377,7 +391,7 @@ class WheelInstallTest(unittest.TestCase):
     def clean_env(**extra) -> dict:
         """개발 체크아웃 쪽 설정이 새지 않는 환경: 모듈 경로·utf8 모드·와스크 위치 변수 없음."""
         drop = ("PYTHONPATH", "PYTHONUTF8", "PYTHONIOENCODING", "PYTHONHOME", "VIRTUAL_ENV", "WASK_RESOURCE_DIR", "WASK_DATA_DIR",
-                "WOWF_GAME_ROOT", "WASK_DEV")
+                "WOWF_GAME_ROOT")
         env = {k: v for k, v in os.environ.items() if k not in drop}
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env.update(extra)

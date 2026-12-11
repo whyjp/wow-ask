@@ -43,7 +43,7 @@ import wask.attribution as attribution  # noqa: E402  (출처 하단 표시: 도
 import wask.memory as memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import wask.retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
 import wask.collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
-import wask.npc_names as npcn_mod  # noqa: E402  (계약 43 NPC 한국어 이름 수집, 로컬 개발 스위치일 때만)
+import wask.extensions as extensions  # noqa: E402  (바깥 실행기가 붙이는 프레임 처리기·상태 보기·주기 작업. 어떤 확장도 모른다)
 import wask.qhistory as qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
 import wask.persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
 from wask.executors.claude_cli import ClaudeCliExecutor  # noqa: E402  (답 캐시 서명의 경로 id)
@@ -93,8 +93,12 @@ EXIT_ALREADY_RUNNING = 3      # 같은 쓰기 위치에서 같은 서비스가 �
 EXIT_FORGET_BUSY = 4          # --forget / --forget-thread 인데 서비스가 실행 중(서비스를 끈 뒤 실행)
 EXIT_LOCK_UNAVAILABLE = 5     # 락 파일을 열 수 없다(읽기 전용 위치, 권한)
 EXIT_PORT_UNAVAILABLE = 6     # 대시보드 포트를 얻지 못했다(고정 포트 사용 중, 자동 범위 소진)
+ADDON_NAMES = {"prod": "WowAsk", "dev": "WowAsk-dev"}   # 변형별 짝 애드온 폴더 이름(대시보드의 애드온 연결 표시)
 MARKER = MARKERS["prod"]                         # 정식 변형의 표지(호환 이름)
 KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS", "PERSONA", "SEL")   # CP/QT/QS: 계약 27, SEL: 계약 47
+# 시작 훅 목록(wask.extensions). 서비스를 띄우는 바깥 실행기가 서비스를 시작하기 전에 넣고, _serve 가 서비스 객체·경로·수집 채널·로컬 DB 경로를 준비한 뒤
+# hook(svc, paths, channel, db_path) 로 차례로 부른다(수집 채널이 없는 배치에서는 channel 이 None). 기본은 빈 목록이고 제품 서비스는 비어 있는 채로 뜬다.
+EXTENSIONS: list = []
 PID_RE = re.compile(r"^[0-9a-f]{8}$")      # 계약 17.2: UnitGUID 의 8자리 16진 해시
 CAT_RE = re.compile(r"^[a-z_]{1,20}$")
 WANT_MAX = 4
@@ -402,7 +406,7 @@ EPOCH_EXCLUDED = {
     "wask/qhistory.py": "질의 기록",
     "wask/retention.py": "보관 기간 정리",
     "wask/collect.py": "퀘스트 제목 수집",
-    "wask/npc_names.py": "NPC 이름 수집(개발 전용)",
+    "wask/extensions.py": "서비스 확장 지점(바깥 실행기가 붙이는 프레임 처리기·상태 보기·주기 작업). 확장이 없으면 아무것도 하지 않고, 답을 만들지 않는다",
     "wask/report.py": "디버깅 리포트",
     "wask/dashboard_server.py": "대시보드",
     "wask/write_guard.py": "대시보드 쓰기 요청의 보안 판정(W1~W7, docs/22 5.2). 답 경로가 import 하지 않는다",
@@ -1634,6 +1638,7 @@ class AskService:
         self._foreign_marker_warned = False
         self.dashboard_port: int | None = None      # 대시보드를 연 포트(서비스를 시작할 때 정해진다). 없으면 None
         self._first_foreign_t: float | None = None
+        self._foreign_seen: dict = {}         # 상대 변형 → 그 표지가 마지막으로 보인 시각(대시보드의 '짝이 아닌 애드온' 표시용, 초당 한 번만 갱신)
         self._foreign_variant = ""
         self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)
         # 답 캐시 서명의 앞부분(경로|모델, docs/36a 8절). 다른 경로·모델이 만든 답을 돌려주지 않는다. 빈 값은 '-'
@@ -1644,8 +1649,8 @@ class AskService:
         self.collect = collect
         # 계약 47: 게임 안 구독·모델 선택 처리기(없으면 SEL 프레임을 무시). addon_select.attach 가 붙인다
         self.addon_select = None
-        # 계약 43: NPC 한국어 이름 수집(없으면 CP 의 nn=1 을 무시하고, NAMES 의 g<id> 는 사이드카에 넣지 않는다)
-        self.npcn: "npcn_mod.NpcNameCollector | None" = None
+        # 확장 지점(wask.extensions): 바깥 실행기가 add_extension 으로 붙인다. 없으면 모든 프레임을 이 서비스의 처리기가 처리한다
+        self.extensions = extensions.ExtensionHost([k for k in KINDS if k != "PUMP"], self._extension_error)     # PUMP 는 여기서 끝낸다(확장이 받지 않는다)
         # 계약 26: L1 스레드 메모리(없으면 sid 대화 이력 4턴 경로)와 보관 정리
         self.threads = threads
         self.retention = retention
@@ -1796,6 +1801,27 @@ class AskService:
         return r if r is not None else self._snapshot_route()
 
     # ---------- 대시보드 조회 ----------
+    def addon_link_state(self, now: float | None = None) -> dict:
+        """게임 애드온과의 연결 상태(대시보드 표시용). state: `linked`(이 서비스가 게임 세션을 알고 있다: HELLO 를 받았거나 SEL 로 합류) |
+        `waiting`(아직 게임 신호가 없다). 애드온은 이벤트가 있을 때만 신호를 보내므로 신호 간격으로 끊김을 판정하지 않고 나이만 알린다.
+        foreign: 짝이 아닌 변형(정식 서비스에 dev 애드온 등)의 표지만 보이는 경우 그 변형 이름(짝이 맞는 프레임이 이미 있어도 알린다)."""
+        now = time.time() if now is None else now
+        sess = self.session
+        hello_t, late_t = sess.get("last_hello_t"), sess.get("late_join_t")
+        age = None if self.last_frame_t is None else round(now - self.last_frame_t, 1)
+        if hello_t is not None:
+            via = "hello"
+        elif late_t is not None:
+            via = "late_join"
+        else:
+            via = None
+        since = hello_t if hello_t is not None else late_t
+        return {"state": "linked" if via else "waiting", "via": via, "variant": self.variant, "marker": MARKERS[self.variant].split("|")[0],
+                "pair": ADDON_NAMES[self.variant],
+                "since_s": None if since is None else round(now - since, 1), "last_frame_age_s": age,
+                "frames": self.stats["frames"], "version": sess.get("addon_version"), "build": sess.get("addon_build"),
+                "foreign": {ADDON_NAMES[v]: round(now - t, 1) for v, t in self._foreign_seen.items()} or None}
+
     def state(self) -> dict:
         now = time.time()
         with self.lock:
@@ -1803,6 +1829,7 @@ class AskService:
         age = None if self.last_frame_t is None else round(now - self.last_frame_t, 1)
         return {"version": VERSION, "service": self.service_name, "variant": self.variant, "dashboard_port": self.dashboard_port, "started_at": self.started_at, "uptime_s": round(now - self.started_at, 1),
                 "session": dict(self.session),
+                "addon": self.addon_link_state(now),
                 "queue": {"running": running, "pending": self.jobs.qsize()},
                 "cost": {"today_usd": round(self.costs.spent_today(), 6), "total_usd": round(self.costs.total, 6),
                          "count": self.costs.count, "unknown": self.costs.unknown},
@@ -2213,6 +2240,8 @@ class AskService:
         if fr.kind == "PUMP":
             self.stats["pump"] += 1
             return True
+        if self.extensions.handle_frame(fr):      # 붙은 확장이 먹은 프레임(HELLO 는 먹을 수 없다)
+            return True
         {"HELLO": self.on_hello, "Q": self.on_q, "GIVEUP": self.on_giveup, "RESET": self.on_reset,
          "NAMES": self.on_names, "STATE": self.on_state,
          "RPC": self.on_rpc, "THREAD": self.on_thread,
@@ -2221,6 +2250,13 @@ class AskService:
 
     def _note_foreign_marker(self, line: str) -> None:
         """상대 변형의 표지만 보이는 줄이 처음 나온 때를 적는다(`_check_foreign_marker` 가 쓴다). 프레임은 처리하지 않는다."""
+        mine0 = MARKERS[self.variant]
+        for v, m in MARKERS.items():
+            if v != self.variant and m in line and mine0 not in line:
+                now = time.time()
+                if now - self._foreign_seen.get(v, 0) >= 1.0:
+                    self._foreign_seen[v] = now
+                break
         if self._first_foreign_t is not None or self.stats["frames"] > 0:
             return
         mine = MARKERS[self.variant]
@@ -2253,15 +2289,14 @@ class AskService:
             self.sessions[fr.sid] = {"n_q": 0}
             bld = str(fr.payload.get("bld") or "")
             self.session.update(sid6=fr.sid[:6], build=fr.payload.get("build"), last_hello_t=time.time(),
-                                caps=parse_caps(fr.payload), addon_build=bld if re.fullmatch(r"[0-9a-f]{7}", bld) else None)
+                                caps=parse_caps(fr.payload), addon_build=bld if re.fullmatch(r"[0-9a-f]{7}", bld) else None,
+                                addon_version=str(fr.payload.get("ver") or "")[:16] or None, late_join_t=None)
             self.histories.clear()  # 리로드·재접속: 대화 이력 삭제(한 번에 한 게임 세션)
             if PID_RE.match(str(fr.payload.get("pid", "")).lower()):
                 self.sid_pid[fr.sid] = fr.payload["pid"].lower()
         n = self.slots.reset()
         if self.collect is not None:
             self.collect.on_hello(fr.sid, {"col": 1 if str(fr.payload.get("col", "")) == "1" else 0}, str(fr.payload.get("build", "")))
-        if self.npcn is not None:
-            self.npcn.on_hello(fr.sid)
         self._say(f"HELLO 수신 (세션 {sid_hash(fr.sid)}, build {fr.payload.get('build', '?')}, "
                   f"slots_loaded {fr.payload.get('slots_loaded', '?')}, "
                   f"caps {' '.join(f'{k}{v}' for k, v in self.session['caps'].items()) or '없음'}) "
@@ -2369,27 +2404,46 @@ class AskService:
 
     # ---------- 퀘스트 제목 수집 (계약 27) ----------
     def on_cp(self, fr: Frame):
-        """애드온의 수집 확인. 질문 처리 중이면 보류 응답(질문이 우선). 로그에는 건수만.
-        nn=1(게임 안에서 NPC 이름 수집을 켬)이면 NPC 이름 관리자가 먼저 답한다(43절)."""
-        if self.npcn is not None and self.npcn.on_cp(fr.sid, fr.payload) is not None:
-            return
+        """애드온의 수집 확인. 질문 처리 중이면 보류 응답(질문이 우선). 로그에는 건수만. 붙은 확장이 먼저 답할 수 있고(handle_line), 그다음이 제목 수집 관리자다."""
         if self.collect is not None:
             self.collect.on_cp(fr.sid, fr.payload)
 
     def on_sel(self, fr: Frame):
         """게임 안 구독·모델 선택(계약 47, docs/36i). 처리기(wask.addon_select)가 없으면 무시한다."""
         if self.addon_select is not None:
+            self._join_late_session(fr)
             self.addon_select.on_sel(fr.sid, fr.payload, self.sid)
+
+    def _join_late_session(self, fr: Frame) -> bool:
+        """서비스가 게임 세션 시작(HELLO) 뒤에 켜졌으면 HELLO 를 못 받아 self.sid 가 비어 있다. 질문(Q)은 sid 와 무관하게 처리되지만 SEL 은 현재 세션의
+        것만 응답하므로, 이 경우 애드온의 시작 확인(Core/Onboard.lua)이 영영 응답을 못 받아 서비스가 떠 있는데도 '연결 안 됨' 안내가 뜬다.
+        HELLO 를 한 번도 못 받은 서비스가 SEL 을 받으면 그 프레임의 세션에 합류한다(슬롯은 리셋하지 않는다: 애드온이 자기 슬롯 번호를 정해 보낸다).
+        이미 HELLO 를 받은 서비스는 건드리지 않는다(다른 sid 의 SEL 은 옛 세션의 것이라 계속 버린다). 합류했으면 True."""
+        with self.lock:
+            if self.sid is not None:
+                return False
+            self.sid = fr.sid
+            self.sessions.setdefault(fr.sid, {"n_q": 0})
+            self.session.update(sid6=fr.sid[:6], late_join_t=time.time())
+        self._say(f"게임 세션 {sid_hash(fr.sid)} 에 합류: HELLO 없이 SEL 을 받았습니다(서비스가 게임보다 늦게 켜짐). 슬롯은 리셋하지 않습니다")
+        return True
 
     def on_qt(self, fr: Frame):
         if self.collect is not None:
             self.collect.on_qt(fr.sid, fr.payload)
 
     def on_qs(self, fr: Frame):
-        if self.npcn is not None and self.npcn.on_qs(fr.sid, fr.payload):
-            return
         if self.collect is not None:
             self.collect.on_qs(fr.sid, fr.payload)
+
+    def add_extension(self, ext) -> None:
+        """확장을 붙인다(wask.extensions: frame_handlers, status, tick, close 를 선택적으로 가진 객체). 서비스를 시작하기 전에 부른다."""
+        self.extensions.add(ext)
+
+    def _extension_error(self, ext, where: str, exc: Exception) -> None:
+        """확장의 예외를 서비스가 센다(줄 처리 오류와 같은 집계, stats["errors"]). 확장의 오류가 서비스를 멈추지 않는다."""
+        self.stats["errors"] += 1
+        self._say(f"오류: 확장 {getattr(ext, 'name', type(ext).__name__)} {where} 처리 실패 {type(exc).__name__}: {exc}")
 
     def collect_busy(self) -> bool:
         """질문이 진행 중이거나 대기 중인가(수집은 이때 슬롯을 쓰지 않는다)."""
@@ -2397,15 +2451,11 @@ class AskService:
 
     def collect_status(self) -> dict:
         st = self.collect.status_view() if self.collect is not None else {"state": "off", "enabled": False}
-        if self.npcn is not None:
-            st = dict(st, npc_names=self.npcn.status_view())
-        return st
+        extra = self.extensions.status()      # 붙은 확장의 상태 보기(없으면 빈 dict)
+        return dict(st, **extra) if extra else st
 
     def on_names(self, fr: Frame):
-        """게임이 확인한 한글 이름 학습. 로그에는 건수만(이름 내용 금지).
-        NPC 이름(g<id>)은 DB 사이드카에도 넣는다(43절). 수집 프레임(nc 가 있음)은 사이드카에만 넣는다(이름 사전 5000개 상한 보호)."""
-        if self.npcn is not None and self.npcn.on_names(fr.sid, fr.payload):
-            return
+        """게임이 확인한 한글 이름 학습. 로그에는 건수만(이름 내용 금지). 붙은 확장이 먹은 프레임은 여기까지 오지 않는다(handle_line)."""
         pairs = parse_names(fr.payload)
         n = self.names.update(pairs) if pairs else 0
         self._say(f"이름 사전 갱신 {n}/{len(pairs)}개 (총 {len(self.names)})")
@@ -3657,8 +3707,7 @@ class AskService:
                     self.rpc.tick()
                 if self.collect is not None:
                     self.collect.tick()
-                if self.npcn is not None:
-                    self.npcn.tick()
+                self.extensions.tick()
                 self.retention_tick()   # 시작 시 1회 + 6시간마다 (계약 26.4)
                 if max_seconds is not None and mono - t0 >= max_seconds:
                     break
@@ -3669,8 +3718,7 @@ class AskService:
             self.stop()
             if self.collect is not None:
                 self.collect.close()    # 받은 제목과 진행 상태를 저장하고 끝낸다(이미 받은 제목은 유지)
-            if self.npcn is not None:
-                self.npcn.close()       # 받은 NPC 이름을 사이드카에 쓰고 끝낸다
+            self.extensions.close()     # 붙은 확장이 하던 일을 저장하고 끝낸다
             self._say(f"서비스 종료: {json.dumps(self.stats, ensure_ascii=False)}")
 
 
@@ -4032,6 +4080,7 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
             print(f"[ask] 대시보드: {service_info.url_for(svc.dashboard_port)} (FE 전용 포트, 실행마다 바뀔 수 있다)")
         except OSError as e:
             print(f"[ask] 경고: 대시보드를 열지 못함 ({e}) — 서비스는 계속")
+    collect_channel = None
     if not a.no_collect and not paths.collect_enabled:
         print("[ask] 제목 수집: 끔 (설치 환경 배치는 수집값을 쓰지 않는다, docs/36c 5.2)")
     if not a.no_collect and paths.collect_enabled:
@@ -4043,10 +4092,9 @@ def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> in
             mgr.request_auto(ids=a.collect == "ids")
         print(f"[ask] 제목 수집: {f'--collect {a.collect} (첫 HELLO 에서 시작)' if a.collect else '요청 파일 감시'} "
               f"(data/ask/collect/, 사이드카 data/db/collected/quest_titles_ko.json)")
-        dev = npcn_mod.attach(svc, paths, mgr.channel, db_path)   # 로컬 개발 스위치(WASK_DEV=1)일 때만. 기본 꺼짐
-        if dev is not None:
-            print(f"[ask] 개발 모드: NPC 이름 수집 (사이드카 data/db/collected/npc_names_ko.json, "
-                  f"이름 사전에서 옮김 새 {dev[1].get('added', 0)})")
+        collect_channel = mgr.channel
+    for hook in EXTENSIONS:        # 바깥 실행기가 넣은 시작 훅(wask.extensions). 제품 서비스는 비어 있다
+        hook(svc, paths, collect_channel, db_path)
     svc.salvage_enabled = not a.no_salvage
     if not a.fake:
         connect_rt.start_background_checks()   # 경로 상태 확인 한 번(모델 호출 없음, agy 제외, docs/36e A-21)

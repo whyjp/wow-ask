@@ -1,6 +1,6 @@
-"""계약 43: NPC 한국어 이름 수집(애드온 툴팁) 관리자. 로컬 개발자 전용 디버그 모드이며 배포 기능이 아니다.
+"""계약 43: NPC 한국어 이름 수집(애드온 툴팁) 관리자. 로컬 개발자 전용 디버그 모드이며 배포 기능이 아니다. 제품 패키지 `wask` 가 아니라 개발 패키지 `wask_dev` 에 있다.
 
-개발 스위치(환경변수 WASK_DEV=1, docs/14 43절)가 켜진 서비스에서만 만들어지고 동작한다. 꺼져 있으면
+개발 실행기(`python -X utf8 -m wask_dev serve`, docs/14 43절)로 띄운 서비스에서만 만들어지고 동작한다(실행기가 스위치다). 수집기를 `enabled=False` 로 만들면
 CP 의 nn, NAMES 의 g<id> 사이드카 기록, 이름 사전 이관, nnd 응답이 모두 일어나지 않는다.
 개발 애드온(dev/WowAskDevTools)을 연결한 게임에서 개발자가 `/wask npc start` → `/wask npc yes` 로 켜면 애드온의 수집 확인(CP, 27절)에 `nn=1` 이 실린다.
 이 모듈은 그때만 한국어 이름이 빈 NPC id 묶음을 CP 응답 슬롯 레코드(status="collect", kind="npc_names", ids=[…])로 준다.
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
 import re
 import secrets
 import sqlite3
@@ -41,7 +40,7 @@ def _load_client_wdb():
 
 
 class _LazyModule:
-    """처음 쓸 때 읽는 모듈 자리. 수집은 개발 전용이라 tools/wowf_db 가 없는 설치 환경에서도 이 모듈의 import 는 실패하면 안 된다."""
+    """처음 쓸 때 읽는 모듈 자리. tools/wowf_db 가 없는 환경에서도 이 모듈의 import 는 실패하면 안 된다."""
 
     def __init__(self, loader):
         self._loader, self._mod = loader, None
@@ -53,14 +52,6 @@ class _LazyModule:
 
 
 CW = _LazyModule(_load_client_wdb)
-
-DEV_ENV = "WASK_DEV"       # 로컬 개발 스위치. "1" 일 때만 켜짐(기본 꺼짐)
-
-
-def dev_mode(env=None) -> bool:
-    """로컬 개발 스위치가 켜졌는지. env 를 주지 않으면 os.environ."""
-    return (os.environ if env is None else env).get(DEV_ENV) == "1"
-
 
 KIND = "npc_names"
 BATCH_IDS = 500            # 애드온 상한 A.NPCN.ID_MAX 와 같다. 레코드 약 4KB(슬롯 Data.lua 상한 24KB)
@@ -102,13 +93,13 @@ def default_npc_ids(db_path: Path | None, have=(), failed=(), skipped=()) -> lis
 
 class NpcNameCollector:
     def __init__(self, repo: "Path | str | wask_paths.Paths", channel=None, say=print, clock=time.time, mono=time.monotonic,
-                 db_path: Path | None = None, enabled: bool | None = None):
+                 db_path: Path | None = None, enabled: bool = True):
         paths = repo if isinstance(repo, wask_paths.Paths) else wask_paths.Paths.dev(repo)
         if paths.collect_dir is None:
             raise ValueError("이 배치에서는 NPC 이름 수집을 쓰지 않는다(Paths.collect_dir 없음)")
         self.repo = paths.write_root
         self.channel, self.say, self.clock, self.mono = channel, say, clock, mono
-        self.enabled = dev_mode() if enabled is None else bool(enabled)   # 개발 스위치가 꺼져 있으면 모든 프레임을 무시한다
+        self.enabled = bool(enabled)   # False 면 모든 프레임을 무시한다
         self.db_path = Path(db_path) if db_path else paths.db_path
         self.sidecar = CW.sidecar_path_for(self.db_path)
         self.status_path = paths.collect_dir / "npc_names_status.json"
@@ -338,17 +329,6 @@ class NpcNameCollector:
                  f"남은 {len(self.queue) if self.queue is not None else '?'}, 실패 누적 {len(self.st['failed_ids'])}")
 
 
-def attach(svc, repo: "Path | str | wask_paths.Paths", channel, db_path: Path | None, env=None):
-    """개발 스위치가 켜져 있을 때만 수집기를 만들어 svc.npcn 에 붙이고 이름 사전의 g:<id> 를 사이드카로 옮긴다(한 번).
-    꺼져 있으면 아무것도 하지 않고 None(svc.npcn 은 None 그대로: CP 의 nn, NAMES 의 g<id> 는 기존 경로로만 간다)."""
-    if not dev_mode(env):
-        return None
-    c = NpcNameCollector(repo, channel=channel, say=lambda m: svc._say(m), db_path=db_path, enabled=True)
-    svc.npcn = c
-    imp = c.import_names_ko(svc.names.snapshot())
-    return c, imp
-
-
 def reset_failed(status_path: Path) -> int:
     """실패한 id 목록을 비운다(서비스를 끈 뒤에). 비운 개수를 준다. 서비스는 시작할 때 이 파일의 실패 목록을 읽는다."""
     st = _read_json(status_path) if Path(status_path).is_file() else None
@@ -361,7 +341,7 @@ def reset_failed(status_path: Path) -> int:
 
 
 def main(argv=None) -> int:
-    """상태 보기: python -X utf8 -m wask.npc_names [--repo PATH] [--reset-failed]   (tools/wowf_ask 폴더에서)
+    """상태 보기: python -X utf8 -m wask_dev.npc_names [--repo PATH] [--reset-failed]   (tools/wowf_ask_dev 폴더에서)
     --reset-failed: 실패한 id 를 다시 요청하게 비운다(서비스를 끈 뒤에 실행)."""
     import argparse
     ap = argparse.ArgumentParser()

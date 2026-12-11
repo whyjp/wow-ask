@@ -66,6 +66,7 @@ wask/executors/codex_cli.py
 wask/executors/limits.py
 wask/executors/loop.py
 wask/executors/openai_responses.py
+wask/extensions.py
 wask/file_log.py
 wask/game_mcp.py
 wask/grounding.py
@@ -79,7 +80,6 @@ wask/lines_clean.py
 wask/local_mcp.py
 wask/localdb.py
 wask/memory.py
-wask/npc_names.py
 wask/persona.py
 wask/playground.py
 wask/playground_api.py

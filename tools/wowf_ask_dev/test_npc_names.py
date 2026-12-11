@@ -1,8 +1,7 @@
 """계약 43 NPC 한국어 이름 수집 백엔드 시험 (게임·claude·네트워크 없음).
-python -X utf8 -m unittest discover -s tools/wowf_ask -p "test_npc_names.py"
+python -X utf8 -m unittest test_npc_names      (tools/wowf_ask_dev 폴더에서)
 """
 import json
-import os
 import re
 import shutil
 import sqlite3
@@ -12,11 +11,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import wask_dev  # noqa: E402,F401  (개발 체크아웃의 tools/wowf_ask 를 모듈 경로에 둔다)
+sys.path.insert(0, str(HERE.parent / "wowf_ask"))           # 서비스 시험 도구(test_service.Env)
 
 import wask.collect as co  # noqa: E402
-import wask.npc_names as nn  # noqa: E402
 import wask.rpc_bridge as rpc_bridge  # noqa: E402
+import wask_dev.extension as ext_mod  # noqa: E402
+import wask_dev.npc_names as nn  # noqa: E402
 import test_service as ts_  # noqa: E402
 
 SID = "AbCd1234"
@@ -50,23 +53,8 @@ def make_db(path: Path, n_plain: int = 0) -> None:
     con.close()
 
 
-def dev_on(tc: unittest.TestCase) -> None:
-    """이 시험 동안 로컬 개발 스위치를 켠다(셸 환경과 무관)."""
-    p = mock.patch.dict(os.environ, {nn.DEV_ENV: "1"})
-    p.start()
-    tc.addCleanup(p.stop)
-
-
-def dev_off(tc: unittest.TestCase) -> None:
-    p = mock.patch.dict(os.environ, {})
-    p.start()
-    os.environ.pop(nn.DEV_ENV, None)
-    tc.addCleanup(p.stop)
-
-
 class Base(unittest.TestCase):
     def setUp(self):
-        dev_on(self)
         self.tmp = Path(tempfile.mkdtemp(prefix="wowf_npcn_"))
         self.db = self.tmp / "data" / "db" / "local.sqlite"
         self.db.parent.mkdir(parents=True)
@@ -284,7 +272,6 @@ class ReviewFixTest(Base):
 
 class ServiceTest(unittest.TestCase):
     def setUp(self):
-        dev_on(self)
         self.env = ts_.Env()
         e = self.env
         self.db = e.tmp / "data" / "db" / "local.sqlite"
@@ -292,7 +279,8 @@ class ServiceTest(unittest.TestCase):
         make_db(self.db)
         ch = rpc_bridge.CollectChannel(None, lambda s, c, r: e.store.write_window(s, c, r), e.svc.collect_busy)
         e.svc.collect = co.CollectManager(e.tmp, channel=ch, say=e.out.append, db_path=self.db)
-        e.svc.npcn = nn.NpcNameCollector(e.tmp, channel=ch, say=e.out.append, db_path=self.db)
+        self.npcn = nn.NpcNameCollector(e.tmp, channel=ch, say=e.out.append, db_path=self.db)
+        e.svc.add_extension(ext_mod.DevExtension(npcn=self.npcn))      # 서비스에는 확장으로 붙는다(실제 handle_line 경로)
 
     def tearDown(self):
         self.env.close()
@@ -312,10 +300,10 @@ class ServiceTest(unittest.TestCase):
         e.frame("QS", cid=cid, ev="done", why="done", names="2", fail="4", fr="1")
         e.pump()
         e.settle()
-        e.svc.npcn.close()
+        self.npcn.close()
         names = e.svc.names.snapshot()
         self.assertEqual(names, {"g:20": "대화에서 배운 이름", "s:116": "서리 화살"})   # 수집 프레임은 이름 사전에 넣지 않는다
-        side = CW.read_sidecar(e.svc.npcn.sidecar)["names"]
+        side = CW.read_sidecar(self.npcn.sidecar)["names"]
         self.assertEqual({k: v["name"] for k, v in side.items()}, {"40": "퀘스트 주는 이", "60": "두번째 이름", "20": "대화에서 배운 이름"})
         self.assertEqual(e.svc.collect_status()["npc_names"]["names_added"], 3)
         self.assertFalse(any("퀘스트 주는 이" in m for m in e.out))
@@ -327,7 +315,7 @@ class ServiceTest(unittest.TestCase):
         e = self.env
         e.svc.collect.submit([2548])
         e.frame("HELLO", build="99999", slots="256", ver="1", caps="wp1", col="1")
-        e.svc.npcn.queue = []
+        self.npcn.queue = []
         e.frame("CP", cpid=f"{SID}-c1", slot="9", cv="1", nn="1", qc="0")
         e.pump()
         e.settle()
@@ -342,10 +330,9 @@ class ServiceTest(unittest.TestCase):
 
 
 class DevSwitchTest(unittest.TestCase):
-    """로컬 개발 스위치(WASK_DEV=1). 꺼져 있으면 이 기능의 부수 효과가 하나도 없다. 두 곳(attach, 수집기)을 따로 시험한다."""
+    """개발 실행기가 스위치다. 확장을 붙이지 않은 서비스(= `python -m wask serve`)는 이 기능의 부수 효과가 하나도 없다. 두 곳(서비스, 수집기)을 따로 시험한다."""
 
     def setUp(self):
-        dev_off(self)
         self.env = ts_.Env()
         e = self.env
         self.db = e.tmp / "data" / "db" / "local.sqlite"
@@ -360,27 +347,28 @@ class DevSwitchTest(unittest.TestCase):
     def tearDown(self):
         self.env.close()
 
-    def test_switch_values(self):
-        self.assertTrue(nn.dev_mode({"WASK_DEV": "1"}))
-        for env in ({}, {"WASK_DEV": "0"}, {"WASK_DEV": ""}, {"WASK_DEV": "true"}, {"WASK_DEV": " 1"}):
-            self.assertFalse(nn.dev_mode(env), env)
-        self.assertFalse(nn.dev_mode())            # dev_off: 셸에 켜져 있어도 이 시험에서는 꺼짐
+    def test_no_env_switch_in_the_dev_package(self):
+        """환경 변수 스위치는 없다: 수집기는 enabled 인자(기본 켜짐)로만 끄고, 모듈에 스위치 판정 함수가 없다."""
+        self.assertFalse(hasattr(nn, "dev_mode"))
+        self.assertFalse(hasattr(nn, "DEV_ENV"))
+        self.assertTrue(nn.NpcNameCollector(self.env.tmp, channel=FakeChannel(), say=lambda m: None, db_path=self.db).enabled)
 
-    def test_attach_off_does_nothing(self):
+    def test_attach_without_channel_does_nothing(self):
         e = self.env
         with mock.patch.object(nn.NpcNameCollector, "import_names_ko") as imp:
-            self.assertIsNone(nn.attach(e.svc, e.tmp, self.ch, self.db))
+            self.assertIsNone(ext_mod.attach(e.svc, e.tmp, None, self.db))
             imp.assert_not_called()
-        self.assertIsNone(e.svc.npcn)
+        self.assertEqual(len(e.svc.extensions), 0)
         self.assertFalse(self.sidecar.exists())     # 이름 사전 이관 없음
 
     def test_attach_on(self):
         e = self.env
-        r = nn.attach(e.svc, e.tmp, self.ch, self.db, env={"WASK_DEV": "1"})
-        self.assertIsNotNone(r)
-        self.assertIs(e.svc.npcn, r[0])
-        self.assertEqual(r[1]["added"], 1)
+        ext = ext_mod.attach(e.svc, e.tmp, self.ch, self.db)
+        self.assertIsNotNone(ext)
+        self.assertEqual(len(e.svc.extensions), 1)
+        self.assertEqual(ext.names_import["added"], 1)
         self.assertEqual(CW.read_sidecar(self.sidecar)["names"]["77"]["name"], "옛 이름 사전 엔피씨")
+        self.assertIn("npc_names", e.svc.collect_status())
 
     def _run(self, nn_field: bool):
         e = self.env
@@ -392,9 +380,8 @@ class DevSwitchTest(unittest.TestCase):
         e.settle()
         return ts_.read_slot(e.store.root, 7)
 
-    def test_service_off_ignores_nn_and_learning(self):
+    def test_service_without_extension_ignores_nn_and_learning(self):
         e = self.env
-        nn.attach(e.svc, e.tmp, self.ch, self.db)
         txt = self._run(nn_field=True)
         self.assertNotIn("npc_names", txt)
         self.assertNotIn("nnd", txt)
@@ -403,7 +390,7 @@ class DevSwitchTest(unittest.TestCase):
         self.assertFalse(self.status.exists())
         self.assertNotIn("npc_names", e.svc.collect_status())
 
-    def test_service_off_response_same_as_without_nn(self):
+    def test_service_without_extension_response_same_as_without_nn(self):
         a = self._run(nn_field=True)
         self.env.close()
         self.setUp()
@@ -412,8 +399,8 @@ class DevSwitchTest(unittest.TestCase):
         self.assertEqual(strip(a), strip(b))
 
     def test_collector_gate_off(self):
-        """attach 를 거치지 않고 만든 수집기도 스위치가 꺼져 있으면 아무것도 하지 않는다."""
-        c = nn.NpcNameCollector(self.env.tmp, channel=FakeChannel(), say=lambda m: None, db_path=self.db)
+        """확장 없이 만든 수집기도 enabled=False 면 아무것도 하지 않는다."""
+        c = nn.NpcNameCollector(self.env.tmp, channel=FakeChannel(), say=lambda m: None, db_path=self.db, enabled=False)
         self.assertFalse(c.enabled)
         c.on_hello(SID)
         self.assertIsNone(c.on_cp(SID, {"cpid": f"{SID}-c1", "slot": "1", "cv": "1", "nn": "1"}))
@@ -426,7 +413,6 @@ class DevSwitchTest(unittest.TestCase):
         c.close()
         self.assertFalse(self.sidecar.exists())
         self.assertFalse(self.status.exists())
-
 
 
 class InstallIsolationTest(unittest.TestCase):

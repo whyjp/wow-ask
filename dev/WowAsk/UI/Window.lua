@@ -12,6 +12,9 @@ local Y_PREVIEW, ROW_STATUS, ROW_INPUT, ROW_CHIPS, ROW_PREVIEW, C = K.Y_PREVIEW,
 -- 퀘스트 고르기(UI/QuestPicker.lua)는 TOC 에 새로 추가된 파일이라 /reload 만으로는 로드되지 않는다(클라이언트 재시작 필요).
 -- 없으면 창은 그대로 만들어지고 이 버튼과 팝업만 빠진다.
 ---------------------------------------------------------------------------
+local INPUT_PAD_H, INPUT_PAD_V, INPUT_MIN_CHAT = 6, 5, 120   -- 입력 칸 안쪽 여백, 줄이 늘어나도 남겨 두는 대화 영역 최소 높이
+A.INPUT_MAX_LINES = 8
+
 local function qpCall(name, ...)
   local fn = A[name]
   if type(fn) == "function" then return fn(...) end
@@ -455,18 +458,32 @@ end
 
 -- 입력 줄과 옵션
 local function buildInputRow(f)
-  U.input = makeFrame("EditBox", A.GName("Input"), f, { "InputBoxTemplate", "BackdropTemplate" }, "controls")
+  -- 여러 줄 입력: 템플릿(InputBoxTemplate)의 테두리 그림은 한 줄 높이라 쓰지 않고 와스크 테두리를 칠한다. Enter = 전송, Shift+Enter = 줄바꿈,
+  -- 줄 수만큼 높이가 자란다(A.UpdateInputRows, 최대 A.INPUT_MAX_LINES 줄).
+  U.input = makeFrame("EditBox", A.GName("Input"), f, { "BackdropTemplate" }, "controls")
   if U.input then
+    call(U.input, "SetMultiLine", true)
+    call(U.input, "SetTextInsets", INPUT_PAD_H, INPUT_PAD_H, INPUT_PAD_V, INPUT_PAD_V)
+    backdrop(U.input, "chipBg", "botBorder")
+    U.inputMeasure = makeText(f, FONT, nil)   -- 줄 수를 재는 숨긴 글자(입력줄과 같은 글꼴, 줄바꿈 켬)
+    if U.inputMeasure then call(U.inputMeasure, "SetWordWrap", true); call(U.inputMeasure, "Hide") end
     call(U.input, "SetAutoFocus", false)
     call(U.input, "SetMaxLetters", A.INPUT_RAW_MAX)   -- 원문 상한(링크 이스케이프 포함). 질문 200자는 A.OnInputTextChanged 가 평문으로 센다
     K.setFont(U.input, FONT, "ChatFontNormal")   -- 글꼴 결정은 Kit 한 곳(와스크 글꼴 -> 게임 글꼴 -> 글꼴 객체)
-    call(U.input, "SetScript", "OnEnterPressed", function() A.OnSendClick() end)
+    call(U.input, "SetScript", "OnEnterPressed", function() A.InputEnter() end)
     call(U.input, "SetScript", "OnEscapePressed", function(self)
+      if qpCall("SuggestOpen") then qpCall("SuggestHide"); return end   -- 이름 추천이 열려 있으면 ESC 한 번에 추천만 닫는다
       if qpCall("QuestPickerOpen") then qpCall("CloseQuestPicker"); return end   -- 퀘스트 팝업이 열려 있으면 ESC 한 번에 팝업만 닫는다
       if qpCall("SelectMenuOpen") then qpCall("CloseSelectMenu"); return end    -- 구독·모델 선택 팝업도 같다
       call(self, "ClearFocus")
     end)
     call(U.input, "SetScript", "OnTextChanged", function() A.OnInputTextChanged() end)
+    call(U.input, "SetScript", "OnCursorChanged", function() qpCall("InputNoteCursor") end)   -- 칩을 눌러 포커스가 풀려도 마지막 커서 위치에 넣는다(UI/InputLink.lua)
+    call(U.input, "SetScript", "OnEditFocusLost", function() qpCall("InputNoteCursor"); qpCall("SuggestFocusLost") end)
+    call(U.input, "SetScript", "OnTabPressed", function() if qpCall("SuggestOpen") then qpCall("SuggestAccept") end end)   -- 이름 추천: Tab = 고른 줄로 바꾸기
+    call(U.input, "SetScript", "OnKeyDown", function(_, key)   -- 위/아래 = 추천 줄 고르기(한 줄 입력일 때)
+      if key == "UP" then qpCall("SuggestMove", -1) elseif key == "DOWN" then qpCall("SuggestMove", 1) end
+    end)
   end
   qpCall("BuildQuestButton", f)   -- 입력 칸 왼쪽 `퀘스트` 버튼 (UI/QuestPicker.lua)
   U.send = makeButton(f, A.GName("SendButton"), L("전송"), 90, ROW_INPUT, "controls")
@@ -640,7 +657,7 @@ end
 function A.ChatRect()
   local w, h = U.w or A.WIN_W, U.h or A.WIN_H
   local extra = chipExtra(w)
-  local bottom = Y_PREVIEW + extra + (U.previewOpen and (ROW_PREVIEW + 4) or 0)
+  local bottom = Y_PREVIEW + extra + (U.inputExtra or 0) + (U.previewOpen and (ROW_PREVIEW + 4) or 0)
   local x = PAD + (A.ThreadsCollapsed() and 0 or (A.THR_PW + A.THR_GAP))   -- 대화 목록이 접히면 전체 폭
   if U.ghost then   -- 투명 모드(읽기 전용): 목록·입력 영역을 숨기므로 제목 줄 아래 전부가 현재 대화 (접힘 저장값은 건드리지 않는다)
     x, bottom = PAD, PAD
@@ -665,6 +682,7 @@ function A.Layout()
   local f = U.frame
   if not f then return end
   local w = U.w
+  A.UpdateInputRows()   -- 입력줄 줄 수(높이)를 먼저 정한다: 대화 영역·칩·미리보기 위치가 그 높이를 따른다
   local x, top, cw, ch = A.ChatRect()
   U.chatW, U.chatH = cw, ch
   call(U.scroll, "ClearAllPoints")
@@ -680,7 +698,7 @@ function A.Layout()
   -- 미리보기
   call(U.preview, "ClearAllPoints")
   local extra, rows = chipExtra(w)
-  call(U.preview, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, Y_PREVIEW + extra)
+  call(U.preview, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, Y_PREVIEW + extra + (U.inputExtra or 0))
   call(U.preview, "SetSize", w - 2 * PAD, ROW_PREVIEW)
   show(U.preview, U.previewOpen and not U.ghost)
   -- 칩: 항상 4개, 줄바꿈 (1줄째가 위)
@@ -688,20 +706,20 @@ function A.Layout()
   for _, pos in ipairs((A.ChipLayout(w))) do
     local b = U.chips[pos.key]
     call(b, "ClearAllPoints")
-    call(b, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", pos.x, Y_CHIPS + (rows - pos.row) * (ROW_CHIPS + CHIP_ROW_GAP))
+    call(b, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", pos.x, Y_CHIPS + (rows - pos.row) * (ROW_CHIPS + CHIP_ROW_GAP) + (U.inputExtra or 0))
     show(b, not U.ghost)
   end
   -- 입력 줄: 퀘스트 버튼, 입력 칸, 전송, i(전송 미리보기 펼치기), 글자 수
   local countW, sendW, infoW = 70, 90, 26
   local qW = (A.QBTN_W or 0) + (A.QBTN_GAP or 0)
-  local inputW = w - 2 * PAD - qW - sendW - infoW - countW - 16 - 8 - 8
+  local inputW = A.InputWidth(w)
   local inputX = PAD + qW + 8   -- InputBoxTemplate 왼쪽 테두리 여백
   local sendX = inputX + inputW + 8
   call(U.questBtn, "ClearAllPoints")
   call(U.questBtn, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, Y_INPUT)
   call(U.input, "ClearAllPoints")
   call(U.input, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", inputX, Y_INPUT)
-  call(U.input, "SetSize", inputW, ROW_INPUT)
+  call(U.input, "SetSize", inputW, ROW_INPUT + (U.inputExtra or 0))
   call(U.send, "ClearAllPoints")
   call(U.send, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", sendX, Y_INPUT)
   call(U.info, "ClearAllPoints")
@@ -754,6 +772,117 @@ local function locationText()
   return z or sz
 end
 
+---------------------------------------------------------------------------
+-- 여러 줄 입력줄: 줄 수 재기, Enter / Shift+Enter
+---------------------------------------------------------------------------
+-- 입력 칸 폭(창 폭 w 로부터): 퀘스트 버튼, 전송, i, 글자 수 사이
+function A.InputWidth(w)
+  local countW, sendW, infoW = 70, 90, 26
+  local qW = (A.QBTN_W or 0) + (A.QBTN_GAP or 0)
+  return w - 2 * PAD - qW - sendW - infoW - countW - 16 - 8 - 8
+end
+
+-- 입력줄 글이 차지하는 줄 수(줄바꿈 + 자동 줄바꿈, 1..A.INPUT_MAX_LINES)와 한 줄 높이. 숨긴 글자로 잰다(링크 글자도 같은 글꼴로 그려진다).
+-- 마지막 줄바꿈 뒤가 비어 있어도 한 줄로 세도록 끝에 점을 붙여 잰다.
+local function measureRows(text)
+  local fs = U.inputMeasure
+  if not fs then return 1, nil end
+  call(fs, "SetWidth", math.max(20, (U.inputW or 200) - 2 * INPUT_PAD_H - 6))
+  call(fs, "SetText", "가")
+  local _, h1 = call(fs, "GetStringHeight")
+  if type(h1) ~= "number" or h1 <= 0 then return 1, nil end
+  call(fs, "SetText", (text or "") .. ".")
+  local _, h = call(fs, "GetStringHeight")
+  if type(h) ~= "number" then return 1, h1 end
+  return math.max(1, math.min(A.INPUT_MAX_LINES, math.floor(h / h1 + 0.5))), h1
+end
+
+-- 줄 수와 그에 따른 늘어난 높이(U.inputExtra)를 다시 정한다. 반환: 높이가 바뀌었는가. 창이 낮으면 대화 영역이 최소(INPUT_MIN_CHAT)보다 줄지 않게 줄인다.
+function A.UpdateInputRows()
+  if not U.input then return false end
+  local w, h = U.w or A.WIN_W, U.h or A.WIN_H
+  U.inputW = A.InputWidth(w)
+  local rows, lineH = measureRows(A.InputText())
+  local extra = (rows - 1) * (lineH or 0)
+  local _, chipRows = A.ChipLayout(w)
+  local base = Y_PREVIEW + (chipRows - 1) * (ROW_CHIPS + CHIP_ROW_GAP) + (U.previewOpen and (ROW_PREVIEW + 4) or 0)
+  extra = math.max(0, math.min(extra, h - HEADER_H - base - INPUT_MIN_CHAT))
+  extra = math.floor(extra)
+  local changed = extra ~= (U.inputExtra or 0)
+  U.inputRows, U.inputExtra = rows, extra
+  return changed
+end
+
+function A.InputExtra() return U.inputExtra or 0 end
+
+-- Enter: 전송. Shift+Enter: 줄바꿈. 줄바꿈이 글에 직접 들어오는 클라이언트(여러 줄 EditBox 기본)와 OnEnterPressed 만 오는 클라이언트 둘 다 견디게 한다 [미검증: 클라이언트]
+-- 같은 키 입력에서 두 처리기가 모두 와도 한 번만 처리한다(0.3초 안): OnEnterPressed 가 먼저면 다음 프레임에 글이 달라져 있어 넣지 않고,
+-- 글 변경이 먼저면 A.InputNewline 이 적어 둔 시각(U.nlClientAt)을 보고 넣지 않는다.
+function A.InputEnter()
+  local now = A.Now()
+  if U.enterAt and now - U.enterAt < 0.3 then return end
+  U.enterAt = now
+  if A.ModifierShiftDown() then
+    if U.nlClientAt and now - U.nlClientAt < 0.3 then return end   -- 클라이언트가 이미 줄바꿈을 넣었다
+    -- Shift+Enter: 클라이언트가 줄바꿈을 넣었으면 그대로, 안 넣었으면(OnEnterPressed 만 온 경우) 다음 프레임에 커서 위치에 넣는다
+    local snap = A.InputText()
+    A.After(0, function() if A.InputText() == snap then A.InputInsertNewline() end end)
+    return
+  end
+  A.OnSendClick()
+end
+
+function A.ModifierShiftDown()
+  local ok, v = A.CallG("IsShiftKeyDown")
+  return ok and v == true
+end
+
+local function countNL(s) return select(2, string.gsub(s, "\n", "")) end
+
+-- 입력줄 커서 위치에 줄바꿈 하나(줄 수 상한과 글자 수 상한 안에서). 자리와 커서는 클라이언트의 Insert 가 정한다: 글을 다시 쓰고 SetCursorPosition(문자 수)로 커서를
+-- 옮기면, 그 단위가 바이트인 클라이언트에서 한글 글의 커서가 글 가운데로 튄다 [미검증: 단위]. Insert 를 못 쓰면 글을 다시 쓰는 폴백(끝이 아닌 자리의 커서는 같은 한계).
+function A.InputInsertNewline()
+  local text = A.InputText()
+  if countNL(text) + 1 >= A.INPUT_MAX_LINES or A.InputPlainLen(text) + 1 > A.TEXT_MAX_CHARS then return false end
+  U.nlOwnAt = A.Now()   -- 곧 오는 글 변경은 Shift 를 이미 놓았어도 Enter 가 아니다(A.InputNewline)
+  if call(U.input, "Insert", "\n") then return true end
+  local pos = A.InputCursorPos() or A.Utf8Len(text)
+  local before = A.Utf8Truncate(text, pos)
+  local new = before .. "\n" .. string.sub(text, string.len(before) + 1)
+  U.inputPrev = new
+  call(U.input, "SetText", new)
+  if pos < A.Utf8Len(text) then call(U.input, "SetCursorPosition", pos + 1) end   -- 끝이면 SetText 가 둔 끝 그대로
+  return true
+end
+
+-- OnTextChanged 맨 앞: 글자 하나(줄바꿈)가 Shift 없이 들어왔으면 Enter 로 본다 -> 되돌리고 전송. 줄바꿈이 상한을 넘게 들어왔으면 되돌린다.
+-- 반환: 지금 글(되돌렸으면 되돌린 글)
+function A.InputNewline(cur)
+  local prev = U.inputPrev or ""
+  if cur == prev then return cur end
+  local nl, pnl = countNL(cur), countNL(prev)
+  if nl > pnl then
+    local single = string.len(cur) == string.len(prev) + 1
+    local own = U.nlOwnAt ~= nil and A.Now() - U.nlOwnAt < 0.3   -- 애드온이 Insert 로 넣은 줄바꿈
+    if single and not own and not A.ModifierShiftDown() then   -- Enter 가 글에 줄바꿈으로 들어왔다
+      U.inputFixing = true
+      call(U.input, "SetText", prev)
+      U.inputFixing = false
+      A.InputEnter()
+      return prev
+    end
+    if nl >= A.INPUT_MAX_LINES then   -- 줄 수 상한
+      U.inputFixing = true
+      call(U.input, "SetText", prev)
+      U.inputFixing = false
+      A.Notice(L("입력줄은 최대 %d줄입니다", A.INPUT_MAX_LINES))
+      return prev
+    end
+    if single and not own then U.nlClientAt = A.Now() end   -- 클라이언트가 Shift+Enter 로 직접 넣은 줄바꿈: 뒤따르는 OnEnterPressed 가 또 넣지 않게(A.InputEnter)
+  end
+  return cur
+end
+
 function A.InputText()
   if not U.input then return "" end
   local ok, t = call(U.input, "GetText")
@@ -765,7 +894,9 @@ end
 -- userInput 인자에 기대지 않는다(프로그램이 바꾼 글도 비교하지만, 링크를 깨지 않는 변경은 그대로 둔다). 고쳐 쓰는 SetText 는 다시 들어오지 않게 막는다.
 function A.OnInputTextChanged()
   if U.inputFixing then return end
+  U.inputChangedAt = A.Now()   -- 한글 조합 판정 보조(A.InputEffectivePos)
   local cur = A.InputText()
+  cur = A.InputNewline(cur)   -- Enter 로 들어간 줄바꿈은 전송으로, 줄 수 상한을 넘는 줄바꿈은 되돌린다
   if cur ~= (U.inputPrev or "") then
     local ok, fixed, pos = pcall(A.InputRepair, U.inputPrev or "", cur, A.TEXT_MAX_CHARS)
     if ok and type(fixed) == "string" then
@@ -777,6 +908,8 @@ function A.OnInputTextChanged()
     end
   end
   U.inputPrev = cur
+  if A.UpdateInputRows() then A.Layout() end   -- 줄 수가 바뀌면 높이를 다시 맞춘다
+  qpCall("SuggestSchedule")   -- 이름 추천(UI/Suggest.lua): 입력이 멈추면 찾는다
   A.RefreshSafe()
 end
 
@@ -826,7 +959,11 @@ function A.Toggle()
   local f = A.BuildWindow()
   if not f then A.Print(L("창을 만들 수 없습니다")); return end
   local ok, shown = call(f, "IsShown")
-  if ok and shown then call(f, "Hide") else call(f, "Show"); A.RefreshSafe() end
+  if ok and shown then call(f, "Hide")
+  else
+    call(f, "Show"); A.RefreshSafe()
+    if type(A.OnboardFirstOpen) == "function" then A.OnboardFirstOpen() end   -- 수동으로 처음 열 때 한 번: 서비스 연결 확인과 안내(49절)
+  end
 end
 
 function A.OnChip(c)
@@ -836,6 +973,7 @@ end
 
 -- 자유 질문 전송. 채팅 API 는 쓰지 않는다.
 function A.OnSendClick()
+  qpCall("SuggestHide")
   local text = A.InputText()
   if A.CleanText(text) == "" then return end
   local ok, why = A.Ask("ask", text)

@@ -168,6 +168,10 @@ def _write_mark(dst: Path, variant: str, src: Path, mode: str) -> None:
 
 # ---------------------------------------------------------------- 배포
 def deploy_addon(addons: Path, variant: str, mode: str = "link", src: Path = SRC) -> Path:
+    if src == SRC:   # 입력줄 이름표(Data/Names_*.lua)는 로컬 DB 에서 뽑는 빌드 산출물이다: 배포 전에 DB 와 같게 만든다
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import gen_name_index
+        gen_name_index.ensure(SRC / "Data")
     n = names(variant)
     dst = addons / n["folder"]
     src_toc = (src / "WowAsk.toc").read_text(encoding="utf-8")
