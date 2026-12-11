@@ -4,7 +4,7 @@
 ## Notes: Local developer-only debug addon for Wow Ask (NPC name collector and cache warmer). Not distributed. (docs/14-local-db.md section 43, docs/39-db-fill-research.md)
 ## Notes-koKR: 와스크 로컬 개발자 전용 디버그 애드온(NPC 이름 수집, 캐시 워머). 배포하지 않는다. (docs/14-local-db.md 43절, docs/39-db-fill-research.md)
 ## Author: wow-f
-## Version: 0.1.1
+## Version: 0.2.0
 ## OptionalDeps: WowAsk-dev, WowAsk
 ## SavedVariables: WowAskDevToolsDB
 

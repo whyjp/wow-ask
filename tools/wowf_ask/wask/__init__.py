@@ -3,4 +3,4 @@
 이 파일은 버전만 갖는다(다른 우리 모듈을 import 하지 않는다). 패키지 메타데이터의 버전은 이 값이다(`pyproject.toml` 의 dynamic version).
 """
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
