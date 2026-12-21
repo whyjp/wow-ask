@@ -2051,7 +2051,7 @@ class BoundaryAndAnchorTest(unittest.TestCase):
             h.update(n.encode() + b"\0" + (parts[n] or "-").encode() + b"\0")
         self.assertEqual(h.hexdigest()[:16], "39dd3875000d451e")
         self.assertEqual(sv.compute_cache_epoch(HERE.parent.parent, db_path=None, src_dir=HERE,
-                                                wiki_dir=Path(tempfile.mkdtemp(dir=TMP_ROOT))), "462b14cdb174")
+                                                wiki_dir=Path(tempfile.mkdtemp(dir=TMP_ROOT))), "ad5a778760cc")
 
     def test_files_are_route_signature_material_not_epoch(self):
         self.assertIn("wask/executors/agy_cli.py", routes.ROUTE_SIG_FILES[ROUTE])

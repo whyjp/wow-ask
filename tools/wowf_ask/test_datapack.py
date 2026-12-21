@@ -386,6 +386,7 @@ class CliTest(TmpCase):
     def test_install_without_a_game_folder_stops_before_writing(self):
         self.need_game_off()
         res = make_resource(self.root)
+        (res / "addon" / "WowAsk").mkdir(parents=True)
         r = run_cli(["install", "--resource-dir", str(res), "--data-dir", str(self.user), "--game-root", str(self.root / "nowhere"), "--yes", "--no-shortcuts", "--no-start"])
         self.assertEqual(r.returncode, 2, text(r.stdout))
         self.assertIn("AddOns 폴더를 찾지 못했습니다", text(r.stdout))
@@ -405,7 +406,7 @@ class CliTest(TmpCase):
     def test_doctor_before_and_after_install(self):
         self.need_game_off()
         res = make_resource(self.root)
-        (res / "addon" / "WowAsk").mkdir(parents=True)                         # 원본 폴더가 없으면 Windows 는 연결 만들기가 멈추고, 맥·리눅스는 끊긴 링크를 만들어 doctor 가 실패(1)한다
+        (res / "addon" / "WowAsk").mkdir(parents=True)
         code, c = self.doctor(res)
         self.assertEqual(code, 0)                                              # 아직 풀지 않음은 경고(고치는 명령을 보인다)
         self.assertEqual((c["로컬 DB"]["state"], c["로컬 DB"]["fix"]), ("warn", "wask install"))
@@ -414,13 +415,16 @@ class CliTest(TmpCase):
         r = run_cli(self.install_args(res, "--yes"))
         self.assertEqual(r.returncode, 0, text(r.stdout) + text(r.stderr))
         code, c = self.doctor(res)
-        self.assertEqual(code, 0)
-        self.assertEqual((c["로컬 DB"]["state"], c["슬롯"]["state"], c["애드온 연결"]["state"]), ("ok", "ok", "ok"))
+        self.assertEqual(code, 0, c)
+        self.assertEqual((c["로컬 DB"]["state"], c["슬롯"]["state"]), ("ok", "ok"))
+        self.assertEqual(c["애드온 연결"]["state"], "ok")
 
     def test_doctor_fails_on_corruption_and_schema(self):
         self.need_game_off()
         res = make_resource(self.root)
-        run_cli(self.install_args(res, "--yes"))
+        (res / "addon" / "WowAsk").mkdir(parents=True)
+        r = run_cli(self.install_args(res, "--yes"))
+        self.assertEqual(r.returncode, 0, text(r.stdout) + text(r.stderr))
         db = wp.Paths.installed(res, self.user).db_path
         b = bytearray(db.read_bytes())
         b[100] ^= 0xFF

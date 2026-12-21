@@ -2,15 +2,16 @@
 import io
 import json
 import sys
+import time
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import wask.circuit as circuit
-import wask.claude_runner as cr
-import wask.service as sv
-from test_service import BASE_Q, QC, Env
+import wask.circuit as circuit  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
+import wask.service as sv  # noqa: E402
+from test_service import BASE_Q, SID, QC, Env  # noqa: E402
 
 FAIL = {"ok": False, "ms": 20000}
 SLOW = {"ok": True, "ms": 16000}
@@ -121,13 +122,9 @@ class RunnerConfigTest(unittest.TestCase):
             returncode = 0
 
             def __init__(self, *a, **k):
-                self.stdout = self
-                self.read_once = False
+                self.stdout = self.lines()  # 실제 stdout처럼 정리 스레드에서 다시 읽어도 앞 줄을 반복하지 않는다.
 
-            def __iter__(self):
-                if self.read_once:          # 실제 파이프는 한 번 끝까지 읽으면 EOF 다. result 뒤 정리 스레드(`_reap`)가 다시 읽을 때 시계를 또 움직이면 시간 값이 스레드 순서에 따라 달라진다
-                    return
-                self.read_once = True
+            def lines(self):
                 for ev, adv in evs:
                     clk.t += adv
                     yield json.dumps(ev) + "\n"

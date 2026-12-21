@@ -14,6 +14,7 @@ import threading
 import time
 import tomllib
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -524,6 +525,16 @@ class FakePystray:
             self.notes, self.menu_updates, self.stopped = [], 0, False
             FakePystray.Icon.instances.append(self)
 
+        @property
+        def visible(self):
+            return self._visible
+
+        @visible.setter
+        def visible(self, value):
+            self._visible = value
+            if value:
+                self.shown_on = threading.current_thread()
+
         def run(self, setup=None):
             if setup:
                 setup(self)
@@ -587,14 +598,16 @@ class TrayWrapperTest(TmpCase):
     def run_tray(self, **kw):
         t = tray.Tray("n", "제목", kw.pop("image", None), self.items, pystray=FakePystray, imaging=fake_imaging())
         ready = []
-        t.run(lambda x: ready.append(x))
+        def on_ready(x):
+            self.assertTrue(FakePystray.Icon.instances[-1].visible)
+            ready.append(x)
+        t.run(on_ready)
         return t, ready
 
     def test_menu_items_are_translated_with_dynamic_text_and_default(self):
         t, ready = self.run_tray()
         icon = FakePystray.Icon.instances[0]
         self.assertEqual(ready, [t])
-        self.assertTrue(icon.visible)
         a, b, sep, c = icon.menu.items
         self.assertEqual((a.text, b.text, c.text), ("열기", "상태", "종료"))
         self.assertTrue(a.default)
@@ -635,6 +648,82 @@ class TrayWrapperTest(TmpCase):
         self.assertEqual(icon.menu_updates, 1)
         self.assertTrue(icon.stopped)
         self.assertFalse(t.notify("끝난 뒤"))             # run 이 끝나면 아이콘 참조를 버린다
+
+    def test_darwin_worker_updates_run_on_main_and_windows_updates_inline(self):
+        for platform in ("darwin", "win32"):
+            with self.subTest(platform=platform):
+                queued = []
+                snapshots = []
+                ready = []
+                t = tray.Tray("n", "idle", None, [], pystray=FakePystray, imaging=fake_imaging())
+
+                def on_ready(_tray):
+                    ready.append((FakePystray.Icon.instances[-1].visible, threading.current_thread(), t.notify("ready")))
+
+                def worker_updates():
+                    t.set_title("connected")
+                    t.refresh()
+                    t.stop()
+
+                def run(icon, setup):
+                    def drain():
+                        while queued:
+                            func, args = queued.pop(0)
+                            func(*args)
+
+                    with ThreadPoolExecutor(max_workers=1) as worker:
+                        worker.submit(setup, icon).result()
+                        drain()
+                        worker.submit(worker_updates).result()
+                        snapshots.append((icon.title, icon.menu_updates, icon.stopped))
+                        drain()
+
+                app_helper = mock.Mock()
+                app_helper.callAfter.side_effect = lambda func, *args: queued.append((func, args))
+                with mock.patch.object(sys, "platform", platform), mock.patch.dict(sys.modules, {
+                    "PyObjCTools.AppHelper": app_helper, "PyObjCTools": mock.Mock(AppHelper=app_helper),
+                }), mock.patch.object(FakePystray.Icon, "run", run):
+                    t.run(on_ready)
+                icon = FakePystray.Icon.instances[-1]
+                [(visible, ready_thread, notified)] = ready
+                self.assertTrue(visible)
+                self.assertIsNot(ready_thread, threading.main_thread())
+                self.assertTrue(notified)
+                self.assertEqual(icon.notes, [("ready", "idle")])
+                if platform == "darwin":
+                    self.assertEqual(snapshots, [("idle", 0, False)])
+                    self.assertIs(icon.shown_on, threading.main_thread())
+                else:
+                    self.assertIsNot(icon.shown_on, threading.main_thread())
+                    self.assertEqual(snapshots, [("connected", 1, True)])
+                    app_helper.callAfter.assert_not_called()
+                self.assertEqual((icon.title, icon.menu_updates, icon.stopped), ("connected", 1, True))
+
+    def test_darwin_discards_queued_updates_after_run_returns(self):
+        queued = []
+        t = tray.Tray("n", "idle", None, [], pystray=FakePystray, imaging=fake_imaging())
+
+        def on_ready(_tray):
+            t.set_title("connected")
+            t.refresh()
+            t.stop()
+
+        def run(icon, setup):
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                worker.submit(setup, icon).result()
+
+        app_helper = mock.Mock()
+        app_helper.callAfter.side_effect = lambda func, *args: queued.append((func, args))
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch.dict(sys.modules, {
+            "PyObjCTools.AppHelper": app_helper, "PyObjCTools": mock.Mock(AppHelper=app_helper),
+        }), mock.patch.object(FakePystray.Icon, "run", run):
+            t.run(on_ready)
+            icon = FakePystray.Icon.instances[-1]
+            self.assertFalse(icon.visible)
+            self.assertEqual(len(queued), 3)
+            for func, args in queued:
+                func(*args)
+        self.assertEqual((icon.title, icon.menu_updates, icon.stopped), ("idle", 0, False))
 
     def test_notify_failure_is_false_not_an_exception(self):
         t = tray.Tray("n", "제목", None, self.items, pystray=FakePystray, imaging=fake_imaging())

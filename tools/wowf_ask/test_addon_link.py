@@ -103,6 +103,21 @@ class Base(unittest.TestCase):
 
 
 class InstallTest(Base):
+    def test_missing_addon_resource_stops_before_writing(self):
+        target = self.paths.addon_dir
+        shutil.rmtree(target)
+        for is_file in (False, True):
+            if is_file:
+                target.write_text("not a directory", encoding="utf-8")
+            for extra in (("--dry-run",), ()):
+                with self.subTest(is_file=is_file, dry_run=bool(extra)):
+                    rc, out = self.install("--no-shortcuts", *extra)
+                    self.assertEqual(rc, 1, out)
+                    self.assertIn(str(target), out)
+                    self.assertFalse(self.user.exists())
+                    self.assertEqual(self.names(), [])
+                    self.start_calls.assert_not_called()
+
     def test_creates_257_links_and_the_marker(self):
         rc, out = self.install()
         self.assertEqual(rc, 0, out)

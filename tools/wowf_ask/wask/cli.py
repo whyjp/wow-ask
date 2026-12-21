@@ -433,6 +433,9 @@ def _cmd_install(a) -> int:
     link_todo, marker, addons, items = 0, None, None, []
     sc_items, sc_exe = None, None
     if paths.variant == wask_paths.PROD:
+        if not paths.addon_dir.is_dir():
+            print(f"[wask] 오류: 애드온 자원 폴더를 찾지 못했습니다({paths.addon_dir}). 패키지를 다시 설치하세요")
+            return 1
         # 1~2. 게임이 꺼져 있는지, AddOns 폴더(연결 기록의 값 -> 환경 변수 -> 기본 경로. 드라이브 검색·레지스트리는 쓰지 않는다)
         if not _game_stopped(addon_link, dry):
             return 2

@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -289,7 +290,7 @@ def new_exit_info(mode: str) -> dict:
 
 
 def kill_tree(proc) -> None:
-    """claude 와 그 자식(MCP stdio 서버)을 끝낸다. Windows 는 taskkill /T /F 로 트리 전체, 아니면 proc.kill().
+    """claude 와 그 자식(MCP stdio 서버)을 끝낸다. Windows 는 taskkill /T /F, POSIX 는 독립 프로세스 그룹을 종료한다.
     이미 끝난 프로세스(poll() 이 값을 줌)는 건드리지 않는다(pid 재사용 때문에 엉뚱한 프로세스를 끝내지 않도록)."""
     poll = getattr(proc, "poll", None)
     if callable(poll):
@@ -304,6 +305,14 @@ def kill_tree(proc) -> None:
             subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=5,
                            creationflags=0x08000000)      # CREATE_NO_WINDOW
         except Exception:
+            pass
+    elif os.name == "posix" and isinstance(proc, subprocess.Popen) and isinstance(pid, int) and pid > 0:
+        try:
+            # 독립 세션으로 시작한 그룹만 종료한다(호스트의 그룹을 죽이지 않는다).
+            if os.getpgid(pid) == pid:
+                os.killpg(pid, signal.SIGKILL)
+                return
+        except OSError:
             pass
     try:
         proc.kill()
@@ -561,17 +570,21 @@ class ClaudeCliExecutor:
         do_early = early_return_enabled() if self.early_return is None else bool(self.early_return)
         try:
             proc = self.popen(cmd, cwd=str(req.workdir or sandbox_dir()), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              text=True, encoding="utf-8", env=claude_env())
+                              text=True, encoding="utf-8", env=claude_env(),
+                              **({"start_new_session": True} if os.name == "posix" else {}))
         except FileNotFoundError:
             return RunResult("error", ErrorInfo("not_found", "claude CLI not found"))
         if self.proc_holder is not None:
             self.proc_holder.append(proc)
 
         def _kill(_reason):
-            try:
-                proc.kill()
-            except Exception:
-                pass
+            if os.name == "posix":
+                kill_tree(proc)
+            else:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
         cancel.on_cancel(_kill)
         parser = RawEventParser(trace=self.trace)
         emit({"type": "mark", "name": "spawn"})

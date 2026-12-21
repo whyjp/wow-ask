@@ -8,9 +8,12 @@
 """
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
+
+from wask.host import DARWIN, host_for
 
 NOTIFY_TITLE_MAX = 63         # Windows 풍선 알림의 제목·본문 길이 한도(NOTIFYICONDATA: szInfoTitle 64, szInfo 256 칸, 끝 NUL 포함)
 NOTIFY_TEXT_MAX = 255
@@ -119,24 +122,51 @@ class Tray:
         except Exception as ex:
             raise TrayUnavailable(f"트레이 아이콘을 만들지 못했습니다({type(ex).__name__}: {ex})") from ex
         self._icon = icon
+        darwin = host_for().id == DARWIN
 
         def setup(ic):
-            ic.visible = True
+            if not darwin:
+                ic.visible = True
             if on_ready is not None:
                 on_ready(self)
 
         try:
+            if darwin:
+                icon.visible = True        # AppKit 은 설정 스레드가 아닌 메인 스레드에서 아이콘을 보인다.
             icon.run(setup)
         except Exception as ex:
             raise TrayUnavailable(f"트레이 아이콘을 실행하지 못했습니다({type(ex).__name__}: {ex})") from ex
         finally:
             self._icon = None
+            if darwin:
+                try:
+                    icon.visible = False   # pystray 의 소멸자가 다른 스레드에서 아이콘을 숨기지 않게 한다.
+                except Exception:   # noqa: BLE001
+                    pass
+
+    def _on_icon(self, update):
+        icon = self._icon
+        if icon is None:
+            return
+
+        def apply():
+            if self._icon is icon:         # 루프가 끝난 뒤 예약된 갱신은 버린다.
+                update(icon)
+
+        if host_for().id == DARWIN and threading.current_thread() is not threading.main_thread():
+            from PyObjCTools.AppHelper import callAfter
+            callAfter(apply)
+        else:
+            apply()
 
     def stop(self) -> None:
         """메시지 루프를 끝낸다(아무 스레드에서나, 이미 끝났으면 아무 일도 없다). 아이콘은 라이브러리가 지운다."""
-        icon = self._icon
-        if icon is not None:
+        def stop_icon(icon):
+            if host_for().id == DARWIN:
+                icon.visible = False
             icon.stop()
+
+        self._on_icon(stop_icon)
 
     def notify(self, message: str, title: str = "") -> bool:
         """풍선 알림. 아이콘이 없거나 라이브러리가 못 보이면 False."""
@@ -151,18 +181,21 @@ class Tray:
 
     def set_title(self, title: str) -> None:
         self._title = title
-        icon = self._icon
-        if icon is not None:
+
+        def update(icon):
             try:
-                icon.title = clip(title, 127)          # 툴팁 길이 한도(szTip 128 칸)
+                icon.title = clip(self._title, 127)    # 툴팁 길이 한도(szTip 128 칸)
             except Exception:   # noqa: BLE001
                 pass
 
+        self._on_icon(update)
+
     def refresh(self) -> None:
         """동적 항목(글자, 사용 가능 여부)이 바뀐 뒤 메뉴를 다시 만든다."""
-        icon = self._icon
-        if icon is not None:
+        def update(icon):
             try:
                 icon.update_menu()
             except Exception:   # noqa: BLE001
                 pass
+
+        self._on_icon(update)

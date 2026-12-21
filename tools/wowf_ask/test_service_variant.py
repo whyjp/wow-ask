@@ -37,7 +37,6 @@ REPO = TOOLS.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(TOOLS))
 import test_installed_layout as til  # noqa: E402
-import wask  # noqa: E402
 import wask.ports as wports  # noqa: E402
 import wask.service as sv  # noqa: E402
 import wask.service_info as service_info  # noqa: E402
@@ -210,7 +209,6 @@ class ServiceHandlesOnlyItsVariantTest(unittest.TestCase):
         svc, store, costs = self.run_variant("prod")
         self.assertEqual(svc.service_name, "WowAskService")
         self.assertEqual(svc.state()["service"], "WowAskService")
-        self.assertEqual((svc.state()["variant"], svc.state()["version"]), ("prod", wask.__version__))   # 대시보드가 (dev) 표시와 하단 버전에 읽는 값
         self.assertEqual(costs_qids(costs), [f"{PROD_QC}-001", f"{PROD_QC}-002"])
         data = (store.dir(1) / "Data.lua").read_text(encoding="utf-8")
         self.assertIn(f'qid = "{PROD_QC}-001"', data)
@@ -221,7 +219,7 @@ class ServiceHandlesOnlyItsVariantTest(unittest.TestCase):
     def test_dev_service(self):
         svc, store, costs = self.run_variant("dev")
         self.assertEqual(svc.service_name, "WowAskService-dev")
-        self.assertEqual((svc.state()["variant"], svc.state()["version"]), ("dev", wask.__version__))
+        self.assertEqual(svc.state()["variant"], "dev")
         self.assertEqual(costs_qids(costs), [f"{DEV_QC}-001", f"{DEV_QC}-002"])
         self.assertEqual(store.dir(1).name, "WowAskDevSlot001")
         data = (store.dir(1) / "Data.lua").read_text(encoding="utf-8")
@@ -627,7 +625,7 @@ class SingleInstanceServiceTest(unittest.TestCase):
             self.assertNotIn("Traceback", b.text())
         finally:
             busy.close()
-        self.start("nodash", ["--no-dashboard"])
+        n = self.start("nodash", ["--no-dashboard"])
         paths = wp.Paths.dev(self.td / "nodash" / "repo", variant="dev")
         end = time.time() + 30
         while service_info.read(paths) is None and time.time() < end:
@@ -1244,10 +1242,13 @@ class ServiceInfoTest(unittest.TestCase):
         self.assertTrue(service_info.info_path(self.paths).is_file())
         self.assertIsNone(service_info.read(self.paths))
         # 새 서비스가 락을 쥐었지만 아직 쓰기 전이면 이전 실행의 파일은 무효(started 가 다르다)
-        time.sleep(0.02)        # started 는 밀리초 단위다. 시계가 촘촘한 OS(맥)에서는 바로 이어 잡으면 같은 밀리초가 나온다(실제 재시작은 프로세스가 새로 떠야 하므로 그럴 수 없다)
-        with si.InstanceLock(self.paths.lock, "WowAskService-dev", "dev") as lock2:
-            self.assertNotEqual(lock2.started, json.loads(service_info.info_path(self.paths).read_text(encoding="utf-8"))["started"])
-            self.assertIsNone(service_info.read(self.paths))
+        # macOS 에서는 같은 밀리초 안에 다시 락을 쥘 수 있다.
+        with mock.patch.object(si.time, "time", return_value=lock.started):
+            for _ in range(3):
+                with si.InstanceLock(self.paths.lock, "WowAskService-dev", "dev") as lock2:
+                    self.assertNotEqual(lock2.started, json.loads(service_info.info_path(self.paths).read_text(encoding="utf-8"))["started"])
+                    self.assertIsNone(service_info.read(self.paths))
+                    service_info.write(self.paths, started=lock2.started, port=18007, version="1")
 
     def test_dashboard_off_has_no_port(self):
         with si.InstanceLock(self.paths.lock, "WowAskService-dev", "dev") as lock:

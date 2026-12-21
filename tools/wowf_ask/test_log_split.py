@@ -123,7 +123,8 @@ class OpenFailureTest(TmpCase):
         """`ctypes` 를 쓸 수 없을 때만 내장 open 으로 물러난다. 열기 자체의 오류(권한, 공유 위반)는 그대로 올라가 호출한 쪽이 처리한다(내장 open 으로 다시 시도하지 않는다)."""
         log = self.td / "a.log"
         fallback = mock.Mock(side_effect=AssertionError("내장 open 으로 물러나면 안 된다"))
-        with mock.patch.object(file_log, "_open_append_only", side_effect=PermissionError(13, "거부")), \
+        with mock.patch.object(file_log.sys, "platform", "win32"), \
+                mock.patch.object(file_log, "_open_append_only", side_effect=PermissionError(13, "거부")), \
                 mock.patch("builtins.open", fallback):
             with self.assertRaises(PermissionError):
                 file_log.open_log(log)
@@ -223,9 +224,8 @@ class RotationTest(TmpCase):
             self.assertEqual(f.read_text(encoding="utf-8"), "o" * 30)
             self.assertFalse(f.with_name(f.name + ".1").exists())
 
-    @unittest.skipUnless(WIN, "열린 파일의 이름 바꾸기 거부는 Windows 의 공유 방식이다")
     def test_a_file_held_open_by_a_writer_is_not_rotated_away_from_it(self):
-        """쓰는 중인 파일(삭제 불허 공유)은 순환이 건너뛴다: 쓰는 쪽의 줄이 `.1` 로 흘러가지 않고, 쥔 쪽이 끝난 뒤 처음 여는 실행이 순환한다."""
+        """쓰는 중인 파일은 순환이 건너뛴다: 쓰는 쪽의 줄이 `.1` 로 흘러가지 않고, 쥔 쪽이 끝난 뒤 처음 여는 실행이 순환한다."""
         log = self.td / "a.log"
         log.write_text("o" * 50, encoding="utf-8")
         writer = file_log.open_log(log, max_bytes=10**9)

@@ -26,7 +26,8 @@ a = json.loads(sys.argv[1])
 def out(o):
     sys.stdout.write(json.dumps(o) + "\n"); sys.stdout.flush()
 if a.get("child"):
-    c = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+    child_io = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if a.get("child_no_pipe") else {}
+    c = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], **child_io)
     open(a["pidfile"], "w").write(str(c.pid))
 if not a.get("silent"):
     out({"type": "system", "subtype": "init", "model": "claude-haiku-5-5", "tools": ["a", "b"],
@@ -152,6 +153,16 @@ class EarlyReturnTest(StubCase):
         ex = r["timing"]["exit"]
         self.assertTrue(ex["done"] and ex["killed"])
         self.assertIsNotNone(self.procs[0].poll())
+        deadline = time.monotonic() + 5
+        while pid_alive(child) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        self.assertFalse(pid_alive(child))
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX 프로세스 그룹 종료 시험")
+    def test_watchdog_timeout_kills_child_processes(self):
+        r, _ = self.run_stub({"delay": 120, "silent": True, "child": True, "child_no_pipe": True}, timeout=1.0)
+        self.assertEqual(r["error"], "timeout")
+        child = int(self.pidfile.read_text())
         deadline = time.monotonic() + 5
         while pid_alive(child) and time.monotonic() < deadline:
             time.sleep(0.1)

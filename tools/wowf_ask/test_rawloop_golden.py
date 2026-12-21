@@ -389,7 +389,11 @@ class RawLoopGoldenTest(unittest.TestCase):
         self.assertEqual((k["stdout"], k["stderr"]), (subprocess.PIPE, subprocess.PIPE))
         self.assertIs(k["text"], True)
         self.assertEqual(k["encoding"], "utf-8")
-        self.assertEqual(set(k), {"cwd", "stdout", "stderr", "text", "encoding", "env"})
+        expected = {"cwd", "stdout", "stderr", "text", "encoding", "env"}
+        if os.name == "posix":
+            expected.add("start_new_session")
+            self.assertIs(k["start_new_session"], True)
+        self.assertEqual(set(k), expected)
         self.assertIn("MCP_TOOL_TIMEOUT", k["env"])
 
     def test_golden_covers_key_behaviors(self):

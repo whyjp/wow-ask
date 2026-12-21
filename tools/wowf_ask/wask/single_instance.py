@@ -179,6 +179,11 @@ class InstanceLock:
             raise AlreadyRunning(self.path, self.name, read_info(self.path))
         self._fd = fd
         self.started = round(time.time(), 3)
+        previous = read_info(self.path)
+        last = previous.get("started", previous.get("released"))
+        # 시작 시각은 service.json/control.json 의 실행 식별자이기도 하다.
+        if isinstance(last, (int, float)) and self.started <= last < float("inf"):
+            self.started = round(last + 0.001, 3)
         try:
             self._write({"pid": os.getpid(), "name": self.name, "variant": self.variant, "started": self.started})
         except OSError as ex:
@@ -206,7 +211,8 @@ class InstanceLock:
     def _fdwrite_free(self, fd: int) -> None:
         try:
             os.lseek(fd, LOCK_BYTES, os.SEEK_SET)
-            os.write(fd, json.dumps({"pid": None, "name": self.name, "variant": self.variant, "released": round(time.time(), 3)}).encode("utf-8")
+            os.write(fd, json.dumps({"pid": None, "name": self.name, "variant": self.variant, "started": self.started,
+                                     "released": round(time.time(), 3)}).encode("utf-8")
                      .ljust(INFO_BYTES))
         except OSError:
             pass
